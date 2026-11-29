@@ -7,7 +7,9 @@ crossed semifinals, a final, and third- and fifth-place matches.
 
 Select **Qualification → Round robin → Playoffs** from an individual category
 draw's format setup. Choose both qualifying players, three direct Group A
-players and two direct Group B players, names and scoring. Review the explicit
+players and two direct Group B players, names and separate scoring choices for
+qualification, main round robin and main playoffs. Main group set counts follow
+their own scoring preset; playoff scoring is retained separately. Review the explicit
 reset acknowledgement before creating the linked pair. Creation preserves entry
 and payment history and creates private draws; scheduling and publication remain
 separate actions. Existing protected results cannot be reset through this setup.

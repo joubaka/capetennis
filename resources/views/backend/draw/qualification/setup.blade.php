@@ -27,14 +27,16 @@
       @if($key === 'group_b')<p class="mb-0"><strong>Player 3: Qualifier 1</strong> · reserved for the confirmed qualification winner.</p>@endif
       </fieldset>
     @endforeach
-    <label for="qualification-scoring" class="form-label">Match scoring</label>
-    <select id="qualification-scoring" name="score_format" class="form-select mb-3" required>
-      <option value="">Choose scoring</option>
-      @foreach(\App\Domain\Draws\Services\TennisScoreFormat::catalog() as $key => $label)
-        <option value="{{ $key }}" @selected(old('score_format', $draw->settings?->score_format) === $key)>{{ is_array($label) ? ($label['label'] ?? $key) : $label }}</option>
-      @endforeach
-    </select>
-    <p class="small text-muted">The chosen scoring applies to qualification, main round robin and playoffs. Match times remain unscheduled until you save them in Schedule.</p>
+    @foreach(['score_format' => 'Qualification scoring', 'main_score_format' => 'Main round-robin scoring', 'playoff_score_format' => 'Main playoff scoring'] as $field => $stageLabel)
+      <label for="qualification-{{ $field }}" class="form-label">{{ $stageLabel }}</label>
+      <select id="qualification-{{ $field }}" name="{{ $field }}" class="form-select mb-3" required>
+        <option value="">Choose scoring</option>
+        @foreach(\App\Domain\Draws\Services\TennisScoreFormat::catalog() as $key => $label)
+          <option value="{{ $key }}" @selected(old($field, $draw->settings?->score_format) === $key)>{{ $label['label'] }}</option>
+        @endforeach
+      </select>
+    @endforeach
+    <p class="small text-muted">Choose each stage separately. Match times remain unscheduled until you save them in Schedule.</p>
     <label class="form-check border rounded p-3 mb-3"><input class="form-check-input ms-0 me-2" type="checkbox" name="confirm_reset" value="1" required><span class="form-check-label">Replace this draw’s unplayed fixtures, group placements and saved times with the qualifying match, and create a separate private main draw. Entry and payment history are retained.</span></label>
     <button type="submit" class="btn btn-primary">Create linked draws</button>
   </form>

@@ -262,4 +262,49 @@ class QualificationDrawTest extends TestCase
         $this->assertDatabaseCount('draws', 1);
         $this->assertDatabaseCount('fixtures', 0);
     }
+
+    public function test_stage_specific_scoring_uses_distinct_qualification_main_and_playoff_rules(): void
+    {
+        [$source, $input] = $this->draft();
+        $input['score_format'] = TennisScoreFormat::BEST_OF_3_START_2_MATCH_TIEBREAK;
+        $input['main_score_format'] = TennisScoreFormat::BEST_OF_3_MATCH_TIEBREAK;
+        $input['playoff_score_format'] = TennisScoreFormat::BEST_OF_3_MATCH_TIEBREAK;
+        $main = app(QualificationDrawService::class)->create($source, $input);
+        $qualifier = $source->drawFixtures()->sole();
+        $mainFixture = $main->drawFixtures()->where('stage', 'RR')->whereNotNull('registration2_id')->firstOrFail();
+        $playoff = $main->drawFixtures()->where('stage', '!=', 'RR')->firstOrFail();
+        $validator = app(\App\Domain\Draws\Services\ScoreValidationService::class);
+        $qualificationSets = [[6, 2], [2, 6], [10, 7]];
+        $mainSets = [[6, 0], [0, 6], [10, 7]];
+        $this->assertSame(TennisScoreFormat::BEST_OF_3_START_2_MATCH_TIEBREAK, $source->fresh()->settings->score_format);
+        $this->assertSame(TennisScoreFormat::BEST_OF_3_MATCH_TIEBREAK, $main->settings->score_format);
+        $this->assertSame(TennisScoreFormat::BEST_OF_3_MATCH_TIEBREAK, $main->settings->scoreFormatForStage($playoff->stage));
+        $this->assertTrue($validator->validate($qualifier, $qualificationSets)['valid']);
+        $this->assertFalse($validator->validate($qualifier, $mainSets)['valid']);
+        $this->assertTrue($validator->validate($mainFixture, $mainSets)['valid']);
+        $this->assertTrue($validator->validate($playoff, $mainSets)['valid']);
+        $outcomes = app(\App\Services\IndividualMatchOutcomeService::class);
+        $this->assertSame((int) $qualifier->registration1_id, $outcomes->winnerFromSets($qualifier, $qualificationSets));
+        $this->assertSame((int) $mainFixture->registration1_id, $outcomes->winnerFromSets($mainFixture, $mainSets));
+        $this->assertFalse($validator->validate($mainFixture, [[6, 0], [0, 6], [8, 7]])['valid']);
+    }
+
+    public function test_stage_specific_presets_validate_and_main_set_count_follows_its_own_preset(): void
+    {
+        [$draw, $input] = $this->draft();
+        $bad = $input + ['main_score_format' => 'unknown'];
+        $this->postJson(route('draw.qualification.store', $draw), $bad)->assertUnprocessable();
+        $bad = $input + ['playoff_score_format' => 'unknown'];
+        $this->postJson(route('draw.qualification.store', $draw), $bad)->assertUnprocessable();
+        $this->assertDatabaseCount('draws', 1);
+        $this->assertDatabaseCount('fixtures', 0);
+        $input['score_format'] = TennisScoreFormat::BEST_OF_3_START_2_MATCH_TIEBREAK;
+        $input['main_score_format'] = TennisScoreFormat::ONE_FULL_SET;
+        $input['playoff_score_format'] = TennisScoreFormat::BEST_OF_3_MATCH_TIEBREAK;
+        $main = app(QualificationDrawService::class)->create($draw, $input);
+        $this->assertSame(3, $draw->fresh()->settings->num_sets);
+        $this->assertSame(1, $main->settings->num_sets);
+        $this->assertSame(3, $main->settings->numSetsForStage('MAIN'));
+        $this->get(route('draw.qualification.review', $main))->assertOk();
+    }
 }

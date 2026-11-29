@@ -47,6 +47,8 @@ final class QualificationDrawService
             'group_b' => 'required|array|size:2', 'group_b.*' => 'required|integer|distinct',
             'qualification_name' => 'required|string|max:150', 'main_name' => 'required|string|max:150',
             'score_format' => ['required', \Illuminate\Validation\Rule::in(TennisScoreFormat::keys())],
+            'main_score_format' => ['nullable', \Illuminate\Validation\Rule::in(TennisScoreFormat::keys())],
+            'playoff_score_format' => ['nullable', \Illuminate\Validation\Rule::in(TennisScoreFormat::keys())],
         ])->validate();
         return DB::transaction(function () use ($draw, $data) {
             Event::whereKey($draw->event_id)->lockForUpdate()->firstOrFail();
@@ -82,8 +84,12 @@ final class QualificationDrawService
             $settings = ['draw_format_id' => \App\Models\DrawFormats::where('name', 'Round Robin')->value('id'),
                 'score_format' => $data['score_format'], 'num_sets' => TennisScoreFormat::maxSets($data['score_format']), 'preset_key' => null];
             $draw->settings()->updateOrCreate(['draw_id' => $draw->id], $settings + ['workflow' => 'round_robin', 'boxes' => 1, 'playoff_config' => []]);
-            $main->settings()->create($settings + ['workflow' => 'round_robin_playoffs', 'boxes' => 2,
-                'playoff_score_format' => $data['score_format'], 'playoff_config' => [
+            $mainScoreFormat = $data['main_score_format'] ?? $data['score_format'];
+            $playoffScoreFormat = $data['playoff_score_format'] ?? $data['score_format'];
+            $mainSettings = array_replace($settings, ['score_format' => $mainScoreFormat,
+                'num_sets' => TennisScoreFormat::maxSets($mainScoreFormat)]);
+            $main->settings()->create($mainSettings + ['workflow' => 'round_robin_playoffs', 'boxes' => 2,
+                'playoff_score_format' => $playoffScoreFormat, 'playoff_config' => [
                     ['enabled' => true, 'name' => 'Positions 1–4', 'slug' => 'main', 'size' => 4, 'positions' => [1, 2]],
                     ['enabled' => true, 'name' => 'Positions 5–6', 'slug' => 'plate', 'size' => 2, 'positions' => [3]],
                 ]]);
