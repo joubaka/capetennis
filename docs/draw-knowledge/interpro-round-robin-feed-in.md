@@ -1,8 +1,16 @@
 # Interpro round robin and fixed feed-in
 
-The explicit **Interpro trials — round robin → feed-in** setup choice uses the
+The explicit **Interpro — round robin → feed-in** setup choice uses the
 shared individual draw workspace. It stores `round_robin_playoffs` with preset
 `interpro_rr_feed_in`; it does not convert existing draws automatically.
+
+This format is available to individual draws across event types, including
+optional challenge playoffs. Selection depends on the saved draw preset, not
+the event being classified as Interprovincial Trials. Event authorization,
+format reset, results and publication protections still apply. Selecting it
+does not change the event type or its registration, nomination or payment rules.
+The separate historical Interpro scoring-correction tool retains its own
+Trials-only scope.
 
 There must be four groups named A–D, each containing three or four players.
 Complete the full group programme and resolve tied finishing positions before
@@ -234,6 +242,16 @@ passes an explicit absence forward, allowing its next opponent to advance
 without inventing a played match. Generic bye inference must not interpret a
 pending feed-in source as an absent opponent.
 
+Canonical entry withdrawal routes selected Interpro draws through
+`InterproDrawWithdrawalService` across event types, preserving group-source
+membership and completed evidence instead of generic slot deletion. The
+topological resolver handles withdrawal losses when later feeders become known;
+ordinary events do not queue Trials refresh operations. A draw without a selected
+division requires exact registration membership and must preserve participation
+when that registration still has another nonwithdrawn entry in the same event.
+Apply the same ambiguity filter when resolving future matches, not only at the
+initial withdrawal. Exact-division draws remain scoped to that division.
+
 ## Current correction boundary
 
 Confirmed RR results, completed playoff results and carried targets/originals
@@ -253,7 +271,9 @@ event isolation, unpublication, result protection and explicit-reset safeguards.
 - `tests/Feature/Draw/InterproRoundRobinFormatTest.php` covers historical field
   sizes, stable topology, reviewed progression, carried outcomes/evidence counts,
   all 12 positions, schedule exclusion, score protection, publication and
-  withdrawal handling.
+  withdrawal handling. Non-Trials cases cover format selection with optional
+  challenges, append, scheduling, qualification, refresh, public routing and
+  canonical entry withdrawal, including categoryless shared-active identities.
 - Adjacent regressions: `RoundRobinProgressTest`,
   `AutomaticPlayoffPreparationTest`, `InterproDrawGenerationPreservationTest`.
 

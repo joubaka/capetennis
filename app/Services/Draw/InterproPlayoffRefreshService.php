@@ -52,7 +52,7 @@ final class InterproPlayoffRefreshService
 
     private function assertConfirmed(Draw $draw): void
     {
-        abort_unless($this->available($draw) && $draw->event?->isInterprovincialTrials() && !$draw->isTeamDraw(), 409,
+        abort_unless($this->available($draw) && !$draw->isTeamDraw(), 409,
             'Confirm the Interpro round-robin qualification before refreshing playoff names.');
         abort_if($draw->locked, 403, 'Unlock this draw before refreshing playoff names.');
         $fixtures = $draw->drawFixtures()->where('stage', '!=', 'RR')->with('fixtureResults')->get();

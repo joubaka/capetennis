@@ -16,9 +16,10 @@ class InterproRoundRobinFormatTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function context(array $sizes = [4, 4, 4, 4]): Draw
+    private function context(array $sizes = [4, 4, 4, 4], bool $trials = true): Draw
     {
-        $type = DB::table('eventtypes')->insertGetId(['name' => 'Fictional Interpro Trials', 'type' => EventType::INDIVIDUAL, 'code' => EventType::INTERPROVINCIAL_TRIALS_CODE]);
+        $type = DB::table('eventtypes')->insertGetId(['name' => $trials ? 'Fictional Interpro Trials' : 'Fictional Open Tournament',
+            'type' => EventType::INDIVIDUAL, 'code' => $trials ? EventType::INTERPROVINCIAL_TRIALS_CODE : 'fictional_open']);
         $event = Event::factory()->create(['eventType' => $type, 'start_date' => '2026-11-27', 'end_date' => '2026-11-29']);
         $category = CategoryEvent::factory()->create(['event_id' => $event->id]);
         $draw = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $category->id, 'published' => false, 'oop_published' => false, 'locked' => false]);
@@ -724,11 +725,182 @@ class InterproRoundRobinFormatTest extends TestCase
         $this->post(route('draw.setup.store', $draw), ['workflow' => InterproRoundRobinFormat::PRESET])->assertRedirect();
         $this->assertTrue(InterproRoundRobinFormat::selected($draw->fresh()));
         $this->assertSame(4, $draw->groups()->count());
-        $this->get(route('draw.setup.show', $draw))->assertOk()->assertSee('Interpro trials — round robin');
+        $this->get(route('draw.setup.show', $draw))->assertOk()->assertSee('Interpro — round robin');
         $other = Draw::factory()->create();
         $this->postJson(route('draw.setup.store', $other), ['workflow' => InterproRoundRobinFormat::PRESET])->assertForbidden();
         $draw->event->update(['eventType' => 6]);
+        $this->postJson(route('draw.setup.store', $draw), ['workflow' => InterproRoundRobinFormat::PRESET])->assertRedirect();
+    }
+
+    public function test_non_trials_individual_setup_exposes_and_saves_interpro_format_with_optional_challenges(): void
+    {
+        $draw = $this->context([3, 3, 3, 3], false);
+        $draw->drawFixtures()->delete();
+        $draw->groups()->delete();
+        $draw->settings()->delete();
+        $this->assertFalse($draw->fresh()->event->isInterprovincialTrials());
+        $this->get(route('draw.setup.show', $draw))->assertOk()->assertSee('Interpro — round robin')
+            ->assertSee('value="interpro_rr_feed_in"', false);
+        $this->post(route('draw.setup.store', $draw), ['workflow' => InterproRoundRobinFormat::PRESET,
+            'challenge_playoffs' => true, 'challenge_pairs' => [10, 2, 6]])->assertRedirect();
+        $this->assertTrue(InterproRoundRobinFormat::selected($draw->fresh()));
+        $this->assertSame([2, 6, 10], InterproRoundRobinFormat::challengePairs($draw->fresh()));
+        $this->assertSame(['A', 'B', 'C', 'D'], $draw->groups()->orderBy('name')->pluck('name')->all());
+        $this->assertSame('Interpro — round robin → feed-in', app(\App\Services\Draw\DrawWorkflow::class)->forDraw($draw->fresh())['format']);
+        $before = $draw->settings()->first()->getAttributes();
+        $draw->update(['team_category_id' => 1]);
         $this->postJson(route('draw.setup.store', $draw), ['workflow' => InterproRoundRobinFormat::PRESET])->assertUnprocessable();
+        $this->assertSame($before, $draw->settings()->first()->getAttributes());
+    }
+
+    public function test_non_trials_format_prepares_appends_challenges_schedules_and_refreshes_confirmed_playoffs(): void
+    {
+        $draw = $this->context([3, 3, 3, 3], false);
+        $this->assertCount(18, app(InterproRoundRobinFormat::class)->prepare($draw));
+        $revision = app(\App\Services\Draw\InterproChallengeSelectionService::class)->revision($draw->fresh());
+        $actor = auth()->user();
+        $this->actingAs(User::factory()->create())->postJson(route('draw.interpro-challenges.append', $draw),
+            ['challenge_pairs' => [2, 10], 'revision' => $revision])->assertForbidden();
+        $this->actingAs($actor);
+        $this->assertSame(18, $draw->drawFixtures()->where('stage', '!=', 'RR')->count());
+        $this->postJson(route('draw.interpro-challenges.append', $draw), ['challenge_pairs' => [2, 10], 'revision' => $revision])
+            ->assertOk()->assertJsonPath('appended', 2);
+        $this->get(route('backend.draw.roundrobin.show', $draw))->assertOk()->assertSee('Interpro challenge matches');
+        $venue = Venue::forceCreate(['name' => 'Fictional open tournament courts']);
+        $draw->event->venues()->attach($venue->id, ['num_courts' => 4]);
+        $draw->venues()->attach($venue->id, ['num_courts' => 4]);
+        $preview = app(EventVenueScheduleService::class)->preview($draw->event, ['draw_ids' => [$draw->id], 'venue_ids' => [$venue->id],
+            'start' => '2026-11-28 08:00', 'end' => '2026-11-28 22:00', 'duration' => 30, 'player_rest' => 15]);
+        $this->assertSame([], $preview['unscheduled']);
+        $this->assertCount(20, $preview['matches']);
+        $this->assertCount(2, collect($preview['matches'])->where('stage', 'CHALLENGE'));
+        $this->progress($draw);
+        $this->score($draw, 2001);
+        $this->score($draw, 2002);
+        $final = $this->fixture($draw, 2003);
+        $expected = $final->registration2_id;
+        $final->update(['registration2_id' => null]);
+        $before = $draw->drawFixtures()->orderBy('id')->pluck('id')->all();
+        $sets = DB::table('fixture_results')->count();
+        $this->progress($draw);
+        $this->assertSame($expected, $final->fresh()->registration2_id);
+        $this->assertSame($before, $draw->drawFixtures()->orderBy('id')->pluck('id')->all());
+        $this->assertSame($sets, DB::table('fixture_results')->count());
+        $draw->event->update(['published' => true]);
+        $draw->update(['published' => true]);
+        auth()->logout();
+        $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->assertSee('Interpro — fixed feed-in');
+        $this->get(route('frontend.fixtures.index', $draw))->assertOk()->assertViewIs('frontend.roundrobin.show');
+    }
+
+    public function test_non_trials_format_still_rejects_wrong_group_sizes_and_team_topology(): void
+    {
+        $draw = $this->context([3, 3, 3, 2], false);
+        foreach ([false, true] as $team) {
+            if ($team) $draw->update(['team_category_id' => 1]);
+            foreach (['prepare', 'assertGroupsReady'] as $method) {
+                try {
+                    app(InterproRoundRobinFormat::class)->$method($draw->fresh());
+                    $this->fail('Invalid Interpro field was accepted.');
+                } catch (HttpException $error) {
+                    $this->assertSame(422, $error->getStatusCode());
+                }
+            }
+            $this->assertSame(0, $draw->drawFixtures()->where('stage', '!=', 'RR')->count());
+        }
+    }
+
+    public function test_non_trials_withdrawal_preserves_qualifiers_and_played_history_and_resolves_later_feeders(): void
+    {
+        \Illuminate\Support\Facades\Event::fake([\App\Domain\Entries\Events\EntryWithdrawn::class]);
+        $draw = $this->context([3, 3, 3, 3], false);
+        app(InterproRoundRobinFormat::class)->prepare($draw);
+        $this->progress($draw);
+        $this->score($draw, 2001);
+        $played = $this->fixture($draw, 2001);
+        $registration = $played->registration1_id;
+        $entry = CategoryEventRegistration::where('category_event_id', $draw->category_event_id)->where('registration_id', $registration)->firstOrFail();
+        $draw->registrations()->attach($registration);
+        $ordinary = Draw::factory()->create(['event_id' => $draw->event_id, 'category_event_id' => $draw->category_event_id]);
+        $ordinaryGroup = $ordinary->groups()->create(['name' => 'A']);
+        $ordinaryGroup->registrations()->attach($registration);
+        $ordinaryMatch = Fixture::factory()->create(['draw_id' => $ordinary->id, 'stage' => 'RR', 'registration1_id' => $registration,
+            'registration2_id' => $played->registration2_id, 'winner_registration' => null, 'match_status' => 0]);
+        $foreign = Draw::factory()->create(['event_id' => $draw->event_id,
+            'category_event_id' => CategoryEvent::factory()->create(['event_id' => $draw->event_id])->id]);
+        $foreignMatch = Fixture::factory()->create(['draw_id' => $foreign->id, 'registration1_id' => $registration,
+            'registration2_id' => $played->registration2_id, 'winner_registration' => null, 'match_status' => 0]);
+        $before = $played->getAttributes();
+        $sets = $played->fixtureResults()->get()->toJson();
+        $ids = $draw->drawFixtures()->orderBy('id')->pluck('id')->all();
+        app(\App\Domain\Entries\Services\EntryService::class)->withdrawEntryAsAdmin($entry, auth()->user());
+        $this->assertSame('withdrawn', $entry->fresh()->status);
+        $this->assertSame($before, $played->fresh()->getAttributes());
+        $this->assertSame($sets, $played->fixtureResults()->get()->toJson());
+        $this->assertSame(12, DB::table('draw_group_registrations')->whereIn('draw_group_id', $draw->groups()->pluck('id'))->count());
+        $this->assertFalse($draw->registrations()->whereKey($registration)->exists());
+        $this->assertNull($ordinaryMatch->fresh()->registration1_id);
+        $this->assertSame(0, $ordinaryGroup->groupRegistrations()->count());
+        $this->assertSame($registration, $foreignMatch->fresh()->registration1_id);
+        $this->score($draw, 2002);
+        $final = $this->fixture($draw, 2003);
+        $this->assertSame(3, (int) $final->match_status);
+        $this->assertSame((int) $final->registration2_id, (int) $final->winner_registration);
+        $this->assertSame(0, $final->fixtureResults()->count());
+        $this->assertSame($ids, $draw->drawFixtures()->orderBy('id')->pluck('id')->all());
+        $this->progress($draw);
+        $this->assertSame(12, DB::table('draw_group_registrations')->whereIn('draw_group_id', $draw->groups()->pluck('id'))->count());
+    }
+
+    public function test_non_trials_category_unspecified_draw_withdrawal_uses_exact_group_membership(): void
+    {
+        \Illuminate\Support\Facades\Event::fake([\App\Domain\Entries\Events\EntryWithdrawn::class]);
+        $draw = $this->context([3, 3, 3, 3], false);
+        $entry = CategoryEventRegistration::where('category_event_id', $draw->category_event_id)->firstOrFail();
+        $draw->update(['category_event_id' => null]);
+        $match = $draw->drawFixtures()->where('registration1_id', $entry->registration_id)->firstOrFail();
+        $match->fixtureResults()->delete();
+        $match->update(['match_status' => 0, 'winner_registration' => null]);
+        $foreignCategory = CategoryEvent::factory()->create(['event_id' => $draw->event_id]);
+        $foreign = Draw::factory()->create(['event_id' => $draw->event_id, 'category_event_id' => $foreignCategory->id]);
+        $foreign->settings()->create(['workflow' => 'round_robin_playoffs', 'preset_key' => InterproRoundRobinFormat::PRESET,
+            'playoff_config' => InterproRoundRobinFormat::configuration()]);
+        $foreignMatch = Fixture::factory()->create(['draw_id' => $foreign->id, 'registration1_id' => $entry->registration_id,
+            'registration2_id' => $match->registration2_id, 'match_status' => 0, 'winner_registration' => null]);
+        app(\App\Domain\Entries\Services\EntryService::class)->withdrawEntryAsAdmin($entry, auth()->user());
+        $this->assertSame(3, (int) $match->fresh()->match_status);
+        $this->assertSame($match->registration2_id, $match->fresh()->winner_registration);
+        $this->assertSame(12, DB::table('draw_group_registrations')->whereIn('draw_group_id', $draw->groups()->pluck('id'))->count());
+        $this->assertSame(0, (int) $foreignMatch->fresh()->match_status);
+        $this->assertSame($entry->registration_id, $foreignMatch->fresh()->registration1_id);
+    }
+
+    public function test_category_unspecified_draw_keeps_identity_with_an_active_entry_in_another_category(): void
+    {
+        \Illuminate\Support\Facades\Event::fake([\App\Domain\Entries\Events\EntryWithdrawn::class]);
+        $draw = $this->context([3, 3, 3, 3], false);
+        app(InterproRoundRobinFormat::class)->prepare($draw);
+        $this->progress($draw);
+        $registration = $this->fixture($draw, 2001)->registration1_id;
+        $entry = CategoryEventRegistration::where('category_event_id', $draw->category_event_id)->where('registration_id', $registration)->firstOrFail();
+        $activeCategory = CategoryEvent::factory()->create(['event_id' => $draw->event_id]);
+        $active = CategoryEventRegistration::factory()->create(['category_event_id' => $activeCategory->id,
+            'registration_id' => $registration, 'payment_status_id' => 1, 'status' => 'active']);
+        $draw->update(['category_event_id' => null]);
+        $draw->registrations()->attach($registration);
+        $before = $draw->drawFixtures()->orderBy('id')->get()->toJson();
+        app(\App\Domain\Entries\Services\EntryService::class)->withdrawEntryAsAdmin($entry, auth()->user());
+        $this->assertSame('withdrawn', $entry->fresh()->status);
+        $this->assertSame('active', $active->fresh()->status);
+        $this->assertSame($before, $draw->drawFixtures()->orderBy('id')->get()->toJson());
+        $this->assertTrue($draw->registrations()->whereKey($registration)->exists());
+        $this->assertFalse(app(\App\Services\Draw\InterproDrawWithdrawalService::class)->withdrawnIds($draw->fresh())->contains($registration));
+        $this->score($draw, 2001);
+        $this->score($draw, 2002);
+        $final = $this->fixture($draw, 2003);
+        $this->assertSame($registration, $final->registration1_id);
+        $this->assertSame(0, (int) $final->match_status);
+        $this->assertNull($final->winner_registration);
     }
 
     public function test_withdrawal_preserves_a_played_playoff_result_and_resolves_future_unplayed_matches(): void

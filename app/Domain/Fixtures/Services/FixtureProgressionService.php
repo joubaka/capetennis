@@ -210,6 +210,9 @@ final class FixtureProgressionService
      */
     private function childSlot(Fixture $fixture, string $parentField): int
     {
+        $explicitSlot = (int) $fixture->getAttribute($parentField === 'parent_fixture_id' ? 'feeder_slot' : 'loser_feeder_slot');
+        if (in_array($explicitSlot, [1, 2], true)) return $explicitSlot;
+
         $parentId = $fixture->{$parentField};
 
         $siblings = Fixture::where($parentField, $parentId)

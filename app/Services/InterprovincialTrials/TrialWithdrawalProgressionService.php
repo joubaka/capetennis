@@ -11,10 +11,16 @@ class TrialWithdrawalProgressionService
         $category = $entry->categoryEvent;
         foreach (Draw::where('event_id', $category->event_id)->where(fn ($query) => $query->where('category_event_id', $category->id)
             ->orWhere(fn ($query) => $query->whereNull('category_event_id')->whereHas('settings', fn ($settings) => $settings
-                ->where('preset_key', \App\Services\Draw\InterproRoundRobinFormat::PRESET))))->get() as $draw) {
+                ->where('preset_key', \App\Services\Draw\InterproRoundRobinFormat::PRESET))
+                ->whereHas('groups.groupRegistrations', fn ($members) => $members->where('registration_id', $entry->registration_id))))->get() as $draw) {
+            if ($draw->category_event_id === null && !app(\App\Services\Draw\InterproDrawWithdrawalService::class)->canUseUncategorisedDraw($entry)) continue;
             $flexible = FlexibleMonradDraw::where('draw_id', $draw->id)->whereNotNull('graph')->first();
             if ($flexible) {
                 app(\App\Services\Draw\FlexibleMonradService::class)->reconcileWithdrawals($draw, $flexible->revision);
+                continue;
+            }
+            if (\App\Services\Draw\InterproRoundRobinFormat::selected($draw)) {
+                app(\App\Services\Draw\InterproDrawWithdrawalService::class)->resolve($draw, $entry);
                 continue;
             }
             // Keep completed history and award each remaining reachable match as a loss.

@@ -116,7 +116,7 @@ final class DrawWorkflow
         if ($draw->event->hasRecordedResults()) $blockers[] = 'Results have been recorded in this event. Competition format and group rules cannot be changed.';
         return compact('steps', 'next', 'blockers', 'generated', 'playersReady', 'scheduled', 'results', 'workspace', 'resultsComplete') + [
             'context' => $context,
-            'format' => InterproRoundRobinFormat::selected($draw) ? 'Interpro trials — round robin → feed-in' : (\App\Http\Controllers\Backend\DrawSetupController::OPTIONS[$draw->settings?->workflow][0] ?? 'Choose a format'),
+            'format' => InterproRoundRobinFormat::selected($draw) ? \App\Http\Controllers\Backend\DrawSetupController::OPTIONS[InterproRoundRobinFormat::PRESET][0] : (\App\Http\Controllers\Backend\DrawSetupController::OPTIONS[$draw->settings?->workflow][0] ?? 'Choose a format'),
             'matches' => $fixtures->count(),
         ];
     }

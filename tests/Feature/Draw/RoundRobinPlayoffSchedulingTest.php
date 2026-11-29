@@ -91,6 +91,38 @@ class RoundRobinPlayoffSchedulingTest extends TestCase
         $this->assertSame(0, $draw->drawFixtures()->where('stage', '!=', 'RR')->whereNotNull('registration1_id')->count());
     }
 
+    public function test_bye_plate_schedules_only_its_real_final_after_group_feeders(): void
+    {
+        [$event, $draw, $venue] = $this->scenario();
+        foreach ($draw->groups()->with('groupRegistrations')->get() as $group) {
+            $removed = $group->groupRegistrations->last()->registration_id;
+            $group->registrations()->detach($removed);
+            $draw->drawFixtures()->where('stage', 'RR')->where(fn ($query) => $query
+                ->where('registration1_id', $removed)->orWhere('registration2_id', $removed))->delete();
+        }
+        $this->post(route('backend.event-venue-schedule.prepare-playoffs', $event), ['draw_ids' => [$draw->id]])->assertRedirect();
+        $this->assertSame(11, $draw->drawFixtures()->count());
+        $service = app(EventVenueScheduleService::class);
+        $rounds = $service->availableDrawRounds(collect([$draw->fresh()]), true)[$draw->id];
+        $options = ['day_batch' => true, 'full_day_scope' => '2026-10-30', 'start' => '2026-10-30 08:00', 'end' => '2026-10-30 22:00',
+            'draw_ids' => [$draw->id], 'draw_order' => [$draw->id], 'draw_order_mode' => 'mixed',
+            'draw_rounds' => [['draw_id' => $draw->id, 'rounds' => $rounds]],
+            'selected_fixture_keys' => $draw->drawFixtures()->pluck('id')->map(fn ($id) => 'individual:'.$id)->all(),
+            'venue_ids' => [$venue->id], 'day_court_labels' => [$venue->id => ['1', '2', '3', '4']],
+            'duration' => 30, 'player_rest' => 15, 'court_gap' => 0];
+        $preview = $service->preview($event, $options);
+        $this->assertSame([], $preview['unscheduled']);
+        $this->assertCount(11, $preview['matches']);
+        $matches = collect($preview['matches']);
+        $plate = $matches->where('stage', 'PLATE')->sole();
+        $this->assertStringContainsString('#3', implode(' ', $plate['participants']));
+        $this->assertStringNotContainsString('#4', implode(' ', $plate['participants']));
+        $this->assertGreaterThanOrEqual(Carbon::parse($matches->where('stage', 'RR')->max('scheduled_at'))->addMinutes(45)->toDateTimeString(), $plate['scheduled_at']);
+        $service->apply($event, $options, $preview['revision']);
+        $this->assertDatabaseCount('order_of_plays', 11);
+        $this->assertNull($draw->drawFixtures()->where('stage', 'PLATE')->sole()->winner_registration);
+    }
+
     public function test_preparation_rejects_foreign_draws_and_unauthorized_actor_and_protected_draws(): void
     {
         [$event, $draw] = $this->scenario();

@@ -491,7 +491,15 @@ class EntryService
 
         $drawIds = DB::table('draws')
             ->where('event_id', $categoryEvent->event_id)
-            ->where('category_event_id', $categoryEvent->id)
+            ->where(function ($query) use ($categoryEvent, $registrationId, $entry) {
+                $query->where('category_event_id', $categoryEvent->id)
+                    ->when(app(\App\Services\Draw\InterproDrawWithdrawalService::class)->canUseUncategorisedDraw($entry), fn ($query) => $query
+                    ->orWhereIn('id', \App\Models\Draw::where('event_id', $categoryEvent->event_id)->whereNull('category_event_id')
+                        ->whereHas('settings', fn ($settings) => $settings->where('workflow', 'round_robin_playoffs')
+                            ->where('preset_key', \App\Services\Draw\InterproRoundRobinFormat::PRESET))
+                        ->whereHas('groups.groupRegistrations', fn ($members) => $members->where('registration_id', $registrationId))
+                        ->select('id')));
+            })
             ->pluck('id');
 
         if ($drawIds->isEmpty()) {
@@ -502,6 +510,14 @@ class EntryService
             app(\App\Services\InterprovincialTrials\TrialWithdrawalProgressionService::class)->resolve($entry);
             return;
         }
+
+        $interproDraws = \App\Models\Draw::whereIn('id', $drawIds)->whereHas('settings', fn ($settings) => $settings
+            ->where('workflow', 'round_robin_playoffs')->where('preset_key', \App\Services\Draw\InterproRoundRobinFormat::PRESET))->get();
+        foreach ($interproDraws as $interproDraw) {
+            app(\App\Services\Draw\InterproDrawWithdrawalService::class)->resolve($interproDraw, $entry);
+        }
+        $drawIds = $drawIds->diff($interproDraws->modelKeys())->values();
+        if ($drawIds->isEmpty()) return;
 
         $participationIds = app(\App\Services\Draw\AlternateReplacementService::class)
             ->withdrawalIdentities($drawIds, collect([$registrationId]));

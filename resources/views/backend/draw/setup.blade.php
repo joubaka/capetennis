@@ -58,7 +58,6 @@
       <legend class="visually-hidden">Draw format</legend>
       <div class="row g-3 mb-4">
         @foreach($options as $value => [$label, $description])
-          @continue($value === 'interpro_rr_feed_in' && !$draw->event?->isInterprovincialTrials())
           <div class="col-12 col-md-6">
             <label class="card h-100 p-4 d-flex flex-row gap-3" style="cursor:pointer">
               <input type="radio" name="workflow" value="{{ $value }}" class="form-check-input flex-shrink-0" required
@@ -116,7 +115,7 @@
         <input type="hidden" name="challenge_playoffs" value="0">
         <input type="checkbox" class="form-check-input ms-0 me-2" name="challenge_playoffs" value="1" id="challenge-playoffs"
           @checked(old('challenge_playoffs', $draw->settings?->playoff_config['challenge_playoffs'] ?? false))>
-        <span class="form-check-label"><strong>Optional challenge play-offs (Feed-in Monrad or Interpro trials)</strong><br>
+        <span class="form-check-label"><strong>Optional challenge play-offs (Feed-in Monrad or Interpro)</strong><br>
           After every base match is complete, base positions 2 v 3, 4 v 5, 6 v 7 and so on may play once more.
           Players who already played each other in this draw skip the challenge and keep their base positions.
           The winner takes the higher position; first and the last unpaired position stay unchanged.</span>

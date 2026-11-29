@@ -144,6 +144,30 @@ class RoundRobinProgressTest extends TestCase
         ]);
     }
 
+    public function test_prepared_plate_byes_resolve_directly_to_final_without_results_or_duplicate_matches(): void
+    {
+        [$draw, $category] = $this->draw([
+            ['slug' => 'MAIN', 'name' => 'Main', 'enabled' => true, 'size' => 4, 'positions' => [1, 2]],
+            ['slug' => 'PLATE', 'name' => 'Plate', 'enabled' => true, 'size' => 4, 'positions' => [3, 4]],
+        ], false);
+        $a = $this->entrants($category, 3);
+        $b = $this->entrants($category, 3);
+        $this->completeGroup($draw, 'A', $a);
+        $this->completeGroup($draw, 'B', $b);
+        $this->assertSame(5, app(\App\Http\Controllers\Backend\RoundRobinController::class)->prepareSchedulePlayoffs($draw));
+        $before = $draw->drawFixtures()->orderBy('id')->pluck('id')->all();
+        $resultCount = FixtureResult::count();
+        $plate = $draw->drawFixtures()->where('stage', 'PLATE')->sole();
+        $this->progress($draw)->assertOk();
+        $this->assertSame($a[2]->id, $plate->fresh()->registration1_id);
+        $this->assertSame($b[2]->id, $plate->fresh()->registration2_id);
+        $this->assertNull($plate->fresh()->winner_registration);
+        $this->assertSame($resultCount, FixtureResult::count());
+        $this->progress($draw)->assertOk();
+        $this->assertSame($before, $draw->drawFixtures()->orderBy('id')->pluck('id')->all());
+        $this->assertSame(1, $draw->drawFixtures()->where('stage', 'PLATE')->count());
+    }
+
     public function test_progress_requires_every_round_robin_result(): void
     {
         [$draw] = $this->draw([[

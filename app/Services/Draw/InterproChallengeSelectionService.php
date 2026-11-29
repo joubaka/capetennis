@@ -32,7 +32,7 @@ final class InterproChallengeSelectionService
             $current=Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
             abort_unless((int)$current->event_id === (int)$draw->event_id,409,'The draw changed. Reload its settings.');
             $current->settings()->lockForUpdate()->firstOrFail();
-            abort_unless(InterproRoundRobinFormat::selected($current) && $current->event?->isInterprovincialTrials()
+            abort_unless(InterproRoundRobinFormat::selected($current)
                 && !$current->isTeamDraw(),422,'Choose an individual Interpro feed-in draw.');
             abort_if($current->locked,403,'Unlock the draw before adding challenges.');
             $config=$current->settings->playoff_config;

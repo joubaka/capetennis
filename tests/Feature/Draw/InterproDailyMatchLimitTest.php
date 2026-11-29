@@ -6,6 +6,7 @@ use App\Models\{Draw, Event, EventType, Fixture, OrderOfPlay, Player, Registrati
 use App\Services\Draw\InterproRoundRobinFormat;
 use App\Services\Scheduling\{DailyMatchLimit, InterproDailyMatchGraph};
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class InterproDailyMatchLimitTest extends TestCase
@@ -56,6 +57,20 @@ class InterproDailyMatchLimitTest extends TestCase
         }
         $this->assertSame(0, OrderOfPlay::count());
         $this->assertFalse((bool) $draw->fresh()->oop_published);
+    }
+
+    public function test_non_trials_selected_interpro_format_keeps_conditional_daily_limit_protection(): void
+    {
+        [$event, $draw] = $this->context();
+        $type = DB::table('eventtypes')->insertGetId(['name' => 'Fictional Open Event', 'type' => EventType::INDIVIDUAL, 'code' => 'fictional_open']);
+        $event->update(['eventType' => $type]);
+        $this->assertFalse($event->fresh()->isInterprovincialTrials());
+        $limit = DailyMatchLimit::load($event->fresh());
+        $fixtures = $this->reserveBase($limit, $draw->fresh());
+        foreach ([3009, 3011] as $number) {
+            $this->assertStringContainsString('Maximum 3 matches', $limit->error('individual:'.$fixtures[$number]->id, '2026-11-28'));
+        }
+        $this->assertSame(0, OrderOfPlay::count());
     }
 
     public function test_round_robin_appearances_and_other_registration_for_same_profile_are_added_to_playoff_path(): void

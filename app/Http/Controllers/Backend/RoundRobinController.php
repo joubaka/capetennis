@@ -1140,16 +1140,16 @@ class RoundRobinController extends Controller
           throw new \InvalidArgumentException('Complete the playoff positions and bracket sizes in draw setup first.');
         }
         foreach ($positions as $position) foreach ($draw->groups as $group) {
-          if ((int) $position < 1 || $group->groupRegistrations->count() < (int) $position) {
-            throw new \InvalidArgumentException('Prepare playoff brackets with byes from the draw workspace first.');
-          }
+          if ((int) $position < 1) throw new \InvalidArgumentException('Choose positive playoff group positions.');
           $sourceKey = $group->id.':'.(int) $position;
           if (isset($usedSources[$sourceKey])) throw new \InvalidArgumentException('A group position may qualify for only one playoff stage.');
           $usedSources[$sourceKey] = true;
-          $sources[$group->name.$position] = ['group_id' => $group->id, 'position' => (int) $position];
+          $sources[$group->name.$position] = $group->groupRegistrations->count() >= (int) $position
+            ? ['group_id' => $group->id, 'position' => (int) $position] : null;
         }
       }
       $this->generateDynamicPlayoffFixtures($draw, $config, $sources, true);
+      app(\App\Services\Draw\RoundRobinPlayoffByePreparation::class)->collapse($draw);
       $count = $draw->drawFixtures()->where('stage', '!=', 'RR')->count();
       DrawAuditLog::record($draw->id, 'bracket_prepared_for_schedule', null, ['fixture_count' => $count]);
       return $count;

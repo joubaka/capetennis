@@ -14,7 +14,7 @@ class DrawSetupController extends Controller
     public const OPTIONS = [
         'round_robin' => ['Round robin only', 'Everyone plays within their group. Final standings decide the result; there are no playoffs.'],
         'round_robin_playoffs' => ['Round robin → playoffs', 'Build groups first, then choose how players advance to playoffs.'],
-        'interpro_rr_feed_in' => ['Interpro trials — round robin → feed-in', 'Four groups of three or four. Fourth place finishes; group winners contest the title. Crossovers and feed-ins decide positions 3–12. First result stands when players meet again.'],
+        'interpro_rr_feed_in' => ['Interpro — round robin → feed-in', 'Four groups of three or four. Fourth place finishes; group winners contest the title. Crossovers and feed-ins decide positions 3–12. First result stands when players meet again.'],
         'round_robin_round_robin' => ['Round robin → round robin', 'Play in groups, then choose equal-position groups, top-four and lower-four round robins, or top-four playoffs with one lower round robin.'],
         'playoffs' => ['Knockout — Playoffs only', 'Winners advance; losing players are eliminated. No placement matches.'],
         'monrad' => ['Play for every position — Monrad only', 'Winners and losers continue for finishing positions. With eight players, play out positions 1–8.'],
@@ -66,7 +66,7 @@ class DrawSetupController extends Controller
         ]);
         $trials = $data['workflow'] === \App\Services\Draw\InterproRoundRobinFormat::PRESET;
         if ($trials) {
-            abort_unless($draw->event?->isInterprovincialTrials(), 422, 'This format is available for Interprovincial Trials only.');
+            abort_if($draw->isTeamDraw(), 422, 'Use an individual draw for the Interpro round-robin feed-in format.');
             $data['workflow'] = 'round_robin_playoffs';
             $data['groups'] = 4;
         }

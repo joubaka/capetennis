@@ -7,7 +7,7 @@ use App\Services\IndividualMatchOutcomeService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/** Fixed four-group trials playoff. Repeated playoff pairings reference the first playoff result. */
+/** Fixed four-group individual playoff. Repeated pairings reference the first playoff result. */
 final class InterproRoundRobinFormat
 {
     public const PRESET = 'interpro_rr_feed_in';
@@ -20,7 +20,7 @@ final class InterproRoundRobinFormat
 
     public static function configuration(): array
     {
-        return [['name' => 'Interpro trials — first result stands', 'slug' => 'MAIN',
+        return [['name' => 'Interpro — first result stands', 'slug' => 'MAIN',
             'size' => 4, 'positions' => [1], 'enabled' => true, 'trials_carries' => []]];
     }
 
@@ -62,9 +62,9 @@ final class InterproRoundRobinFormat
             $draw = Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
             if (!self::selected($draw) || $draw->locked) return collect();
             $groups = $draw->groups()->withCount('groupRegistrations')->orderBy('name')->get();
-            abort_unless($draw->event?->isInterprovincialTrials() && $groups->pluck('name')->all() === ['A', 'B', 'C', 'D']
+            abort_unless(!$draw->isTeamDraw() && $groups->pluck('name')->all() === ['A', 'B', 'C', 'D']
                 && $groups->every(fn ($group) => $group->group_registrations_count >= 3 && $group->group_registrations_count <= 4),
-                422, 'Interpro trials require four groups A–D with three or four players each.');
+                422, 'The individual Interpro format requires four groups A–D with three or four players each.');
             $existing = $draw->drawFixtures()->where('stage', '!=', 'RR')->get();
             if ($existing->isNotEmpty()) {
                 abort_unless($existing->count() === count(self::template($draw))
@@ -119,6 +119,7 @@ final class InterproRoundRobinFormat
             // Group results determine qualification only; carries start in the playoff bracket.
             $earlier = collect();
             $outcomes = app(IndividualMatchOutcomeService::class);
+            $withdrawn = app(InterproDrawWithdrawalService::class)->withdrawnIds($draw);
             foreach (self::template($draw) as $number => $definition) {
                 $fixture = $byNumber[$number];
                 $absent = [];
@@ -192,6 +193,18 @@ final class InterproRoundRobinFormat
                         $fixture->setRelation('draw', $draw);
                         $draw->settings->playoff_config = $config;
                     }
+                }
+                if ($fixture->registration1_id && $fixture->registration2_id
+                    && in_array((int) $fixture->match_status, [0, 2], true)
+                    && !$fixture->winner_registration && !$outcomes->winner($fixture) && !self::noMatchRequired($fixture)
+                    && ($withdrawn->contains((int) $fixture->registration1_id) || $withdrawn->contains((int) $fixture->registration2_id))) {
+                    $firstOut = $withdrawn->contains((int) $fixture->registration1_id);
+                    $secondOut = $withdrawn->contains((int) $fixture->registration2_id);
+                    $fixture->winner_registration = $firstOut && $secondOut ? null
+                        : ($firstOut ? $fixture->registration2_id : $fixture->registration1_id);
+                    $fixture->match_status = $firstOut && $secondOut ? 5 : 3;
+                    DrawAuditLog::record($draw->id, $draw->event->isInterprovincialTrials() ? 'trials_withdrawal_loss' : 'interpro_withdrawal_loss',
+                        $fixture->id, ['registration_id' => $firstOut ? $fixture->registration1_id : $fixture->registration2_id]);
                 }
                 if ($fixture->isDirty()) $fixture->save();
                 $earlier->push($fixture);
@@ -373,9 +386,9 @@ final class InterproRoundRobinFormat
     public function assertGroupsReady(Draw $draw, ?array $standings = null): void
     {
         $groups = $draw->groups()->with('groupRegistrations')->orderBy('name')->get();
-        abort_unless($draw->event?->isInterprovincialTrials() && $groups->pluck('name')->all() === ['A', 'B', 'C', 'D']
+        abort_unless(self::selected($draw) && !$draw->isTeamDraw() && $groups->pluck('name')->all() === ['A', 'B', 'C', 'D']
             && $groups->every(fn ($group) => $group->groupRegistrations->count() >= 3 && $group->groupRegistrations->count() <= 4),
-            422, 'Interpro trials require four groups A–D with three or four players each.');
+            422, 'The individual Interpro format requires four groups A–D with three or four players each.');
         $ids = $groups->flatMap(fn ($group) => $group->groupRegistrations->pluck('registration_id'));
         abort_unless($ids->count() === $ids->unique()->count(), 422, 'A trial player may belong to only one group.');
         $standings ??= app(\App\Domain\Draws\Services\StandingsService::class)->forDraw($draw);

@@ -2,6 +2,19 @@
   "version": 1,
   "repairs": [
     {
+      "id": "RK-087",
+      "title": "Round-robin playoff settings cannot save a bracket requiring byes",
+      "scope": "Generic individual round-robin playoff preparation and eligible unbooked placeholder replacement; not existing protected graphs or Interpro templates.",
+      "symptoms": "Saving playoff settings reports Prepare playoff brackets with byes from the draw workspace first when selected finishing positions exceed a group's membership.",
+      "cause": "Automatic preparation required every selected group position to exist, so replacing earlier placeholders rolled back otherwise valid bye-based settings.",
+      "fix": "Keep missing positions as vacant inputs while retaining actual unresolved group-source tuples. After generating a new placeholder graph, collapse bye paths through RoundRobinPlayoffByePreparation, retain only real contests and remove impossible loser routes. Carry sources and explicit winner/loser feeder slots into retained matches; canonical progression honors those slots. Preserve configuration validation, transaction rollback and existing player, result, booking and publication protections. See DK-06.",
+      "verification": "Local isolated SQLite preparation, progression, engine parity, shared progression and scheduling checks passed 79 tests with 481 assertions. The expanded scheduling and repair-library checks passed 9 tests with 733 assertions. Coverage includes two-groups-of-three settings replacement, unchanged RR identities, pending qualifiers, retries, sparse brackets, uneven-group advance/rollback and exactly eleven real saved bookings for six players. Test evidence does not establish deployment or a live settings save.",
+      "limits": "Guide only. Collapse only newly generated unresolved placeholders through canonical preparation; never apply this to populated, scored, booked or published historical fixtures. No live settings, scheduling, publication or deployment authority is granted.",
+      "assistant_action": "guide_only",
+      "sources": ["app/Http/Controllers/Backend/RoundRobinController.php", "app/Services/Draw/RoundRobinPlayoffByePreparation.php", "app/Services/Draw/AutomaticPlayoffPreparationService.php", "app/Domain/Fixtures/Services/FixtureProgressionService.php", "docs/draw-knowledge/catalogue.md"],
+      "tests": ["tests/Feature/Draw/AutomaticPlayoffPreparationTest.php", "tests/Feature/Draw/RoundRobinProgressTest.php", "tests/Feature/Draw/RoundRobinPlayoffSchedulingTest.php", "tests/Unit/Assistant/AssistantRepairLibraryTest.php"]
+    },
+    {
       "id": "RK-086",
       "title": "Known Interpro challenge participants remain blank behind unrelated finals",
       "scope": "Selected four-group Interpro fixed feed-in challenges and their shared read-only bracket/final-position projection.",

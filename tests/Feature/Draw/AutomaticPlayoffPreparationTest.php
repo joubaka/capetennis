@@ -13,13 +13,14 @@ class AutomaticPlayoffPreparationTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function scenario(bool $configured = true): Draw
+    private function scenario(bool $configured = true, array $groupSizes = [2, 2, 2, 2]): Draw
     {
         $event = Event::factory()->create(['eventType' => 6]);
         $draw = Draw::factory()->create(['event_id' => $event->id, 'locked' => false, 'published' => false, 'oop_published' => false]);
-        foreach (['A', 'B', 'C', 'D'] as $index => $name) {
+        foreach ($groupSizes as $index => $size) {
+            $name = chr(65 + $index);
             $group = $draw->groups()->create(['name' => $name]);
-            $registrations = Registration::factory()->count(2)->create();
+            $registrations = Registration::factory()->count($size)->create();
             $group->registrations()->sync($registrations->modelKeys());
             foreach ($registrations as $registration) $draw->registrations()->attach($registration->id, ['box_number' => $index + 1]);
         }
@@ -37,6 +38,103 @@ class AutomaticPlayoffPreparationTest extends TestCase
             ['slug' => 'MAIN', 'name' => 'Main', 'size' => 4, 'positions' => [1], 'enabled' => true],
             ['slug' => 'PLATE', 'name' => 'Plate', 'size' => 4, 'positions' => [2], 'enabled' => true],
         ];
+    }
+
+    public function test_settings_save_replaces_old_final_with_main_and_bye_plate_without_phantom_matches(): void
+    {
+        $draw = $this->scenario(false, [3, 3]);
+        $draw->settings()->update(['playoff_config' => [
+            ['slug' => 'MAIN', 'name' => 'Championship', 'size' => 2, 'positions' => [1], 'enabled' => true],
+        ]]);
+        $this->postJson(route('admin.draws.generateRoundRobin', $draw))->assertOk();
+        $rr = $draw->drawFixtures()->where('stage', 'RR')->pluck('id')->all();
+        $old = $draw->drawFixtures()->where('stage', '!=', 'RR')->pluck('id')->all();
+        $config = [
+            ['slug' => 'MAIN', 'name' => 'Main Draw (1-4)', 'size' => 4, 'positions' => [1, 2], 'enabled' => true],
+            ['slug' => 'PLATE', 'name' => 'Plate (5-8)', 'size' => 4, 'positions' => [3, 4], 'enabled' => true],
+        ];
+        $this->postJson(route('backend.draw.update-settings', $draw), ['playoff_config' => $config,
+            'score_format' => 'best_of_3_start_2_match_tiebreak', 'playoff_score_format' => 'best_of_3_match_tiebreak'])->assertOk();
+        $this->assertEquals($config, $draw->settings()->first()->playoff_config);
+        $this->assertSame($rr, $draw->drawFixtures()->where('stage', 'RR')->pluck('id')->all());
+        $this->assertSame(0, $draw->drawFixtures()->whereIn('id', $old)->count());
+        $this->assertSame(4, $draw->drawFixtures()->where('stage', 'MAIN')->count());
+        $plate = $draw->drawFixtures()->where('stage', 'PLATE')->sole();
+        $this->assertSame(2, (int) $plate->round);
+        foreach ([1, 2] as $slot) {
+            $this->assertSame(3, (int) $plate->getAttribute("registration{$slot}_source_position"));
+            $this->assertNotNull($plate->getAttribute("registration{$slot}_source_group_id"));
+            $this->assertNull($plate->getAttribute("registration{$slot}_id"));
+        }
+        $this->assertNull($plate->winner_registration);
+        $this->assertDatabaseCount('fixture_results', 0);
+        $this->assertDatabaseCount('order_of_plays', 0);
+        $before = $draw->drawFixtures()->pluck('id')->all();
+        $this->postJson(route('backend.draw.update-settings', $draw), ['playoff_config' => $config])->assertOk();
+        $this->assertSame($before, $draw->drawFixtures()->pluck('id')->all());
+        $this->assertSame(0, app(AutomaticPlayoffPreparationService::class)->prepare($draw));
+    }
+
+    public function test_uneven_group_bye_keeps_pending_qualifier_and_explicit_surviving_feeder_slot(): void
+    {
+        $draw = $this->scenario(false, [3, 2]);
+        $config = [['slug' => 'MAIN', 'name' => 'Main', 'size' => 4, 'positions' => [2, 3], 'enabled' => true]];
+        $draw->settings()->update(['playoff_config' => $config]);
+        $this->postJson(route('admin.draws.generateRoundRobin', $draw))->assertOk();
+        $this->assertSame(2, $draw->drawFixtures()->where('stage', 'MAIN')->count());
+        $opening = $draw->drawFixtures()->where('stage', 'MAIN')->where('round', 1)->sole();
+        $final = $draw->drawFixtures()->where('stage', 'MAIN')->where('round', 2)->sole();
+        // B2 plays A3, while A2 bypasses the empty B3 path into final slot 1.
+        $this->assertSame($final->id, $opening->parent_fixture_id);
+        $this->assertSame(2, (int) $opening->feeder_slot);
+        $this->assertNull($opening->loser_parent_fixture_id);
+        $this->assertSame(2, (int) $final->registration1_source_position);
+        $this->assertNull($final->registration2_source_group_id);
+        $groups = $draw->groups()->with('groupRegistrations')->orderBy('name')->get();
+        $standings = $groups->mapWithKeys(fn ($group) => [$group->id => $group->groupRegistrations
+            ->map(fn ($entry) => ['reg_id' => $entry->registration_id])->all()])->all();
+        foreach ($draw->drawFixtures()->where('stage', 'RR')->get() as $fixture) {
+            $fixture->update(['match_status' => 3, 'winner_registration' => $fixture->registration1_id]);
+        }
+        app(\App\Services\Scheduling\RoundRobinPlayoffScheduleService::class)->resolveFromStandings($draw->fresh(), $standings, true);
+        $opening->refresh();
+        $final->refresh();
+        $direct = $final->registration1_id;
+        app(\App\Domain\Fixtures\Services\FixtureProgressionService::class)->advance($opening, $opening->registration1_id, $opening->registration2_id);
+        $this->assertSame($opening->registration1_id, $final->fresh()->registration2_id);
+        $this->assertSame($direct, $final->fresh()->registration1_id);
+        $opening->update(['winner_registration' => $opening->registration1_id]);
+        app(\App\Domain\Fixtures\Services\FixtureProgressionService::class)->rollback($opening);
+        $this->assertNull($final->fresh()->registration2_id);
+        $this->assertSame($direct, $final->fresh()->registration1_id);
+        $this->assertSame(0, app(AutomaticPlayoffPreparationService::class)->prepare($draw));
+    }
+
+    public function test_sparse_eight_place_bracket_retains_only_real_winner_and_loser_matches(): void
+    {
+        $draw = $this->scenario(false, [3, 2, 2, 2]);
+        $draw->settings()->update(['playoff_config' => [
+            ['slug' => 'MAIN', 'name' => 'Main', 'size' => 8, 'positions' => [2, 3], 'enabled' => true],
+        ]]);
+        $this->postJson(route('admin.draws.generateRoundRobin', $draw))->assertOk();
+        $fixtures = $draw->drawFixtures()->where('stage', 'MAIN')->get();
+        $this->assertCount(5, $fixtures);
+        $opening = $fixtures->where('round', 1)->sole();
+        $this->assertNull($opening->loser_parent_fixture_id);
+        $this->assertCount(2, $fixtures->where('round', 2));
+        $third = $fixtures->where('position', 3)->sole();
+        $this->assertCount(2, $fixtures->where('loser_parent_fixture_id', $third->id));
+        $this->assertCount(0, $fixtures->where('position', '>=', 5));
+        foreach ($fixtures as $fixture) {
+            foreach ([1, 2] as $slot) {
+                $groupId = $fixture->getAttribute("registration{$slot}_source_group_id");
+                if ($groupId) $this->assertLessThanOrEqual($draw->groups()->findOrFail($groupId)->groupRegistrations()->count(),
+                    (int) $fixture->getAttribute("registration{$slot}_source_position"));
+            }
+            $this->assertNull($fixture->winner_registration);
+            $this->assertNull($fixture->registration1_id);
+            $this->assertNull($fixture->registration2_id);
+        }
     }
 
     public function test_direct_fixture_creation_also_prepares_configured_placeholders(): void
