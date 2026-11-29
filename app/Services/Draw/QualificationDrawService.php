@@ -61,7 +61,7 @@ final class QualificationDrawService
                 'Choose an unlocked, private individual category draw.');
             abort_if($draw->event->hasRecordedResults(), 409, 'Competition format cannot change after event results have been recorded.');
             abort_unless(hash_equals($this->setupRevision($draw), $data['revision']), 409, 'The draw or eligible entries changed. Review setup again.');
-            $ids = collect([...$data['qualifiers'], ...$data['group_a'], ...$data['group_b']])->map('intval');
+            $ids = collect([...$data['qualifiers'], ...$data['group_a'], ...$data['group_b']])->map(static fn ($id) => (int) $id);
             $currentEntries = app(GroupAssignmentService::class)->eligible($draw)->whereIn('registration_id', $ids)->orderBy('id')->lockForUpdate()->get();
             abort_unless($currentEntries->pluck('registration_id')->unique()->count() === 7, 422, 'Choose seven current paid, active entries.');
             abort_unless($ids->unique()->count() === 7 && !app(GroupAssignmentService::class)->hasRepeatedPlayers($ids), 422, 'Choose seven different players.');
@@ -217,18 +217,18 @@ final class QualificationDrawService
         if (collect($all)->unique()->count() !== 7 || app(GroupAssignmentService::class)->hasRepeatedPlayers($all)
             || app(GroupAssignmentService::class)->eligible($source)->whereIn('registration_id', $all)->distinct()->count('registration_id') !== 7) return false;
         $expected = collect($link['qualifiers'])->sort()->values()->all();
-        $sourceIds = $source->groups()->with('groupRegistrations')->get()->flatMap(fn ($g) => $g->groupRegistrations->pluck('registration_id'))->map('intval')->sort()->values()->all();
+        $sourceIds = $source->groups()->with('groupRegistrations')->get()->flatMap(fn ($g) => $g->groupRegistrations->pluck('registration_id'))->map(static fn ($id) => (int) $id)->sort()->values()->all();
         if ($sourceIds !== $expected || $source->drawFixtures()->count() !== 1) return false;
-        if ($source->registrations()->reorder()->pluck('registrations.id')->map('intval')->sort()->values()->all() !== $expected) return false;
+        if ($source->registrations()->reorder()->pluck('registrations.id')->map(static fn ($id) => (int) $id)->sort()->values()->all() !== $expected) return false;
         $mainRoster = [...$link['direct_a'], ...$link['direct_b'], ...($link['state'] === 'confirmed' ? [$link['winner_registration_id']] : [])];
-        if ($main->registrations()->reorder()->pluck('registrations.id')->map('intval')->sort()->values()->all() !== collect($mainRoster)->sort()->values()->all()) return false;
+        if ($main->registrations()->reorder()->pluck('registrations.id')->map(static fn ($id) => (int) $id)->sort()->values()->all() !== collect($mainRoster)->sort()->values()->all()) return false;
         $sf = $source->drawFixtures()->first();
         if ((int) $sf->id !== $link['source_fixture_id'] || (int) $sf->draw_group_id !== $link['source_group_id'] || $sf->stage !== 'RR'
             || collect([(int) $sf->registration1_id, (int) $sf->registration2_id])->sort()->values()->all() !== $expected) return false;
         $groups = $main->groups()->with('groupRegistrations')->orderBy('name')->get();
         if ($groups->count() !== 2 || (int) $groups[1]->id !== $link['target_group_id']) return false;
         foreach ([$link['direct_a'], [...$link['direct_b'], ...($link['state'] === 'confirmed' ? [$link['winner_registration_id']] : [])]] as $index => $ids) {
-            if ($groups[$index]->groupRegistrations->pluck('registration_id')->map('intval')->sort()->values()->all() !== collect($ids)->sort()->values()->all()) return false;
+            if ($groups[$index]->groupRegistrations->pluck('registration_id')->map(static fn ($id) => (int) $id)->sort()->values()->all() !== collect($ids)->sort()->values()->all()) return false;
         }
         $rr = $main->drawFixtures()->where('stage', 'RR')->get();
         if ($rr->count() !== 6 || $rr->whereIn('id', $link['pending_fixture_ids'])->count() !== 2) return false;

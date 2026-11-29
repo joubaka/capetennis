@@ -81,6 +81,26 @@ class QualificationDrawTest extends TestCase
         $this->get(route('draw.qualification.review', $source))->assertOk()->assertSee('Waiting for a completed');
     }
 
+    public function test_browser_form_numeric_string_player_ids_keep_the_exact_seven_players(): void
+    {
+        [$source, $input, $ids] = $this->draft();
+        foreach (['qualifiers', 'group_a', 'group_b'] as $field) {
+            $input[$field] = array_map(static fn ($id) => (string) $id, $input[$field]);
+        }
+        $this->post(route('draw.qualification.store', $source), $input)->assertSessionHasNoErrors()->assertRedirect();
+        $link = QualificationDrawService::metadata($source->fresh());
+        $main = Draw::findOrFail($link['main_draw_id']);
+        $this->assertSame(array_slice($ids, 0, 2), $link['qualifiers']);
+        $this->assertSame(array_slice($ids, 2, 3), $link['direct_a']);
+        $this->assertSame(array_slice($ids, 5, 2), $link['direct_b']);
+        $this->assertEqualsCanonicalizing(array_slice($ids, 0, 2), $source->registrations()->reorder()->pluck('registrations.id')->all());
+        $this->assertEqualsCanonicalizing(array_slice($ids, 2, 5), $main->registrations()->reorder()->pluck('registrations.id')->all());
+        $this->assertTrue(app(QualificationDrawService::class)->structureValid($main));
+        $this->assertSame(1, $source->drawFixtures()->count());
+        $this->assertSame(11, $main->drawFixtures()->count());
+        $this->assertDatabaseCount('registrations', 7);
+    }
+
     public function test_confirmation_fills_only_winner_and_preserves_fixture_ids_and_bookings_idempotently(): void
     {
         [$source, $main, $ids] = $this->programme();
