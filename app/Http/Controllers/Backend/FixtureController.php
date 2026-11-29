@@ -630,6 +630,7 @@ class FixtureController extends Controller
       return response()->json(['message' => 'Fixture not found.'], 404);
     }
     abort_if($fixture->isRoundRobinVoided(), 409, 'This match is void. Preserve its original result history.');
+    \App\Services\Draw\QualificationDrawService::assertScoreMutable($fixture);
 
       $draw = \App\Models\Draw::find($fixture->draw_id);
       if ($draw) {

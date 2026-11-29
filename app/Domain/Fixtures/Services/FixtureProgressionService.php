@@ -69,6 +69,7 @@ final class FixtureProgressionService
      */
     public function rollback(Fixture $fixture): void
     {
+        \App\Services\Draw\QualificationDrawService::assertScoreMutable($fixture);
         \App\Services\Draw\InterproRoundRobinFormat::assertScoreMutable($fixture);
         DB::transaction(function () use ($fixture) {
             $draw = Draw::whereKey($fixture->draw_id)->lockForUpdate()->firstOrFail();

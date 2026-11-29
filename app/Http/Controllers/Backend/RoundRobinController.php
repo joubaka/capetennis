@@ -234,7 +234,7 @@ class RoundRobinController extends Controller
         // Blade-friendly original version
         'groups' => $draw->groups,
 
-        'groupsjson' => $groupsJson,
+        'groupsjson' => \App\Services\Draw\QualificationDrawService::projectGroups($draw, $groupsJson),
         'fixtures' => $draw->drawFixtures,
         'categoryEvents' => $categoryEvents,
         'rrFixtures' => $hub['rrFixtures'],
@@ -298,7 +298,7 @@ class RoundRobinController extends Controller
       'svg' => $svgData,
       'groupsJs' => $groups->values()->toArray(),
       'groups' => $groups,
-      'groupsjson' => $groupsJson,
+      'groupsjson' => \App\Services\Draw\QualificationDrawService::projectGroups($draw, $groupsJson),
       'fixtures' => $draw->drawFixtures,
       'categoryEvents' => $categoryEvents,
       'rrFixtures' => $hub['rrFixtures'] ?? [],
@@ -1144,7 +1144,7 @@ class RoundRobinController extends Controller
           $sourceKey = $group->id.':'.(int) $position;
           if (isset($usedSources[$sourceKey])) throw new \InvalidArgumentException('A group position may qualify for only one playoff stage.');
           $usedSources[$sourceKey] = true;
-          $sources[$group->name.$position] = $group->groupRegistrations->count() >= (int) $position
+          $sources[$group->name.$position] = \App\Services\Draw\QualificationDrawService::groupSize($draw, $group) >= (int) $position
             ? ['group_id' => $group->id, 'position' => (int) $position] : null;
         }
       }

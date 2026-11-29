@@ -11,6 +11,7 @@ final class DrawFormatResetService
     {
         return DB::transaction(function () use ($draw) {
             $draw = Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
+            QualificationDrawService::assertIndependent($draw);
             abort_if($draw->locked || $draw->published || $draw->oop_published, 409,
                 'Unlock and unpublish the draw and its schedule before changing format.');
 

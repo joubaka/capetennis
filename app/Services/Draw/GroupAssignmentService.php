@@ -16,6 +16,7 @@ final class GroupAssignmentService
     /** Compare saved group membership with existing RR fixtures without changing either. */
     public function fixturesNeedRegeneration(Draw $draw, ?\Illuminate\Support\Collection $fixtures = null, ?\Illuminate\Support\Collection $groups = null): bool
     {
+        if (QualificationDrawService::metadata($draw)) return !app(QualificationDrawService::class)->structureValid($draw);
         $fixtures ??= $draw->drawFixtures()->where('stage', 'RR')->get();
         if ($draw->hasHybridRoundRobin() || $draw->hasTopBottomRoundRobin()) {
             $draw->loadMissing('groups.groupRegistrations');
@@ -145,6 +146,7 @@ final class GroupAssignmentService
             // selection. Ordered locks also serialize simultaneous sibling saves.
             $this->lockAssignmentScope($draw);
             $draw = Draw::query()->lockForUpdate()->findOrFail($draw->id);
+            QualificationDrawService::assertIndependent($draw);
             abort_if($draw->isTwoStageRoundRobin() && $draw->groups()->where('round_robin_phase', 2)->exists(), 409,
                 'Group membership is fixed once second-stage matches are prepared. Preserve the planned qualification sources.');
             abort_if($draw->locked || $draw->published, 403, 'This draw cannot be rearranged.');

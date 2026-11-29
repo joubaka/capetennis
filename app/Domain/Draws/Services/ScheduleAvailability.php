@@ -158,7 +158,8 @@ final class ScheduleAvailability
             foreach ([1, 2] as $slot) {
                 if ($fixture->getAttribute("registration{$slot}_id")) continue;
                 $group = $groups->get($fixture->getAttribute("registration{$slot}_source_group_id"));
-                if ($group && (int) $group->draw_id === (int) $fixture->draw_id) {
+                if ($group && ((int) $group->draw_id === (int) $fixture->draw_id
+                    || \App\Services\Draw\QualificationDrawService::sourceFor($fixture, $slot))) {
                     $sourceParticipants = array_merge($sourceParticipants, $group->groupRegistrations->pluck('registration_id')->all());
                 }
             }

@@ -87,7 +87,7 @@ class PublicRoundRobinController extends Controller
     return response()->view('frontend.roundrobin.show', [
       'draw' => $draw,
       'svg' => $svgData,
-      'groupsJson' => $groupsJson,
+      'groupsJson' => \App\Services\Draw\QualificationDrawService::projectGroups($draw, $groupsJson),
       'rrFixtures' => $hub['rrFixtures'],
       'oops' => $hub['oops'],
       'standings' => $hub['standings'],

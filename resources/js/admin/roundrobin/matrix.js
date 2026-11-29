@@ -90,6 +90,7 @@
   }
 
   function scoreButton(fx, rowPlayer, columnPlayer, mobile) {
+    if (root.RR_QUALIFICATION_PENDING) return pendingMatch(fx);
     if (!fx.r1_id || !fx.r2_id) return pendingMatch(fx);
     var scoreHtml = formatScoreCell(fx, rowPlayer.id);
     if (fx.voided) return '<span class="rr-void-score" style="text-decoration:line-through;text-decoration-color:#b91c1c;text-decoration-thickness:2px">' + scoreHtml + '</span><strong class="d-block text-danger">Void</strong>';
@@ -167,7 +168,7 @@
       var html = '<section class="rr-group-section" aria-labelledby="rr-group-' + gid + '">' +
         '<div class="rr-group-heading"><h6 id="rr-group-' + gid + '" class="fw-bold">Box ' + escapeHtml(group.name) + '</h6>' +
         '<span class="rr-group-meta">' + (pendingOnly ? 'Qualifiers pending' : players.length + ' players') + ' · ' + gFix.length + ' matches · ' + completed + ' completed</span></div>';
-      if (hasPending) html += '<p class="small text-muted">Group positions refer to first-stage finishing places, not seeds. Players are filled after review and confirmation. These matches cannot be scored yet.</p>';
+      if (hasPending) html += '<p class="small text-muted">' + (group.qualification_pending ? 'Qualifier 1 is reserved for the winner of the qualification draw. Confirm that winner before main-draw score entry.' : 'Group positions refer to first-stage finishing places, not seeds. Players are filled after review and confirmation. These matches cannot be scored yet.') + '</p>';
       if (pendingOnly) {
         $wrapper.append(html + '<div class="rr-pending-match-list">' + gFix.map(pendingMatch).join('') + '</div></section>');
         return;

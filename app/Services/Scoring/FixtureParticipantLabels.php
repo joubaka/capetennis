@@ -46,6 +46,7 @@ final class FixtureParticipantLabels
 
     public function groupPositionLabel(Fixture $fixture, int $slot): ?string
     {
+        if (\App\Services\Draw\QualificationDrawService::sourceFor($fixture, $slot)) return 'Qualifier 1';
         if ($fixture->draw && \App\Services\Draw\InterproRoundRobinFormat::selected($fixture->draw)) {
             $source = \App\Services\Draw\InterproRoundRobinFormat::template($fixture->draw)[(int) $fixture->match_nr][2][$slot - 1] ?? null;
             if ($source) return preg_match('/^([WL])(\d+)$/', $source, $parts)

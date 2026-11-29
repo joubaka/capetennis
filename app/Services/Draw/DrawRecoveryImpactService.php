@@ -11,6 +11,7 @@ final class DrawRecoveryImpactService
 {
     public function preview(Draw $draw, Fixture $source): array
     {
+        QualificationDrawService::assertScoreMutable($source);
         InterproRoundRobinFormat::assertScoreMutable($source);
         TwoStageRoundRobinService::assertScoreMutable($source);
         abort_unless((int) $source->draw_id === (int) $draw->id, 422, 'The source fixture does not belong to this draw.');
@@ -50,6 +51,7 @@ final class DrawRecoveryImpactService
 
     public function assertSafeOrdinaryCorrection(Fixture $fixture): void
     {
+        QualificationDrawService::assertScoreMutable($fixture);
         InterproRoundRobinFormat::assertScoreMutable($fixture);
         TwoStageRoundRobinService::assertScoreMutable($fixture);
         $draw = $fixture->draw;

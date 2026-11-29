@@ -136,6 +136,10 @@
           </div>
         </form>
       @endcan
+      @if(\App\Services\Draw\QualificationDrawService::metadata($draw))
+        <div class="alert alert-info">Linked qualification rules and player places are fixed. Use Qualification or Main draw above to review each stage. Scoring: {{ \App\Domain\Draws\Services\TennisScoreFormat::get($draw->settings->score_format)['label'] ?? $draw->settings->score_format }}.</div>
+        <fieldset disabled>
+      @endif
       @if($competitionRulesEditable && !$draw->isTeamDraw())
         <section class="alert alert-primary border border-primary mb-3" aria-labelledby="draw-setup-review-heading">
           <h5 id="draw-setup-review-heading" class="alert-heading">Required setup after choosing a draw format</h5>
@@ -582,13 +586,14 @@
 
       </details>
       @endunless
+      @if(\App\Services\Draw\QualificationDrawService::metadata($draw))</fieldset>@endif
     </div>
 
     {{-- ============================
          MATRIX TAB
        ============================ --}}
     <div class="tab-pane fade show active" id="matrix-pane" role="tabpanel">
-      @unless($draw->isTeamDraw())
+      @unless($draw->isTeamDraw() || \App\Services\Draw\QualificationDrawService::metadata($draw))
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
           @can('generateFixtures', $draw)<button type="button" class="btn btn-primary" data-journey-create-matches>Review pairings &amp; create matches</button>@endcan
           <span class="small text-muted">Preview before generating. Existing matches and results remain protected by the normal rebuild checks.</span>
@@ -1193,6 +1198,7 @@
     window.RR_CAN_EDIT_COMPETITION_RULES = @json($competitionRulesEditable);
     window.RR_FIXTURES  = @json($rrFixtures);
     window.RR_GROUPS    = @json($groupsjson);   // THE ONLY CORRECT ONE
+    window.RR_QUALIFICATION_PENDING = @json(($draw->settings?->playoff_config['_qualification']['main_draw_id'] ?? null) === (int) $draw->id && ($draw->settings?->playoff_config['_qualification']['state'] ?? null) === 'pending');
     window.RR_OOP       = @json($oops);
     window.RR_STANDINGS = @json($standings);
     window.RR_ALL_VENUES = @json($venues->map(fn ($venue) => ['id' => $venue->id, 'name' => $venue->name])->values());

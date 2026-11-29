@@ -533,6 +533,17 @@ final class EventVenueScheduleService
 
         // A playoff-only preview still honours already scheduled group feeders.
         foreach ($nodes as $node) foreach ($node['dependencies'] as $dependency) {
+            if (!isset($nodes[$dependency]) && !isset($finished[$dependency]) && is_numeric($dependency)) {
+                $link = \App\Services\Draw\QualificationDrawService::metadata($node['fixture']->draw);
+                if ($link && (int) $dependency === $link['source_fixture_id']) {
+                    $feeder = Fixture::whereKey($dependency)->where('draw_id', $link['source_draw_id'])
+                        ->whereHas('draw', fn ($q) => $q->where('event_id', $event->id))->with('orderOfPlay')->first();
+                    if ($feeder?->orderOfPlay?->time) {
+                        $timing = app(MatchTimingService::class)->forFixture($feeder, $duration, $courtGap, $dayBatch);
+                        $finished[$dependency] = Carbon::parse($feeder->orderOfPlay->time)->addMinutes((int) ($feeder->orderOfPlay->duration_minutes ?: $timing['duration_minutes']) + $playerRest);
+                    }
+                }
+            }
             if (isset($nodes[$dependency]) || isset($finished[$dependency]) || !str_starts_with((string) $dependency, 'team:')) continue;
             $feeder = \App\Models\TeamFixture::whereKey((int) substr($dependency, 5))
                 ->whereHas('draw', fn ($q) => $q->where('event_id', $event->id))->first();
@@ -1626,6 +1637,12 @@ final class EventVenueScheduleService
                 $groupId = (int) $fixture->getAttribute("registration{$slotNumber}_source_group_id");
                 $position = (int) $fixture->getAttribute("registration{$slotNumber}_source_position");
                 if (! $groupId || ! $position) continue;
+                if (\App\Services\Draw\QualificationDrawService::sourceFor($fixture, $slotNumber)) {
+                    $link = \App\Services\Draw\QualificationDrawService::metadata($draw);
+                    $feeders[$fixture->id][] = $link['source_fixture_id'];
+                    $sourceLabels[$fixture->id][$slotNumber - 1] = 'Qualifier 1';
+                    continue;
+                }
 
                 foreach ($fixtures->where('draw_group_id', $groupId)->where('stage', 'RR') as $roundRobinFixture) {
                     $feeders[$fixture->id][] = $roundRobinFixture->id;
@@ -1636,6 +1653,10 @@ final class EventVenueScheduleService
         }
         $nodes = [];
         foreach ($fixtures as $fixture) {
+            $qualification = \App\Services\Draw\QualificationDrawService::metadata($draw);
+            if ($qualification && (int) $draw->id === $qualification['main_draw_id']) {
+                $feeders[$fixture->id][] = $qualification['source_fixture_id'];
+            }
             if (\App\Services\Draw\InterproRoundRobinFormat::selected($draw) && $fixture->stage === 'CHALLENGE') {
                 foreach ($fixtures->where('stage', '!=', 'RR')->where('stage', '!=', 'CHALLENGE') as $source) {
                     $feeders[$fixture->id][] = $source->id;
@@ -1646,7 +1667,7 @@ final class EventVenueScheduleService
                     if ((int) $source->drawGroup?->round_robin_phase === 1) $feeders[$fixture->id][] = $source->id;
                 }
             }
-            $automatic = $fixture->fixtureResults->isEmpty() && (! $fixture->registration1_id || ! $fixture->registration2_id)
+            $automatic = $fixture->stage !== 'RR' && $fixture->fixtureResults->isEmpty() && (! $fixture->registration1_id || ! $fixture->registration2_id)
                 && ($fixture->winner_registration || (empty($feeders[$fixture->id])
                     && (int) $fixture->bracket_id === 1 && (int) $fixture->round === 1));
             $automatic = $automatic || \App\Services\Draw\InterproRoundRobinFormat::noMatchRequired($fixture);
@@ -1669,6 +1690,7 @@ final class EventVenueScheduleService
     private function node(Draw $draw, Fixture $fixture, array $dependencies, array $participants,
         bool $automatic, bool $played, array $sourceLabels = []): array
     {
+        $qualification = \App\Services\Draw\QualificationDrawService::metadata($draw);
         $names = collect([$fixture->registration1, $fixture->registration2])->map(function ($registration, $slot) use ($sourceLabels) {
             if ($registration) {
                 $name = $registration->displayName();
@@ -1681,7 +1703,7 @@ final class EventVenueScheduleService
             'stage' => $fixture->stage, 'round' => max(1, (int) $fixture->round), 'match' => $fixture->match_nr,
             'rr_group_name' => $draw->groups->firstWhere('id', $fixture->draw_group_id)?->name,
             'rr_group_phase' => $draw->groups->firstWhere('id', $fixture->draw_group_id)?->round_robin_phase ?? 1,
-            'rr_group_size' => (int) ($draw->groups->firstWhere('id', $fixture->draw_group_id)?->group_registrations_count
+            'rr_group_size' => ($qualification && $qualification['state'] === 'pending' && (int) $fixture->draw_group_id === $qualification['target_group_id'] ? 1 : 0) + (int) ($draw->groups->firstWhere('id', $fixture->draw_group_id)?->group_registrations_count
                 ?: ($draw->isTwoStageRoundRobin() && (int) $fixture->drawGroup?->round_robin_phase === 2
                     ? ($draw->hasTopBottomRoundRobin() ? 4 : $draw->groups->where('round_robin_phase', 1)->filter(fn ($group) => $group->group_registrations_count >= $fixture->drawGroup->qualifying_position)->count()) : 0)),
             'play_order' => (int) ($fixture->play_order ?: $fixture->match_nr), 'dependencies' => $dependencies,

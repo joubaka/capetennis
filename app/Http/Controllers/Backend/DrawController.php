@@ -983,6 +983,7 @@ class DrawController extends Controller
 
   public function updateSettings(Request $request, Draw $draw)
   {
+    \App\Services\Draw\QualificationDrawService::assertIndependent($draw->fresh());
     $this->authorize('update', $draw);
 
     // Save to draw_settings (create or update)

@@ -97,7 +97,7 @@ final class RoundRobinPlayoffScheduleService
             return app(\App\Services\Draw\InterproRoundRobinFormat::class)->resolve($draw, $standings, $preserveOccupiedSlots);
         }
         if ($draw->isTwoStageRoundRobin()) return 0;
-        $fixtures = $draw->drawFixtures()->where(function ($query) {
+        $fixtures = $draw->drawFixtures()->where('stage', '!=', 'RR')->where(function ($query) {
             $query->whereNotNull('registration1_source_group_id')
                 ->orWhereNotNull('registration2_source_group_id');
         })->with('fixtureResults')->lockForUpdate()->get();
@@ -110,6 +110,8 @@ final class RoundRobinPlayoffScheduleService
 
             $updates = [];
             foreach ([1, 2] as $slot) {
+                // Cross-draw qualification is resolved only by its reviewed confirmation service.
+                if (\App\Services\Draw\QualificationDrawService::sourceFor($fixture, $slot)) continue;
                 $groupId = (int) $fixture->getAttribute("registration{$slot}_source_group_id");
                 $position = (int) $fixture->getAttribute("registration{$slot}_source_position");
                 if (! $groupId) continue;

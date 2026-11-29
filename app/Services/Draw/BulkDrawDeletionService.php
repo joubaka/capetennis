@@ -20,6 +20,7 @@ final class BulkDrawDeletionService
             $draws = Draw::withoutEagerLoads()->where('event_id', $event->id)->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
             $this->ensure(count($ids) > 0 && count($ids) <= 200 && count(array_unique($ids)) === count($ids) && $draws->count() === count($ids), 'Select up to 200 distinct draws belonging to this event.');
             foreach ($draws as $draw) Gate::forUser($actor)->authorize('delete', $draw);
+            foreach ($draws as $draw) QualificationDrawService::assertIndependent($draw);
             $this->ensure(!$draws->contains(fn ($draw) => $draw->locked || $draw->published), 'Locked or published draws cannot be deleted.');
             $individual = Fixture::withoutEagerLoads()->whereIn('draw_id', $ids)->orderBy('id')->lockForUpdate()->get();
             $team = TeamFixture::withoutEagerLoads()->whereIn('draw_id', $ids)->orderBy('id')->lockForUpdate()->get();
@@ -126,6 +127,7 @@ final class BulkDrawDeletionService
     /** Shared graph cleanup; callers own authorization, lifecycle checks and the transaction. */
     public function deleteGraph(Draw $draw): array
     {
+        QualificationDrawService::assertIndependent($draw->fresh());
         $individualIds = Fixture::where('draw_id', $draw->id)->pluck('id');
         $teamIds = TeamFixture::where('draw_id', $draw->id)->pluck('id');
         DrawAuditLog::record($draw->id, 'deleted', null, ['event_id' => $draw->event_id, 'name' => $draw->drawName,

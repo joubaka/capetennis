@@ -1229,6 +1229,7 @@ class DrawService
 
   public function saveBracketScore(Fixture $fixture, array $sets, ?int $decidingPointWinnerId = null): array
   {
+    \App\Services\Draw\QualificationDrawService::assertScoreMutable($fixture);
     \App\Services\Draw\InterproRoundRobinFormat::assertScoreMutable($fixture);
     abort_if($fixture->stage === 'FM', 409, 'Use the Flexible Monrad editor to score this match.');
     if ($fixture->draw?->hasHybridRoundRobin()) \App\Domain\Draws\Guards\DrawGuard::requireScoreable($fixture);
@@ -1631,6 +1632,7 @@ class DrawService
     DB::transaction(function () use ($fixture, $sets) {
       $lockedDraw = \App\Models\Draw::whereKey($fixture->draw_id)->lockForUpdate()->firstOrFail();
       $fixture->setRelation('draw', $lockedDraw);
+      \App\Services\Draw\QualificationDrawService::assertScoreMutable($fixture);
       \App\Services\Draw\InterproRoundRobinFormat::assertScoreMutable($fixture);
       if ($lockedDraw->isTwoStageRoundRobin()) \App\Domain\Draws\Guards\DrawGuard::requireScoreable($fixture);
       \App\Services\Draw\TwoStageRoundRobinService::assertScoreMutable($fixture);

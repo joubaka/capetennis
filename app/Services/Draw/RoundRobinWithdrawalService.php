@@ -39,6 +39,7 @@ final class RoundRobinWithdrawalService
             if ($matches->isNotEmpty() && $matches->every(fn ($match) => $match->isRoundRobinVoided())) return 0;
             abort_unless(hash_equals($this->revision($fixture), $revision), 409, 'The round-robin results changed. Reload and review the withdrawal again.');
             TwoStageRoundRobinService::assertScoreMutable($fixture);
+            QualificationDrawService::assertScoreMutable($fixture);
             InterproRoundRobinFormat::assertScoreMutable($fixture);
             abort_if((int) $fixture->drawGroup?->round_robin_phase !== 2 && $draw->drawFixtures()->where('stage', '!=', 'RR')
                 ->where(fn ($query) => $query->where('registration1_id', '>', 0)->orWhere('registration2_id', '>', 0)->orWhereHas('fixtureResults'))->exists(),

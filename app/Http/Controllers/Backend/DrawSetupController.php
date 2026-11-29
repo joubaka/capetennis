@@ -12,6 +12,7 @@ use Illuminate\Validation\Rule;
 class DrawSetupController extends Controller
 {
     public const OPTIONS = [
+        'qualification_round_robin_playoffs' => ['Qualification → Round robin → Playoffs', 'A separate qualifying match feeds one reserved place into two main groups of three, followed by crossover playoffs.'],
         'round_robin' => ['Round robin only', 'Everyone plays within their group. Final standings decide the result; there are no playoffs.'],
         'round_robin_playoffs' => ['Round robin → playoffs', 'Build groups first, then choose how players advance to playoffs.'],
         'interpro_rr_feed_in' => ['Interpro — round robin → feed-in', 'Four groups of three or four. Fourth place finishes; group winners contest the title. Crossovers and feed-ins decide positions 3–12. First result stands when players meet again.'],
@@ -54,6 +55,10 @@ class DrawSetupController extends Controller
     public function store(Request $request, Draw $draw, DrawFormatResetService $resetter)
     {
         $this->authorize('update', $draw);
+        \App\Services\Draw\QualificationDrawService::assertIndependent($draw->fresh());
+        if ($request->input('workflow') === \App\Services\Draw\QualificationDrawService::FORMAT) {
+            return redirect()->route('draw.qualification.setup', $draw);
+        }
         $data = $request->validate([
             'workflow' => 'required|in:'.implode(',', array_keys(self::OPTIONS)),
             'category_event_id' => ['nullable', 'integer', Rule::exists('category_events', 'id')->where('event_id', $draw->event_id)],

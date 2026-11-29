@@ -77,6 +77,7 @@ class ManageDrawController extends Controller
 
   public function updateSettings(Request $request, Draw $draw)
   {
+    \App\Services\Draw\QualificationDrawService::assertIndependent($draw->fresh());
     $structuralFields = ['name', 'draw_type', 'draw_format_id', 'draw_type_id', 'boxes', 'playoff_size', 'move_to_group_id'];
     $competitionRulesOnly = ! $request->hasAny($structuralFields);
     $this->authorize($competitionRulesOnly ? 'editCompetitionRules' : 'update', $draw);
@@ -157,6 +158,7 @@ class ManageDrawController extends Controller
         \Illuminate\Support\Facades\DB::transaction(function () use ($draw, $drawData, $updateData, $data, $competitionRulesOnly) {
             $draw->refresh();
             $lockedDraw = Draw::query()->lockForUpdate()->findOrFail($draw->id);
+            \App\Services\Draw\QualificationDrawService::assertIndependent($lockedDraw);
             abort_if(isset($updateData['playoff_config']) && \App\Services\Draw\InterproRoundRobinFormat::selected($lockedDraw), 422,
                 'The selected Interpro format has fixed qualification and feed-in routes. Choose a different format in Setup before changing playoff structure.');
             abort_if(($updateData['preset_key'] ?? null) === \App\Services\Draw\InterproRoundRobinFormat::PRESET, 422,
@@ -216,6 +218,7 @@ class ManageDrawController extends Controller
    */
   public function recreateGroups(Draw $draw, int $numGroups)
   {
+    \App\Services\Draw\QualificationDrawService::assertIndependent($draw->fresh());
     return $this->resizeGroups($draw, $numGroups);
   }
 
@@ -270,6 +273,7 @@ class ManageDrawController extends Controller
    */
   public function updatePlayoffConfig(Request $request, Draw $draw)
   {
+    \App\Services\Draw\QualificationDrawService::assertIndependent($draw->fresh());
     $this->authorize('editCompetitionRules', $draw);
     abort_if($draw->isRoundRobinOnly(), 422, 'Playoff settings are not available for a round-robin-only draw.');
     $validated = $request->validate([
@@ -291,6 +295,7 @@ class ManageDrawController extends Controller
 
     \Illuminate\Support\Facades\DB::transaction(function () use ($draw, $validated): void {
       $lockedDraw = Draw::query()->lockForUpdate()->findOrFail($draw->id);
+      \App\Services\Draw\QualificationDrawService::assertIndependent($lockedDraw);
       abort_if(\App\Services\Draw\InterproRoundRobinFormat::selected($lockedDraw)
           || ($validated['preset_key'] ?? null) === \App\Services\Draw\InterproRoundRobinFormat::PRESET, 422,
           'The selected Interpro format has fixed qualification and feed-in routes. Use Setup to choose this format.');

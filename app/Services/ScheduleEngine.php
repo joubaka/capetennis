@@ -23,6 +23,9 @@ class ScheduleEngine
   private function assertSchedulable(int $drawId): void
   {
     $draw = Draw::findOrFail($drawId);
+    if (\App\Services\Draw\QualificationDrawService::metadata($draw)) {
+      throw new \InvalidArgumentException('Use the shared event scheduler for linked qualification draws so qualifier dependencies and rest remain protected.');
+    }
 
     if ($draw->locked) {
       throw new \RuntimeException("Cannot schedule a locked draw (draw #{$drawId}).");

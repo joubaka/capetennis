@@ -1,4 +1,13 @@
 <div class="tab-pane fade" id="groups-pane" role="tabpanel" aria-labelledby="groups-tab">
+  @if(\App\Services\Draw\QualificationDrawService::metadata($draw))
+    <div class="card card-body"><h3 class="h5">Linked draw players</h3><p>Player places are fixed for this qualification programme. The qualifying winner fills the reserved main-draw place after review.</p>
+      @foreach($draw->groups->sortBy('name') as $group)
+        <h4 class="h6">Group {{ $group->name }} · {{ \App\Services\Draw\QualificationDrawService::groupSize($draw, $group) }} players</h4>
+        <ol>@foreach($group->groupRegistrations as $membership)<li>{{ $membership->registration?->display_name }}</li>@endforeach
+        @if(\App\Services\Draw\QualificationDrawService::groupSize($draw, $group) > $group->groupRegistrations->count())<li><strong>Qualifier 1</strong> · awaiting confirmed winner</li>@endif</ol>
+      @endforeach
+    </div>
+  @else
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <span class="small text-muted">Step 2 of 6 · Players &amp; Positions · {{ $draw->roundRobinLabel() }}</span>
     <a href="{{ route('draw.setup.show', $draw) }}" class="btn btn-sm btn-outline-secondary">Draw format</a>
@@ -85,4 +94,5 @@
     </div>
   </div>
   <noscript><p class="alert alert-warning">Enable JavaScript to assign players and manage this draw.</p></noscript>
+  @endif
 </div>

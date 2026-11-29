@@ -1,5 +1,8 @@
 # Draw knowledge library
 
+For a separate qualifying match feeding a reserved main-group place, see
+[Linked qualification → round robin → playoffs](linked-qualification.md).
+
 For the certified-event bulk grouping workflow, see [CTR Certified planner](ctr-certified-planner.md).
 
 Reviewed locally on 1 November 2026. This library turns previous draw questions into reusable rules, source pointers and executable regression examples. Start with [the problem and solution catalogue](catalogue.md), then use [verification](verification.md) to select checks.

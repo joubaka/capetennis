@@ -101,6 +101,19 @@
   </x-slot:actions>
 </x-backend.page-header>
 @include('backend.draw.partials.workflow')
+@php($qualificationLink = \App\Services\Draw\QualificationDrawService::metadata($draw))
+@if($qualificationLink)
+  <section class="card card-body mb-3" aria-label="Linked qualification and main draws">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <strong>Qualification → Round robin → Playoffs</strong>
+      <a class="btn btn-sm {{ (int) $draw->id === $qualificationLink['source_draw_id'] ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('backend.draw.roundrobin.show', $qualificationLink['source_draw_id']) }}" @if((int) $draw->id === $qualificationLink['source_draw_id']) aria-current="page" @endif>Qualification</a>
+      <a class="btn btn-sm {{ (int) $draw->id === $qualificationLink['main_draw_id'] ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('backend.draw.roundrobin.show', $qualificationLink['main_draw_id']) }}" @if((int) $draw->id === $qualificationLink['main_draw_id']) aria-current="page" @endif>Main draw</a>
+      <a class="btn btn-sm btn-outline-secondary" href="{{ route('draw.qualification.review', $draw) }}">{{ $qualificationLink['state'] === 'confirmed' ? 'Qualification confirmed' : 'Review qualification winner' }}</a>
+    </div>
+    @if($qualificationLink['state'] !== 'confirmed')<p class="mb-0 mt-2">Main draw · Group B, place 3: <strong>Qualifier 1</strong>. Waiting for the confirmed qualification winner. Main-draw score entry opens after confirmation.</p>@endif
+    <p class="small text-muted mb-0 mt-2">Linked player places and matches are fixed. Schedule each stage separately; saving never publishes either draw.</p>
+  </section>
+@endif
 @if($workspaceHasDayPublication)
   @include('backend.schedule.partials.draw-day-publication', ['publicationDraw' => $draw, 'workspaceDayPublication' => true])
 @endif

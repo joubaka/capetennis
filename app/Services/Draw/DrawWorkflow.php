@@ -47,6 +47,9 @@ final class DrawWorkflow
                 && $assigned->count() === $assigned->unique()->count() && $assigned->unique()->sort()->values()->all() === $expected;
             if (app(GroupAssignmentService::class)->fixturesNeedRegeneration($draw)) $generated = false;
         }
+        if (QualificationDrawService::metadata($draw)) {
+            $playersReady = app(QualificationDrawService::class)->structureValid($draw);
+        }
         if ($flexible) {
             $generated = $generated && is_array($record?->graph) && is_array($record?->fixture_map)
                 && is_array($record->graph['nodes'] ?? null) && is_array($record->graph['positions'] ?? null)
@@ -116,7 +119,7 @@ final class DrawWorkflow
         if ($draw->event->hasRecordedResults()) $blockers[] = 'Results have been recorded in this event. Competition format and group rules cannot be changed.';
         return compact('steps', 'next', 'blockers', 'generated', 'playersReady', 'scheduled', 'results', 'workspace', 'resultsComplete') + [
             'context' => $context,
-            'format' => InterproRoundRobinFormat::selected($draw) ? \App\Http\Controllers\Backend\DrawSetupController::OPTIONS[InterproRoundRobinFormat::PRESET][0] : (\App\Http\Controllers\Backend\DrawSetupController::OPTIONS[$draw->settings?->workflow][0] ?? 'Choose a format'),
+            'format' => QualificationDrawService::metadata($draw) ? 'Qualification → Round robin → Playoffs' : (InterproRoundRobinFormat::selected($draw) ? \App\Http\Controllers\Backend\DrawSetupController::OPTIONS[InterproRoundRobinFormat::PRESET][0] : (\App\Http\Controllers\Backend\DrawSetupController::OPTIONS[$draw->settings?->workflow][0] ?? 'Choose a format')),
             'matches' => $fixtures->count(),
         ];
     }
