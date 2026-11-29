@@ -50,6 +50,9 @@ class EventEntryController extends Controller
         'allCategoryEventRegistrations' => function ($query) {
             $query->activeAndPaid()->with('registration.players');
         },
+        'categoryEventRegistrations' => function ($query) {
+            $query->where('status', 'withdrawn')->with('registration.players')->orderBy('id');
+        },
       ])
       ->get();
 

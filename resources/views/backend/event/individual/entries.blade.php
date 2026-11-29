@@ -369,6 +369,9 @@
     @if($categoryEvent->isCancelled())<span class="badge bg-danger">Cancelled</span>@endif
     <small class="text-muted">
         <span class="entry-count">{{ $categoryEvent->allCategoryEventRegistrations->count() }}</span> confirmed entries
+        @if($categoryEvent->categoryEventRegistrations->isNotEmpty())
+          &nbsp;<span class="text-danger withdrawn-count">({{ $categoryEvent->categoryEventRegistrations->count() }} withdrawn)</span>
+        @endif
       </small>
   </div>
 
@@ -577,6 +580,22 @@
                       @endif
                     </ul>
                   </div>
+                </td>
+              </tr>
+            @endforeach
+            @foreach($categoryEvent->categoryEventRegistrations as $withdrawnEntry)
+              @php $withdrawnPlayer = $withdrawnEntry->registration?->players->first(); @endphp
+              <tr class="table-danger" data-entry-id="{{ $withdrawnEntry->id }}" data-entry-status="withdrawn">
+                <td class="col-idx" data-label="#">—</td>
+                <td class="col-player text-danger" data-label="Player">{{ $withdrawnPlayer?->name }} {{ $withdrawnPlayer?->surname }}</td>
+                <td class="col-status" data-label="Status"><span class="badge bg-danger">Withdrawn</span></td>
+                <td class="col-payment" data-label="Payment">—</td>
+                <td class="col-contact" data-label="Contact">—</td>
+                @if(auth()->user()->hasAnyRole(['super-user', 'admin']))<td class="col-poc" data-label="POC">—</td>@endif
+                <td class="col-actions text-end" data-label="Actions">
+                  @if(auth()->user()->hasRole('super-user'))
+                    <button type="button" class="btn btn-outline-secondary btn-sm view-entry-details-btn" data-super-admin-only data-url="{{ route('admin.entry.details', $withdrawnEntry) }}">View details</button>
+                  @endif
                 </td>
               </tr>
             @endforeach
@@ -1155,7 +1174,9 @@ document.addEventListener('click', function(e) {
                 const row = btn.closest('tr');
                 const card = btn.closest('.category-card');
                 if (row) {
-                    row.classList.add('table-danger', 'text-muted');
+                    row.classList.add('table-danger');
+                    row.dataset.entryStatus = 'withdrawn';
+                    row.querySelector('.col-player')?.classList.add('text-danger');
                     // Update status badge cell
                     const statusCell = row.querySelector('td[data-label="Status"]');
                     if (statusCell) {
@@ -1164,11 +1185,14 @@ document.addEventListener('click', function(e) {
                     // Update index cell to dash
                     const idxCell = row.querySelector('td:first-child');
                     if (idxCell) idxCell.textContent = '—';
-                    // Remove the withdraw button from the dropdown
-                    btn.closest('li')?.remove();
-                    // Match the active-only list shown after a page refresh.
-                    // The canonical withdrawal retains the server-side history.
-                    row.remove();
+                    // Retain the history at the bottom, without active-entry actions.
+                    row.querySelectorAll('.entry-actions-menu li').forEach(item => {
+                        if (!item.querySelector('.view-entry-details-btn')) item.remove();
+                    });
+                    if (!row.querySelector('.view-entry-details-btn')) {
+                        row.querySelector('.col-actions')?.replaceChildren();
+                    }
+                    row.parentElement.appendChild(row);
                 }
                 updateWithdrawnCount(card, +1);
                 updateEntryCount(card, -1);
@@ -1313,8 +1337,8 @@ if (addForm) {
                     const existingRow = tbody.querySelector(`[data-entry-id="${res.entry_id}"]`);
                     if (existingRow) existingRow.outerHTML = res.row;
                     else {
-                        const firstNominee = tbody.querySelector('[data-nomination-id]');
-                        if (firstNominee) firstNominee.insertAdjacentHTML('beforebegin', res.row);
+                        const firstHistoryRow = tbody.querySelector('[data-nomination-id], [data-entry-status="withdrawn"]');
+                        if (firstHistoryRow) firstHistoryRow.insertAdjacentHTML('beforebegin', res.row);
                         else tbody.insertAdjacentHTML('beforeend', res.row);
                     }
                     reindexRows(card);
@@ -1465,7 +1489,7 @@ function reindexRows(card) {
     card.querySelectorAll('tbody tr').forEach(row => {
         const idxCell = row.querySelector('td:first-child');
         if (!idxCell) return;
-        if (row.classList.contains('table-danger')) {
+        if (row.dataset.entryStatus === 'withdrawn' || row.dataset.nominationId) {
             idxCell.textContent = '—';
         } else {
             idxCell.textContent = idx++;

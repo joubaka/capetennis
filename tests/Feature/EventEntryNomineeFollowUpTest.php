@@ -48,7 +48,36 @@ class EventEntryNomineeFollowUpTest extends TestCase
         $this->assertEqualsCanonicalizing([$waiting->id, $profileless->id, EventNomination::whereHas('player', fn ($q) => $q->where('name', 'Abandoned'))->value('id')], $visible);
         $response->assertSee('No response')->assertSee('tel:0123456789', false)
             ->assertSee('profileless@example.test')->assertSee('1</span> confirmed entries', false)
-            ->assertSeeInOrder(['Paid Candidate', 'Waiting Candidate']);
+            ->assertSeeInOrder(['Paid Candidate', 'Waiting Candidate', 'Withdrawn Candidate'])
+            ->assertSee('(1 withdrawn)')
+            ->assertSee('class="col-player text-danger" data-label="Player">Withdrawn Candidate', false)
+            ->assertDontSee('DeletedWithdrawn Candidate');
+        $this->assertSame(1, substr_count($response->getContent(), '<tr class="table-danger" data-entry-id='));
+    }
+
+    public function test_withdrawn_rows_are_scoped_to_their_category_and_event_without_becoming_confirmed_entries(): void
+    {
+        $actor = $this->actor('admin');
+        $event = Event::factory()->create();
+        DB::table('event_admins')->insert(['event_id' => $event->id, 'user_id' => $actor->id]);
+        $categories = [CategoryEvent::factory()->for($event)->create(), CategoryEvent::factory()->for($event)->create(), CategoryEvent::factory()->create()];
+        foreach ($categories as $index => $category) {
+            $registration = Registration::factory()->create();
+            $player = Player::factory()->create(['name' => 'Withdrawn'.$index, 'surname' => 'Player']);
+            DB::table('player_registrations')->insert(['player_id' => $player->id, 'registration_id' => $registration->id]);
+            CategoryEventRegistration::factory()->create(['category_event_id' => $category->id,
+                'registration_id' => $registration->id, 'payment_status_id' => $index === 0 ? 1 : 0,
+                'status' => 'withdrawn', 'withdrawn_at' => now()]);
+        }
+
+        $response = $this->actingAs($actor)->get(route('admin.events.entries.new', $event))->assertOk();
+        $response->assertSee('Withdrawn0 Player')->assertSee('Withdrawn1 Player')->assertDontSee('Withdrawn2 Player');
+        foreach ($response->viewData('categoryEvents') as $category) {
+            $this->assertCount(0, $category->allCategoryEventRegistrations);
+            $this->assertCount(1, $category->categoryEventRegistrations);
+            $this->assertSame($category->id, $category->categoryEventRegistrations->sole()->category_event_id);
+        }
+        $this->actingAs(User::factory()->create())->get(route('admin.events.entries.new', $event))->assertForbidden();
     }
 
     public function test_contacts_require_assigned_admin_and_are_denied_to_unrelated_users(): void
