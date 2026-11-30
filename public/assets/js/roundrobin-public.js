@@ -252,10 +252,17 @@
       return;
     }
 
-    // Upcoming matches precede results. Within each section, visit every group's
-    // round using full membership, never the currently displayed fixture subset.
+    // Published dates and times lead across all stages. Unscheduled/hidden rows
+    // retain the programme fallback without revealing unpublished timing.
     const groupById = new Map(RR_GROUPS.map(group => [Number(group.id), group]));
     const sorted = RR_OOP.slice().sort((a, b) => {
+      const publishedStart = fixture => {
+        if (fixture.schedule_hidden === true || !fixture.time) return Number.POSITIVE_INFINITY;
+        const timestamp = Date.parse(String(fixture.time).replace(' ', 'T'));
+        return Number.isNaN(timestamp) ? Number.POSITIVE_INFINITY : timestamp;
+      };
+      const aStart = publishedStart(a), bStart = publishedStart(b);
+      if (aStart !== bStart) return aStart < bStart ? -1 : 1;
       const completed = Number(a.completed === true) - Number(b.completed === true);
       if (completed) return completed;
       const aRR = a.stage === 'RR', bRR = b.stage === 'RR';

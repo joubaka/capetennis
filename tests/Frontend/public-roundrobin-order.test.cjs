@@ -33,3 +33,26 @@ test('public fixtures put unfinished playoffs ahead of completed RR results and 
   assert.match(html, /3-3/);
   assert.match(html, /2-1/);
 });
+
+test('published dates and start times lead across stages, with hidden and unscheduled times last', () => {
+  const fixtures = [
+    {id:2003,match_nr:2003,stage:'MAIN',time:'2026-12-02 08:00:00'},
+    {id:2001,match_nr:2001,stage:'MAIN',time:'2026-12-01 08:45:00'},
+    {id:3001,match_nr:3001,stage:'PLATE',time:'2026-12-01 08:00:00'},
+    {id:3002,match_nr:3002,stage:'PLATE',time:'2026-12-01 08:00:00'},
+    {id:1,match_nr:1,stage:'RR',completed:true,time:'2026-11-30 08:00:00'},
+    {id:2,match_nr:2,stage:'RR',time:'2026-11-29 08:00:00',schedule_hidden:true},
+    {id:5002,match_nr:5002,stage:'CHALLENGE'},
+  ];
+  const original = JSON.stringify(fixtures);
+  let html;
+  vm.runInNewContext(render + '\nrenderOrderOfPlay();', {
+    RR_OOP: fixtures, RR_GROUPS: [], window: {},
+    $: () => ({html(value) {html=value;}}),
+    escapeHtml: value => String(value ?? ''),
+    formatScheduleParts: () => ({date:'',time:''}),
+  });
+  const order = [...html.matchAll(/data-label="Match"[^>]*>(\d+)</g)].map(match => Number(match[1]));
+  assert.deepEqual(order,[1,3001,3002,2001,2003,2,5002]);
+  assert.equal(JSON.stringify(fixtures),original);
+});

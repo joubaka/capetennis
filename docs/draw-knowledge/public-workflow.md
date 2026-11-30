@@ -58,8 +58,9 @@ Public RR and Flexible Monrad links support `#draw` and `#schedule`. Selecting a
 tab updates the URL, including RR keyboard tab changes; changing the fragment
 opens the corresponding panel. Return links go to the tournament's draw section.
 
-The public round-robin fixtures list places upcoming and in-progress matches
-before completed results. Completion uses canonical outcomes, including drawn
+The public round-robin fixtures list orders published dates and start times
+chronologically across all stages. Hidden, absent and invalid times come last.
+For tied or unscheduled rows, completion uses canonical outcomes, including drawn
 and terminal results, rather than requiring a winner or merely a recorded score.
 Within each section retain the existing phase, group-round and full-group-size
 ordering. This is presentation only: never reorder saved schedules or renumber
