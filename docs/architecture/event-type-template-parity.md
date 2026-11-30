@@ -124,13 +124,22 @@ Administrator roster saves and publication have a narrow exception for a
 withdrawn entry with a completed administrator wallet refund. The exact original
 single-item completed order, player, division, payer, captured amount and refund
 amounts must match, with one matching `admin_full_refund` wallet credit. Original
-payment receipts and wallet debits remain immutable historical evidence. Active
+payment receipts and wallet debits remain immutable historical evidence. Canonical
+PayFast receipts may have a null `registration_id`; the payment writer records
+the original order, payer, player, category and event in `custom_int1` through
+`custom_int5`. The administrator-decline exception may recognise that shape only
+for one unambiguous individual receipt with the exact original tuple, provider
+ID and gross amount. A populated but mismatched registration link never falls
+back, and no receipt is backfilled or rewritten. Active
 entries, new or unresolved checkouts, pending refunds, adjusted/shared funding,
 unresolved EFT/manual/recovery evidence and unrelated payment evidence still
 block the change. The exception applies only to recording a decline through the
 authorized administrator roster workflow, not public self-service or no-response
-markers. It neither executes another refund nor automatically publishes the
-saved draft. See `CavaliersTrialRosterDraftTest`.
+markers. The guard and draft-save endpoint neither execute another refund nor
+publish the saved draft. On the roster page, Mark declined saves the draft and
+then calls the separate publication endpoint to synchronise the selected list;
+that endpoint rechecks the same participation guard. See
+`CavaliersTrialRosterDraftTest`.
 
 On the shared roster page, Super Users also have an orange-marked Full wallet
 refund action for registered selected/reserve players. Its separate preview

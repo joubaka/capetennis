@@ -83,7 +83,16 @@ final class CavaliersNominationDecline
                 $receipts = Transaction::where('pf_payment_id', $order->payfast_pf_payment_id)->whereNotNull('pf_payment_id')->get();
                 if ($receipts->contains(fn ($receipt) => (int) $receipt->event_id !== (int) $division->event_id
                     || (int) $receipt->category_event_id !== (int) $division->id || (int) $receipt->player_id !== $playerId
-                    || (int) $receipt->registration_id !== (int) $entry->registration_id
+                    // Canonical PayFast receipts can retain the original order/payer
+                    // instead of a registration ID. Accept only one exact individual
+                    // receipt; a populated registration mismatch never falls back.
+                    || ($receipt->registration_id !== null
+                        ? (int) $receipt->registration_id !== (int) $entry->registration_id
+                        : ($receipts->count() !== 1 || (int) $receipt->custom_int5 !== (int) $order->id
+                            || (int) $receipt->custom_int4 !== (int) $order->user_id
+                            || (int) $receipt->custom_int3 !== (int) $division->event_id
+                            || (int) $receipt->custom_int1 !== (int) $division->id
+                            || (int) $receipt->custom_int2 !== $playerId || filled($receipt->custom_str5)))
                     || round((float) $receipt->amount_gross, 2) !== round((float) $order->payfast_amount_due, 2))) continue;
                 $settledEntryIds[] = $entry->id;
                 $settledOrderIds[] = $order->id;

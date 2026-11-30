@@ -104,7 +104,13 @@ class CavaliersTrialRosterDraftTest extends TestCase
         $this->getJson($url)->assertJsonPath('revision', $revision)->assertJsonPath('selected.0.id', $player->id)->assertJsonPath('declined', []);
     }
 
-    public function test_admin_can_decline_and_publish_a_completed_refunded_withdrawal_without_changing_financial_history(): void
+    public static function refundedReceiptLinks(): array
+    {
+        return ['registration-linked' => [false], 'canonical-order-linked' => [true]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('refundedReceiptLinks')]
+    public function test_admin_can_decline_and_publish_a_completed_refunded_withdrawal_without_changing_financial_history(bool $orderLinkedReceipt): void
     {
         Mail::fake();
         [$event, $division] = $this->division();
@@ -112,6 +118,7 @@ class CavaliersTrialRosterDraftTest extends TestCase
         $this->actingAs($actor);
         $player = Player::factory()->create();
         [$entry, $order, $receipt] = $this->refundedEntry($event, $division, $player, $actor);
+        if ($orderLinkedReceipt) $receipt->forceFill(['registration_id' => null])->saveQuietly();
         $nomination = EventNomination::create(['event_id' => $event->id, 'category_event_id' => $division->id, 'player_id' => $player->id]);
         $history = [$entry->fresh()->getRawOriginal(), $order->fresh()->getRawOriginal(), $receipt->fresh()->getRawOriginal()];
         $ledger = \App\Models\WalletTransaction::all()->map->getRawOriginal()->all();
@@ -128,6 +135,14 @@ class CavaliersTrialRosterDraftTest extends TestCase
         $this->putJson($url, $payload)->assertOk();
         $this->putJson($url, $payload)->assertConflict();
         $state = $this->getJson($url)->assertJsonPath('declined.0.id', $player->id)->json();
+        if ($orderLinkedReceipt) {
+            $receipt->forceFill(['custom_int4' => $actor->id + 1000])->saveQuietly();
+            $this->postJson(route('backend.cavaliers-roster.nominations', [$event, $division]), ['publish' => true,
+                'revision' => $state['revision'], 'fingerprint' => $state['publication']['fingerprint']])
+                ->assertUnprocessable()->assertJsonValidationErrors('nomination');
+            $this->assertDatabaseHas('event_nominations', ['id' => $nomination->id]);
+            $receipt->forceFill(['custom_int4' => $actor->id])->saveQuietly();
+        }
         $this->postJson(route('backend.cavaliers-roster.nominations', [$event, $division]), ['publish' => true,
             'revision' => $state['revision'], 'fingerprint' => $state['publication']['fingerprint']])->assertOk();
         $this->assertDatabaseMissing('event_nominations', ['id' => $nomination->id]);
@@ -140,6 +155,49 @@ class CavaliersTrialRosterDraftTest extends TestCase
         [$foreignEvent, $foreignDivision] = $this->division();
         $this->actingAs($this->administrator($foreignEvent))->putJson($url, $payload)->assertForbidden();
         $this->actingAs($actor)->putJson(route('backend.cavaliers-roster.update', [$event, $foreignDivision]), $payload)->assertNotFound();
+        Mail::assertNothingSent();
+        Mail::assertNothingQueued();
+    }
+
+    public function test_order_linked_refunded_decline_rejects_mismatched_or_ambiguous_receipts_without_saving(): void
+    {
+        Mail::fake();
+        [$event, $division] = $this->division();
+        $actor = $this->administrator($event);
+        $this->actingAs($actor);
+        [$player, $remaining] = Player::factory()->count(2)->create()->all();
+        [$entry, $order, $receipt] = $this->refundedEntry($event, $division, $player, $actor);
+        $receipt->forceFill(['registration_id' => null])->saveQuietly();
+        $original = $receipt->fresh()->getRawOriginal();
+        $financialHistory = [$entry->fresh()->getRawOriginal(), $order->fresh()->getRawOriginal(),
+            \App\Models\WalletTransaction::all()->map->getRawOriginal()->all()];
+        $url = route('backend.cavaliers-roster.update', [$event, $division]);
+        $revision = $this->putJson($url, ['revision' => null, 'selected' => [$player->id], 'reserves' => []])->assertOk()->json('revision');
+        $payload = ['revision' => $revision, 'selected' => [$remaining->id], 'reserves' => [], 'declined' => [$player->id]];
+        foreach ([['registration_id' => $entry->registration_id + 1000], ['registration_id' => 0],
+            ['custom_int5' => null], ['custom_int5' => $order->id + 1000],
+            ['custom_int4' => null], ['custom_int4' => $actor->id + 1000],
+            ['custom_int3' => $event->id + 1000], ['custom_int1' => $division->id + 1000], ['custom_int2' => $remaining->id],
+            ['custom_str5' => 'TeamSelection'], ['event_id' => $event->id + 1000],
+            ['category_event_id' => $division->id + 1000], ['player_id' => $remaining->id], ['amount_gross' => 99.99]] as $change) {
+            $receipt->forceFill($change)->saveQuietly();
+            $this->putJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('nomination');
+            $this->getJson($url)->assertJsonPath('revision', $revision)->assertJsonPath('selected.0.id', $player->id)->assertJsonPath('declined', []);
+            $receipt->forceFill($original)->saveQuietly();
+        }
+        // A provider ID is unique in the current schema; an additional receipt
+        // with another provider ID must still block this exact player/order.
+        $extraReceipt = $receipt->replicate()->forceFill(['pf_payment_id' => 'another-fictional-receipt']);
+        $extraReceipt->saveQuietly();
+        $this->putJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('nomination');
+        $extraReceipt->delete();
+        $this->assertSame($original, $receipt->fresh()->getRawOriginal());
+        $this->assertSame($financialHistory, [$entry->fresh()->getRawOriginal(), $order->fresh()->getRawOriginal(),
+            \App\Models\WalletTransaction::all()->map->getRawOriginal()->all()]);
+        $this->assertDatabaseCount('wallet_transactions', 1);
+        $this->assertDatabaseCount('category_event_registrations', 1);
+        $this->assertDatabaseCount('registration_orders', 1);
+        $this->assertDatabaseCount('transactions_pf', 1);
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
     }
@@ -196,7 +254,8 @@ class CavaliersTrialRosterDraftTest extends TestCase
             'status' => 'withdrawn', 'withdrawn_at' => now()]);
         $receipt = new \App\Models\Transaction();
         $receipt->forceFill(['event_id' => $event->id, 'category_event_id' => $division->id, 'player_id' => $player->id,
-            'registration_id' => $registration->id, 'custom_int5' => $order->id, 'pf_payment_id' => $order->payfast_pf_payment_id,
+            'registration_id' => $registration->id, 'custom_int1' => $division->id, 'custom_int2' => $player->id,
+            'custom_int3' => $event->id, 'custom_int4' => $payer->id, 'custom_int5' => $order->id, 'pf_payment_id' => $order->payfast_pf_payment_id,
             'amount_gross' => 100])->save();
         $wallet = $payer->wallet ?? $payer->wallet()->create([]);
         $entry = app(\App\Domain\Refunds\Services\RefundExecutionService::class)->executeWalletRefund(

@@ -429,6 +429,12 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   Administrator roster decline saves/publication alone may accept an exact
   withdrawn entry with a completed, ledger-verified administrator wallet refund;
   preserve original payment history and block unresolved or unrelated evidence.
+  The canonical PayFast writer can leave a receipt's `registration_id` null;
+  recognise only the exact, sole individual receipt through its original
+  order/payer/player/division/event tuple, provider ID and amount. Never backfill
+  financial history to make a decline pass or use this fallback for a populated
+  conflicting registration link. Verify `PaymentTransactionService`,
+  `CavaliersNominationDecline` and the focused roster regressions.
   Public self-service and no-response markers retain the stricter guard. See the
   domain document below and `CavaliersTrialRosterDraftTest` for the narrow scope.
   The Super User-only nomination Actions menu also offers a separately reviewed
