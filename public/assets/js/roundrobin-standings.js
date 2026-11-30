@@ -14,7 +14,7 @@
   function renderGroup(group, rows) {
     if (!rows.length) return '';
     var html = '<section class="rr-detailed-standings mb-4" style="min-width:0;max-width:100%">';
-    html += '<h6 class="fw-bold mt-4">Box ' + escape(group.name) + '</h6>';
+    html += '<h6 class="fw-bold mb-2">Box ' + escape(group.name) + '</h6>';
     var first = rows[0];
     var matchesComplete = rows.every(function (row) {
       return !row.group_result_status && !row.group_result_message && row.remaining === 0 && Number.isFinite(row.played) && row.played > 0
@@ -43,11 +43,12 @@
       values.forEach(function (value, column) { html += '<' + (column === 1 ? 'th scope="row"' : 'td') + '>' + value + '</' + (column === 1 ? 'th' : 'td') + '>'; });
       html += '</tr>';
     });
-    html += '</tbody></table></div><p class="small text-muted mt-2">Played counts completed match outcomes. Points: win 2, draw 1, loss 0. Two players tied on points: head-to-head first. Three or more: sets %, then games %. Percentages use all group matches and include starting games. The format with two sets from 2–2 and a deciding match tiebreak counts the completed decider as one game, while retaining its actual points in the score. W–L means won–lost. Scroll the table horizontally on smaller screens.</p>';
+    html += '</tbody></table></div><details class="rr-standings-information"><summary>Information</summary><p class="small text-muted mt-2 mb-0">Played counts completed match outcomes. Points: win 2, draw 1, loss 0. Two players tied on points: head-to-head first. Three or more: sets %, then games %. Percentages use all group matches and include starting games. The format with two sets from 2–2 and a deciding match tiebreak counts the completed decider as one game, while retaining its actual points in the score. W–L means won–lost. Scroll the table horizontally on smaller screens.</p></details>';
+    html += '<div class="rr-player-matches"><p class="small text-muted mb-1">Select a player for match results</p>';
     rows.forEach(function (row) {
       var matches = row.match_details || [];
       if (!matches.length) return;
-      html += '<details class="border rounded p-2 mb-2"><summary style="cursor:pointer;overflow-wrap:anywhere"><strong>' + escape(row.player) + '</strong> — match results (' + number(row.played) + ' played, ' + number(row.remaining) + ' remaining)</summary><ul class="list-unstyled mb-0 mt-2">';
+      html += '<details class="rr-player-match"><summary><strong>' + escape(row.player) + '</strong><span class="rr-match-counts">' + number(row.played) + ' played, ' + number(row.remaining) + ' remaining</span></summary><ul class="list-unstyled mb-0">';
       matches.forEach(function (match) {
         var labels = {won: 'Won', lost: 'Lost', drawn: 'Draw', incomplete: 'Incomplete match', pending: 'Still to play'};
         html += '<li class="border-top py-2" style="overflow-wrap:anywhere"><span>' + escape(labels[match.status] || 'Still to play') + ' vs <strong>' + escape(match.opponent) + '</strong></span>';
@@ -58,7 +59,7 @@
       });
       html += '</ul></details>';
     });
-    return html + '</section>';
+    return html + '</div></section>';
   }
   var api = {renderGroup: renderGroup, escape: escape, percent: percent};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

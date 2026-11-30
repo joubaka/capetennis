@@ -574,3 +574,40 @@
   }
   #playoff-config-table td[colspan] { grid-column: 1 / -1; }
 }
+/* Shared standings: keep rules available without crowding the results. */
+.rr-detailed-standings .table { margin-bottom: 0; }
+.rr-detailed-standings .table th,
+.rr-detailed-standings .table td { padding: .35rem .5rem; }
+.rr-detailed-standings .table tbody th { text-transform: none; letter-spacing: normal; }
+.rr-standings-information { margin: .5rem 0 .75rem; }
+.rr-standings-information > summary {
+  display: list-item;
+  width: fit-content;
+  padding: .5rem .75rem;
+  min-height: 44px;
+  border: 1px solid #ccd5df;
+  border-radius: .375rem;
+  cursor: pointer;
+  color: #33475b;
+  font-size: .875rem;
+}
+.rr-player-match { border-bottom: 1px solid #e2e7ec; }
+.rr-player-match > summary {
+  cursor: pointer;
+  padding: .5rem 0;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.rr-match-counts {
+  display: block;
+  margin-left: 1rem;
+  color: #64748b;
+  font-size: .8rem;
+  font-weight: normal;
+}
+.rr-player-match li { font-size: .875rem; }
+.rr-detailed-standings summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+@media (min-width: 576px) {
+  .rr-match-counts { display: inline; margin-left: .75rem; }
+}
