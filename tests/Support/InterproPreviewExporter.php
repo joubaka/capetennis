@@ -15,8 +15,11 @@ final class InterproPreviewExporter
 
     public function __construct()
     {
-        if (!app()->environment('testing') || DB::connection()->getDatabaseName() !== 'ct_testing') {
-            throw new \LogicException('Fictional preview export requires the isolated ct_testing database.');
+        $connection = DB::connection();
+        $isolated = $connection->getDriverName() === 'mysql' && $connection->getDatabaseName() === 'ct_testing'
+            || $connection->getDriverName() === 'sqlite' && $connection->getDatabaseName() === ':memory:';
+        if (!app()->environment('testing') || !$isolated) {
+            throw new \LogicException('Fictional preview export requires isolated ct_testing or in-memory SQLite.');
         }
         $this->directory = storage_path('app/testing/interpro-preview');
         $this->assetBase = rtrim((string) (getenv('INTERPRO_PREVIEW_ASSET_BASE') ?: config('app.url')), '/');

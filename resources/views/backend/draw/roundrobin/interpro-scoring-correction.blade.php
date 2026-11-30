@@ -13,7 +13,7 @@
     @unless($review['playoffs_only'] ?? false)<form method="GET" action="{{ route('draw.interpro-scoring-correction.show',$draw) }}">@endunless
     <ul>@foreach($review['incompatible'] as $problem)<li class="mb-3">Match {{ $problem['match_nr'] ?? $problem['fixture_id'] }} ({{ $problem['stage'] }}): {{ $problem['home'] }} v {{ $problem['away'] }}. {{ $problem['reason'] }}
       @if($problem['can_correct_third'])
-        <div class="d-flex flex-wrap gap-2 mt-2"><label>{{ $problem['home'] }} points<input class="form-control" style="max-width:9rem" type="number" min="0" max="999" name="third_set_points[{{ $problem['fixture_id'] }}][0]"></label><label>{{ $problem['away'] }} points<input class="form-control" style="max-width:9rem" type="number" min="0" max="999" name="third_set_points[{{ $problem['fixture_id'] }}][1]"></label></div>
+        <div class="d-flex flex-wrap gap-2 mt-2"><label>{{ $problem['home'] }} points<input class="form-control" style="max-width:9rem" type="number" min="0" name="third_set_points[{{ $problem['fixture_id'] }}][0]"></label><label>{{ $problem['away'] }} points<input class="form-control" style="max-width:9rem" type="number" min="0" name="third_set_points[{{ $problem['fixture_id'] }}][1]"></label></div>
       @endif
     </li>@endforeach</ul>
     @unless($review['playoffs_only'] ?? false)

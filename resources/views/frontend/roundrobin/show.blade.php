@@ -38,94 +38,37 @@
     #standings-pane .card-header,
     #main-bracket-pane .card-header { padding: .85rem; }
 
-    /* OOP table mobile */
-    #rr-order-table { font-size: 12px; }
-    #rr-order-table thead th {
-      font-size: 11px;
-      white-space: nowrap;
-    }
-    #rr-order-table tbody td {
-      white-space: nowrap;
-    }
-
-    #rr-order-table td[data-label="Date"],
-    #rr-order-table td[data-label="Time"],
-    #rr-order-table td[data-label="Venue"] {
-      color: #176448;
-      font-weight: 700;
-    }
-
-    #rr-order-table,
-    #rr-order-table tbody,
-    #rr-order-table tr,
-    #rr-order-table td { display: block; width: 100%; }
-    #rr-order-table { min-width: 0; }
-    #rr-order-table thead { display: none; }
-    #rr-order-table tbody { padding: .65rem; }
+    /* Compact schedule rows keep start times beside both player names. */
+    #rr-order-table, #rr-order-table tbody { display:block; width:100%; min-width:0; }
+    #rr-order-table thead { display:none; }
+    #rr-order-table tbody { padding:0; }
     #rr-order-table tr {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      column-gap: 1rem;
-      margin-bottom: .75rem;
-      padding: .85rem;
-      border: 1px solid #dbe5ec;
-      border-top: 4px solid #14796e;
-      border-radius: .65rem;
-      background: #fff;
-      box-shadow: 0 .2rem .75rem rgba(23,46,69,.06);
+      display:grid; grid-template-columns:4.5rem minmax(0,1fr) auto;
+      gap:.125rem .5rem; padding:.5rem .625rem;
+      border-bottom:1px solid #dbe5ec; background:#fff;
+      font-size:.8125rem; line-height:1.35;
     }
+    #rr-order-table tr:nth-child(even) { background:#f7faf9; }
     #rr-order-table td {
-      grid-column: 1 / -1;
-      display: grid;
-      grid-template-columns: 5.5rem minmax(0,1fr);
-      gap: .5rem;
-      padding: .25rem 0 !important;
-      border: 0;
-      text-align: left !important;
-      white-space: normal;
+      display:block; min-width:0; padding:0 !important; border:0;
+      background:transparent; box-shadow:none; text-align:left !important;
+      white-space:normal; overflow-wrap:anywhere;
     }
-    #rr-order-table td[data-label="Date"] {
-      grid-column: 1;
-      grid-row: 1;
-      display: block;
-      padding-bottom: .6rem !important;
-      border-bottom: 1px solid #e2ebe7;
-    }
-    #rr-order-table td[data-label="Time"] {
-      grid-column: 2;
-      grid-row: 1;
-      display: block;
-      min-width: 4.5rem;
-      padding-bottom: .6rem !important;
-      border-bottom: 1px solid #e2ebe7;
-      font-size: 1.25rem;
-      text-align: right !important;
-    }
-    #rr-order-table td[data-label="Player 1"] { grid-row: 2; padding-top: .7rem !important; }
-    #rr-order-table td[data-label="Player 2"] { grid-row: 3; padding-bottom: .7rem !important; border-bottom: 1px solid #e8eef1; }
-    #rr-order-table td[data-label="Venue"] { grid-row: 4; padding-top: .65rem !important; }
-    #rr-order-table td[data-label="Match"] { grid-column: 1; grid-row: 5; }
-    #rr-order-table td[data-label="Round"] { grid-column: 2; grid-row: 5; }
-    #rr-order-table td[data-label="Stage"] { grid-column: 1; grid-row: 6; }
-    #rr-order-table td[data-label="Score"] { grid-column: 2; grid-row: 6; }
-    #rr-order-table td[data-label="Match"],
-    #rr-order-table td[data-label="Round"],
-    #rr-order-table td[data-label="Stage"],
-    #rr-order-table td[data-label="Score"] { display: block; color: #607286; font-size: .76rem; }
-    #rr-order-table td::before {
-      content: attr(data-label);
-      color: #6b7d8f;
-      font-size: .72rem;
-      font-weight: 700;
-      text-transform: uppercase;
-    }
-    #rr-order-table td[data-label="Date"]::before,
-    #rr-order-table td[data-label="Time"]::before,
-    #rr-order-table td[data-label="Match"]::before,
-    #rr-order-table td[data-label="Round"]::before,
-    #rr-order-table td[data-label="Stage"]::before,
-    #rr-order-table td[data-label="Score"]::before { display: block; margin-bottom: .15rem; }
-
+    #rr-order-table td[data-label="Time"] { grid-column:1; grid-row:1 / 3; font-size:.9375rem; line-height:1.4; white-space:normal; }
+    #rr-order-table td[data-label="Player 1"] { grid-column:2 / -1; grid-row:1; }
+    #rr-order-table td[data-label="Player 2"] { grid-column:2 / -1; grid-row:2; }
+    #rr-order-table td[data-label="Date"] { grid-column:1; grid-row:3 / 5; }
+    #rr-order-table td[data-label="Venue"] { grid-column:2 / -1; grid-row:3; }
+    #rr-order-table td[data-label="Match"] { grid-column:1; grid-row:5; }
+    #rr-order-table td[data-label="Round"] { grid-column:2; grid-row:4; }
+    #rr-order-table td[data-label="Stage"] { grid-column:3; grid-row:4; }
+    #rr-order-table td[data-label="Score"] { grid-column:2 / -1; grid-row:5; }
+    #rr-order-table td[data-label="Date"], #rr-order-table td[data-label="Venue"],
+    #rr-order-table td[data-label="Match"], #rr-order-table td[data-label="Round"],
+    #rr-order-table td[data-label="Stage"], #rr-order-table td[data-label="Score"] { color:#536479; font-size:.6875rem; }
+    #rr-order-table td[data-label="Match"]::before { content:"#"; }
+    #rr-order-table td[data-label="Round"]::before { content:"Round "; }
+    #rr-order-table td[data-label="Score"]::before { content:"Score: "; font-weight:400; }
     /* Standings mobile */
     #rr-standings-wrapper table {
       font-size: 12px;

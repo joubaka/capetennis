@@ -36,7 +36,8 @@ class FinancialLedgerService
     /** Archive a genuine zero-money source after an exact private-admin mistake review. */
     public function archiveErroneousPrivateAdminReceipt(Event $event, Transaction $receipt, string $archivedAt): void
     {
-        abort_unless(\App\Support\FinanceMutationScope::allows('private_trial_admin_correction')
+        abort_unless((\App\Support\FinanceMutationScope::allows('private_trial_admin_correction')
+            || \App\Support\FinanceMutationScope::allows('admin_entry_wallet_correction'))
             && \Illuminate\Support\Facades\DB::transactionLevel() > 0, 403);
         if ((int) $receipt->event_id !== (int) $event->id || $receipt->item_name !== 'Admin Entry'
             || $receipt->transaction_type !== 'Registration' || $receipt->archived_at !== null

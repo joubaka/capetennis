@@ -16,10 +16,10 @@ class ScoreValidationServiceTest extends TestCase
         $validator=new ScoreValidationService();
         $fixture=$this->fixtureFor(TennisScoreFormat::BEST_OF_3_START_2_MATCH_TIEBREAK);
         $fixture->stage='RR';
-        foreach ([[10,0],[10,8],[12,10],[20,18],[999,997]] as $points) {
+        foreach ([[10,0],[10,8],[12,10],[33,31],[79,77],[999,997],[1001,999]] as $points) {
             foreach ([$points,array_reverse($points)] as $third) $this->assertTrue($validator->validate($fixture,[[6,2],[3,6],$third])['valid']);
         }
-        foreach ([[10,9],[11,8],[12,5],[20,10],[7,6],[1000,998],[9,7]] as $third)
+        foreach ([[10,9],[11,8],[12,5],[20,10],[7,6],[1000,997],[9,7]] as $third)
             $this->assertFalse($validator->validate($fixture,[[6,2],[3,6],$third])['valid']);
         foreach ([[[6,2],[6,3],[10,8]],[[6,2],[3,6]],[[6,0],[6,2]],[[2,2],[6,3]]] as $sets)
             $this->assertFalse($validator->validate($fixture,$sets)['valid']);
@@ -58,6 +58,20 @@ class ScoreValidationServiceTest extends TestCase
         $this->assertTrue($validator->validateRetirement($this->fixtureFor(TennisScoreFormat::SHORT_SET_4), [[3, 3]])['valid']);
         $this->assertFalse($validator->validateRetirement($this->fixtureFor(TennisScoreFormat::SHORT_SET_4), [[4, 3]])['valid']);
         $this->assertTrue($validator->validateRetirement($this->fixtureFor(TennisScoreFormat::TIMED), [[0, 0]])['valid']);
+    }
+
+    public function test_all_match_tiebreak_presets_allow_extended_points_and_retirement_without_a_sporting_cap(): void
+    {
+        $validator = new ScoreValidationService();
+        foreach ([TennisScoreFormat::MATCH_TIEBREAK_10, TennisScoreFormat::BEST_OF_3_MATCH_TIEBREAK, TennisScoreFormat::BEST_OF_3_START_2_MATCH_TIEBREAK] as $format) {
+            $fixture = $this->fixtureFor($format);
+            $prefix = $format === TennisScoreFormat::MATCH_TIEBREAK_10 ? [] : [[6,2],[2,6]];
+            foreach ([[33,31],[79,77],[1001,999]] as $points) {
+                foreach ([$points,array_reverse($points)] as $score) $this->assertTrue($validator->validate($fixture,[...$prefix,$score])['valid']);
+            }
+            $this->assertTrue($validator->validateRetirement($fixture,[...$prefix,[1000,1000]])['valid']);
+            foreach ([[1001,1000],[1002,999],[9,7],[2147483648,2147483646]] as $score) $this->assertFalse($validator->validate($fixture,[...$prefix,$score])['valid']);
+        }
     }
 
     private function fixtureFor(string $format): Fixture

@@ -470,7 +470,7 @@ class RoundRobinController extends Controller
       foreach ($sets as $set) {
         $set = trim($set);
 
-        if ($set !== '' && preg_match('/^\d{1,3}\s*-\s*\d{1,3}$/', $set)) {
+        if ($set !== '' && preg_match('/^\d+\s*-\s*\d+$/', $set)) {
           [$a, $b] = array_map('intval', preg_split('/\s*-\s*/', $set));
           $validSets[] = [$a, $b];
         }

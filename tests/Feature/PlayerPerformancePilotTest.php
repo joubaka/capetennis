@@ -392,6 +392,18 @@ class PlayerPerformancePilotTest extends TestCase
         $this->assertNull(app(PlayerPerformancePilotService::class)->forPlayer($player, CarbonImmutable::parse('2026-10-06'))['headline']);
     }
 
+    public function test_extended_tiebreak_retains_verified_match_evidence(): void
+    {
+        $field = $this->field(Category::factory()->create(['name' => 'u10 Boys A division']), [1,2], ['results_published' => false]);
+        $player = $field['rows'][0]['players']->first();
+        $fixture = $this->match($field, [[6,4],[4,6],[1001,999]], [], 'best_of_3_match_tiebreak');
+        $personal = app(PlayerPerformancePilotService::class)->forPlayer($player, CarbonImmutable::parse('2026-10-06'));
+        $this->assertSame(1, $personal['headline']['match_count']);
+        $this->assertSame($fixture->id, $personal['disciplines']['singles']['match_evidence']->whereNull('reason')->first()['fixture_id']);
+        $fixture->fixtureResults()->where('set_nr', 3)->update(['registration1_score' => 1002]);
+        $this->assertNull(app(PlayerPerformancePilotService::class)->forPlayer($player, CarbonImmutable::parse('2026-10-06'))['headline']);
+    }
+
     public function test_multiset_match_uses_majority_not_last_set_and_ongoing_published_results_count(): void
     {
         $field = $this->field(Category::factory()->create(['name' => 'u10 Boys']), [1,2], ['start_date' => '2026-10-05', 'end_date' => '2026-10-08', 'results_published' => false]);

@@ -114,6 +114,119 @@ class InterproRoundRobinFormatTest extends TestCase
         foreach ([2001 => 1, 2002 => 2, 3001 => 1, 3002 => 1, 3003 => 1, 3004 => 1, 3005 => 2, 3006 => 2, 3007 => 1, 3008 => 1] as $nr => $slot) $this->score($draw, $nr, $slot);
     }
 
+    public function test_winner_challenges_continue_with_odd_byes_and_exchange_only_occupied_positions(): void
+    {
+        $draw = $this->context();
+        $draw->settings()->update(['playoff_config' => InterproRoundRobinFormat::configuration() + [
+            'challenge_playoffs' => true, 'challenge_pairs' => [2, 4, 6, 8, 10],
+            'challenge_continuation' => 'winners', 'challenge_first_result_stands' => false,
+        ]]);
+        $draw = $draw->fresh();
+        $this->assertCount(27, app(InterproRoundRobinFormat::class)->prepare($draw));
+        $preview = getenv('INTERPRO_WINNERS_EXPORT') === '1' ? new \Tests\Support\InterproPreviewExporter() : null;
+        if ($preview) {
+            foreach ($draw->groups()->with('groupRegistrations.registration.players')->orderBy('name')->get() as $group) {
+                foreach ($group->groupRegistrations->sortBy('seed')->values() as $index => $entry) {
+                    $entry->registration->players->first()->update(['name' => 'Group '.$group->name, 'surname' => 'Player '.($index + 1)]);
+                }
+            }
+            $preview->stage('winners-planning.html', 'Fictional winner challenges · planning',
+                $this->get(route('backend.draw.main-bracket', $draw))->assertOk()->getContent());
+        }
+        $template = InterproRoundRobinFormat::template($draw);
+        $this->assertSame(['W5002', 'W5004'], $template[6001][2]);
+        $this->assertSame(['W5006', 'W5008'], $template[6002][2]);
+        $this->assertSame(['W6001', 'W6002'], $template[7001][2]);
+        $this->assertSame(['W7001', 'W5010'], $template[8001][2]);
+        $this->reachFeedIn($draw);
+        foreach ([2003, 3010, 4001, 4002, 4003, 4004, 3009, 3011] as $number) $this->score($draw, $number);
+        foreach ([5002, 5004, 5006, 5008, 5010] as $number) $this->score($draw, $number, 2);
+        $firstWinner = $this->fixture($draw, 5002)->winner_registration;
+        $secondWinner = $this->fixture($draw, 5004)->winner_registration;
+        $this->assertSame((int) $firstWinner, (int) $this->fixture($draw, 6001)->registration1_id);
+        $this->assertSame((int) $secondWinner, (int) $this->fixture($draw, 6001)->registration2_id);
+        $pending = app(DrawFinalPlacementService::class)->forDraw($draw->fresh())->keyBy('position');
+        $this->assertSame('awaiting', $pending[2]['status']);
+        $this->assertSame('resolved', $pending[3]['status']);
+        $lastWinner = $this->fixture($draw, 5010)->winner_registration;
+        foreach ([6001, 6002, 7001] as $number) $this->score($draw, $number, 2);
+        $pendingFinal = app(DrawFinalPlacementService::class)->forDraw($draw->fresh())->keyBy('position');
+        foreach ([2, 10] as $position) $this->assertSame('awaiting', $pendingFinal[$position]['status']);
+        foreach ([4, 6, 8] as $position) $this->assertSame('resolved', $pendingFinal[$position]['status']);
+        $this->score($draw, 8001, 2);
+        $positions = app(DrawFinalPlacementService::class)->forDraw($draw->fresh())->keyBy('position');
+        $this->assertCount(12, $positions->where('status', 'resolved'));
+        $this->assertCount(12, $positions->pluck('registration_id')->unique());
+        $this->assertSame((int) $lastWinner, $positions[2]['registration_id']);
+        $this->assertSame((int) $firstWinner, $positions[4]['registration_id']);
+        $this->assertSame((int) $this->fixture($draw, 2003)->winner_registration, $positions[1]['registration_id']);
+        $counts = [$draw->drawFixtures()->count(), DB::table('fixture_results')->count()];
+        $this->assertSame(0, app(InterproRoundRobinFormat::class)->resolve($draw->fresh()));
+        $this->assertCount(0, app(InterproRoundRobinFormat::class)->prepare($draw->fresh()));
+        $this->assertSame($counts, [$draw->drawFixtures()->count(), DB::table('fixture_results')->count()]);
+        $projection = $this->bracketProjection($this->get(route('backend.draw.main-bracket', $draw))->assertOk()->getContent());
+        foreach ([6001, 6002, 7001, 8001] as $number) $this->assertArrayHasKey($number, $projection['matches']);
+        $preview?->stage('winners-final.html', 'Fictional winner challenges · completed',
+            $this->get(route('backend.draw.main-bracket', $draw))->assertOk()->getContent());
+        $planning = $draw->fresh()->load(['drawFixtures.fixtureResults', 'groups', 'settings']);
+        $nodes = (new \ReflectionMethod(EventVenueScheduleService::class, 'nodesForDraw'))->invoke(
+            app(EventVenueScheduleService::class), $planning, \Carbon\Carbon::parse('2026-11-28 08:00'), 30);
+        $this->assertContains($this->fixture($draw, 7001)->id, $nodes[$this->fixture($draw, 8001)->id]['dependencies']);
+        $this->assertContains($this->fixture($draw, 5010)->id, $nodes[$this->fixture($draw, 8001)->id]['dependencies']);
+    }
+
+    public function test_explicit_first_result_option_carries_prior_playoff_winner_without_a_new_result(): void
+    {
+        $draw = $this->context();
+        $draw->settings()->update(['playoff_config' => InterproRoundRobinFormat::configuration() + [
+            'challenge_playoffs' => true, 'challenge_pairs' => [2], 'challenge_first_result_stands' => true,
+        ]]);
+        $draw = $draw->fresh();
+        app(InterproRoundRobinFormat::class)->prepare($draw);
+        $this->reachFeedIn($draw);
+        $this->score($draw, 2003);
+        $this->score($draw, 3009);
+        $challenge = $this->fixture($draw, 5002);
+        $source = InterproRoundRobinFormat::source($challenge);
+        $this->assertNotNull($source);
+        $this->assertNotSame('RR', $source->stage);
+        $this->assertSame(app(IndividualMatchOutcomeService::class)->winner($source), app(IndividualMatchOutcomeService::class)->winner($challenge));
+        $this->assertSame(0, $challenge->fixtureResults()->count());
+        $this->assertStringContainsString('First result stands', InterproRoundRobinFormat::score($challenge));
+        try { $this->score($draw, 5002); $this->fail('Carried challenge must not be scored again.'); }
+        catch (HttpException $exception) { $this->assertSame(409, $exception->getStatusCode()); }
+    }
+
+    public static function withdrawalChallengeCases(): array
+    {
+        return ['all branches absent' => [false], 'one challenge survivor' => [true]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('withdrawalChallengeCases')]
+    public function test_winner_challenge_empty_branches_resolve_without_inventing_played_matches(bool $keepOne): void
+    {
+        $draw = $this->context();
+        $draw->settings()->update(['playoff_config' => InterproRoundRobinFormat::configuration() + [
+            'challenge_playoffs' => true, 'challenge_pairs' => [2, 4, 6, 8, 10],
+            'challenge_continuation' => 'winners', 'challenge_first_result_stands' => true,
+        ]]);
+        $draw = $draw->fresh();
+        app(InterproRoundRobinFormat::class)->prepare($draw);
+        $this->progress($draw);
+        $count = DB::table('fixture_results')->count();
+        $survivor = $draw->groups()->where('name', 'A')->firstOrFail()->groupRegistrations()->where('seed', 2)->value('registration_id');
+        CategoryEventRegistration::where('category_event_id', $draw->category_event_id)->when($keepOne, fn ($query) => $query->where('registration_id', '!=', $survivor))
+            ->update(['status' => 'withdrawn', 'withdrawn_at' => now()]);
+        app(InterproRoundRobinFormat::class)->resolve($draw->fresh());
+        $positions = app(DrawFinalPlacementService::class)->forDraw($draw->fresh());
+        $this->assertCount(12, $positions);
+        $this->assertCount(0, $positions->where('status', 'awaiting'));
+        if (!$keepOne) $this->assertCount(12, $positions->where('status', 'bye'));
+        if ($keepOne) $this->assertSame((int) $survivor, $positions->firstWhere('position', 2)['registration_id']);
+        $this->assertSame($count, DB::table('fixture_results')->count());
+        $this->assertSame(0, app(InterproRoundRobinFormat::class)->resolve($draw->fresh()));
+    }
+
     public function test_confirmed_playoff_correction_accepts_zero_scores_through_api_and_preserves_progression(): void
     {
         $draw=$this->context();
@@ -778,11 +891,30 @@ class InterproRoundRobinFormatTest extends TestCase
         $this->get(route('draw.setup.show', $draw))->assertOk()->assertSee('Interpro — round robin')
             ->assertSee('value="interpro_rr_feed_in"', false);
         $this->post(route('draw.setup.store', $draw), ['workflow' => InterproRoundRobinFormat::PRESET,
-            'challenge_playoffs' => true, 'challenge_pairs' => [10, 2, 6]])->assertRedirect();
+            'challenge_playoffs' => true, 'challenge_pairs' => [10, 2, 6],
+            'challenge_continuation' => 'winners', 'challenge_first_result_stands' => true])->assertRedirect();
         $this->assertTrue(InterproRoundRobinFormat::selected($draw->fresh()));
         $this->assertSame([2, 6, 10], InterproRoundRobinFormat::challengePairs($draw->fresh()));
+        $this->assertSame('winners', $draw->fresh()->settings->playoff_config['challenge_continuation']);
+        $this->assertTrue($draw->fresh()->settings->playoff_config['challenge_first_result_stands']);
         $this->assertSame(['A', 'B', 'C', 'D'], $draw->groups()->orderBy('name')->pluck('name')->all());
         $this->assertSame('Interpro — round robin → feed-in', app(\App\Services\Draw\DrawWorkflow::class)->forDraw($draw->fresh())['format']);
+        $choices = ['workflow' => InterproRoundRobinFormat::PRESET, 'challenge_playoffs' => true,
+            'challenge_pairs' => [2, 6, 10], 'challenge_continuation' => 'winners', 'challenge_first_result_stands' => false];
+        $this->post(route('draw.setup.store', $draw), $choices)->assertRedirect();
+        $this->assertFalse($draw->fresh()->settings->playoff_config['challenge_first_result_stands']);
+        $entries = CategoryEventRegistration::where('category_event_id', $draw->category_event_id)->pluck('registration_id');
+        foreach ($draw->groups()->orderBy('name')->get() as $index => $group) {
+            foreach ($entries->slice($index * 3, 3)->values() as $seed => $registration) $group->registrations()->attach($registration, ['seed' => $seed + 1]);
+        }
+        app(InterproRoundRobinFormat::class)->prepare($draw->fresh());
+        $fixtureIds = $draw->drawFixtures()->pluck('id')->all();
+        $choices['challenge_first_result_stands'] = true;
+        $this->postJson(route('draw.setup.store', $draw), $choices)->assertConflict();
+        $this->assertSame($fixtureIds, $draw->drawFixtures()->pluck('id')->all());
+        $this->assertFalse($draw->fresh()->settings->playoff_config['challenge_first_result_stands']);
+        $this->post(route('draw.setup.store', $draw), $choices + ['reset_existing' => true])->assertRedirect();
+        $this->assertTrue($draw->fresh()->settings->playoff_config['challenge_first_result_stands']);
         $before = $draw->settings()->first()->getAttributes();
         $draw->update(['team_category_id' => 1]);
         $this->postJson(route('draw.setup.store', $draw), ['workflow' => InterproRoundRobinFormat::PRESET])->assertUnprocessable();

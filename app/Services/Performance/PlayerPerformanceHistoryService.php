@@ -250,7 +250,7 @@ class PlayerPerformanceHistoryService
         foreach ($sets->sortBy('set_nr')->values() as $index => $set) {
             if (!is_numeric($set->$first) || !is_numeric($set->$second)) { return null; }
             $a = (int) $set->$first; $b = (int) $set->$second;
-            if ($a < 0 || $b < 0 || $a > 999 || $b > 999 || $a === $b) { return null; }
+            if ($a < 0 || $b < 0 || $a > \App\Domain\Draws\Services\ScoreValidationService::MAX_STORED_SCORE || $b > \App\Domain\Draws\Services\ScoreValidationService::MAX_STORED_SCORE || $a === $b) { return null; }
             $wins[$a > $b ? 1 : 2]++;
         }
         if ($wins[1] === $wins[2]) { return null; }

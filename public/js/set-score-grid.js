@@ -13,7 +13,7 @@
       const target = Number(type.slice(6));
       return score < target ? target : null;
     }
-    if (type === 'match_tiebreak') return score <= 8 ? 10 : (score <= 997 ? score + 2 : null);
+    if (type === 'match_tiebreak') return score <= 8 ? 10 : (Number.isSafeInteger(score + 2) ? score + 2 : null);
     if (type === 'full_start_2' && score < 2) return null;
     const target = ['full', 'full_start_2'].includes(type) ? 6 : (type === 'pro8' ? 8 : null);
     return target === null ? null : (score <= target - 2 ? target : (score <= target ? target + 1 : null));
@@ -95,8 +95,8 @@
       const scores = set.map(Number), high = Math.max(...scores), low = Math.min(...scores);
       if (setTypes[index] === 'match_tiebreak') {
         if (index === 2 && (wins[0] !== 1 || wins[1] !== 1)) throw Error('Play the deciding match tiebreak only at one set all.');
-        if (scores.some(score => !Number.isSafeInteger(score)) || low < 0 || high > 999 || !((high === 10 && low <= 8) || (high > 10 && high - low === 2)))
-          throw Error('Enter match-tiebreak points: 10–0 to 10–8, or exactly 2 apart after 10 (12–10, etc.; maximum 999).');
+        if (scores.some(score => !Number.isSafeInteger(score)) || low < 0 || !((high === 10 && low <= 8) || (high > 10 && high - low === 2)))
+          throw Error('Enter match-tiebreak points: 10–0 to 10–8, or exactly 2 apart after 10 (12–10, 33–31, 79–77, etc.; no scoring cap).');
       } else if (strictStart && (scores.some(score => !Number.isSafeInteger(score)) || low < 2 || !((high === 6 && low <= 4) || (high === 7 && [5, 6].includes(low)))))
         throw Error('Every set starts at 2–2. Enter final totals: 6–2 to 6–4, 7–5 or 7–6.');
       if (scores[0] !== scores[1]) wins[scores[0] > scores[1] ? 0 : 1]++;

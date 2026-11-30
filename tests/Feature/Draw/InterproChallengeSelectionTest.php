@@ -109,6 +109,35 @@ class InterproChallengeSelectionTest extends TestCase
         $this->assertSame($count+2,$draw->drawFixtures()->count());
     }
 
+    public function test_appending_winner_rounds_preserves_publication_and_rejects_route_replacement(): void
+    {
+        $draw = $this->draw();
+        $service = app(InterproChallengeSelectionService::class);
+        $revision = $service->revision($draw);
+        $payload = ['challenge_pairs' => [2, 4, 6, 8, 10], 'challenge_continuation' => 'winners',
+            'challenge_first_result_stands' => true, 'revision' => $revision];
+        $this->postJson(route('draw.interpro-challenges.append', $draw), $payload)
+            ->assertOk()->assertJsonPath('appended', 9);
+        $this->assertSame([5002, 5004, 5006, 5008, 5010, 6001, 6002, 7001, 8001],
+            $draw->drawFixtures()->where('stage', 'CHALLENGE')->orderBy('match_nr')->pluck('match_nr')->all());
+        $this->assertTrue((bool) $draw->fresh()->published);
+        $this->assertTrue((bool) $draw->fresh()->oop_published);
+        $this->assertSame('winners', $draw->fresh()->settings->playoff_config['challenge_continuation']);
+        $this->assertTrue($draw->fresh()->settings->playoff_config['challenge_first_result_stands']);
+        $this->postJson(route('draw.interpro-challenges.append', $draw), $payload)
+            ->assertOk()->assertJsonPath('appended', 0);
+        $this->post(route('draw.interpro-challenges.append', $draw), $payload)
+            ->assertRedirect(route('backend.draw.roundrobin.show', $draw).'#groups');
+        $before = DB::table('fixtures')->where('draw_id', $draw->id)->orderBy('id')->get()->toJson();
+        $payload['challenge_continuation'] = 'single';
+        $payload['revision'] = $service->revision($draw->fresh());
+        $this->postJson(route('draw.interpro-challenges.append', $draw), $payload)->assertConflict();
+        $this->assertSame($before, DB::table('fixtures')->where('draw_id', $draw->id)->orderBy('id')->get()->toJson());
+        $this->assertSame('winners', $draw->fresh()->settings->playoff_config['challenge_continuation']);
+        $payload['challenge_continuation'] = 'invalid';
+        $this->postJson(route('draw.interpro-challenges.append', $draw), $payload)->assertUnprocessable();
+    }
+
     public function test_route_collision_rolls_back_atomically_and_locked_draw_is_rejected(): void
     {
         $draw=$this->draw();
@@ -122,7 +151,7 @@ class InterproChallengeSelectionTest extends TestCase
         $draw->update(['locked'=>true]); $this->submit($draw,[2])->assertForbidden();
     }
 
-    public function test_duplicate_graph_and_confirmed_qualification_are_rejected_without_writes(): void
+    public function test_duplicate_graph_is_rejected_and_confirmed_qualification_allows_append(): void
     {
         $draw=$this->draw();
         $fixture=$draw->drawFixtures()->where('match_nr',3001)->firstOrFail();
@@ -134,7 +163,89 @@ class InterproChallengeSelectionTest extends TestCase
         $config=$draw->settings()->first()->playoff_config;
         $config[0]['trials_confirmed']=true; $draw->settings()->update(['playoff_config'=>$config]);
         $count=$draw->drawFixtures()->count();
-        $this->submit($draw,[2])->assertConflict();
-        $this->assertSame($count,$draw->drawFixtures()->count());
+        $this->submit($draw,[2])->assertOk()->assertJsonPath('appended',1);
+        $this->assertSame($count+1,$draw->drawFixtures()->count());
+    }
+
+    public function test_mid_tournament_append_hydrates_only_new_matches_and_can_reference_group_meetings(): void
+    {
+        $draw = $this->draw();
+        $a = $draw->groups()->where('name','A')->first()->registrations()->pluck('registrations.id')->all();
+        $b = $draw->groups()->where('name','B')->first()->registrations()->pluck('registrations.id')->all();
+        $record = function (Fixture $fixture, int $first, int $second, int $winner): void {
+            $fixture->update(['registration1_id'=>$first,'registration2_id'=>$second,'winner_registration'=>$winner,'match_status'=>1]);
+            $fixture->fixtureResults()->create(['set_nr'=>1,'registration1_score'=>$winner === $first ? 6 : 2,
+                'registration2_score'=>$winner === $second ? 6 : 2,'winner_registration'=>$winner,
+                'loser_registration'=>$winner === $first ? $second : $first]);
+        };
+        $rr = $draw->drawFixtures()->where('stage','RR')->where('registration1_id',$a[0])->where('registration2_id',$a[1])->firstOrFail();
+        $record($rr,$a[0],$a[1],$a[0]);
+        $record($draw->drawFixtures()->where('match_nr',2003)->firstOrFail(),$b[0],$a[1],$b[0]);
+        $record($draw->drawFixtures()->where('match_nr',3009)->firstOrFail(),$a[0],$b[1],$a[0]);
+        $partial = $draw->drawFixtures()->where('stage','RR')->whereKeyNot($rr->id)->firstOrFail();
+        $partial->update(['match_status'=>2]);
+        $partial->fixtureResults()->create(['set_nr'=>1,'registration1_score'=>3,'registration2_score'=>2]);
+        $venue = Venue::forceCreate(['name'=>'Fictional mid-tournament venue']);
+        OrderOfPlay::create(['fixture_id'=>$partial->id,'draw_id'=>$draw->id,'venue_id'=>$venue->id,
+            'court'=>'1','time'=>'2026-12-01 08:00','duration_minutes'=>45]);
+        DB::table('published_schedule_assignments')->insert(['event_id'=>$draw->event_id,'draw_id'=>$draw->id,
+            'fixture_kind'=>'individual','fixture_id'=>$partial->id,'venue_id'=>$venue->id,'court'=>'1',
+            'scheduled_at'=>'2026-12-01 08:00','published_at'=>now()]);
+        $bookings = DB::table('order_of_plays')->orderBy('id')->get()->toJson();
+        $published = DB::table('published_schedule_assignments')->orderBy('id')->get()->toJson();
+        $config = $draw->fresh()->settings->playoff_config;
+        $config[0]['trials_confirmed'] = true;
+        $draw->settings()->update(['playoff_config'=>$config]);
+        $before = $draw->drawFixtures()->orderBy('id')->get()->keyBy('id');
+        $results = DB::table('fixture_results')->orderBy('id')->get()->toJson();
+        $payload = ['challenge_pairs'=>[2,4], 'challenge_first_result_stands'=>true,
+            'challenge_include_round_robin'=>true,'revision'=>app(InterproChallengeSelectionService::class)->revision($draw->fresh())];
+        $this->postJson(route('draw.interpro-challenges.append',$draw),$payload)->assertOk()->assertJsonPath('appended',2);
+        $challenge = $draw->fresh()->drawFixtures()->where('match_nr',5002)->firstOrFail();
+        $this->assertSame([$a[1],$a[0]],[(int)$challenge->registration1_id,(int)$challenge->registration2_id]);
+        $this->assertSame($rr->id,InterproRoundRobinFormat::source($challenge)?->id);
+        $this->assertSame(0,(int)$challenge->match_status);
+        $this->assertSame(0,$challenge->fixtureResults()->count());
+        $this->assertSame($results,DB::table('fixture_results')->orderBy('id')->get()->toJson());
+        $this->assertSame($bookings,DB::table('order_of_plays')->orderBy('id')->get()->toJson());
+        $this->assertSame($published,DB::table('published_schedule_assignments')->orderBy('id')->get()->toJson());
+        foreach ($before as $old) {
+            $actual = $old->fresh()->getAttributes(); $expected = $old->getAttributes();
+            foreach (['parent_fixture_id','loser_parent_fixture_id','updated_at'] as $field) unset($actual[$field],$expected[$field]);
+            $this->assertSame($expected,$actual);
+        }
+        $projected = InterproRoundRobinFormat::projectChallenges($draw->fresh(), $draw->drawFixtures()->with('fixtureResults')->get());
+        $this->assertSame(24,$projected->where('stage','RR')->count());
+        $record($draw->drawFixtures()->where('match_nr',5004)->firstOrFail(),$a[1],$b[0],$a[1]);
+        $results = DB::table('fixture_results')->orderBy('id')->get()->toJson();
+        // Additional winner rounds retain old challenge rules and every existing result.
+        $payload['challenge_continuation'] = 'winners';
+        $payload['challenge_include_round_robin'] = false;
+        $payload['revision'] = app(InterproChallengeSelectionService::class)->revision($draw->fresh());
+        $this->postJson(route('draw.interpro-challenges.append',$draw),$payload)->assertOk()->assertJsonPath('appended',1);
+        $this->assertTrue(InterproRoundRobinFormat::challengeRules($challenge->fresh())['include_round_robin']);
+        $this->assertSame($rr->id,InterproRoundRobinFormat::source($challenge->fresh())?->id);
+        $continuation = $draw->drawFixtures()->where('match_nr',6001)->firstOrFail();
+        $this->assertFalse(InterproRoundRobinFormat::challengeRules($continuation)['include_round_robin']);
+        $this->assertSame($rr->id,InterproRoundRobinFormat::source($continuation)?->id);
+        $this->assertSame(0,$continuation->fixtureResults()->count());
+        $this->assertSame($results,DB::table('fixture_results')->orderBy('id')->get()->toJson());
+        $this->assertSame($bookings,DB::table('order_of_plays')->orderBy('id')->get()->toJson());
+        $this->assertSame($published,DB::table('published_schedule_assignments')->orderBy('id')->get()->toJson());
+        $rr->fixtureResults()->update(['registration1_score'=>7]);
+        $this->assertNull(InterproRoundRobinFormat::source($challenge->fresh()));
+        $this->assertNull(InterproRoundRobinFormat::source($continuation->fresh()));
+    }
+
+    public function test_browser_conflict_returns_actionable_error_and_preserves_json_and_authorization(): void
+    {
+        $draw = $this->draw();
+        $payload = ['challenge_pairs'=>[2], 'revision'=>str_repeat('0',64)];
+        $this->post(route('draw.interpro-challenges.append',$draw),$payload)
+            ->assertRedirect(route('backend.draw.roundrobin.show',$draw).'#challenges')
+            ->assertSessionHasErrors('challenge_pairs');
+        $this->postJson(route('draw.interpro-challenges.append',$draw),$payload)->assertConflict();
+        $this->actingAs(User::factory()->create());
+        $this->post(route('draw.interpro-challenges.append',$draw),$payload)->assertForbidden();
     }
 }

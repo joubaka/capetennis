@@ -31,6 +31,8 @@ let draftPlayoffs = () => null;
 let savedPlayoffs = null;
 let isSavingSettings = false;
 const rulesEditable = @json($competitionRulesEditable);
+const interproGuidedScoring = @json(\App\Services\Draw\InterproRoundRobinFormat::selected($draw));
+let interproSettingsChanged = false;
 const escapeSettingsText = value => $('<span>').text(String(value)).html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const savedGroupCounts = () => (window.RR_SAVED_GROUPS || window.RR_GROUPS || []).map(group => (group.registrations || group.players || []).length);
 const assignedPlayerTotal = () => savedGroupCounts().reduce((sum, count) => sum + count, 0);
@@ -69,16 +71,27 @@ function updateSettingsChanges() {
     }
     $('#draw-settings-changes').html(changes.length ? '<ul class="mb-0">' + changes.map(change => '<li>' + escapeSettingsText(change) + '</li>').join('') + '</ul>' : '<p class="text-muted mb-0">No changes.</p>');
     $('#btn-save-settings').prop('disabled', isSavingSettings || !rulesEditable || !changes.length);
+    if (interproGuidedScoring) {
+        interproSettingsChanged = changes.length > 0;
+        $('#btn-save-settings').prop('disabled', isSavingSettings || !rulesEditable || !$('#score-format').val() || !$('#playoff-score-format').val())
+            .text(changes.length ? 'Save scoring & continue to players →' : 'Continue to players →');
+    }
 }
 $('#score-format').on('change', updateSettingsChanges);
 $('#playoff-score-format').on('change', function() { updateTimedSettings(); updateSettingsChanges(); });
 $('#score-format').on('change', updateTimedSettings);
 $('#match-duration-minutes, #changeover-minutes').on('input change', function() { updateTimedSettings(); updateSettingsChanges(); });
 updateTimedSettings();
+if (interproGuidedScoring) updateSettingsChanges();
 $('#drawSettingsForm').on('submit', function(event) {
     event.preventDefault();
     const $button = $('#btn-save-settings');
     if (isSavingSettings || $button.prop('disabled')) return;
+    if (interproGuidedScoring && !interproSettingsChanged) {
+        window.location.hash = 'groups';
+        window.RRWorkspace?.open('players', 'groups');
+        return;
+    }
 
     const payload = {_token: @json(csrf_token())};
     const score = $('#score-format').val() || '';
@@ -111,7 +124,10 @@ $('#drawSettingsForm').on('submit', function(event) {
         url: APP_URL + '/backend/draw/' + DRAW_ID + '/settings',
         method: 'POST', contentType: 'application/json', data: JSON.stringify(payload),
         success: function(response) {
-            if (response.success) window.location.reload();
+            if (response.success) {
+                if (interproGuidedScoring) window.location.assign(window.location.pathname + window.location.search + '#groups');
+                else window.location.reload();
+            }
             else $('#draw-settings-error').text(response.message || 'Unable to save changes.');
         },
         error: function(xhr) {

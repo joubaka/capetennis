@@ -29,7 +29,7 @@ class DrawRecoveryController extends Controller
             'fixture_id' => 'required|integer|exists:fixtures,id',
             'sets' => 'required|array|min:1|max:20',
             'sets.*' => 'required|array|size:2',
-            'sets.*.*' => 'required|integer|min:0|max:999',
+            'sets.*.*' => 'required|integer|min:0|max:'.\App\Domain\Draws\Services\ScoreValidationService::MAX_STORED_SCORE,
             'reason' => 'required|string|min:10|max:2000',
             'fingerprint' => 'required|string|size:64',
             'confirmation' => 'required|string',

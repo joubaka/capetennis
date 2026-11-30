@@ -54,6 +54,15 @@
   foreach (\App\Services\Draw\InterproRoundRobinFormat::challengePairs($draw) as $upper) {
     $challengeSections[] = ['title' => 'Base positions '.$upper.' v '.($upper + 1), 'matches' => [5000 + $upper], 'roundLabels' => ['Challenge']];
   }
+  $allChallengeMatches = collect($trialTemplate)->filter(fn ($definition) => $definition[0] === 'CHALLENGE');
+  if ($allChallengeMatches->contains(fn ($definition) => $definition[1] > 5)) {
+    $challengeSections = [[
+      'title' => 'Challenge winners continue against winners',
+      'matches' => $allChallengeMatches->keys()->all(),
+      'roundLabels' => $allChallengeMatches->map(fn ($definition) => $definition[1])->unique()->sort()->values()
+        ->map(fn ($round) => 'Challenge round '.($round - 4))->all(),
+    ]];
+  }
   if ($challengeSections) $trialProjection['boards'][] = ['key' => 'challenges', 'title' => 'Optional challenge playoffs', 'sections' => $challengeSections];
 @endphp
 @include('draw.partials.interpro-bracket-assets')
@@ -83,8 +92,24 @@
 </style>
 <section class="interpro-feed-in">
   <h4>Interpro — fixed feed-in</h4>
-  <p>Four groups A–D. Fourth place finishes after the round robin. Group winners play for the title; second and third places cross over and feed into positions 3–12. <strong>First result stands:</strong> players who meet again in the playoff bracket use their first playoff result without replaying. Round-robin results do not carry into playoffs.</p>
+  <p>Four groups A–D. Fourth place finishes after the round robin. Group winners play for the title; second and third places cross over and feed into positions 3–12. <strong>First result stands in the base playoffs:</strong> players who meet again use their first playoff result without replaying. Round-robin results do not carry into playoffs.</p>
   <p class="text-muted interpro-screen-hint">The four group winners play at the top. In the lower bracket, the championship semifinal losers flip into Round 3. Scroll across to later rounds.</p>
+  @if($allChallengeMatches->isNotEmpty())
+    <p>Challenges start with the selected base-position pairs.
+      @if($allChallengeMatches->contains(fn ($definition) => $definition[1] > 5))
+        Winners then play winners until one remains; an unpaired winner advances to the next round. Each winner takes the higher of the two occupied positions and the loser the lower.
+      @endif
+      @if(array_key_exists('challenge_first_result_stands', $draw->settings?->playoff_config ?? []))
+        @if($draw->settings->playoff_config['challenge_first_result_stands'])
+          An earlier playoff or challenge result stands when the same players meet again. Round-robin results do not count.
+        @else
+          Challenge rematches are played again. The base playoff bracket still uses its first-result rule.
+        @endif
+      @else
+        Repeated playoff opponents skip their challenge and keep their base positions.
+      @endif
+    </p>
+  @endif
   <ct-interpro-bracket class="interpro-board-host"><script type="application/json" data-interpro-payload>{!! json_encode($trialProjection, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script><p data-bracket-loading>Loading playoff bracket…</p></ct-interpro-bracket>
   <details class="interpro-route-details"><summary>Match sources and results</summary>
   <div class="table-responsive interpro-route-table">
@@ -105,7 +130,7 @@
               <td>{{ $registration?->display_name ?: $label }}</td>
             @endforeach
             <td>{{ $trialScore($fixture) }}</td>
-            <td>{{ isset($definition[3]) ? $definition[3].'/'.($definition[3] + 1) : '' }}</td>
+            <td>{{ $definition[0] === 'CHALLENGE' && $definition[1] > 5 ? 'Current occupied positions' : (isset($definition[3]) ? $definition[3].'/'.($definition[3] + 1) : '') }}</td>
           </tr>
         @endforeach
       </tbody>

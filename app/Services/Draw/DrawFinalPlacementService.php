@@ -86,6 +86,40 @@ final class DrawFinalPlacementService
                     $this->applyPair($rows, $challenge, $upper);
                 }
             }
+            $hidden = [];
+            $winnerPositions = [];
+            foreach (InterproRoundRobinFormat::challengePairs($draw) as $upper) $winnerPositions[5000 + $upper] = [$upper];
+            foreach (InterproRoundRobinFormat::template($draw) as $number => $definition) {
+                if ($definition[0] !== 'CHALLENGE' || $definition[1] <= 5) continue;
+                $positions = [];
+                foreach ($definition[2] as $source) $positions = array_merge($positions, $winnerPositions[(int) substr($source, 1)] ?? []);
+                $winnerPositions[$number] = $positions;
+                $challenge = $fixtures->firstWhere('match_nr', $number);
+                $winner = $challenge ? app(\App\Services\IndividualMatchOutcomeService::class)->winner($challenge) : null;
+                $occupied = $challenge ? $rows->filter(fn ($row) => ($row['registration_id'] ?? null) !== null
+                    && in_array($row['registration_id'], [$challenge->registration1_id, $challenge->registration2_id], true))->keys()->all() : [];
+                if ($challenge && (int) $challenge->match_status === 5) {
+                    foreach ($positions as $position) $rows->put($position, $this->bye($position));
+                    $winnerPositions[$number] = [min($positions)];
+                    continue;
+                }
+                if ($winner && count($occupied) === 1 && InterproRoundRobinFormat::noMatchRequired($challenge)) {
+                    $occupied = array_values(array_unique(array_merge($occupied, $positions)));
+                }
+                if (!$winner || count($occupied) !== 2) {
+                    $hidden = array_merge($hidden, $positions);
+                    continue;
+                }
+                sort($occupied);
+                $registration = (int) $challenge->registration1_id === $winner ? $challenge->registration1 : $challenge->registration2;
+                $loser = (int) $challenge->registration1_id === $winner ? $challenge->registration2 : $challenge->registration1;
+                if ($registration) {
+                    $rows->put($occupied[0], $this->resolved($occupied[0], $registration));
+                    $rows->put($occupied[1], $loser ? $this->resolved($occupied[1], $loser) : $this->bye($occupied[1]));
+                    $winnerPositions[$number] = [$occupied[0]];
+                }
+            }
+            foreach (array_unique($hidden) as $position) $rows->put($position, $this->awaiting($position));
             return $rows->sortKeys()->values();
         }
 

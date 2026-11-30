@@ -60,6 +60,9 @@
 </nav>
 <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
 <ul class="nav nav-tabs mb-0 flex-grow-1" id="rrTabs" role="tablist">
+  @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))
+  <li class="nav-item" role="presentation"><button class="nav-link" id="challenges-tab" data-bs-toggle="tab" data-bs-target="#challenges-pane" type="button" role="tab">Challenge matches</button></li>
+  @endif
 
   {{-- View tabs --}}
   <li class="nav-item" role="presentation">
@@ -123,10 +126,20 @@
        TAB CONTENT
      ============================ --}}
   <div class="tab-content" id="rrTabsContent">
+    @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))
+    <div class="tab-pane fade" id="challenges-pane" role="tabpanel">
+      @if(auth()->user()->can('appendInterproChallenges', $draw))
+        @include('backend.draw.roundrobin.interpro-challenge-settings')
+      @else
+        <div class="card card-body"><h3 class="h5">Challenge matches</h3><p>Existing matches and results remain available in the playoff bracket. An event administrator can add challenges when the draw is unlocked.</p><p class="mb-0">Pairs: {{ collect(\App\Services\Draw\InterproRoundRobinFormat::challengePairs($draw))->map(fn ($upper) => $upper.' v '.($upper + 1))->implode(', ') ?: 'None' }}.</p></div>
+      @endif
+    </div>
+    @endif
 
     {{-- SETTINGS TAB --}}
     <div class="tab-pane fade" id="settings-pane" role="tabpanel">
       @can('rename', $draw)
+        @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))<details class="mb-3"><summary>Edit draw name</summary>@endif
         <form method="POST" action="{{ route('backend.draw.rename', $draw) }}" class="card card-body mb-3">
           @csrf
           <label for="round-robin-draw-name" class="form-label">Draw name</label>
@@ -135,12 +148,13 @@
             <button type="submit" class="btn btn-primary">Save name</button>
           </div>
         </form>
+        @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))</details>@endif
       @endcan
       @if(\App\Services\Draw\QualificationDrawService::metadata($draw))
         <div class="alert alert-info">Linked qualification rules and player places are fixed. Use Qualification or Main draw above to review each stage. Scoring: {{ \App\Domain\Draws\Services\TennisScoreFormat::get($draw->settings->score_format)['label'] ?? $draw->settings->score_format }}.</div>
         <fieldset disabled>
       @endif
-      @if($competitionRulesEditable && !$draw->isTeamDraw())
+      @if($competitionRulesEditable && !$draw->isTeamDraw() && !\App\Services\Draw\InterproRoundRobinFormat::selected($draw))
         <section class="alert alert-primary border border-primary mb-3" aria-labelledby="draw-setup-review-heading">
           <h5 id="draw-setup-review-heading" class="alert-heading">Required setup after choosing a draw format</h5>
           <p class="mb-2">Review these settings before creating matches. Changing the draw format does not confirm your scoring or qualification rules.</p>
@@ -291,6 +305,7 @@
         $currentPlayoffScoreFormat = $draw->settings?->playoff_score_format;
         $legacySets = max(1, min(5, (int) ($draw->settings?->num_sets ?: 3)));
       @endphp
+      @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))<details class="mb-3"><summary>Review saved draw setup</summary>@endif
       <div class="card mb-3" id="saved-draw-settings">
         <div class="card-header"><h5 class="mb-0">Current setup</h5></div>
         <div class="card-body">
@@ -332,14 +347,14 @@
         </div>
       </div>
       @include('backend.draw.roundrobin.odd-tail-option')
-      @include('backend.draw.roundrobin.interpro-challenge-settings')
+      @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))</details>@endif
       @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))
         @can('correctRoundRobinScoring',$draw)
           <p><a href="{{ route('draw.interpro-scoring-correction.show',$draw) }}">Review two sets from 2–2 with a deciding 10-point tiebreak</a></p>
           <p><a href="{{ route('draw.interpro-scoring-correction.show',[$draw,'scope'=>'playoffs']) }}">Review playoff sets from 0–0 with a deciding 10-point tiebreak</a></p>
         @endcan
       @endif
-      <form id="drawSettingsForm">
+      <form id="drawSettingsForm" data-rules-editable="{{ $competitionRulesEditable ? '1' : '0' }}">
       @csrf
       {{-- BASIC SETTINGS --}}
       <div class="card mb-3">
@@ -1105,11 +1120,11 @@
             <div class="col-12 fw-bold">{{ $selectedScoreFormat === 'timed' ? 'Games won' : 'Set '.$setNumber }}</div>
             <div class="col-6">
               <label class="form-label"><span id="set{{ $setNumber }}-p1-label">Player 1</span></label>
-              <input type="number" min="0" max="999" inputmode="numeric" class="form-control" id="set{{ $setNumber }}-p1">
+              <input type="number" min="0" inputmode="numeric" class="form-control" id="set{{ $setNumber }}-p1">
             </div>
             <div class="col-6">
               <label class="form-label"><span id="set{{ $setNumber }}-p2-label">Player 2</span></label>
-              <input type="number" min="0" max="999" inputmode="numeric" class="form-control" id="set{{ $setNumber }}-p2">
+              <input type="number" min="0" inputmode="numeric" class="form-control" id="set{{ $setNumber }}-p2">
             </div>
           </div>
         @endfor

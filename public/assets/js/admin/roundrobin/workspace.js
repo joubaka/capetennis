@@ -11,6 +11,7 @@
     rules: ['notes']
   };
   if (document.getElementById('main-bracket-tab')) areas.results.push('main-bracket');
+  if (document.getElementById('challenges-tab')) areas.challenges = ['challenges'];
   let active = 'players';
   let publicationReview = new URLSearchParams(location.search).get('review') === 'publication';
   function open(area, view, replace, preserveReview = false) {

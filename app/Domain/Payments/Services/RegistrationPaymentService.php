@@ -526,7 +526,8 @@ class RegistrationPaymentService
                         ],
                     ]);
                 }
-                if (! FinanceMutationScope::allows('individual_payfast_reconciliation')) {
+                if (! FinanceMutationScope::allows('individual_payfast_reconciliation')
+                    && ! FinanceMutationScope::allows('admin_entry_wallet_correction')) {
                     app(\App\Services\PlayerRegistrationUpdateService::class)->order($lockedOrder);
                 }
             });

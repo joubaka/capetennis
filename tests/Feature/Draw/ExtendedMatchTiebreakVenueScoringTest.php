@@ -42,7 +42,7 @@ class ExtendedMatchTiebreakVenueScoringTest extends TestCase
     public function test_venue_controller_saves_and_reloads_extended_generic_playoff_tiebreaks_in_both_orientations(): void
     {
         [$event,$draw,$venue]=$this->context();
-        foreach (['MAIN'=>[12,10],'CONS'=>[18,20]] as $stage=>$points) {
+        foreach (['MAIN'=>[33,31],'CONS'=>[77,79],'PLATE'=>[1001,999]] as $stage=>$points) {
             $fixture=$this->fixture($draw,$venue,$stage);
             $this->postJson(route('backend.roundrobin.score.store',$fixture),[
                 'score_revision'=>app(IndividualScoreRevision::class)->forFixture($fixture->fresh()),

@@ -17,12 +17,12 @@ test('zero-start playoffs retain zero game scores and actual deciding tiebreak p
 
 test('extended deciding match tiebreaks suggest and validate both winners without a game-score cap',()=>{
   const types=['full_start_2','full_start_2','match_tiebreak'];
-  for(const [loser,winner] of [[8,10],[10,12],[18,20],[997,999]]) {
+  for(const [loser,winner] of [[8,10],[10,12],[31,33],[77,79],[997,999],[999,1001]]) {
     assert.equal(grid.opponentScore('match_tiebreak',String(loser)),winner);
     for(const third of [[winner,loser],[loser,winner]]) assert.doesNotThrow(()=>grid.validateCompleted([[6,2],[3,6],third],types));
   }
-  assert.equal(grid.opponentScore('match_tiebreak','998'),null);
-  for(const third of [[10,9],[11,8],[7,6],[1000,998]]) assert.throws(()=>grid.validateCompleted([[6,2],[3,6],third],types));
+  assert.equal(grid.opponentScore('match_tiebreak','998'),1000);
+  for(const third of [[10,9],[11,8],[7,6],[1000,997]]) assert.throws(()=>grid.validateCompleted([[6,2],[3,6],third],types));
   assert.throws(()=>grid.validateCompleted([[6,2],[6,3],[12,10]],types));
   assert.throws(()=>grid.validateCompleted([[6,2],[3,6]],types));
   const root=fixture(); grid.populate(root,{names:['A','B'],maxSets:3,setTypes:types,scores:[[6,2],[3,6],[12,10]]});

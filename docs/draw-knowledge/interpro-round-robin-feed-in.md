@@ -103,7 +103,7 @@ For two full sets from 2–2 followed by a deciding match tiebreak, select
 championship, lower-bracket, placement and optional challenge fixture.
 The key is `best_of_3_start_2_match_tiebreak`. Enter actual third-set points:
 10–8, 11–9 or 12–10 are valid; 10–9 is unfinished. Extended tiebreaks must finish
-with exactly a two-point margin. The first two sets include their starting games.
+with exactly a two-point margin, without a tennis scoring cap: 33–31, 79–77 and 1001–999 are valid in either orientation. Entry, correction, recovery and player history preserve the actual points; the existing database integer capacity is a technical storage bound only. The first two sets include their starting games.
 In round-robin standings the completed decider counts as one set and one game,
 while its actual points remain visible.
 
@@ -174,7 +174,7 @@ topology. Its 18 playoff identities remain stable after preparation, including
 before qualifiers are known. A full 16-player field has 24 RR matches and up to
 18 playoff matches; carried results reduce the matches actually played.
 
-## Optional adjacent-position challenges
+## Optional challenges and winner continuation
 
 Before results are recorded, draw setup can enable selected base-position
 challenges: 2 v 3, 4 v 5, 6 v 7, 8 v 9 and 10 v 11. The default remains off.
@@ -185,8 +185,8 @@ Selected challenges are stable `CHALLENGE` fixtures numbered 5000 plus the
 higher base position. Participants qualify as their own terminal feeder results
 resolve; unrelated base matches do not delay their names or repeated-pair checks.
 Scheduling retains its separate full-base dependency barrier.
-Pairs use the fixed base positions, never positions changed by another challenge.
-The winner takes the higher position. A pairing already played in this exact
+The first challenge round uses fixed base positions. In the legacy single-round
+configuration, the winner takes the higher position. A pairing already played in this exact
 playoff bracket skips its challenge and retains both base positions, without
 copied scores, a synthetic played match or new rating evidence. Skipped fixtures cannot be
 scored, booked or converted into withdrawal walkovers. Working bookings are
@@ -208,6 +208,47 @@ use the shared challenge board and canonical schedule publication projection.
 `InterproRoundRobinFormatTest` covers setup persistence, fixed sources, repeat
 preparation, pending results, upset positions, skipped-pair evidence counts,
 scheduling exclusions and preserved withdrawal history.
+
+New explicit challenge options distinguish a single round from **winners play
+winners**. The latter pairs winners in the selected base-pair order, passes an
+unpaired winner forward, and repeats until one winner remains. This is not a
+repeat of the same adjacent-position pairs: winners of 2–3 and 4–5 can meet while
+occupying positions 2 and 4. Each result exchanges only those two players'
+current occupied positions, giving the winner the higher position. Other players
+retain their positions. Pending follow-up matches must withhold all positions
+that those unresolved sources can still affect.
+
+The explicit **First result stands** challenge option uses the first decisive
+earlier playoff or challenge result for that pairing, with a validated carry and
+no duplicate played-match evidence. Round-robin meetings are excluded. Turning
+the option off permits a challenge rematch; it does not turn off the base playoff
+bracket's first-result rule. Missing new options retain the legacy single-round,
+repeat-skip behavior, rather than reinterpreting saved draws or outcomes.
+
+The shared Monrad board renders the complete winner feeder tree, including
+unpaired-winner source references, on screen and in print. Follow-up matches
+contest current occupied positions rather than a misleading adjacent pair label.
+Initial setup choices are saved before qualification. During a tournament,
+the authorized challenge-add action can append selected challenges or winner
+continuation rounds after qualification is confirmed. It must retain every
+existing fixture and feeder route, score, booking and publication snapshot;
+changes that would replace an existing continuation route remain conflicts.
+New fixtures have no booking and their schedule is published separately.
+Opening a guided step never generates, resets, schedules or publishes records.
+
+The separate opt-in to include earlier round-robin meetings applies to newly
+added challenges only. With first-result protection enabled, it references a
+decisive same-draw meeting instead of creating a rematch, copied score or new
+played-result evidence. Existing challenges retain their saved rule, including
+the legacy exclusion of round-robin results. Appending after confirmation
+resolves only the new fixtures; it must not refresh or release existing bookings.
+Stale state and changed topology remain actionable conflicts on the challenge
+page; JSON clients retain HTTP 409 and authorization failures remain unchanged.
+`InterproRoundRobinFormatTest` covers winner-tree upsets, unpaired winners,
+pending positions, explicit carries/rematches and empty/withdrawn branches;
+`InterproChallengeSelectionTest` covers reviewed append and setup-history
+preservation. `InterproGuidedFlowTest` renders the dedicated choices and verifies
+read-only navigation and the confirmed-qualification boundary.
 
 ## First result stands
 
@@ -285,10 +326,15 @@ Set `INTERPRO_PREVIEW_EXPORT=1` when running the focused
 `test_first_results_cascade_without_duplicate_evidence_and_determine_all_twelve_positions`
 regression to export a static walkthrough under
 `storage/app/testing/interpro-preview/index.html`. The exporter requires
-`APP_ENV=testing` and the exact `ct_testing` database. Its fictional records roll
+`APP_ENV=testing` and either the exact MySQL `ct_testing` database or in-memory
+SQLite. Its fictional records roll
 back with the test; snapshots have disabled controls and local asset links.
 When the testing URL differs from Wamp's configured URL, set
 `INTERPRO_PREVIEW_ASSET_BASE` to the reviewed local asset root before exporting.
+Set `INTERPRO_WINNERS_EXPORT=1` with the winner-continuation regression to export
+`winners-planning.html` and `winners-final.html`. The read-only
+`tests/Browser/interpro-winners.cjs` harness checks all four challenge rounds at
+phone, tablet and desktop widths using these actual Laravel-rendered fixtures.
 
 The screen and graphical print view use the user's conventional stacked layout:
 a four-player championship bracket at the top, followed by the eight-player

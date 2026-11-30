@@ -184,6 +184,20 @@ class DrawRecoveryTest extends TestCase
         $this->assertFalse((bool) $draw->fresh()->published);
     }
 
+    public function test_recovery_preserves_extended_deciding_tiebreak_points(): void
+    {
+        [$draw, $admin, $players] = $this->drawWithUsers();
+        $draw->settings()->update(['score_format' => 'match_tiebreak_10']);
+        $fixture = Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'RR', 'registration1_id' => $players[0]->id, 'registration2_id' => $players[1]->id, 'winner_registration' => $players[0]->id, 'match_status' => 1]);
+        $this->recordResult($fixture,$players[0],$players[1],10,8);
+        $preview = $this->actingAs($admin)->postJson(route('backend.draw.recovery.preview',$draw),['fixture_id' => $fixture->id])->assertOk()->json();
+        $this->postJson(route('backend.draw.recovery.apply',$draw),[
+            'fixture_id' => $fixture->id, 'sets' => [[1001,999]], 'reason' => 'Correct the recorded extended tiebreak points.',
+            'fingerprint' => $preview['fingerprint'], 'confirmation' => 'RECOVER #'.$draw->id,
+        ])->assertOk();
+        $this->assertDatabaseHas('fixture_results',['fixture_id' => $fixture->id,'registration1_score' => 1001,'registration2_score' => 999]);
+    }
+
     public function test_recovery_audit_flags_a_winner_who_is_not_a_fixture_participant(): void
     {
         [$draw, , $players] = $this->drawWithUsers();

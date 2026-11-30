@@ -26,6 +26,23 @@ coverage.
 
 Each step should identify the current draw, saved state and next action. Existing deep links and advanced operations remain available. Back and step navigation do not mutate state. A server safeguard takes precedence over a progress indicator.
 
+For the Interpro round-robin feed-in preset, setup separates the format choice
+from a dedicated **Challenge matches** screen with Back and one primary Continue
+action. Selected format details can be reopened with Edit. The workspace keeps
+the next action prominent and secondary navigation under the other steps/tools.
+Saving initial setup continues to scoring, then players; button labels name the
+actual destination. Saving the existing draw's challenge choices continues to
+Players. Choosing no challenges when none already exist navigates onward without
+calling the append service or changing tournament records.
+The dedicated Challenges destination reviews base pairs, winner continuation and
+the challenge first-result option before or after qualification. Authorized
+administrators can append challenges during play without replacing existing
+routes, results, bookings or published assignments. New rules apply only to new
+fixtures; the separate opt-in includes decisive earlier group meetings when
+avoiding rematches. Browser conflicts return to the visible Challenges pane
+with their reason. Existing hash destinations and advanced operations remain
+reachable; this does not bypass setup resets or publication safeguards.
+
 ### Readiness and score revisions
 
 Draw visibility, saved times for generated matches, current published times and

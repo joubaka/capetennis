@@ -41,6 +41,15 @@ use Illuminate\Validation\ValidationException;
  */
 class EntryService
 {
+    public function finishAdminWalletCorrection(CategoryEventRegistration $entry, User $actor): void
+    {
+        abort_unless($actor->fresh()->hasRole('super-user') && DB::transactionLevel() > 0
+            && FinanceMutationScope::allows('admin_entry_wallet_correction'), 403);
+        abort_unless($entry->status === 'active' && $entry->payment_method === 'wallet'
+            && $entry->wallet_transaction_id && (int) $entry->payment_status_id === 1, 422);
+        FinanceMutationScope::run('registration_payment_state_write', fn () => $entry->update(['admin_payment_status' => null]));
+    }
+
     /** Exact operator-reviewed correction, independent of withdrawal/refund workflows. */
     public function correctPrivateTrialAdminEntry(User $actor, array $ids, string $reason, bool $noFundsCollected, ?string $confirmation = null): array
     {

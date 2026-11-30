@@ -9,7 +9,7 @@
 <div class="mx-auto" style="max-width:900px">
   <p class="text-primary mb-1">Step 1 of 6 · Setup · Choose the format</p>
   <h3 class="mb-2">How should this draw start?</h3>
-  <p class="text-muted mb-4">{{ $draw->drawName }} · Choose the format first. Player placement and format-specific settings come next.</p>
+  <p class="text-muted mb-4" data-format-intro>{{ $draw->drawName }} · Choose the format first. Player placement and format-specific settings come next.</p>
   @if($draw->settings?->workflow === 'feed_in_monrad' && !empty($draw->flexibleMonrad?->graph))
     @can('enableRollingChallenges', $draw)
       <div class="alert alert-info" role="note">
@@ -19,7 +19,7 @@
       </div>
     @endcan
   @endif
-  <details class="alert alert-info mb-4">
+  <details class="alert alert-info mb-4" data-format-help>
     <summary class="fw-semibold" style="cursor:pointer">Help me choose a format</summary>
     <div class="small mt-3">
       <p class="mb-2"><strong>Most tournaments:</strong> choose Round robin → playoffs so everyone plays a group stage before the knockout rounds.</p>
@@ -43,20 +43,26 @@
   @elseif($draw->event->hasRecordedResults())
     <div class="alert alert-danger" role="alert">Results have been recorded elsewhere in this event. Competition format and group rules cannot be changed.</div>
   @elseif($resetSummary['has_format_state'])
-    <div class="alert alert-warning" role="alert">
+    <div class="alert alert-warning" role="alert" data-format-reset-warning>
+      <p class="mb-0" data-interpro-reset-warning hidden>Changing the format or challenge rules resets group placements, {{ $resetSummary['fixtures'] }} matches and {{ $resetSummary['scheduled_times'] }} saved times. Recorded results are protected.</p>
+      <div data-format-full-reset-warning>
       <strong>Changing format resets this draw.</strong>
       It will permanently remove {{ $resetSummary['fixtures'] }} generated match{{ $resetSummary['fixtures'] === 1 ? '' : 'es' }},
       {{ $resetSummary['scheduled_times'] }} scheduled time{{ $resetSummary['scheduled_times'] === 1 ? '' : 's' }} and current group placements.
       Starting positions and byes are kept when switching between Monrad and Feed-in Monrad; other format changes reset them.
       The draw, venue allocation and {{ $resetSummary['roster_entries'] }} roster entr{{ $resetSummary['roster_entries'] === 1 ? 'y' : 'ies' }} remain available for rebuilding.
+      </div>
     </div>
   @endif
   <form method="POST" action="{{ route('draw.setup.store', $draw) }}" id="draw-format-form"
+    data-current-continuation="{{ $draw->settings?->playoff_config['challenge_continuation'] ?? 'single' }}" data-current-first-result="{{ array_key_exists('challenge_first_result_stands', $draw->settings?->playoff_config ?? []) ? (($draw->settings->playoff_config['challenge_first_result_stands'] ?? false) ? '1' : '0') : 'legacy' }}"
     data-current-workflow="{{ \App\Services\Draw\InterproRoundRobinFormat::selected($draw) ? 'interpro_rr_feed_in' : $draw->settings?->workflow }}" data-current-groups="{{ $draw->groups()->when($draw->isTwoStageRoundRobin(), fn ($query) => $query->where('round_robin_phase', 1))->count() }}" data-current-challenges="{{ ($draw->settings?->playoff_config['challenge_playoffs'] ?? false) ? '1' : '0' }}" data-current-pairs='@json($selectedChallengePairs)' data-has-format-state="{{ $resetSummary['has_format_state'] ? '1' : '0' }}">
     @csrf
     <fieldset @disabled($draw->locked || $draw->published || $draw->oop_published || $resetSummary['results'] > 0 || $draw->event->hasRecordedResults())>
       <legend class="visually-hidden">Draw format</legend>
-      <div class="row g-3 mb-4">
+      <section data-format-stage="format">
+      <div class="card card-body mb-3" data-interpro-format-summary hidden><strong>Interpro — round robin → feed-in</strong><p class="mb-2">Four groups of three or four players. Playoffs decide positions 1–12.</p><button type="button" class="btn btn-link p-0 align-self-start" data-edit-format>Choose another format</button></div>
+      <div class="row g-3 mb-4" data-format-options>
         @foreach($options as $value => [$label, $description])
           <div class="col-12 col-md-6">
             <label class="card h-100 p-4 d-flex flex-row gap-3" style="cursor:pointer">
@@ -84,6 +90,7 @@
           </div>
         @endforeach
       </div>
+      </section>
       <section id="format-group-question" class="card card-body mb-4" hidden>
         <h4>How many groups do you want?</h4>
         <p>Choose the groups first. Next, review scoring and the suggested playoffs, then place your players.</p>
@@ -105,20 +112,21 @@
         </div>
       </section>
       @if($resetSummary['has_format_state'])
-        <p class="text-muted">Switching between Monrad and Feed-in Monrad preserves the bracket size, player starting positions and explicit byes. Fixtures and scheduled times still reset.</p>
+      <section data-format-reset-review>
+        <p class="text-muted" data-format-monrad-help>Switching between Monrad and Feed-in Monrad preserves the bracket size, player starting positions and explicit byes. Fixtures and scheduled times still reset.</p>
         <label class="form-check border rounded p-3 mb-3" for="confirm-format-reset">
           <input class="form-check-input ms-0 me-2" type="checkbox" name="reset_existing" value="1" id="confirm-format-reset">
           <span class="form-check-label"><strong>I understand this removes the current fixtures and scheduled times.</strong></span>
         </label>
+      </section>
       @endif
+      <section data-format-stage="challenges">
+      <p class="d-none" data-interpro-challenge-heading>After the round robin and base playoffs, which extra matches should be played?</p>
       <label class="form-check border rounded p-3 mb-3">
         <input type="hidden" name="challenge_playoffs" value="0">
         <input type="checkbox" class="form-check-input ms-0 me-2" name="challenge_playoffs" value="1" id="challenge-playoffs"
           @checked(old('challenge_playoffs', $draw->settings?->playoff_config['challenge_playoffs'] ?? false))>
-        <span class="form-check-label"><strong>Optional challenge play-offs (Feed-in Monrad or Interpro)</strong><br>
-          After every base match is complete, base positions 2 v 3, 4 v 5, 6 v 7 and so on may play once more.
-          Players who already played each other in this draw skip the challenge and keep their base positions.
-          The winner takes the higher position; first and the last unpaired position stay unchanged.</span>
+        <span class="form-check-label"><strong>Play challenge matches after the base playoffs</strong><br>Choose the first-round pairs below. The winner takes the higher position.</span>
       </label>
       <div id="challenge-pair-options" class="border rounded p-3 mb-3" hidden>
         <input type="hidden" name="challenge_pairs_submitted" value="1">
@@ -130,12 +138,30 @@
               <span class="form-check-label">{{ $upper }} v {{ $upper + 1 }}</span></label>
           @endfor
         </div>
-        <p class="form-text mb-0">Select at least one pair. Ranks refer to the completed base draw and remain fixed after challenge upsets. Only pairs present in the final field can play.</p>
+        <p class="form-text mb-0">Select at least one pair. These first-round pairs use the completed base positions. Only pairs present in the final field can play.</p>
       </div>
-      <button class="btn btn-primary" type="submit">{{ $resetSummary['has_format_state'] ? 'Change format and reset draw' : 'Continue to players →' }}</button>
+      <div data-interpro-challenge-rules hidden>
+        <input type="hidden" name="challenge_continuation" value="single" disabled>
+        <label class="form-check border rounded p-3 mb-3">
+          <input class="form-check-input ms-0 me-2" type="checkbox" name="challenge_continuation" value="winners" disabled
+            @checked(old('challenge_continuation', $draw->settings?->playoff_config['challenge_continuation'] ?? 'single') === 'winners')>
+          <span class="form-check-label"><strong>Continue challenges: winners play winners</strong><br>Winners of neighbouring challenge matches can meet in the next round. Continue until one winner remains; the winner takes the higher of their two positions.</span>
+        </label>
+        <input type="hidden" name="challenge_first_result_stands" value="0" disabled>
+        <label class="form-check border rounded p-3 mb-3">
+          <input class="form-check-input ms-0 me-2" type="checkbox" name="challenge_first_result_stands" value="1" disabled
+            @checked(old('challenge_first_result_stands', $draw->settings?->playoff_config['challenge_first_result_stands'] ?? true))>
+          <span class="form-check-label"><strong>First result stands for challenges</strong><br>If these players already met in a playoff or challenge, use that first result. Round-robin meetings do not count. Clear this option to allow a rematch.</span>
+        </label>
+      </div>
+      </section>
+      <div class="d-flex gap-2 align-items-center" data-format-navigation>
+        <button type="button" class="btn btn-outline-secondary" data-format-back hidden>Back</button>
+        <button class="btn btn-primary" type="submit">{{ $resetSummary['has_format_state'] ? 'Change format and reset draw' : 'Continue to players →' }}</button>
+      </div>
     </fieldset>
   </form>
-  <p class="text-muted small mt-3">Recorded results are always protected. A confirmed reset keeps the draw and eligible roster, but removes generated fixtures and timetable entries.</p>
+  <p class="text-muted small mt-3" data-format-full-reset-note>Recorded results are always protected. A confirmed reset keeps the draw and eligible roster, but removes generated fixtures and timetable entries.</p>
 </div>
 <script>
 (() => {
@@ -193,6 +219,7 @@
   refresh();
 })();
 </script>
+<script src="{{ asset('js/interpro-setup-steps.js') }}?v={{ filemtime(public_path('js/interpro-setup-steps.js')) }}"></script>
 @if($resetSummary['has_format_state'])
 <script>
 document.getElementById('draw-format-form')?.addEventListener('submit', event => {
@@ -204,7 +231,10 @@ document.getElementById('draw-format-form')?.addEventListener('submit', event =>
   const previousPairs = JSON.parse(form.dataset.currentPairs || '[]').map(Number).sort((a, b) => a - b);
   const groupCount = form.querySelector('[name="groups"]');
   const sameGroups = groupCount.disabled || Number(groupCount.value) === Number(form.dataset.currentGroups);
-  if (!selected || (sameGroups && selected === form.dataset.currentWorkflow && challenges === (form.dataset.currentChallenges === '1') && JSON.stringify(pairs) === JSON.stringify(previousPairs))) return;
+  const continuation = form.querySelector('input[type="checkbox"][name="challenge_continuation"]')?.checked ? 'winners' : 'single';
+  const firstResult = form.querySelector('input[type="checkbox"][name="challenge_first_result_stands"]')?.checked ? '1' : '0';
+  const sameChallengeRules = selected !== 'interpro_rr_feed_in' || !challenges || (continuation === form.dataset.currentContinuation && firstResult === form.dataset.currentFirstResult);
+  if (!selected || (sameGroups && sameChallengeRules && selected === form.dataset.currentWorkflow && challenges === (form.dataset.currentChallenges === '1') && JSON.stringify(pairs) === JSON.stringify(previousPairs))) return;
   const confirmation = document.getElementById('confirm-format-reset');
   if (!confirmation?.checked) {
     event.preventDefault();

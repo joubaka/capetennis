@@ -1,1 +1,15 @@
 .draw-journey-steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.4rem}.draw-journey-steps a{display:flex;flex-direction:column;justify-content:center;min-height:48px;padding:.6rem;border:1px solid #dce3eb;border-radius:.5rem;color:#23364d;text-decoration:none}.draw-journey-steps a[aria-current=step]{background:#23364d;color:#fff}.draw-journey-steps small{font-size:.75rem;opacity:.8}.draw-journey [data-journey-next]{min-height:44px}.draw-journey details summary{cursor:pointer;min-height:36px}@media(max-width:767px){.draw-journey-steps{grid-template-columns:repeat(3,minmax(0,1fr))}.draw-journey.card-body{padding:1rem}}@media(max-width:359px){.draw-journey-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}@media print{.draw-journey{display:none!important}}
+[data-format-stage][hidden],[data-interpro-challenge-rules][hidden],[data-format-back][hidden],[data-guided-navigation] [hidden]{display:none!important}
+[data-format-options][hidden],[data-interpro-format-summary][hidden],[data-format-help][hidden],[data-format-intro][hidden],[data-format-monrad-help][hidden],[data-format-reset-review][hidden]{display:none!important}
+html[data-guided-interpro-step=setup]:has(#draw-format-form) [data-guided-interpro]{display:none!important}
+#draw-format-form[data-interpro-setup=challenges] [data-format-stage=challenges] .p-3{padding:.75rem!important}
+#draw-format-form[data-interpro-setup=challenges] [data-format-stage=challenges] label.form-check{padding-left:1.5rem!important}
+.interpro-guided-edit{position:relative;flex-shrink:0}.interpro-guided-edit>div{position:absolute;right:0;z-index:1040;width:260px;max-width:calc(100vw - 3rem);box-shadow:0 8px 22px #23364d20}.interpro-guided-edit a{min-height:36px;display:flex;align-items:center}
+html[data-guided-interpro-step] .draw-workspace-header [data-draw-next-schedule],html[data-guided-interpro-step] .rr-readiness{display:none!important}
+html[data-guided-interpro-step] .draw-workspace-header .draw-workspace-publication{display:none!important}
+html[data-guided-interpro-step=review] .draw-workspace-header .draw-workspace-publication{display:block!important}
+html[data-guided-interpro-step=challenges] :is([data-draw-day-publication],[data-rr-progression],[data-bs-target="#lucky-prize-modal"]){display:none!important}
+html[data-guided-interpro-step=setup] :is([data-draw-day-publication],[data-rr-progression],[data-bs-target="#lucky-prize-modal"]){display:none!important}
+html[data-guided-interpro-step=challenges] #rrTabs{display:none!important}
+html[data-guided-interpro-step=challenges] #rrTabsContent{padding-top:0!important;min-height:0!important}
+@media(max-width:600px){[data-guided-interpro] [data-guided-navigation]>.btn{flex:1;min-height:44px}[data-format-navigation]>.btn{min-height:44px}html[data-guided-interpro-step] .draw-workspace-header .ct-page-actions{display:flex;justify-content:flex-start;flex-wrap:wrap}html[data-guided-interpro-step] .draw-workspace-header .ct-page-actions>*{width:auto}}

@@ -24,7 +24,7 @@ final class TeamCompetitionDecisionController extends Controller
         $this->authorize('team-draw.createFormat', $draw->event);
         abort_unless($draw->isTeamDraw() && (int) $tie->draw_id === (int) $draw->id, 404);
         $input = $request->validate($this->common() + ['winner_team_id' => 'required|integer', 'method' => 'required|in:sets_games,mixed_tiebreak,ruling',
-            'home_score' => 'nullable|integer|min:0|max:999', 'away_score' => 'nullable|integer|min:0|max:999', 'participants' => 'nullable|string|max:500']);
+            'home_score' => 'nullable|integer|min:0', 'away_score' => 'nullable|integer|min:0', 'participants' => 'nullable|string|max:500']);
         $service->savePlayoff($draw, $tie, $input);
         return back()->with('success', 'Playoff deciding result recorded.');
     }

@@ -27,7 +27,7 @@ final class FlexibleMonradScoreValidator
             if ($requireFullSets) {
                 [$high, $low] = [max($set), min($set)];
                 $isThirdSetMatchTiebreak = $bestOf === 3 && $index === 2;
-                if ($isThirdSetMatchTiebreak && ($high < 10 || $high - $low < 2)) {
+                if ($isThirdSetMatchTiebreak && ! (($high === 10 && $low <= 8) || ($high > 10 && $high - $low === 2))) {
                     $fail('The third set match tiebreak must reach 10 points and be won by two.');
                 }
                 if (! $isThirdSetMatchTiebreak && !(($high === 6 && $low >= 0 && $low <= 4) || ($high === 7 && in_array($low, [5, 6], true)))) {

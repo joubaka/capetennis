@@ -40,7 +40,7 @@ final class InterproScoringCorrectionController extends Controller
     private function points(Request $request): array
     {
         $data=$request->validate(['third_set_points'=>'sometimes|array|max:100','third_set_points.*'=>'array|size:2',
-            'third_set_points.*.*'=>'nullable|integer|min:0|max:999']);
+            'third_set_points.*.*'=>'nullable|integer|min:0|max:'.\App\Domain\Draws\Services\ScoreValidationService::MAX_STORED_SCORE]);
         $points=[];
         foreach ($data['third_set_points'] ?? [] as $id=>$scores) {
             if (($scores[0] ?? null)===null && ($scores[1] ?? null)===null) continue;

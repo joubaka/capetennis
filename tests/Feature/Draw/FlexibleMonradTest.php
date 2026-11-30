@@ -372,7 +372,7 @@ class FlexibleMonradTest extends TestCase
         foreach ([
             TennisScoreFormat::SHORT_SET_4 => [[4, 1]],
             TennisScoreFormat::PRO_SET_8 => [[8, 6]],
-            TennisScoreFormat::MATCH_TIEBREAK_10 => [[22, 20]],
+            TennisScoreFormat::MATCH_TIEBREAK_10 => [[1001, 999]],
             TennisScoreFormat::BEST_OF_5_FULL => [[6, 0], [6, 0], [6, 0]],
         ] as $format => $sets) {
             $draw->settings()->update(['score_format' => $format, 'num_sets' => 1]);

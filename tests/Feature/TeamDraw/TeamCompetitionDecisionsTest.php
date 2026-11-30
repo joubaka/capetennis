@@ -117,7 +117,7 @@ class TeamCompetitionDecisionsTest extends TestCase
         [$playoff, $tie] = $this->tiedPlayoff();
         $this->assertSame(12, app(TeamStandingsService::class)->tieOutcome($tie->fresh())['home']);
         $before = TeamFixtureResult::count();
-        $input = $this->input($playoff) + ['winner_team_id' => $tie->away_team_id, 'method' => 'mixed_tiebreak', 'home_score' => 8, 'away_score' => 10, 'participants' => 'Home boy and girl; away boy and girl'];
+        $input = $this->input($playoff) + ['winner_team_id' => $tie->away_team_id, 'method' => 'mixed_tiebreak', 'home_score' => 999, 'away_score' => 1001, 'participants' => 'Home boy and girl; away boy and girl'];
         $url = route('team-draw.decision.playoff', [$playoff, $tie]);
         $this->post($url, $input)->assertRedirect()->assertSessionHasNoErrors();
         $this->post($url, $input)->assertRedirect()->assertSessionHasNoErrors();
@@ -131,11 +131,11 @@ class TeamCompetitionDecisionsTest extends TestCase
         $result = collect($allResults)->firstWhere('tie_id', $tie->id);
         $this->assertNotNull($result, json_encode($allResults));
         $this->assertNotNull($result['winner_name'], json_encode($result));
-        $this->assertSame(['home' => 8, 'away' => 10], $result['deciding_score']);
+        $this->assertSame(['home' => 999, 'away' => 1001], $result['deciding_score']);
         $this->assertSame($before, TeamFixtureResult::count());
         $this->assertSame(1, DrawAuditLog::where('action', 'organiser_playoff_'.$tie->id)->count());
         $public = view('frontend.fixtures.partials.team-placement-results', ['placementSections' => [['draw' => $playoff, 'results' => [$result]]]])->render();
-        $this->assertStringContainsString('8–10', $public);
+        $this->assertStringContainsString('999–1001', $public);
         $this->assertStringNotContainsString('Private disqualification evidence', $public);
         $rubber = $tie->rubbers()->first(); $rubber->teamResults()->first()->update(['team1_score' => 7]);
         $this->assertNull(app(TeamPlacementResultsService::class)->forDraw($playoff->fresh())[0]['winner_name']);

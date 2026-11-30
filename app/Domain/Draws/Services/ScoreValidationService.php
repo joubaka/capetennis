@@ -6,12 +6,22 @@ use App\Models\Fixture;
 
 final class ScoreValidationService
 {
+    // Storage range, not a tennis scoring limit.
+    public const MAX_STORED_SCORE = 2147483647;
+
     /**
      * Validates the safe common denominator for configured tennis formats.
      * Format-specific overrides can be added without changing controllers.
      */
     public function validate(Fixture $fixture, array $sets, ?int $decidingPointWinnerId = null): array
     {
+        foreach ($sets as $set) {
+            if (!is_array($set) || !array_is_list($set) || count($set) !== 2) return $this->failure('Each set needs two whole-number scores.');
+            foreach ($set as $score) {
+                $value = filter_var($score, FILTER_VALIDATE_INT);
+                if ($value === false || $value < 0 || $value > self::MAX_STORED_SCORE) return $this->failure('Each score must be a non-negative whole number within the supported storage range.');
+            }
+        }
         $draw = $fixture->relationLoaded('draw')
             ? $fixture->getRelation('draw')
             : ($fixture->exists ? $fixture->draw : null);
@@ -45,7 +55,7 @@ final class ScoreValidationService
 
         foreach ($sets as $index => [$home, $away]) {
             $exceedsRange = $index === 2
-                ? $home > 999 || $away > 999
+                ? false
                 : $home > 20 || $away > 20;
             if ($home < 0 || $away < 0 || $exceedsRange || ($home === $away && $fixture->stage !== 'RR')) {
                 return ['valid' => false, 'message' => 'Each set must have different, non-negative scores within the valid range.'];
@@ -73,10 +83,11 @@ final class ScoreValidationService
         foreach ($sets as $index => $set) {
             if (!is_array($set) || !array_is_list($set) || count($set) !== 2) return $this->failure('Each set needs two whole-number scores.');
             [$home, $away] = array_map(fn ($value) => filter_var($value, FILTER_VALIDATE_INT), array_values($set));
-            if ($home === false || $away === false || min($home, $away) < 0 || max($home, $away) > 999) {
-                return $this->failure('Retirement scores must be whole numbers from 0 to 999.');
-            }
             $type = $format['set_types'][$index] ?? end($format['set_types']);
+            $maximum = $type === 'match_tiebreak' ? self::MAX_STORED_SCORE : 999;
+            if ($home === false || $away === false || min($home, $away) < 0 || max($home, $away) > $maximum) {
+                return $this->failure('Retirement scores must be non-negative whole numbers within the supported range.');
+            }
             if ($type === 'full_start_2' && min($home, $away) < 2) {
                 return $this->failure('Every set starts at 2–2. Include both starting games in the retirement score.');
             }
@@ -210,8 +221,8 @@ final class ScoreValidationService
                 ? null : 'Enter a completed full set: 6-0 to 6-4, 7-5 or 7-6.',
             'pro8' => (($high === 8 && $low <= 6) || ($high === 9 && in_array($low, [7, 8], true)))
                 ? null : 'Enter a completed pro set: 8-0 to 8-6, 9-7 or 9-8.',
-            'match_tiebreak' => $high <= 999 && (($high === 10 && $low <= 8) || ($high > 10 && $high - $low === 2))
-                ? null : 'A match tiebreak finishes at 10–0 through 10–8, or by exactly 2 points after 10 (12–10, etc.). Maximum 999 points.',
+            'match_tiebreak' => (($high === 10 && $low <= 8) || ($high > 10 && $high - $low === 2))
+                ? null : 'A match tiebreak finishes at 10–0 through 10–8, or by exactly 2 points after 10 (12–10, etc.). There is no tiebreak scoring cap.',
             'custom' => $high <= 999 ? null : 'Custom scores cannot exceed 999.',
             default => 'The selected scoring format is not supported.',
         };

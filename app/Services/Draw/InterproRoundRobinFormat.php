@@ -46,6 +46,21 @@ final class InterproRoundRobinFormat
             $template[5000 + $upper] = ['CHALLENGE', 5,
                 ['L'.$terminals[$upper - 1], 'W'.$terminals[$upper + 1]], $upper];
         }
+        if (($draw?->settings?->playoff_config['challenge_continuation'] ?? 'single') === 'winners') {
+            $sources = array_map(fn ($upper) => 'W'.(5000 + $upper), self::challengePairs($draw));
+            $round = 6;
+            while (count($sources) > 1) {
+                $next = [];
+                foreach (array_chunk($sources, 2) as $index => $pair) {
+                    if (count($pair) === 1) { $next[] = $pair[0]; continue; }
+                    $number = $round * 1000 + $index + 1;
+                    $template[$number] = ['CHALLENGE', $round, $pair, null];
+                    $next[] = 'W'.$number;
+                }
+                $sources = $next;
+                $round++;
+            }
+        }
         return $template;
     }
 
@@ -98,9 +113,9 @@ final class InterproRoundRobinFormat
     }
 
     /** Resolve only after the normal reviewed group progression has been confirmed. */
-    public function resolve(Draw $draw, ?array $standings = null, bool $confirm = false): int
+    public function resolve(Draw $draw, ?array $standings = null, bool $confirm = false, ?array $onlyFixtureIds = null): int
     {
-        return DB::transaction(function () use ($draw, $standings, $confirm) {
+        return DB::transaction(function () use ($draw, $standings, $confirm, $onlyFixtureIds) {
             $draw = Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
             if (!self::selected($draw) || $draw->locked) return 0;
             $config = $draw->settings->playoff_config;
@@ -122,6 +137,10 @@ final class InterproRoundRobinFormat
             $withdrawn = app(InterproDrawWithdrawalService::class)->withdrawnIds($draw);
             foreach (self::template($draw) as $number => $definition) {
                 $fixture = $byNumber[$number];
+                if ($onlyFixtureIds !== null && !in_array((int) $fixture->id, $onlyFixtureIds, true)) {
+                    $earlier->push($fixture);
+                    continue;
+                }
                 $absent = [];
                 foreach ($definition[2] as $slot => $source) {
                     $registration = null;
@@ -156,9 +175,14 @@ final class InterproRoundRobinFormat
                 }
                 if ($fixture->registration1_id && $fixture->registration2_id && $fixture->fixtureResults->isEmpty()) {
                     $pair = self::pair($fixture);
-                    $prior = $earlier->filter(fn ($candidate) => self::pair($candidate) === $pair)
+                    $rules = self::challengeRules($fixture, $config);
+                    $candidates = $fixture->stage === 'CHALLENGE' && $rules['include_round_robin']
+                        ? $fixtures->where('stage', 'RR')->sortBy('id')->concat($earlier) : $earlier;
+                    $prior = $candidates->filter(fn ($candidate) => self::pair($candidate) === $pair)
                         ->first();
-                    if ($prior && $fixture->stage === 'CHALLENGE') {
+                    $challengePolicy = $rules['first_result_stands'];
+                    if ($fixture->stage === 'CHALLENGE' && $challengePolicy === false) $prior = null;
+                    if ($prior && $fixture->stage === 'CHALLENGE' && $challengePolicy === null) {
                         abort_unless($outcomes->winner($prior), 409, 'The first playoff meeting must have a decisive result before skipping its challenge.');
                         $config[0]['trials_skipped_challenges'][$fixture->id] = (int) $fixture->registration1_id;
                         $config[0]['trials_advances'][$fixture->id] = (int) $fixture->registration1_id;
@@ -178,6 +202,7 @@ final class InterproRoundRobinFormat
                         abort_unless($winner, 409, 'The first meeting has no decisive result. Resolve it before continuing this trial branch.');
                         $winner = self::winnerForFixture($fixture, $winner);
                         $original = self::source($prior) ?? $prior;
+                        if ($original->stage === 'RR' && !$rules['include_round_robin']) $original = $prior;
                         $config[0]['trials_carries'][$fixture->id] = ['source' => $original->id, 'fingerprint' => self::fingerprint($original)];
                         $bookings = $fixture->orderOfPlay()->get();
                         if ($bookings->isNotEmpty()) {
@@ -223,14 +248,31 @@ final class InterproRoundRobinFormat
         $reference = $draw->settings->playoff_config[0]['trials_carries'][$fixture->id] ?? null;
         if (!$reference) return null;
         $source = $draw->drawFixtures()->with(['fixtureResults', 'draw.settings', 'registration1.players', 'registration2.players'])->find($reference['source']);
-        if (!$source || $source->stage === 'RR' || $fixture->stage === 'RR'
+        $roundRobinSource = $source?->stage === 'RR';
+        if (!$source || ($roundRobinSource && ($fixture->stage !== 'CHALLENGE' || !self::challengeRules($fixture)['include_round_robin']
+                || self::challengeRules($fixture)['first_result_stands'] !== true)) || $fixture->stage === 'RR'
             || (int) $source->id === (int) $fixture->id || self::pair($source) !== self::pair($fixture)
-            || $source->fixtureResults->isEmpty() && !$source->isWalkover() && !$source->isRetired()
             || !hash_equals($reference['fingerprint'], self::fingerprint($source))) return null;
         $order = array_flip(array_keys(self::template($draw)));
-        if (!isset($order[(int) $fixture->match_nr]) || !isset($order[(int) $source->match_nr])
-            || $order[(int) $source->match_nr] >= $order[(int) $fixture->match_nr]) return null;
+        if (!isset($order[(int) $fixture->match_nr]) || (!$roundRobinSource && (!isset($order[(int) $source->match_nr])
+            || $order[(int) $source->match_nr] >= $order[(int) $fixture->match_nr]))) return null;
+        if ($roundRobinSource && app(IndividualMatchOutcomeService::class)->winner($source) === null) return null;
+        if ($source->fixtureResults->isEmpty() && !$source->isWalkover() && !$source->isRetired()) {
+            // A prior challenge may itself reference a group result. Validate its complete,
+            // strictly earlier chain rather than broadening this target's repeat scope.
+            return self::hasReference($source) ? self::source($source) : null;
+        }
         return $source;
+    }
+
+    /** Existing fixtures keep their saved policy when new rounds are appended. */
+    public static function challengeRules(Fixture $fixture, ?array $config = null): array
+    {
+        $config ??= $fixture->draw?->settings?->playoff_config ?? [];
+        return $config['challenge_rules'][$fixture->id] ?? [
+            'first_result_stands' => $config['challenge_first_result_stands'] ?? null,
+            'include_round_robin' => (bool) ($config['challenge_include_round_robin'] ?? false),
+        ];
     }
 
     public static function hasReference(Fixture $fixture): bool
@@ -282,7 +324,8 @@ final class InterproRoundRobinFormat
         $projectedDraw = clone $draw;
         $projectedDraw->setRelation('settings', clone $draw->settings);
         $config = $draw->settings->playoff_config;
-        $byNumber = $fixtures->map(fn ($fixture) => clone $fixture)->keyBy('match_nr');
+        $roundRobin = $fixtures->where('stage', 'RR')->map(fn ($fixture) => clone $fixture)->values();
+        $byNumber = $fixtures->where('stage', '!=', 'RR')->map(fn ($fixture) => clone $fixture)->keyBy('match_nr');
         $outcomes = app(IndividualMatchOutcomeService::class);
         foreach (self::template($draw) as $number => $definition) {
             if ($definition[0] !== 'CHALLENGE' || !($fixture = $byNumber->get($number))) continue;
@@ -303,17 +346,27 @@ final class InterproRoundRobinFormat
             }
             if (!$fixture->registration1_id || !$fixture->registration2_id || $fixture->fixtureResults->isNotEmpty()) continue;
             $order = array_flip(array_keys(self::template($draw)));
-            $prior = $byNumber->filter(fn ($candidate) => $candidate->stage !== 'RR'
-                && isset($order[(int) $candidate->match_nr]) && $order[(int) $candidate->match_nr] < $order[$number]
+            $rules = self::challengeRules($fixture, $config);
+            $prior = $roundRobin->concat($byNumber->values())->filter(fn ($candidate) => ($candidate->stage === 'RR' ? $rules['include_round_robin']
+                : isset($order[(int) $candidate->match_nr]) && $order[(int) $candidate->match_nr] < $order[$number])
                 && self::pair($candidate) === self::pair($fixture))
-                ->sortBy(fn ($candidate) => $order[(int) $candidate->match_nr])->first();
-            if ($prior && $outcomes->winner($prior)) {
-                $config[0]['trials_skipped_challenges'][$fixture->id] = (int) $fixture->registration1_id;
-                $config[0]['trials_advances'][$fixture->id] = (int) $fixture->registration1_id;
+                ->sortBy(fn ($candidate) => [$candidate->stage === 'RR' ? 0 : 1,
+                    $candidate->stage === 'RR' ? $candidate->id : $order[(int) $candidate->match_nr]])->first();
+            $policy = $rules['first_result_stands'];
+            if ($prior && $outcomes->winner($prior) && $policy !== false) {
+                if ($policy === null) {
+                    $config[0]['trials_skipped_challenges'][$fixture->id] = (int) $fixture->registration1_id;
+                    $config[0]['trials_advances'][$fixture->id] = (int) $fixture->registration1_id;
+                } else {
+                    $original = self::source($prior) ?? $prior;
+                    if ($original->stage === 'RR' && !$rules['include_round_robin']) $original = $prior;
+                    $config[0]['trials_carries'][$fixture->id] = ['source' => $original->id, 'fingerprint' => self::fingerprint($original)];
+                    $fixture->winner_registration = self::winnerForFixture($fixture, $outcomes->winner($prior));
+                }
                 $projectedDraw->settings->playoff_config = $config;
             }
         }
-        return $byNumber->values();
+        return $roundRobin->concat($byNumber->values());
     }
 
     public static function pair(Fixture $fixture): string

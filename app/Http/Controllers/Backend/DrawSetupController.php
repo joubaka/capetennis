@@ -66,6 +66,8 @@ class DrawSetupController extends Controller
             'groups' => ['nullable', 'integer', 'min:1', 'max:26'],
             'second_stage_format' => ['sometimes', Rule::in(['equal_positions', \App\Services\Draw\HybridRoundRobinService::FORMAT, \App\Services\Draw\TopBottomRoundRobinService::FORMAT])],
             'challenge_playoffs' => ['sometimes', 'boolean'],
+            'challenge_continuation' => ['sometimes', Rule::in(['single', 'winners'])],
+            'challenge_first_result_stands' => ['sometimes', 'boolean'],
             'challenge_pairs' => [Rule::requiredIf(fn () => in_array($request->input('workflow'), ['feed_in_monrad', \App\Services\Draw\InterproRoundRobinFormat::PRESET], true) && $request->boolean('challenge_playoffs')), 'nullable', 'array', 'min:1', 'max:31'],
             'challenge_pairs.*' => ['integer', 'distinct', Rule::in(range(2, 62, 2))],
         ]);
@@ -143,7 +145,10 @@ class DrawSetupController extends Controller
                 throw \Illuminate\Validation\ValidationException::withMessages(['challenge_pairs' => 'Select at least one challenge pair present in this field.']);
             }
             $sameChallenges = $currentChallenges === $challengePlayoffs;
-            if ($sameWorkflow && $sameSecondStage && $sameChallenges && $currentPairs === $challengePairs && ! $groupsChanged) return;
+            $challengeOptions = $trials ? array_intersect_key($data, array_flip(['challenge_continuation', 'challenge_first_result_stands'])) : [];
+            if (array_key_exists('challenge_first_result_stands', $challengeOptions)) $challengeOptions['challenge_first_result_stands'] = (bool) $challengeOptions['challenge_first_result_stands'];
+            $sameChallengeOptions = collect($challengeOptions)->every(fn ($value, $key) => ($draw->settings?->playoff_config[$key] ?? null) === $value);
+            if ($sameWorkflow && $sameSecondStage && $sameChallenges && $sameChallengeOptions && $currentPairs === $challengePairs && ! $groupsChanged) return;
             abort_if($draw->event?->hasRecordedResults(), 409,
                 'Draw format and group rules cannot change after the first tournament result has been recorded.');
             $preserveStarts = in_array($draw->settings?->workflow, ['monrad', 'feed_in_monrad'], true)
@@ -204,7 +209,8 @@ class DrawSetupController extends Controller
             if ($trials) {
                 $settings['preset_key'] = \App\Services\Draw\InterproRoundRobinFormat::PRESET;
                 $settings['playoff_config'] = \App\Services\Draw\InterproRoundRobinFormat::configuration()
-                    + ['challenge_playoffs' => $challengePlayoffs, 'challenge_pairs' => $challengePairs];
+                    + ['challenge_playoffs' => $challengePlayoffs, 'challenge_pairs' => $challengePairs]
+                    + $challengeOptions;
                 $settings['playoff_size'] = 4;
             }
             $draw->settings()->updateOrCreate(['draw_id' => $draw->id], $settings);

@@ -3,7 +3,10 @@
 @include('backend.draw.partials.workflow-assets')
 @endunless
 @php($workflow = $workflow ?? app(\App\Services\Draw\DrawWorkflow::class)->forDraw($draw))
-<section class="draw-journey card card-body mb-3" data-draw-journey data-workflow-context="{{ $workflowContext ?? '' }}" data-default-step="{{ $workflow['generated'] ? 'matches' : 'players' }}" data-workflow-url="{{ route('draw.guide.show', [$draw->event_id, $draw, 'workflow_only' => 1] + $workflow['context']) }}">
+<section class="draw-journey card card-body mb-3" data-draw-journey @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw)) data-guided-interpro @endif data-workflow-context="{{ $workflowContext ?? '' }}" data-default-step="{{ $workflow['generated'] ? 'matches' : 'players' }}" data-workflow-url="{{ route('draw.guide.show', [$draw->event_id, $draw, 'workflow_only' => 1] + $workflow['context']) }}">
+  @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))
+    @include('backend.draw.partials.interpro-guided-journey')
+  @else
   <div class="d-flex flex-wrap justify-content-between gap-2 mb-2"><strong>{{ $workflow['format'] }}</strong><span class="small text-muted">Save privately · review before publishing</span></div>
   <nav class="draw-journey-steps" aria-label="Draw workflow">
     @foreach($workflow['steps'] as $key => $step)
@@ -18,5 +21,6 @@
     @foreach($workflow['blockers'] as $blocker)<p class="small mb-1">{{ $blocker }}</p>@endforeach
     <p class="small mb-0">Rebuilding removes generated matches. Saved times and results can prevent reopening starting positions. Review the impact before confirming a reset; notes and permitted schedule edits use their own controls.</p>
   </div></details>
+  @endif
 </section>
 @endunless

@@ -1,4 +1,4 @@
-<div class="tab-pane fade" id="groups-pane" role="tabpanel" aria-labelledby="groups-tab">
+<div class="tab-pane fade" id="groups-pane" role="tabpanel" aria-labelledby="groups-tab" data-assignment-editable="{{ auth()->user()->can('modifyGroups', $draw) && \App\Services\Draw\DrawMutationPolicy::for($draw)->canEditAssignments() ? '1' : '0' }}" data-generation-editable="{{ auth()->user()->can('generateFixtures', $draw) && \App\Services\Draw\DrawMutationPolicy::for($draw)->canGenerateFixtures() ? '1' : '0' }}" data-matches-generated="{{ $draw->drawFixtures->isNotEmpty() ? '1' : '0' }}">
   @if(\App\Services\Draw\QualificationDrawService::metadata($draw))
     <div class="card card-body"><h3 class="h5">Linked draw players</h3><p>Player places are fixed for this qualification programme. The qualifying winner fills the reserved main-draw place after review.</p>
       @foreach($draw->groups->sortBy('name') as $group)
@@ -13,6 +13,7 @@
     <a href="{{ route('draw.setup.show', $draw) }}" class="btn btn-sm btn-outline-secondary">Draw format</a>
   </div>
   <p class="mb-3" id="rr-category-scope"><strong>Player category:</strong> <span id="rr-category-name">{{ $draw->categoryEvent?->category?->name ?? 'All event categories' }}</span></p>
+  @unless(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))
   <form method="POST" action="{{ route('draw.setup.store', $draw) }}" class="card card-body mb-3">
     @csrf
     <fieldset @disabled($draw->locked || $draw->published || $draw->oop_published || ($draw->isTwoStageRoundRobin() && $draw->groups->contains('round_robin_phase', 2)) || $draw->drawFixtures->contains(fn ($fixture) => $fixture->stage !== 'RR'))>
@@ -27,6 +28,17 @@
       <p class="small text-warning mt-2 mb-0">Playoff matches already exist. Use Draw format to review a reset before changing this option.</p>
     @endif
   </form>
+  @endunless
+  @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))
+    <section class="card card-body mb-3 rr-group-setup">
+      <h5 class="mb-1">Four groups: A–D</h5>
+      <p class="text-muted mb-0">Place three or four players in each group, then save and preview their matches.</p>
+      <select id="groups-tab-boxes" class="d-none" aria-label="Fixed Interpro group count"><option value="4" selected>4</option></select>
+      @if($groups->isEmpty())
+        <button type="button" id="rr-apply-group-count" data-has-fixtures="0" data-setup-url="{{ route('draw.setup.show', $draw) }}" class="btn btn-primary mt-2">Create four groups</button>
+      @endif
+    </section>
+  @else
   <section class="card card-body mb-3 rr-group-setup" aria-labelledby="rr-group-setup-title">
     <div><h5 class="mb-1" id="rr-group-setup-title">{{ $groups->isEmpty() ? '1. Create groups' : '1. Groups' }}</h5><p class="text-muted mb-0">Choose how many groups you need. Each player plays everyone in their group.</p>
       @if($draw->drawFixtures->isNotEmpty())
@@ -45,6 +57,7 @@
       </div>
     </div>
   </section>
+  @endif
   <details class="alert alert-info py-2 mb-3">
     <summary class="small fw-semibold" style="cursor:pointer">How do groups and seeds work?</summary>
     <p class="small mb-1 mt-2">Each player meets everyone in their group. More players in one group create more matches.</p>
@@ -90,7 +103,7 @@
     <div class="d-flex flex-wrap gap-2">
       <button type="button" id="rr-discard-groups" class="btn btn-sm btn-outline-secondary">Discard changes</button>
       <button type="button" id="btn-save-groups" class="btn btn-sm btn-outline-primary">Save assignments</button>
-      <button type="button" id="btn-regenerate-fixtures" class="btn btn-sm btn-primary" data-rr-destructive>Save &amp; preview fixtures</button>
+      <button type="button" id="btn-regenerate-fixtures" class="btn btn-sm {{ \App\Services\Draw\InterproRoundRobinFormat::selected($draw) && $draw->drawFixtures->isNotEmpty() ? 'btn-outline-primary' : 'btn-primary' }}" data-rr-destructive>Save &amp; preview fixtures</button>
     </div>
   </div>
   <noscript><p class="alert alert-warning">Enable JavaScript to assign players and manage this draw.</p></noscript>
