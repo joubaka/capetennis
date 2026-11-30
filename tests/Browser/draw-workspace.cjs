@@ -223,23 +223,22 @@ async function run() {
     const workspacePath = new URL(snapshot.match(/href="([^"]+)" data-journey-step="players"/)[1]).pathname;
     await page.goto(url + workspacePath + '#groups');
     await page.locator('.rr-group-card').first().waitFor();
-    await check('Six workflow steps and initial player workspace', async () => {
-      assert.equal(await page.locator('[data-journey-step]').count(), 6);
+    await check('Five workspace sections and initial player workspace', async () => {
+      assert.equal(await page.locator('[data-journey-step]').count(), 5);
       assert.equal(await page.locator('[data-journey-step="players"]').getAttribute('aria-current'), 'step');
       assert.equal(await page.locator('#groups-pane').evaluate(el => el.classList.contains('active')), true);
       assert.equal(await page.locator('.rr-group-card').count(), 2);
-      assert.equal(await page.locator('[data-journey-step="results"] small').innerText(), 'Awaiting results');
-      assert.match(await page.locator('[data-draw-journey]').innerText(), /Draw is private\./);
-      assert.match(await page.locator('[data-draw-journey]').innerText(), /generated matches have saved times/);
+      assert.deepEqual(await page.locator('[data-workspace-compact] nav a').allTextContents(), ['Setup', 'Players', 'Matches & results', 'Schedule', 'Publish']);
+      assert.equal(await page.locator('[data-workspace-publication-panel]').isVisible(), false);
     });
     await check('AJAX setup modal mounts the same styled workflow without mutating', async () => {
       const before = calls.length;
       await page.getByText('More tools', {exact: true}).click();
-      await page.getByRole('link', {name: 'Review setup', exact: true}).click();
+      await page.getByRole('link', {name: 'Readiness details', exact: true}).click();
       const modal = page.locator('[data-draw-guide-modal]');
       await modal.locator('[data-journey-step="players"][aria-current="step"]').waitFor();
-      assert.equal(await modal.locator('[data-journey-step]').count(), 6);
-      assert.equal(await modal.locator('.draw-journey-steps').evaluate(el => getComputedStyle(el).display), 'grid');
+      assert.equal(await modal.locator('[data-journey-step]').count(), 5);
+      assert.equal(await modal.locator('.draw-workspace-sections').evaluate(el => getComputedStyle(el).display), 'flex');
       assert.deepEqual(calls.slice(before).filter(call => call.path !== '/audit/interactions'), []);
       await modal.getByRole('button', {name:'Close draw setup'}).click();
       await modal.waitFor({state:'hidden'});
@@ -379,7 +378,7 @@ async function run() {
       await page.locator('#settings-pane.active').waitFor();
       await page.getByText('View full setup', { exact: true }).click();
       assert.equal(await page.locator('#complete-seeding-matrix').isVisible(), true);
-      await page.locator('[data-draw-journey]').getByRole('link', { name: 'Rules & notes', exact: true }).click();
+      await page.locator('#notes-tab').click();
       assert.equal(await page.locator('#btn-save-notes').isVisible(), true);
     });
     await check('Every print action opens a populated printable document', async () => {
@@ -409,11 +408,27 @@ async function run() {
       assert.equal(save.data.order.length, fixtures.length);
     });
     await check('The scheduling link opens the event venue planner scoped to this draw', async () => {
-      const plannerLink = page.getByRole('link', { name: 'Schedule matches', exact: true });
+      await page.locator('[data-journey-step="schedule"]').click();
+      const plannerLink = page.getByRole('link', { name: 'Schedule this draw', exact: true });
       assert.equal(await plannerLink.isVisible(), true);
       const target = new URL(await plannerLink.getAttribute('href'));
       assert.match(target.pathname, /\/events\/\d+\/venue-schedule$/);
       assert.deepEqual([...target.searchParams.values()], [String(await page.locator('#round-robin-app').getAttribute('data-draw-id'))]);
+    });
+    await check('Publish is a read-only destination and old scoring links retain their views', async () => {
+      const before = calls.length;
+      await page.locator('[data-journey-step="review"]').click();
+      await page.locator('[data-workspace-publication-panel]').waitFor({state:'visible'});
+      assert.equal(await page.locator('#rrTabsContent').isVisible(), false);
+      assert.equal(await page.locator('#rr-publish-draw').isVisible(), true);
+      assert.equal(await page.locator('[data-draw-day-publication]').isVisible(), true);
+      assert.deepEqual(calls.slice(before).filter(call => call.path !== '/audit/interactions'), []);
+      for (const [hash, step, panel] of [['oop','matches','oop'], ['standings','matches','standings'], ['notes','setup','notes']]) {
+        await page.evaluate(value => { location.hash = value; }, hash);
+        await page.locator('#'+panel+'-pane.active').waitFor({state:'visible'});
+        assert.equal(await page.locator('[data-workspace-compact] [data-journey-step="'+step+'"]').getAttribute('aria-current'), 'step');
+        assert.equal(await page.locator('[data-workspace-publication-panel]').isVisible(), false);
+      }
     });
     await check('Add Venue opens the rendered modal and saves the array contract', async () => {
       await page.evaluate(() => { location.hash = '#schedule'; });
@@ -445,21 +460,42 @@ async function run() {
     await check('Workflow areas fit phones tablets and desktop without duplicate navigation', async () => {
       for (const width of [320, 360, 390, 430, 768, 1280, 1440]) {
         await page.setViewportSize({ width, height: 900 });
-        for (const label of ['players', 'matches', 'setup', 'schedule', 'results']) {
+        for (const label of ['players', 'matches', 'setup', 'schedule', 'review']) {
           await page.locator('[data-journey-step="'+label+'"]').click();
           await page.locator('[data-journey-step="'+label+'"][aria-current="step"]').waitFor();
           assert.equal(await page.locator('[data-journey-step="'+label+'"]').getAttribute('aria-current'), 'step', `${label} active at ${width}`);
-          assert.equal(await page.locator('nav[aria-label="Draw workspace"]:visible').count(), 0, 'old primary navigation stays hidden');
+          assert.equal(await page.locator('nav[aria-label="Draw workspace"]:visible').count(), 1, 'one primary workspace navigation');
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2), false, `${label} at ${width}`);
-          assert.deepEqual(await page.locator('[data-journey-step]').evaluateAll(links => links.filter(link => {
-            const rect = link.getBoundingClientRect();
-            return rect.left < -1 || rect.right > innerWidth + 1;
-          }).map(link => link.textContent)), [], `${label} workflow clipping at ${width}`);
+          assert.equal(await page.locator('[data-journey-step="'+label+'"]').evaluate(link => link.getBoundingClientRect().height >= 44), true, label + ' touch target at ' + width);
         }
         await page.locator('[data-journey-step="players"]').click();
         await page.locator('[data-draw-journey]').scrollIntoViewIfNeeded();
         await page.screenshot({path:path.join(root, `storage/app/testing/workflow-browser-${width}.png`), fullPage:false});
       }
+    });
+    await check('Mobile event navigation starts below the navbar and App menu remains usable', async () => {
+      await page.setViewportSize({width:390, height:844});
+      await page.goto(url + workspacePath + '#groups');
+      await page.reload();
+      await page.locator('.mobile-horizontal-menu-toggle').click();
+      const menu = page.locator('#layout-menu');
+      const eventLink = menu.locator('a.menu-link').filter({hasText:'Event overview'});
+      await eventLink.waitFor({state:'visible'});
+      const navbarRect = await page.locator('#layout-navbar').boundingBox();
+      const eventRect = await eventLink.boundingBox();
+      assert.ok(eventRect.y >= navbarRect.y + navbarRect.height - 1, 'first event link is clear of navbar');
+      const app = page.locator('[data-draw-app-menu]');
+      await app.locator(':scope > a').click();
+      const home = app.locator('a.menu-link').filter({hasText:/^\s*Home\s*$/});
+      await home.waitFor({state:'visible'});
+      await home.scrollIntoViewIfNeeded();
+      const homeRect = await home.boundingBox();
+      const menuRect = await menu.boundingBox();
+      assert.ok(menuRect.y + menuRect.height <= 845, 'drawer stays within phone viewport');
+      assert.ok(homeRect.x >= menuRect.x - 1 && homeRect.x + homeRect.width <= menuRect.x + menuRect.width + 1, 'App menu link fits the drawer: '+JSON.stringify({homeRect,menuRect}));
+      assert.ok(homeRect.y >= navbarRect.y + navbarRect.height - 1, 'App menu link is below navbar');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('.mobile-horizontal-menu-toggle').getAttribute('aria-expanded'), 'false');
     });
     await check('No page JavaScript errors', async () => assert.deepEqual(errors, []));
   } finally {

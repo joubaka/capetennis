@@ -2,6 +2,14 @@
 
 Local implementation; delivery is disabled by default. No live activation or historical backfill is implied.
 
+## Super User add-on preferences
+
+The Super User **Configure Plus add-ons** link under Site Settings opens the `superadmin.player-plus.addons` route. It lists the implemented morning digest, entered-event updates and earlier draw-only publication channel. Super Users can save an audited per-channel delivery preference through `SettingsMutationService`. `PlayerPlusAddons::DEFINITIONS` is the bounded catalogue for future optional channels. Core rating, progress, comparison and pathway entitlements remain unchanged.
+
+An enabled preference never overrides its environment delivery permission. An absent preference preserves existing explicitly configured environment behavior; an explicit disable suppresses preparation, queued jobs and final transport eligibility through fresh uncached settings reads. Missing or unreadable settings fail closed. Existing personal preferences and recipient/content checks still apply. The legacy draw channel is suppressed whenever the entered-event state and delivery tables are installed, regardless of the entered-event delivery switch; the page labels it superseded and does not change that existing rule. Changing a preference does not send mail immediately, but enabled scheduled processing can include already eligible pending notices. The page reports database prerequisites separately; it cannot certify host cron, queue health or inbox delivery. Public coming-soon wording remains unchanged until launch verification.
+
+Coverage: `PlayerPlusAddonsTest` checks role boundaries, catalogue rendering, audited persistence, independent environment gates, fresh worker reads and validation. Set `CT_PLUS_ADDONS_QA_HTML=1` during this test to export a rendered page to `storage/framework/testing/player-plus-addons.html` for responsive QA.
+
 ## Morning information digest (local implementation, not activated)
 
 The Plus marketing offer includes a daily check from **06:00 Africa/Johannesburg** for newly added public events, changed or added event information, and announcements the recipient has not marked as read. Send an email only when there is qualifying new or unseen information. New-event messages include the event count, dates, registration closing date where recorded, information excerpts and ordinary website links, helping busy parents follow registration and nomination dates without checking the site every day.

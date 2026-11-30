@@ -6,10 +6,11 @@
     const matrix = !value || value === 'matrix';
     const key = rail.dataset.workflowContext || (matrix && new URLSearchParams(location.search).get('review') === 'publication' ? 'review'
       : matrix && new URLSearchParams(location.search).get('view') === 'results' ? 'results'
-      : ({settings:'setup', challenges:'challenges', notes:'setup', groups:'players', matrix:'matches', standings:'results', 'main-bracket':'results', schedule:'schedule', oop:'schedule'})[value]
+      : ({settings:'setup', challenges:'challenges', notes:'setup', groups:'players', matrix:'matches', standings:'results', 'main-bracket':'results', schedule:'schedule', oop:'schedule', publish:'review'})[value]
         || (document.getElementById('draw-format-form') ? 'setup' : rail.dataset.defaultStep || 'players'));
+    const compactKey = rail.dataset.workspaceCompact !== undefined ? ({results:'matches', challenges:'setup', oop:document.getElementById('flexible-draw-workspace') ? 'schedule' : 'matches'}[value] || ({results:'matches', challenges:'setup'}[key] || key)) : key;
     rail.querySelectorAll('[data-journey-step]').forEach(link => {
-      if (link.dataset.journeyStep === key) link.setAttribute('aria-current', 'step');
+      if (link.dataset.journeyStep === compactKey) link.setAttribute('aria-current', 'step');
       else link.removeAttribute('aria-current');
     });
     if (rail.dataset.guidedInterpro !== undefined) {
@@ -28,7 +29,7 @@
       const scoringForm = document.getElementById('drawSettingsForm');
       const playersPane = document.getElementById('groups-pane');
       if (next) next.hidden = Boolean(document.getElementById('draw-format-form') || (key === 'challenges' && document.getElementById('interpro-challenge-settings')) || (key === 'setup' && scoringForm?.dataset.rulesEditable === '1') || (key === 'players' && playersPane?.dataset.assignmentEditable === '1' && playersPane?.dataset.generationEditable === '1' && playersPane?.dataset.matchesGenerated !== '1'));
-      document.documentElement.dataset.guidedInterproStep = key;
+      if (!document.querySelector('[data-workspace-compact]')) document.documentElement.dataset.guidedInterproStep = key;
     }
   });
   let refreshing = false, pending = false;
@@ -49,6 +50,7 @@
           if (rail.dataset.workflowUrl !== current.dataset.workflowUrl) return;
           const updated = replacement.cloneNode(true);
           updated.dataset.workflowContext = rail.dataset.workflowContext || '';
+          if (rail.dataset.workspaceCompact !== undefined) updated.dataset.workspaceCompact = '';
           rail.replaceWith(updated);
         });
       }

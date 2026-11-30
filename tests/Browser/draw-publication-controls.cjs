@@ -4,12 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {chromium} = require('playwright');
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('draw and scheduler publication controls fit narrow screens and keep publication actions separate', async () => {
-  const browser = await chromium.launch({headless: true, channel: 'msedge'});
+  const browser = await chromium.launch({headless: true, channel: 'chrome'});
   try {
     const page = await browser.newPage();
     await page.route('**/*', route => route.abort());
@@ -41,8 +41,9 @@ test('draw and scheduler publication controls fit narrow screens and keep public
         await page.addScriptTag({path: path.join(root, 'public/assets/vendor/js/bootstrap.js')});
         await page.addScriptTag({path: path.join(root, 'public/js/draw-workspace-navigation.js')});
         if (surface === 'header') {
-          await page.getByRole('button', {name: 'Publish', exact: true}).click();
-          assert.equal(await page.getByRole('button', {name: 'Switch draw', exact: true}).count(), 1);
+          await page.evaluate(() => { location.hash = 'publish'; });
+          await page.locator('[data-workspace-publication-panel]').waitFor({state:'visible'});
+          assert.equal(await page.getByRole('button', {name: 'Choose draw', exact: true}).count(), 1);
           assert.equal(await page.getByRole('link', {name: 'Previous draw', exact: true}).count(), 0);
           assert.equal(await page.getByRole('link', {name: 'Next draw', exact: true}).count(), 0);
         } else {
@@ -51,11 +52,12 @@ test('draw and scheduler publication controls fit narrow screens and keep public
         }
         assert.equal(await page.locator('[data-draw-publication]').count(), 1);
         assert.equal(await page.getByRole('button', {name: 'Publish draw', exact: true}).count(), 1);
-        assert.equal(await page.getByRole('button', {name: 'Publish schedule', exact: true}).count(), 1);
+        assert.equal(await page.getByRole('button', {name: 'Publish schedule', exact: true}).count(), surface === 'header' ? 0 : 1);
+        if(surface === 'header') assert.equal(await page.locator('[data-draw-day-publication]').count(), 1);
         assert.deepEqual(await page.evaluate(() => {
           const failures = [];
           if (document.documentElement.scrollWidth > innerWidth) failures.push('page overflow');
-          for (const element of document.querySelectorAll('[data-draw-publication] button, nav[aria-label] a')) {
+          for (const element of document.querySelectorAll('[data-draw-publication] button, nav[aria-label]:not(.draw-workspace-sections) a')) {
             if (!element.getClientRects().length) continue;
             const rect = element.getBoundingClientRect();
             if (rect.left < -1 || rect.right > innerWidth + 1) failures.push('clipped publication or navigation control');
@@ -75,7 +77,7 @@ test('draw and scheduler publication controls fit narrow screens and keep public
           assert.deepEqual(body, {revision: 2, published: true});
           assert.equal(await schedule.getAttribute('aria-pressed'), 'false');
         }
-        if (surface === 'header' && !(await schedule.isVisible())) await page.getByRole('button', {name: 'Publish', exact: true}).click();
+        if (surface === 'scheduler') {
         await schedule.click();
         const publishedSchedule = page.getByRole('button', {name: 'Unpublish schedule', exact: true});
         await publishedSchedule.waitFor();
@@ -86,14 +88,15 @@ test('draw and scheduler publication controls fit narrow screens and keep public
         assert.equal(await publishedSchedule.getAttribute('aria-pressed'), 'true');
         assert.equal(await publishedSchedule.isEnabled(), true);
         assert.equal(await page.evaluate(() => requests.length), requestsBeforeFailure + 1, 'failure does not silently retry');
+        }
         if (surface === 'header') {
-          await page.locator('summary').filter({hasText: 'More tools'}).click();
+          await page.evaluate(() => { location.hash = 'groups'; });
           const alternate = page.getByRole('link', {name: 'Replace with alternate', exact: true});
           await alternate.waitFor();
           const bounds = await alternate.boundingBox();
           assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, `tools fit at ${width}px`);
           assert.equal(await page.locator('[data-workspace-draw-status]').textContent(), 'Draw: unpublished');
-          assert.equal(await page.locator('[data-workspace-schedule-status]').textContent(), 'Schedule: published');
+          assert.equal(await page.locator('[data-workspace-schedule-status]').textContent(), 'Schedule: unpublished');
         }
       }
     }

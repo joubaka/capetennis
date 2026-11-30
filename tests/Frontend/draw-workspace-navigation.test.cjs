@@ -11,7 +11,7 @@ function workspace(hash = '', stored = null, search = '', hub = null) {
   const nextSchedule = {hidden: true};
   const progression = {outerHTML:'Old first-stage count'};
   const stateListeners = {}, fixtureState = {fixtures: {}, oop: []};
-  const buttons = ['players', 'results', 'schedule', 'setup', 'rules'].map(area => ({
+  const buttons = ['players', 'results', 'schedule', 'setup', 'rules', 'publish'].map(area => ({
     dataset: {workspace: area}, active: false,
     classList: {toggle(_, value) { buttons.find(button => button.dataset.workspace === area).active = value; }},
     setAttribute() {}
@@ -72,16 +72,16 @@ test('generation refresh installs new phase groups and canonical progress withou
   assert.deepEqual(page.fixtureState.groups[1].registrations,[]);
 });
 
-test('settings and notes deep links and stored views activate separate top-level destinations', () => {
+test('settings and notes deep links and stored views stay available inside Setup', () => {
   for (const [hash, stored, area, tab] of [
-    ['#settings', null, 'setup', 'settings-tab'], ['#notes', null, 'rules', 'notes-tab'],
-    ['#notes-pane', null, 'rules', 'notes-tab'], ['', 'notes', 'rules', 'notes-tab'], ['', 'settings', 'setup', 'settings-tab'],
-    ['', 'notes-pane', 'rules', 'notes-tab'], ['', '#notes-tab', 'rules', 'notes-tab']
+    ['#settings', null, 'setup', 'settings-tab'], ['#notes', null, 'setup', 'notes-tab'],
+    ['#notes-pane', null, 'setup', 'notes-tab'], ['', 'notes', 'setup', 'notes-tab'], ['', 'settings', 'setup', 'settings-tab'],
+    ['', 'notes-pane', 'setup', 'notes-tab'], ['', '#notes-tab', 'setup', 'notes-tab']
   ]) {
     const page = workspace(hash, stored);
     assert.equal(page.shown.at(-1), tab);
     assert.equal(page.buttons.find(button => button.active).dataset.workspace, area);
-    assert.ok(page.tabs.every(tab => tab.hidden), 'singleton destinations need no duplicate subtab row');
+    assert.deepEqual(page.tabs.filter(tab => !tab.hidden).map(tab => tab.id), ['settings-tab','notes-tab'], 'Setup exposes its scoring and notes subviews');
   }
 });
 
@@ -117,14 +117,16 @@ test('legacy setup calls, explicit rules navigation and browser history preserve
   assert.equal(page.shown.at(-1), 'settings-tab');
   page.location.hash = '#notes';
   page.listeners.hashchange();
-  assert.equal(page.buttons.find(button => button.active).dataset.workspace, 'rules');
+  assert.equal(page.buttons.find(button => button.active).dataset.workspace, 'setup');
 });
 
-test('legacy publication review keeps Draw & Results active after the duplicate review tab is removed', () => {
+test('legacy publication review opens the dedicated Publish destination without activating a scoring tab', () => {
   const page = workspace('#matrix', null, '?review=publication');
   assert.equal(page.review.active, true);
   assert.equal(page.review.attrs['aria-current'], 'step');
-  assert.equal(page.buttons.find(button => button.active).dataset.workspace, 'results');
+  assert.equal(page.buttons.find(button => button.active).dataset.workspace, 'publish');
+  assert.equal(page.location.hash, '#publish');
+  assert.deepEqual(page.shown, []);
   page.window.RRWorkspace.open('results');
   assert.equal(page.review.active, false, 'clicking Draw & Results works even when the hash is unchanged');
   assert.equal(page.buttons.find(button => button.active).dataset.workspace, 'results');
@@ -168,7 +170,8 @@ test('Monrad publication review and normal tab changes select the correct progre
     window: {dispatchEvent() {}}});
   assert.equal(review.active, true);
   assert.equal(review.attrs['aria-current'], 'step');
-  assert.equal(buttons.find(button => button.active).dataset.flexibleTab, 'matrix');
+  assert.equal(buttons.some(button => button.active), false);
+  assert.ok(panels.every(panel => panel.hidden), 'publication is separate from editor panels');
   buttons.find(button => button.dataset.flexibleTab === 'matrix').listeners.click();
   assert.equal(review.active, false);
   assert.equal(buttons.find(button => button.active).dataset.flexibleTab, 'matrix');

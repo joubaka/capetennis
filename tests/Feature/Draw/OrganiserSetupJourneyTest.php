@@ -169,7 +169,8 @@ class OrganiserSetupJourneyTest extends TestCase
             ->assertSee('5. Review &amp; publish', false)->assertDontSee('Later: scheduling and publication')
             ->assertSee(e(route('backend.draw.roundrobin.show', $draw).'?review=publication#matrix'), false);
         $this->get(route('backend.draw.roundrobin.show', [$draw, 'review' => 'publication']))->assertOk()
-            ->assertSee('data-publication-review-toggle', false)
+            ->assertSee('data-workspace-publication-panel hidden', false)
+            ->assertSee('href="'.route('backend.draw.roundrobin.show', $draw).'#publish"', false)
             ->assertSee('id="rr-publish-draw"', false)->assertSee('data-draw-day-publication', false)->assertDontSee('id="rr-publish-schedule"', false)
             ->assertSee('Draw and schedule publish separately.');
         $venue = Venue::forceCreate(['name' => 'Synthetic Trials courts']);

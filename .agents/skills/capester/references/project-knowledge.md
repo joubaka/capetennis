@@ -188,8 +188,10 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
 - Use Cape Tennis navy, blue and orange for Player Plus branding. Reserve green
   for meaningful success or ball-level states. Keep rating/age badges legible and
   compact, and keep scheduling focused on one primary workflow.
-- Individual draws share Setup, Players, Matches, Schedule, Review & publish and
-  Results navigation. Saved player placement is independent of fixture generation;
+- Individual draws retain Setup, Players, Matches, Schedule, Review & publish and
+  Results readiness milestones, exposed through five workspace destinations:
+  Setup, Players, Matches & results, Schedule and Publish. The detailed readiness
+  guide remains available separately. Saved player placement is independent of fixture generation;
   navigation and progress refresh must remain read-only. Preserve scoped day/draw
   returns and separate draw visibility from published times. See
   `docs/draw-workflow.md`, DK-14 and `DrawWorkflow`; team and advanced operations

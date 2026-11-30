@@ -27,7 +27,7 @@ class SendPlusPublicationNotification implements ShouldQueue
     {
         if (app(\App\Services\PlusEventUpdateService::class)->ready()) return;
         // A local/default-disabled scheduler must never reach a real mail transport.
-        if (! config('publication_notifications.delivery_enabled')) return;
+        if (! app(\App\Services\PlayerPlusAddons::class)->enabled('draw_notifications')) return;
         $delivery = DB::transaction(function () use ($service) {
             $candidate = PlusPublicationDelivery::find($this->deliveryId);
             $state = $candidate ? PlusPublicationState::find($candidate->state_id) : null;

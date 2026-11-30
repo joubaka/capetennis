@@ -4,6 +4,9 @@
 @endunless
 @php($workflow = $workflow ?? app(\App\Services\Draw\DrawWorkflow::class)->forDraw($draw))
 @php($linkedPlayout = \App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
+@if(($workspaceCompact ?? false) || request()->boolean('workspace_compact'))
+  @include('backend.draw.partials.workspace-journey')
+@else
 <section class="draw-journey card card-body mb-3" data-draw-journey @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw)) data-guided-interpro @endif data-workflow-context="{{ $workflowContext ?? '' }}" data-default-step="{{ $workflow['generated'] ? 'matches' : 'players' }}" data-workflow-url="{{ route('draw.guide.show', [$draw->event_id, $draw, 'workflow_only' => 1] + $workflow['context']) }}">
   @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))
     @include('backend.draw.partials.interpro-guided-journey')
@@ -28,4 +31,5 @@
   @endif
   @endif
 </section>
+@endif
 @endunless

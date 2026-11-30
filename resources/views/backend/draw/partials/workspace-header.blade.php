@@ -1,10 +1,13 @@
+@section('draw-workspace-shell', '1')
 @php
   $workspaceUrl = route('backend.draw.roundrobin.show', $draw);
   $flexibleWorkspace = $draw->usesFlexibleMonrad();
   $workspacePublicationSurface = $workspaceSurface ?? ($flexibleWorkspace ? 'flexible' : 'standalone');
   $workspaceHasDayPublication = in_array($workspaceSurface ?? '', ['roundrobin', 'flexible'], true) && auth()->user()?->can('event.manage', $draw->event);
   $workspaceDraws = $draw->event->draws->where('event_id', $draw->event_id)->sort(fn ($left, $right) => strnatcasecmp($left->drawName, $right->drawName) ?: $left->id <=> $right->id)->values();
+  $qualificationLink = \App\Services\Draw\QualificationDrawService::metadata($draw);
 @endphp
+<div class="draw-workspace-breadcrumb mb-2"><a href="{{ route('headOffice.show', $draw->event_id) }}">{{ $draw->event->name }} → Draws</a></div>
 <x-backend.page-header :title="$draw->drawName" :subtitle="$draw->event->name" eyebrow="Draw workspace" icon="ti-tournament" class="draw-workspace-header" data-backend-wide data-workspace-context="{{ $workspaceContext ?? '' }}">
   <x-slot:meta>
     <span class="badge {{ $draw->published ? 'bg-label-success' : 'bg-label-secondary' }}" data-workspace-draw-status>Draw: {{ $draw->published ? 'published' : 'unpublished' }}</span>
@@ -13,28 +16,10 @@
     <span class="small text-muted" role="status" data-share-status></span>
   </x-slot:meta>
   <x-slot:actions>
-    @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw) && !empty($draw->settings?->playoff_config[0]['trials_confirmed']))
-      @can('createFourthPlacePlayout', $draw)<a class="btn btn-sm btn-outline-secondary" href="{{ route('draw.fourth-place-playout.review', $draw) }}">Fourth-place play-out</a>@endcan
-    @endif
-    @if(\App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
-      <a class="btn btn-sm btn-outline-secondary" href="{{ route('backend.draw.roundrobin.show', \App\Services\Draw\FourthPlacePlayoutService::metadata($draw)['source_draw_id']) }}">Back to qualifying draw</a>
-    @endif
-    @can('replacePlayoffLuckyLoser', $draw)
-      @if(!\App\Services\Draw\FourthPlacePlayoutService::isChild($draw) && $draw->drawFixtures()->where('stage', 'RR')->exists())
-        <a class="btn btn-sm btn-outline-warning" href="{{ route('draw.playoff-lucky-loser.show', $draw) }}">Playoff lucky loser</a>
-      @endif
-    @endcan
-      @can('event.manage', $draw->event)
-        <a class="btn btn-sm btn-primary" data-draw-next-schedule @if(!$draw->isTeamDraw() && !$draw->drawFixtures()->exists()) hidden @endif href="{{ route('backend.event-venue-schedule.index', ['event' => $draw->event_id, 'draw_ids' => [$draw->id]]) }}">Schedule matches</a>
-      @endcan
-      @include('backend.draw.partials.publication-controls', ['publicationDraw' => $draw, 'publicationSurface' => $workspacePublicationSurface, 'publicationDropdown' => true, 'publicationByDay' => $workspaceHasDayPublication])
+      <a class="btn btn-sm btn-outline-secondary" href="{{ $flexibleWorkspace ? route('public.flexible-monrad.show', $draw) : route('public.roundrobin.show', $draw) }}" target="_blank" rel="noopener" data-workspace-public data-workspace-draw-published="{{ $draw->published ? '1' : '0' }}" data-workspace-schedule-published="{{ $draw->oop_published ? '1' : '0' }}" @if(!$draw->published && !$draw->oop_published) hidden @endif>{{ $draw->published ? 'Public view' : 'Preview times' }}</a>
+
       <details class="draw-workspace-tools" data-individual-draw-tools><summary class="btn btn-sm btn-outline-secondary">More tools</summary><div class="draw-workspace-tools-panel">
-      @unless(\App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
-      @can('replaceAlternate', $draw)
-        <a class="btn btn-sm btn-outline-secondary" href="{{ route('draw.alternate.show', $draw) }}">Replace with alternate</a>
-      @endcan
-      @endunless
-      @can('event.manage', $draw->event)<a data-draw-guide-open class="btn btn-sm btn-outline-secondary" href="{{ route('draw.guide.show', [$draw->event_id, $draw]) }}">Review setup</a>@endcan
+      @can('event.manage', $draw->event)<a data-draw-guide-open class="btn btn-sm btn-outline-secondary" href="{{ route('draw.guide.show', [$draw->event_id, $draw]) }}">Readiness details</a>@endcan
       @if(!empty($rankingReference))
         <div class="dropdown draw-ranking-reference">
           <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
@@ -81,7 +66,7 @@
       @else
         <a class="btn btn-sm btn-outline-primary" href="{{ $workspaceUrl }}#print">Print</a>
       @endif
-      <a class="btn btn-sm btn-outline-secondary" href="{{ $flexibleWorkspace ? route('public.flexible-monrad.show', $draw) : route('public.roundrobin.show', $draw) }}" target="_blank" rel="noopener" data-workspace-public data-workspace-draw-published="{{ $draw->published ? '1' : '0' }}" data-workspace-schedule-published="{{ $draw->oop_published ? '1' : '0' }}" @if(!$draw->published && !$draw->oop_published) hidden @endif>{{ $draw->published ? 'Public view' : 'Preview times' }}</a>
+
       <button class="btn btn-sm btn-outline-secondary" type="button" data-share-draw="{{ route('public.roundrobin.show', $draw) }}" @disabled(!$draw->published) title="{{ $draw->published ? 'Share public draw link' : 'Publish the draw before sharing' }}">Share</button>
       @if(($workspaceSurface ?? '') === 'roundrobin')
         @can('lockToggle', $draw)
@@ -97,33 +82,67 @@
       </div></details>
       @if($workspaceDraws->count() > 1)
         <div class="dropdown">
-          <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Switch draw</button>
+          <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Choose draw">{{ $draw->drawName }}</button>
           <ul class="dropdown-menu dropdown-menu-end">
             @foreach($workspaceDraws as $otherDraw)
-              <li><a class="dropdown-item {{ $otherDraw->id === $draw->id ? 'active' : '' }}" href="{{ route('backend.draw.roundrobin.show', $otherDraw) }}" data-workspace-switch>{{ $otherDraw->drawName }}</a></li>
+              <li><a class="dropdown-item {{ $otherDraw->id === $draw->id ? 'active' : '' }}" href="{{ route('backend.draw.roundrobin.show', $otherDraw) }}" data-workspace-switch>{{ $otherDraw->drawName }}@if($qualificationLink && (int) $otherDraw->id === $qualificationLink['source_draw_id']) · Qualification @elseif($qualificationLink && (int) $otherDraw->id === $qualificationLink['main_draw_id']) · Main draw @endif</a></li>
             @endforeach
           </ul>
         </div>
       @endif
-      <a class="btn btn-sm btn-outline-secondary" href="{{ route('headOffice.show', $draw->event_id) }}">Back to draws</a>
   </x-slot:actions>
 </x-backend.page-header>
-@include('backend.draw.partials.workflow')
-@php($qualificationLink = \App\Services\Draw\QualificationDrawService::metadata($draw))
+@include('backend.draw.partials.workflow', ['workspaceCompact' => true])
+@if($draw->isTeamDraw())
+  <nav class="draw-workspace-sections mb-3" aria-label="Draw workspace" data-team-workspace-sections>
+    @foreach(['settings' => 'Setup', 'groups' => 'Players', 'matrix' => 'Matches & results', 'schedule' => 'Schedule', 'publish' => 'Publish'] as $hash => $label)
+      <a href="{{ $workspaceUrl }}#{{ $hash }}" data-workspace-section-link="{{ $hash }}">{{ $label }}</a>
+    @endforeach
+  </nav>
+@endif
+<section class="draw-workspace-context mb-3" data-workspace-match-context hidden>
+    @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw) && !empty($draw->settings?->playoff_config[0]['trials_confirmed']))
+      @can('createFourthPlacePlayout', $draw)<a class="btn btn-sm btn-outline-secondary" href="{{ route('draw.fourth-place-playout.review', $draw) }}">Fourth-place play-out</a>@endcan
+    @endif
+    @if(\App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
+      <a class="btn btn-sm btn-outline-secondary" href="{{ route('backend.draw.roundrobin.show', \App\Services\Draw\FourthPlacePlayoutService::metadata($draw)['source_draw_id']) }}">Back to qualifying draw</a>
+    @endif
+    @can('replacePlayoffLuckyLoser', $draw)
+      @if(!\App\Services\Draw\FourthPlacePlayoutService::isChild($draw) && $draw->drawFixtures()->where('stage', 'RR')->exists())
+        <a class="btn btn-sm btn-outline-warning" href="{{ route('draw.playoff-lucky-loser.show', $draw) }}">Playoff lucky loser</a>
+      @endif
+    @endcan
+
 @if($qualificationLink)
-  <section class="card card-body mb-3" aria-label="Linked qualification and main draws">
+  <details class="draw-linked-qualification mt-2" aria-label="Linked qualification and main draws">
+    <summary>Linked qualification · {{ $qualificationLink['state'] === 'confirmed' ? 'Confirmed' : 'Winner needs confirmation' }}</summary>
     <div class="d-flex flex-wrap align-items-center gap-2">
       <strong>Qualification → Round robin → Playoffs</strong>
-      <a class="btn btn-sm {{ (int) $draw->id === $qualificationLink['source_draw_id'] ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('backend.draw.roundrobin.show', $qualificationLink['source_draw_id']) }}" @if((int) $draw->id === $qualificationLink['source_draw_id']) aria-current="page" @endif>Qualification</a>
-      <a class="btn btn-sm {{ (int) $draw->id === $qualificationLink['main_draw_id'] ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('backend.draw.roundrobin.show', $qualificationLink['main_draw_id']) }}" @if((int) $draw->id === $qualificationLink['main_draw_id']) aria-current="page" @endif>Main draw</a>
       <a class="btn btn-sm btn-outline-secondary" href="{{ route('draw.qualification.review', $draw) }}">{{ $qualificationLink['state'] === 'confirmed' ? 'Qualification confirmed' : 'Review qualification winner' }}</a>
     </div>
     @if($qualificationLink['state'] !== 'confirmed')<p class="mb-0 mt-2">Main draw · Group B, place 3: <strong>Qualifier 1</strong>. Waiting for the confirmed qualification winner. Main-draw score entry opens after confirmation.</p>@endif
     <p class="small text-muted mb-0 mt-2">Linked player places and matches are fixed. Schedule each stage separately; saving never publishes either draw.</p>
-  </section>
+  </details>
 @endif
-@if($workspaceHasDayPublication)
-  @include('backend.schedule.partials.draw-day-publication', ['publicationDraw' => $draw, 'workspaceDayPublication' => true])
+
+</section>
+<section class="draw-workspace-player-tools mb-3" data-workspace-player-context hidden>
+      @unless(\App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
+      @can('replaceAlternate', $draw)
+        <a class="btn btn-sm btn-outline-secondary" href="{{ route('draw.alternate.show', $draw) }}">Replace with alternate</a>
+      @endcan
+      @endunless
+
+</section>
+@if(in_array($workspaceSurface ?? '', ['roundrobin', 'flexible'], true))
+<section class="draw-workspace-publication-panel card card-body mb-3" data-workspace-publication-panel hidden aria-labelledby="workspace-publication-heading">
+  <h2 class="h5" id="workspace-publication-heading">Review &amp; publish</h2>
+  <p class="text-muted">{{ $draw->drawName }} only. Draw visibility and published match times are controlled separately. Review saved times against the published schedule before publishing.</p>
+  @include('backend.draw.partials.publication-controls', ['publicationDraw' => $draw, 'publicationSurface' => $workspacePublicationSurface, 'publicationDropdown' => false, 'publicationByDay' => $workspaceHasDayPublication])
+  @if($workspaceHasDayPublication)
+    @include('backend.schedule.partials.draw-day-publication', ['publicationDraw' => $draw, 'workspaceDayPublication' => true, 'dayPublicationClass' => 'mt-3'])
+  @endif
+</section>
 @endif
 @once
   <link rel="stylesheet" href="{{ asset('css/draw-workspace-navigation.css') }}?v={{ filemtime(public_path('css/draw-workspace-navigation.css')) }}">

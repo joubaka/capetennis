@@ -2,11 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-function harness(hash = '#groups', search = '', context = '') {
+function harness(hash = '#groups', search = '', context = '', compact = false) {
   const events = {}, clicks = {}, requests = [], alerts = [];
   const links = ['setup','players','matches','schedule','review','results'].map(key => ({dataset:{journeyStep:key}, attrs:{}, setAttribute(k,v){this.attrs[k]=v;}, removeAttribute(k){delete this.attrs[k];}}));
   const next = {textContent:'Next required step: players', href:'/players'};
-  const rail = {dataset:{workflowContext:context,defaultStep:'players',workflowUrl:'/guide?workflow_only=1'}, querySelectorAll(){return links;}, querySelector(){return next;}};
+  const rail = {dataset:{workflowContext:context,defaultStep:'players',workflowUrl:'/guide?workflow_only=1', ...(compact ? {workspaceCompact:''} : {})}, querySelectorAll(){return links;}, querySelector(){return next;}};
   const dirty = {dataset:{dirty:'false'}};
   const generate = {count:0, click(){this.count++;}};
   const document = {
@@ -31,6 +31,12 @@ test('unsaved player edits block workflow navigation without discarding or savin
   const ui=harness(); ui.dirty.dataset.dirty='true'; let blocked=false;
   ui.clicks.click({target:{closest:selector=>selector === '[data-draw-journey] a'},preventDefault(){blocked=true;}});
   assert.equal(blocked,true); assert.equal(ui.alerts.length,1); assert.equal(ui.requests.length,0);
+});
+
+test('compact workspace groups scoring views together and keeps publication explicit', () => {
+  for (const [hash, search, selected] of [['#oop','','matches'], ['#standings','','matches'], ['#main-bracket','','matches'], ['#challenges','','setup'], ['#notes','','setup'], ['#publish','','review'], ['#matrix','?review=publication','review'], ['#schedule','?review=publication','schedule']]) {
+    assert.equal(harness(hash, search, '', true).selected(), selected);
+  }
 });
 test('saved state refresh uses only a private GET and failure offers reload without retrying mutations', async () => {
   const ui=harness(); await ui.events['draw-workflow-saved']();

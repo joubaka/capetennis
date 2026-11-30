@@ -1,14 +1,42 @@
 (() => {
   'use strict';
-  if (new URLSearchParams(location.search).get('review') === 'publication') {
-    const toggle = document.querySelector('[data-publication-review-toggle]');
-    if (toggle) {
-      const tools = toggle.closest('details');
-      if (tools) tools.open = true;
-      window.bootstrap?.Dropdown.getOrCreateInstance(toggle).show();
-      toggle.focus();
+  const workspaceSection = () => {
+    const hash = location.hash.slice(1).replace(/-(tab|pane)$/, '');
+    const context = document.querySelector('[data-workspace-context]')?.dataset.workspaceContext;
+    const initial = document.querySelector('[data-workspace-compact]')?.dataset.defaultStep;
+    const publicationReview = (!hash || hash === 'matrix') && new URLSearchParams(location.search).get('review') === 'publication';
+    return hash === 'publish' || publicationReview ? 'publish'
+      : hash === 'oop' && document.getElementById('flexible-draw-workspace') ? 'schedule'
+      : ({settings:'setup', notes:'setup', challenges:'setup', groups:'players', schedule:'schedule', print:'print'})[hash || context]
+        || (hash ? 'matches' : ({setup:'setup', players:'players', schedule:'schedule', review:'publish'})[initial] || 'matches');
+  };
+  const paintWorkspace = () => {
+    const section = workspaceSection();
+    document.documentElement.dataset.drawWorkspaceSection = section;
+    document.querySelectorAll('[data-individual-draw-tools][open]').forEach(menu => { menu.open = false; });
+    document.querySelectorAll('[data-workspace-publication-panel]').forEach(panel => { panel.hidden = section !== 'publish'; });
+    document.querySelectorAll('[data-workspace-match-context]').forEach(panel => { panel.hidden = section !== 'matches' || !panel.textContent.trim(); });
+    document.querySelectorAll('[data-workspace-player-context]').forEach(panel => { panel.hidden = section !== 'players' || !panel.textContent.trim(); });
+    document.querySelectorAll('[data-workspace-section-link]').forEach(link => {
+      const selected = ({settings:'setup', groups:'players', matrix:'matches'})[link.dataset.workspaceSectionLink] || link.dataset.workspaceSectionLink;
+      if (selected === section) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+  };
+  window.addEventListener('hashchange', paintWorkspace);
+  window.addEventListener('popstate', paintWorkspace);
+  window.addEventListener('draw-workflow-mounted', paintWorkspace);
+  paintWorkspace();
+  document.addEventListener('click', event => {
+    document.querySelectorAll('[data-individual-draw-tools][open]').forEach(menu => {
+      if (!menu.contains(event.target) || (event.target.closest('a, button') && !event.target.closest('.draw-ranking-reference'))) menu.open = false;
+    });
+    if (!event.target.closest('[data-workspace-switch], [data-workspace-section-link]')) return;
+    if (document.getElementById('fm-app')?.dataset.dirty === 'true' || window.RRGroups?.isDirty() || window.RRGroups?.isBusy()) {
+      event.preventDefault();
+      window.alert('Save or discard your player edits before leaving this step.');
     }
-  }
+  });
   const status = document.querySelector('[data-share-status]');
   const publicationStatus = (button, message, failed = false) => {
     const target = button.closest('[data-draw-publication]')?.querySelector('[data-publication-status]') || status;
@@ -75,7 +103,7 @@
     }
   }));
   document.querySelectorAll('[data-workspace-switch]').forEach(link => link.addEventListener('click', () => {
-    const allowed = ['groups', 'matrix', 'standings', 'main-bracket', 'schedule', 'oop', 'settings', 'notes', 'print'];
+    const allowed = ['groups', 'matrix', 'standings', 'main-bracket', 'schedule', 'oop', 'settings', 'notes', 'print', 'publish'];
     const context = location.hash.slice(1) || document.querySelector('[data-workspace-context]')?.dataset.workspaceContext;
     if (allowed.includes(context)) link.hash = context;
   }));
@@ -141,10 +169,10 @@
   let publicationReview = new URLSearchParams(location.search).get('review') === 'publication';
   function open() {
     const hash = location.hash.slice(1).replace(/-(tab|pane)$/, '');
-    const defaultTab = workspace.dataset.hasGeneratedDraw === '1' ? 'matrix' : 'groups';
-    const tab = aliases[hash] || (['groups', 'matrix', 'schedule', 'settings', 'print'].includes(hash) ? hash : defaultTab);
+    const defaultTab = workspace.dataset.hasGeneratedDraw === '1' ? 'matrix' : document.querySelector('[data-workspace-compact]')?.dataset.defaultStep === 'setup' ? 'settings' : 'groups';
+    const tab = hash === 'publish' || (publicationReview && (!hash || hash === 'matrix')) ? 'publish' : aliases[hash] || (['groups', 'matrix', 'schedule', 'settings', 'print'].includes(hash) ? hash : defaultTab);
     const panel = ['groups', 'matrix'].includes(tab) ? 'editor' : tab;
-    const reviewing = publicationReview && tab === 'matrix';
+    const reviewing = tab === 'publish';
     workspace.querySelectorAll('[data-flexible-panel]').forEach(element => { element.hidden = element.dataset.flexiblePanel !== panel; });
     workspace.querySelectorAll('[data-flexible-tab]').forEach(button => {
       const active = button.dataset.flexibleTab === tab;

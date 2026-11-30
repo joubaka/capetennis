@@ -48,12 +48,12 @@ class CanonicalDrawWorkspaceTest extends TestCase
             $this->get(route($route, $draw))->assertRedirect($url.$hash);
         }
         $this->get($url)->assertOk()->assertSee('Players &amp; Positions', false)
-            ->assertSee('Draw &amp; Results', false)->assertSee('1. Setup')->assertSee('6. Results')
+            ->assertSee('Draw &amp; Results', false)->assertSee('data-workspace-compact', false)->assertSee('Matches &amp; results', false)
             ->assertSee('Players and starting positions')
             ->assertSee('Drag a player into a box, or click a box to choose a player.')
             ->assertSee('Print draw &amp; results', false)->assertSee('Print draw only')
             ->assertSee('id="fm-draw-only-print"', false)->assertSee('data-share-draw', false)
-            ->assertSee('Back to draws')->assertSee('name="name"', false)
+            ->assertSee('href="'.route('headOffice.show', $draw->event_id).'"', false)->assertSee('name="name"', false)
             ->assertSee('Schedule multiple draws')
             ->assertSee('Schedule this draw')
             ->assertDontSee('Manage full schedule')->assertDontSee('Schedule only this draw')

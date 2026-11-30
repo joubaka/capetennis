@@ -26,6 +26,9 @@ class SettingsMutationService
                 || ! is_scalar($change['value'] ?? null)) {
                 throw ValidationException::withMessages(['settings' => 'Unsupported setting or setting group.']);
             }
+            if (str_starts_with($key, 'player_plus_addon_') && ! in_array((string) $change['value'], ['0', '1'], true)) {
+                throw ValidationException::withMessages(['settings' => 'Add-on preferences must be enabled or disabled.']);
+            }
         }
         ksort($changes);
 
@@ -95,6 +98,9 @@ class SettingsMutationService
     private function allowedKeys(): array
     {
         $keys = [];
+        foreach (array_keys(PlayerPlusAddons::DEFINITIONS) as $addon) {
+            $keys[PlayerPlusAddons::settingKey($addon)] = SiteSetting::GROUP_GENERAL;
+        }
         foreach (['payfast_fee_percentage', 'payfast_fee_flat', 'payfast_vat_rate'] as $key) {
             $keys[$key] = SiteSetting::GROUP_PAYFAST;
         }

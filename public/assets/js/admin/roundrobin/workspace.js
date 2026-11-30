@@ -5,21 +5,24 @@
   });
   const areas = {
     players: ['groups'],
-    results: ['matrix', 'standings'],
-    schedule: ['oop', 'schedule'],
-    setup: ['settings'],
-    rules: ['notes']
+    results: ['matrix', 'oop', 'standings'],
+    schedule: ['schedule'],
+    setup: ['settings', 'notes'],
+    publish: ['publish']
   };
   if (document.getElementById('main-bracket-tab')) areas.results.push('main-bracket');
-  if (document.getElementById('challenges-tab')) areas.challenges = ['challenges'];
+  if (document.getElementById('challenges-tab')) areas.setup.push('challenges');
   let active = 'players';
   let publicationReview = new URLSearchParams(location.search).get('review') === 'publication';
   function open(area, view, replace, preserveReview = false) {
-    if (area === 'setup' && view === 'notes') area = 'rules';
+    if (area === 'schedule' && view === 'oop') area = 'results';
+    if (area === 'rules') { area = 'setup'; view = 'notes'; }
+    if (area === 'challenges') { area = 'setup'; view = 'challenges'; }
     if (!areas[area]) return;
     if (!preserveReview) publicationReview = false;
+    if (preserveReview && publicationReview && area === 'results' && (!view || view === 'matrix')) area = 'publish';
     const target = areas[area].includes(view) ? view : areas[area][0];
-    const reviewing = publicationReview && area === 'results' && target === 'matrix';
+    const reviewing = area === 'publish';
     active = area;
     document.querySelectorAll('[data-workspace]').forEach(button => {
       const selected = button.dataset.workspace === area;
@@ -31,15 +34,15 @@
       link.setAttribute('aria-current', reviewing ? 'step' : 'false');
     });
     document.querySelectorAll('[data-full-schedule-action]').forEach(action => {
-      action.classList.toggle('d-none', area !== 'schedule');
+      action.classList.add('d-none');
     });
     $('#rrTabs > li').each(function () {
       const id = $(this).find('button').attr('id').replace(/-tab$/, '');
       $(this).toggleClass('rr-tab-hidden', !areas[area].includes(id) || areas[area].length === 1);
     });
-    bootstrap.Tab.getOrCreateInstance(document.getElementById(target + '-tab')).show();
+    if (target !== 'publish') bootstrap.Tab.getOrCreateInstance(document.getElementById(target + '-tab')).show();
     try {
-      sessionStorage.setItem('rr-view-' + DRAW_ID, target);
+      if (target !== 'publish') sessionStorage.setItem('rr-view-' + DRAW_ID, target);
     } catch (e) {}
     if (replace) history.replaceState(null, '', '#' + target);
     else if (location.hash !== '#' + target) history.pushState(null, '', '#' + target);
@@ -58,6 +61,7 @@
     $('#rrTabs > li').addClass('rr-tab-hidden');
     bootstrap.Tab.getOrCreateInstance(document.getElementById('print-tab')).show();
     history.replaceState(null, '', '#print');
+    root.dispatchEvent(new Event('draw-workflow-mounted'));
   }
   async function refreshHub() {
     const hub = await AdminApi.get(AdminRoutes.get('hub'));
@@ -138,7 +142,7 @@
     try {
       stored = sessionStorage.getItem('rr-view-' + DRAW_ID);
     } catch (e) {}
-    const defaultView = (root.RR_OOP || []).length ? 'matrix' : 'groups';
+    const defaultView = (root.RR_OOP || []).length ? 'matrix' : document.querySelector('[data-workspace-compact]')?.dataset.defaultStep === 'setup' ? 'settings' : 'groups';
     const view = String(location.hash || stored || defaultView).replace(/^#/, '').replace(/-(tab|pane)$/, '');
     const area = Object.keys(areas).find(key => areas[key].includes(view)) || 'players';
     if (view === 'print') print();

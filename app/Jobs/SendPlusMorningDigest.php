@@ -24,7 +24,7 @@ class SendPlusMorningDigest implements ShouldQueue
 
     public function handle(PlusMorningDigestService $service): void
     {
-        if (! config('plus_morning_digest.delivery_enabled') || now('Africa/Johannesburg')->format('H:i') < '06:00') return;
+        if (! app(\App\Services\PlayerPlusAddons::class)->enabled('morning_digest') || now('Africa/Johannesburg')->format('H:i') < '06:00') return;
         $delivery = DB::transaction(function () use ($service) {
             $delivery = PlusDigestDelivery::lockForUpdate()->find($this->deliveryId);
             if (! $delivery || $delivery->status !== 'pending') return null;

@@ -17,7 +17,7 @@ class DrawWorkspaceTest extends TestCase
     {
         foreach (['round_robin', 'round_robin_playoffs', 'round_robin_round_robin'] as $format) {
             [$draw, $category] = $this->workspace();
-            $draw->settings()->create(['workflow'=>$format, 'score_format'=>'best_of_3_full']);
+            $draw->settings()->create(['workflow'=>$format, 'score_format'=>'best_of_3_full', 'playoff_score_format'=>'best_of_3_full']);
             $staged = $format === 'round_robin_round_robin';
             $players = collect(range(1, $staged ? 4 : 3))->map(fn () => $this->entrant($category));
             $group = $draw->groups()->create(['name'=>'A']);
@@ -45,6 +45,33 @@ class DrawWorkspaceTest extends TestCase
         $this->assertDatabaseCount('draw_groups', 0);
         $this->getJson(route('draw.guide.show', [Event::factory()->create(), $draw, 'workflow_only'=>1]))->assertNotFound();
         $this->actingAs(User::factory()->create())->getJson($url)->assertForbidden();
+    }
+
+    public function test_compact_workspace_keeps_publication_in_its_own_section_and_refresh_stays_read_only(): void
+    {
+        [$draw] = $this->workspace();
+        $draw->settings()->create(['workflow' => 'round_robin', 'score_format' => 'one_set_to_6']);
+        $before = $draw->fresh()->getAttributes();
+        $response = $this->get(route('backend.draw.roundrobin.show', $draw))->assertOk()
+            ->assertSee('data-workspace-compact', false)
+            ->assertSee('Matches &amp; results', false)
+            ->assertSee('data-workspace-publication-panel hidden', false)
+            ->assertSee('Draw visibility and published match times are controlled separately.')
+            ->assertDontSee('Next required step:');
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(5, $xpath->query('//nav[@class="draw-workspace-sections"]/a')->length);
+        $this->assertSame(1, $xpath->query('//section[@data-workspace-publication-panel]//button[@id="rr-publish-draw"]')->length);
+        $this->assertSame(0, $xpath->query('//*[contains(@class,"draw-workspace-header")]//button[@id="rr-publish-draw"]')->length);
+        $refresh = $this->getJson(route('draw.guide.show', [$draw->event_id, $draw, 'workflow_only' => 1, 'workspace_compact' => 1]))
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json('workflow_html');
+        $this->assertStringContainsString('data-workspace-compact', $refresh);
+        $this->assertStringContainsString('#publish', $refresh);
+        $this->assertSame($before, $draw->fresh()->getAttributes());
+        $this->assertDatabaseCount('fixtures', 0);
+        $this->assertDatabaseCount('draw_groups', 0);
+        $this->assertDatabaseCount('published_schedule_assignments', 0);
     }
 
     private function workspace(): array

@@ -12,7 +12,7 @@ class PreparePlusMorningDigest extends Command
 
     public function handle(PlusMorningDigestService $service): int
     {
-        if (! config('plus_morning_digest.delivery_enabled')) { $this->info('Plus morning digest delivery is disabled.'); return self::SUCCESS; }
+        if (! app(\App\Services\PlayerPlusAddons::class)->enabled('morning_digest')) { $this->info('Plus morning digest delivery is disabled.'); return self::SUCCESS; }
         $service->scan();
         $count = $service->prepare((int) $this->option('limit'));
         $service->recoverPending();

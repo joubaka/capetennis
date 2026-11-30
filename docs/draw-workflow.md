@@ -5,7 +5,15 @@ For the visitor-facing event, draw, schedule and fixture journey, see
 
 ## User journey
 
-The individual draw journey is **Setup → Players → Matches → Schedule → Review & publish → Results**. This is navigation over existing draw operations, not permission to change tournament state. Existing team workflows remain supported.
+The individual draw readiness milestones remain **Setup → Players → Matches → Schedule → Review & publish → Results**. The workspace groups those operations into five destinations: **Setup | Players | Matches & results | Schedule | Publish**. These are navigation over existing operations, not permission to change tournament state. Existing team workflows remain supported.
+
+- Keep one primary workspace menu. Round robin, match list, standings and playoffs are views within Matches & results; score entry and progression retain their existing operations.
+- Use a compact readiness summary instead of repeating the full preparation guide above the draw. The detailed six-milestone guide remains available through More tools → Readiness details. Active navigation describes the visible destination, independently of the next incomplete milestone.
+- Put format/scoring/name/notes in Setup, player replacement alongside Players, progression controls alongside Matches & results, and explicit publication review in Publish. Keep print, sharing and lock controls available under More tools.
+- Linked qualifying and main draws remain distinct resources, with their own schedule and publication scopes. Their selector and confirmation controls must retain the exact draw context.
+- The shared header opts into the contextual backend shell with the `draw-workspace-shell` section. Only that shell replaces general top-level navigation with event links and App menu, and consolidates personal email issues and Super User bank-refund alerts under Attention. Preserve role checks, the normal account menu and unaffected public/backend pages.
+- On phones, position the contextual drawer below the measured navbar bottom when it opens or the viewport resizes. The draw-only selector must outrank the shared navbar's `.layout-horizontal #layout-menu` rule and the vendor's `top: 0 !important` fixed-menu rule. Keep nested App menu links within the drawer; fixed headers must not cover the first event link. The rendered browser regression checks this geometry and expansion.
+- Preserve legacy hashes and publication-review links. Opening any destination, including Publish, must remain read-only; use the existing explicit actions to change state.
 
 - Setup contains the competition format, scoring and applicable qualification rules. Explain whether losers stop or continue for finishing places; keep all seven existing format choices.
 - Players contains the existing group or bracket editor. Saved player placement and generated matches are different milestones.

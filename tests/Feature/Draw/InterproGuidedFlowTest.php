@@ -41,7 +41,7 @@ class InterproGuidedFlowTest extends TestCase
             ->assertSee('data-format-stage="format"', false)->assertSee('data-format-stage="challenges"', false)
             ->assertSee('Continue challenges: winners play winners')->assertSee('First result stands for challenges');
         $workspace = $this->get(route('backend.draw.roundrobin.show', $draw))->assertOk()
-            ->assertSee('data-guided-interpro', false)->assertSee('id="challenges-pane"', false)
+            ->assertSee('data-workspace-compact', false)->assertSee('id="challenges-pane"', false)
             ->assertSee('Four groups: A–D')
             ->assertSee('10 v 11')->assertSee('name="challenge_continuation"', false);
         $this->assertSame($before, $draw->settings()->first()->getAttributes());

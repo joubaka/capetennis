@@ -12,6 +12,24 @@ use Tests\TestCase;
 class PlusEventUpdateTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_global_addon_disable_blocks_queued_job_and_final_mail_guard(): void
+    {
+        [$event, $user] = $this->context(); $service = app(PlusEventUpdateService::class);
+        $this->edit($event); $this->travel(10)->minutes(); $service->prepareDue();
+        $delivery = PlusEventUpdateDelivery::where('recipient', $user->email)->sole();
+        $this->assertTrue($service->current($delivery));
+        \App\Models\SiteSetting::set(\App\Services\PlayerPlusAddons::settingKey('event_updates'), '0');
+        $this->assertFalse($service->current($delivery));
+        (new SendPlusEventUpdate($delivery->id))->handle($service);
+        $this->assertCount(0, Mail::mailer('array')->getSymfonyTransport()->messages());
+        $delivery->update(['status' => 'sending', 'claimed_at' => now()]);
+        \App\Models\SiteSetting::set(\App\Services\PlayerPlusAddons::settingKey('event_updates'), '1');
+        $this->assertTrue($service->current($delivery));
+        \App\Models\SiteSetting::set(\App\Services\PlayerPlusAddons::settingKey('event_updates'), '0');
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        Mail::mailer('array')->to($delivery->recipient)->send(new PlusEventUpdateMail($delivery));
+    }
     protected function setUp(): void
     {
         parent::setUp(); $this->travelTo(now()->startOfSecond());

@@ -160,7 +160,7 @@ final class PlusPublicationNotificationService
     {
         // The event-level stream combines publications with information and announcement edits.
         if (app(PlusEventUpdateService::class)->ready()) return 0;
-        if (! config('publication_notifications.delivery_enabled') || ! $this->ready() || ! PlayerPlusService::ready()) return 0;
+        if (! app(\App\Services\PlayerPlusAddons::class)->enabled('draw_notifications') || ! $this->ready() || ! PlayerPlusService::ready()) return 0;
         $count = 0;
         foreach (PlusPublicationState::whereNotNull('due_at')->where('due_at', '<=', now())->whereNull('prepared_at')->orderBy('id')->limit($limit)->pluck('id') as $id) {
             $count += DB::transaction(function () use ($id): int {
@@ -205,7 +205,7 @@ final class PlusPublicationNotificationService
     public function current(PlusPublicationDelivery $delivery): bool
     {
         if (app(PlusEventUpdateService::class)->ready()) return false;
-        if (! config('publication_notifications.delivery_enabled') || ! PlayerPlusService::ready()) return false;
+        if (! app(\App\Services\PlayerPlusAddons::class)->enabled('draw_notifications') || ! PlayerPlusService::ready()) return false;
         $state = PlusPublicationState::find($delivery->state_id);
         $draw = $state ? Draw::find($state->draw_id) : null;
         if (! $draw || (int) $draw->event_id !== (int) $state->event_id || (int) $state->generation !== (int) $delivery->generation

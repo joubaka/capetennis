@@ -42,7 +42,7 @@
   </div>
 @endif
 
-<div class="rr-readiness">
+<div class="rr-readiness" hidden>
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><strong id="rr-next-step">{{ $draw->drawFixtures->isEmpty() ? 'Start with your players and groups' : 'Your draw workspace' }}</strong><span class="small text-muted" id="rr-fixture-summary">{{ $draw->drawFixtures->count() }} fixtures · {{ $readiness['scored_count'] ?? 0 }} scored</span></div>
   <details class="mt-2"><summary>Readiness and draw status</summary><div class="mt-2">
     @foreach(($readiness['checks'] ?? []) as $check)
@@ -50,7 +50,7 @@
     @endforeach
   </div></details>
 </div>
-<nav class="rr-workspace-nav" aria-label="Draw workspace" @unless($draw->isTeamDraw()) hidden @endunless>
+<nav class="rr-workspace-nav" aria-label="Legacy draw navigation" hidden>
   @unless($draw->isTeamDraw())<a href="{{ route('draw.setup.show', $draw) }}">Format</a>@endunless
   <button type="button" data-workspace="setup">Draw settings</button>
   <button type="button" data-workspace="players">{{ $draw->isTeamDraw() ? 'Players & Groups' : 'Players & Positions' }}</button>
@@ -58,7 +58,7 @@
   @if($draw->isTeamDraw())<button type="button" data-workspace="schedule" data-workspace-view="oop">Schedule</button>@endif
   <button type="button" data-workspace="rules">Rules &amp; notes</button>
 </nav>
-<div class="d-flex flex-wrap align-items-start gap-2 mb-3">
+<div class="draw-workspace-subviews d-flex flex-wrap align-items-start gap-2 mb-3">
 <ul class="nav nav-tabs mb-0 flex-grow-1" id="rrTabs" role="tablist">
   @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))
   <li class="nav-item" role="presentation"><button class="nav-link" id="challenges-tab" data-bs-toggle="tab" data-bs-target="#challenges-pane" type="button" role="tab">Challenge matches</button></li>
@@ -138,6 +138,12 @@
 
     {{-- SETTINGS TAB --}}
     <div class="tab-pane fade" id="settings-pane" role="tabpanel">
+      @unless($draw->isTeamDraw() || \App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h2 class="h5 mb-0">Competition setup</h2>
+          <a class="btn btn-outline-secondary" href="{{ route('draw.setup.show', $draw) }}">Change format</a>
+        </div>
+      @endunless
       @can('rename', $draw)
         @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))<details class="mb-3"><summary>Edit draw name</summary>@endif
         <form method="POST" action="{{ route('backend.draw.rename', $draw) }}" class="card card-body mb-3">

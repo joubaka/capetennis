@@ -84,6 +84,12 @@ $containerNav = ($containerNav ?? 'container-xxl');
             if (!toggle || !layout || !menu || toggle.dataset.menuReady === 'true') return;
             toggle.dataset.menuReady = 'true';
 
+            const positionDrawMenu = function () {
+              if (!menu.hasAttribute('data-draw-workspace-menu')) return;
+              const navbar = document.getElementById('layout-navbar');
+              if (navbar) menu.style.setProperty('--draw-menu-navbar-bottom', Math.max(0, navbar.getBoundingClientRect().bottom) + 'px');
+            };
+
             const closeMenu = function () {
               layout.classList.remove('mobile-menu-open');
               document.documentElement.classList.remove('layout-menu-expanded');
@@ -94,6 +100,7 @@ $containerNav = ($containerNav ?? 'container-xxl');
             toggle.addEventListener('click', function (event) {
               event.preventDefault();
               event.stopPropagation();
+              positionDrawMenu();
               const open = layout.classList.toggle('mobile-menu-open');
               document.documentElement.classList.toggle('layout-menu-expanded', open);
               toggle.setAttribute('aria-expanded', String(open));
@@ -112,6 +119,19 @@ $containerNav = ($containerNav ?? 'container-xxl');
             menu.addEventListener('click', function (event) {
               if (event.target.closest('a:not(.menu-toggle)')) closeMenu();
             });
+
+            // The theme changes menu modes at its breakpoint; keep the contextual
+            // drawer's nested toggles deterministic while the drawer is open.
+            menu.addEventListener('click', function (event) {
+              if (!menu.hasAttribute('data-draw-workspace-menu') || window.innerWidth >= 1200) return;
+              const trigger = event.target.closest('a.menu-toggle');
+              if (!trigger || !menu.contains(trigger)) return;
+              event.preventDefault();
+              event.stopImmediatePropagation();
+              const expanded = trigger.getAttribute('aria-expanded') !== 'true';
+              trigger.parentElement.classList.toggle('open', expanded);
+              trigger.setAttribute('aria-expanded', String(expanded));
+            }, true);
 
             document.addEventListener('keydown', function (event) {
               if (event.key === 'Escape' && layout.classList.contains('mobile-menu-open')) {
@@ -136,6 +156,7 @@ $containerNav = ($containerNav ?? 'container-xxl');
 
             window.addEventListener('resize', function () {
               if (window.innerWidth >= 1200) closeMenu();
+              else positionDrawMenu();
             });
           })();
         </script>

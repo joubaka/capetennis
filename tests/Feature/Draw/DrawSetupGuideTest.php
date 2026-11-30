@@ -68,6 +68,7 @@ class DrawSetupGuideTest extends TestCase
         $event->draws->each(fn ($item) => $item->setRelation('event', $event));
         $html = view('backend.headOffice.individual-event-show', [
             'event' => $event, 'eventVenues' => $event->getRelation('venues'),
+            'schedulePublicationRevision' => null, 'schedulePublicationUnconfirmed' => false,
         ])->render();
         if (getenv('DRAW_GUIDE_SNAPSHOT_DIR')) file_put_contents(getenv('DRAW_GUIDE_SNAPSHOT_DIR').'/individual-overview.html', $html);
         $this->assertStringContainsString('Categories and player counts', $html);
@@ -90,7 +91,8 @@ class DrawSetupGuideTest extends TestCase
         foreach ($event->categoryEvents as $category) $category->eligible_draw_entries_count = 0;
         $event->draws->each(fn ($item) => $item->setRelation('event', $event));
         $event->draws->firstWhere('id', $draw->id)->pending_late_withdrawal_count = 1;
-        $html = view('backend.headOffice.partials.individual-draw-overview', compact('event'))->render();
+        $html = view('backend.headOffice.partials.individual-draw-overview', ['event' => $event,
+            'schedulePublicationRevision' => null, 'schedulePublicationUnconfirmed' => false])->render();
         $this->assertStringContainsString('data-create-category="'.$newCategory->id.'"', $html);
         $this->assertStringContainsString('1 late withdrawal', $html);
         $this->assertStringContainsString('data-draw-id="'.$combined->id.'"', $html);

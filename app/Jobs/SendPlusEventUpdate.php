@@ -20,7 +20,7 @@ class SendPlusEventUpdate implements ShouldQueue
     public function middleware(): array { return [new RateLimited('outbound-mail')]; }
     public function handle(PlusEventUpdateService $service): void
     {
-        if (! config('plus_event_updates.delivery_enabled')) return;
+        if (! app(\App\Services\PlayerPlusAddons::class)->enabled('event_updates')) return;
         $delivery = DB::transaction(function () use ($service) {
             $candidate = PlusEventUpdateDelivery::find($this->deliveryId);
             $state = $candidate ? PlusEventUpdateState::find($candidate->state_id) : null;

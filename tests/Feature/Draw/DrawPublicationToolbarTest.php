@@ -44,20 +44,20 @@ class DrawPublicationToolbarTest extends TestCase
         $html = view('backend.draw.partials.workspace-header', ['draw' => $draw, 'workspaceSurface' => 'flexible'])->render();
         $this->assertStringContainsString('data-workspace-publish-draw-proxy', $html);
         $this->assertStringNotContainsString('data-workspace-publish-schedule', $html);
-        $this->assertLessThan(strpos($html, 'data-individual-draw-tools'), strpos($html, 'data-draw-publication'));
-        $this->assertStringContainsString('data-publication-review-toggle', $html);
+        $this->assertStringContainsString('data-workspace-publication-panel hidden', $html);
+        $this->assertStringContainsString('href="'.route('backend.draw.roundrobin.show', $draw).'#publish"', $html);
         $this->assertStringContainsString('Draw: unpublished', $html);
         $this->assertStringContainsString('Schedule: unpublished', $html);
-        $this->assertStringContainsString('>Switch draw</button>', $html);
+        $this->assertStringContainsString('aria-label="Choose draw"', $html);
         $this->assertStringNotContainsString('Previous draw', $html);
         $this->assertStringNotContainsString('Next draw', $html);
         $this->assertStringNotContainsString('Step 4 of 5', $html);
         $this->assertStringNotContainsString('Draw 2 of 3', $html);
-        $this->assertStringContainsString('data-draw-next-schedule', $html);
+        $this->assertStringNotContainsString('data-draw-next-schedule', $html);
         $this->assertStringContainsString('data-draw-day-publication data-draw-id="'.$draw->id.'"', $html);
         $this->assertStringContainsString(route('backend.event-venue-schedule.calendar.publication-status', ['event' => $event->id, 'draw_id' => $draw->id]), $html);
         $this->assertStringContainsString('Day 3', $html);
-        $this->assertGreaterThan(strpos($html, 'data-individual-draw-tools'), strpos($html, 'Replace with alternate'));
+        $this->assertGreaterThan(strpos($html, 'data-workspace-player-context'), strpos($html, 'Replace with alternate'));
         foreach ([$previous, $next] as $other) $this->assertStringContainsString(route('backend.draw.roundrobin.show', $other), $html);
         $this->assertStringNotContainsString('PRIVATE FOREIGN DRAW', $html);
         $scheduler = view('backend.schedule.partials.draw-controls', ['event' => $event, 'guideSelection' => collect([$draw]), 'planningDate' => '2026-10-30'])->render();
@@ -83,7 +83,7 @@ class DrawPublicationToolbarTest extends TestCase
         foreach ([$first, $last] as $draw) {
             $draw->setRelation('event', $event->fresh());
             $html = view('backend.draw.partials.workspace-header', compact('draw'))->render();
-            $this->assertSame(1, substr_count($html, '>Switch draw</button>'));
+            $this->assertSame(1, substr_count($html, 'aria-label="Choose draw"'));
             $this->assertStringNotContainsString('Previous draw', $html);
             $this->assertStringNotContainsString('Next draw', $html);
             $this->assertStringNotContainsString('Draw 1 of 2', $html);

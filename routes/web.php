@@ -823,6 +823,8 @@ Route::prefix('backend')->middleware('auth')->group(function () {
   // Super Admin Dashboard
   // Platform Health Dashboard
   Route::middleware('role:super-user')->group(function () {
+    Route::get('superadmin/player-plus/addons', [\App\Http\Controllers\Backend\PlayerPlusAddonController::class, 'index'])->name('superadmin.player-plus.addons');
+    Route::patch('superadmin/player-plus/addons', [\App\Http\Controllers\Backend\PlayerPlusAddonController::class, 'update'])->name('superadmin.player-plus.addons.update');
     Route::post('settings/player-plus-price', [SettingsController::class, 'storePlusPrice'])->name('settings.player-plus-price');
     Route::post('settings/player-plus-monthly', [SettingsController::class, 'storePlusMonthly'])->name('settings.player-plus-monthly');
     Route::get('superadmin/mail-history', [\App\Http\Controllers\Backend\SuperAdminController::class, 'mailHistory'])

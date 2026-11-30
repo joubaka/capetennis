@@ -149,7 +149,7 @@ class PlusEventUpdateService
 
     public function prepareDue(int $limit = 50): int
     {
-        if (! config('plus_event_updates.delivery_enabled') || ! $this->ready()) return 0;
+        if (! app(\App\Services\PlayerPlusAddons::class)->enabled('event_updates') || ! $this->ready()) return 0;
         $count = 0;
         foreach (PlusEventUpdateState::whereNotNull('due_at')->where('due_at', '<=', now())->whereNull('prepared_at')->orderBy('id')->limit($limit)->pluck('id') as $id) {
             $count += DB::transaction(function () use ($id) {
@@ -177,7 +177,7 @@ class PlusEventUpdateService
 
     public function current(PlusEventUpdateDelivery $delivery): bool
     {
-        if (! config('plus_event_updates.delivery_enabled') || ! $this->ready()) return false;
+        if (! app(\App\Services\PlayerPlusAddons::class)->enabled('event_updates') || ! $this->ready()) return false;
         $state = PlusEventUpdateState::find($delivery->state_id);
         $event = $state ? Event::find($state->event_id) : null;
         return $event && $state->prepared_at && $state->due_at && ! $state->due_at->isFuture()

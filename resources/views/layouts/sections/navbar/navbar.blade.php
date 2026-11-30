@@ -174,6 +174,7 @@ $containerNav = $containerNav ?? 'container-fluid';
 $navbarDetached = ($navbarDetached ?? '');
 $accountUrl = route('backend.dashboard', ['manage_players' => 1]).'#dashboard-account';
 $walletUrl = route('backend.dashboard', ['wallet_page' => 1]).'#wallet-history';
+$emailIssueCount = 0;
 @endphp
 
 <!-- Navbar -->
@@ -248,7 +249,7 @@ $walletUrl = route('backend.dashboard', ['wallet_page' => 1]).'#wallet-history';
     </div>
     @if(auth()->check() && \Illuminate\Support\Facades\Schema::hasTable('event_mail_issues'))
       @php($emailIssueCount=\App\Models\EventMailIssue::where('user_id',Auth::id())->whereNull('read_at')->count())
-      @if($emailIssueCount)<a class="btn btn-sm btn-outline-danger me-2 d-none d-sm-inline-flex align-items-center gap-1" href="{{ route('backend.email-issues') }}" aria-label="{{ $emailIssueCount }} email issues need attention">Email issues <span class="badge bg-danger">{{ $emailIssueCount }}</span></a>@endif
+      @if($emailIssueCount && !($drawWorkspaceShell ?? false))<a class="btn btn-sm btn-outline-danger me-2 d-none d-sm-inline-flex align-items-center gap-1" href="{{ route('backend.email-issues') }}" aria-label="{{ $emailIssueCount }} email issues need attention">Email issues <span class="badge bg-danger">{{ $emailIssueCount }}</span></a>@endif
     @endif
 
     <!-- Style Switcher -->
@@ -262,8 +263,25 @@ $walletUrl = route('backend.dashboard', ['wallet_page' => 1]).'#wallet-history';
 
     <ul class="navbar-nav flex-row align-items-center ms-auto">
 
+      @if($drawWorkspaceShell ?? false)
+        @php($drawRefundCount = auth()->user()?->hasRole('super-user') ? ($pendingBankRefundCount ?? 0) : 0)
+        @if($emailIssueCount + $drawRefundCount > 0)
+        <li class="nav-item dropdown me-2" data-draw-attention>
+          <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" id="draw-attention-toggle">Attention <span class="badge bg-danger">{{ $emailIssueCount + $drawRefundCount }}</span></button>
+          <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="draw-attention-toggle">
+            @if($emailIssueCount > 0)
+            <li><a class="dropdown-item" href="{{ route('backend.email-issues') }}">Email issues <span class="badge bg-danger ms-2">{{ $emailIssueCount }}</span></a></li>
+            @endif
+            @if($drawRefundCount > 0)
+            <li><a class="dropdown-item" href="{{ route('admin.refunds.bank.index') }}" data-super-admin-only>Bank refunds <span class="badge bg-success ms-2">{{ $drawRefundCount }}</span></a></li>
+            @endif
+          </ul>
+        </li>
+        @endif
+      @endif
+
       {{-- 🔔 ADMIN: Pending bank refunds --}}
-      @if(auth()->check()
+      @if(!($drawWorkspaceShell ?? false) && auth()->check()
           && auth()->user()->hasRole('super-user')
           && ($pendingBankRefundCount ?? 0) > 0)
         <li class="nav-item me-2 mobile-navbar-action">
@@ -278,7 +296,7 @@ $walletUrl = route('backend.dashboard', ['wallet_page' => 1]).'#wallet-history';
       @endif
 
       {{-- Super-user: Add New Event --}}
-      @if(auth()->check() && auth()->user()->hasRole('super-user'))
+      @if(!($drawWorkspaceShell ?? false) && auth()->check() && auth()->user()->hasRole('super-user'))
         <li class="nav-item me-2 mobile-navbar-action">
           <a href="{{ route('backend.events.create') }}" class="btn btn-success btn-sm" data-super-admin-only>
             <i class="ti ti-plus me-1"></i> New Event
@@ -288,6 +306,7 @@ $walletUrl = route('backend.dashboard', ['wallet_page' => 1]).'#wallet-history';
 
       {{-- Profile shortcut --}}
       @if (Auth::check())
+        @unless($drawWorkspaceShell ?? false)
         <li class="nav-item me-2 mobile-navbar-action">
           <a href="{{ route('my.tennis') }}" class="btn btn-outline-primary btn-sm">
             <i class="ti ti-ball-tennis me-1"></i> My Tennis
@@ -298,6 +317,7 @@ $walletUrl = route('backend.dashboard', ['wallet_page' => 1]).'#wallet-history';
             My Account
           </a>
         </li>
+        @endunless
       @else
         <li class="nav-item">
           <a class="dropdown-item" href="{{ route('login') }}">
@@ -369,7 +389,7 @@ $walletUrl = route('backend.dashboard', ['wallet_page' => 1]).'#wallet-history';
               <span class="badge rounded-pill ms-1 d-none" role="img" data-announcement-menu-badge></span>
             </button>
           </li>
-          @if(\Illuminate\Support\Facades\Schema::hasTable('event_mail_issues'))
+          @if((!($drawWorkspaceShell ?? false) || $emailIssueCount === 0) && \Illuminate\Support\Facades\Schema::hasTable('event_mail_issues'))
           <li><a class="dropdown-item" href="{{ route('backend.email-issues') }}"><i class="ti ti-mail" aria-hidden="true"></i><span class="account-menu-label">Email issues</span><span class="badge bg-danger">{{ \App\Models\EventMailIssue::where('user_id',Auth::id())->whereNull('read_at')->count() }}</span></a></li>
           @endif
           <li>

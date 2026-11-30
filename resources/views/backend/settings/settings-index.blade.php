@@ -147,7 +147,7 @@
           @include('backend.settings.partials.player-plus-monthly', ['showAnnualContext' => false])
         </div>
       </div>
-      <div class="settings-plus-footer"><a href="{{ route('superadmin.player-plus.index') }}"><i class="ti ti-receipt" aria-hidden="true"></i> Review Plus payment issues</a></div>
+      <div class="settings-plus-footer"><a href="{{ route('superadmin.player-plus.addons') }}"><i class="ti ti-mail" aria-hidden="true"></i> Configure Plus add-ons</a> · <a href="{{ route('superadmin.player-plus.index') }}"><i class="ti ti-receipt" aria-hidden="true"></i> Review Plus payment issues</a></div>
     </section>
     </div>
 

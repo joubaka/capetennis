@@ -16,6 +16,23 @@ class PlusMorningDigestTest extends TestCase
 {
     private PlusMorningDigestService $service;
 
+    public function test_global_addon_disable_blocks_already_queued_mail_and_final_transport_guard(): void
+    {
+        $this->event(); $this->baseline(); $this->event(2); $this->service->scan(); $this->service->prepare();
+        $delivery = PlusDigestDelivery::firstOrFail();
+        $this->assertTrue($this->service->current($delivery));
+        DB::table('site_settings')->insert(['key' => \App\Services\PlayerPlusAddons::settingKey('morning_digest'), 'value' => '0']);
+        $this->assertFalse($this->service->current($delivery));
+        (new SendPlusMorningDigest($delivery->id))->handle($this->service);
+        $this->assertCount(0, Mail::mailer('array')->getSymfonyTransport()->messages());
+        $delivery->update(['status' => 'sending', 'claimed_at' => now()]);
+        DB::table('site_settings')->where('key', \App\Services\PlayerPlusAddons::settingKey('morning_digest'))->update(['value' => '1']);
+        $this->assertTrue($this->service->current($delivery));
+        DB::table('site_settings')->where('key', \App\Services\PlayerPlusAddons::settingKey('morning_digest'))->update(['value' => '0']);
+        $this->expectException(\App\Exceptions\MorningDigestAuthorizationException::class);
+        Mail::mailer('array')->to($delivery->recipient)->send(new PlusMorningDigestMail($delivery));
+    }
+
     public function test_authenticated_preferences_belong_only_to_actor_and_queued_mail_stops_immediately(): void
     {
         $this->get(route('player-plus.notifications'))->assertRedirect(route('login'));
@@ -26,7 +43,6 @@ class PlusMorningDigestTest extends TestCase
         $this->actingAs($actor)->patch(route('player-plus.notifications.update'), ['choice' => 'off', 'user_id' => 999])->assertRedirect(route('player-plus.notifications'));
         $this->assertDatabaseHas('plus_digest_preferences', ['user_id' => 1, 'enabled' => false]);
         $this->assertDatabaseMissing('plus_digest_preferences', ['user_id' => 999]);
-        Schema::create('site_settings', function (Blueprint $t) { $t->id(); $t->string('key'); $t->text('value')->nullable(); });
         Schema::create('permissions', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('guard_name'); });
         $page = $this->get(route('player-plus.notifications'))->assertOk()->assertSee('Turn Plus update emails off')->assertSee('Snooze for 30 days');
         if (getenv('CT_PLUS_QA_HTML') === '1') {
@@ -108,6 +124,7 @@ class PlusMorningDigestTest extends TestCase
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:',
             'plus_morning_digest.delivery_enabled' => true, 'mail.mailers.array' => ['transport' => 'array']]);
         DB::purge('sqlite');
+        Schema::create('site_settings', function (Blueprint $t) { $t->id(); $t->string('key'); $t->text('value')->nullable(); });
         Schema::create('events', function (Blueprint $t) {
             $t->id(); $t->boolean('published'); $t->string('name'); $t->text('information')->nullable();
             $t->date('start_date')->nullable(); $t->date('end_date')->nullable(); $t->integer('deadline')->nullable();

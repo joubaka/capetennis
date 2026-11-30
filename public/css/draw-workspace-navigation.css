@@ -28,6 +28,25 @@
 .rr-workspace-nav > :focus-visible { outline: 2px solid #5144c7; outline-offset: 2px; }
 .draw-workspace-header [hidden] { display: none !important; }
 .draw-workspace-header { align-items: flex-start; }
+.rr-workspace-nav[hidden], .rr-readiness[hidden], [data-workspace-publication-panel][hidden], [data-workspace-match-context][hidden], [data-workspace-player-context][hidden] { display: none !important; }
+.draw-workspace-breadcrumb { font-size: .85rem; }
+.draw-workspace-sections { display: flex; gap: 4px; padding: 5px; border: 1px solid #dce3eb; border-radius: 10px; background: #fff; overflow-x: auto; }
+.draw-workspace-sections > a { flex: 1 0 auto; min-height: 44px; display: flex; justify-content: center; align-items: center; padding: 9px 16px; border-radius: 7px; text-decoration: none; color: #526078; font-weight: 600; white-space: nowrap; }
+.draw-workspace-sections > a[aria-current] { background: #23364d; color: #fff; }
+.draw-workspace-sections > a:focus-visible { outline: 2px solid #23364d; outline-offset: -2px; }
+.draw-workspace-readiness { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 4px 0; color: #526078; font-size: .85rem; }
+.draw-workspace-readiness [data-journey-next] { min-height: 28px; display: inline-flex; align-items: center; font-weight: 600; }
+.draw-linked-qualification > div { padding-top: 10px; }
+.draw-workspace-publication-panel > [data-draw-publication] { align-items: flex-start; }
+html[data-draw-workspace-section=publish] :is(#rrTabsContent, .draw-workspace-subviews, [data-rr-progression], #flexible-draw-workspace),
+html:not([data-draw-workspace-section=matches]) [data-rr-progression],
+html:not([data-draw-workspace-section=matches]) .draw-workspace-subviews [data-bs-target="#lucky-prize-modal"] { display: none !important; }
+html[data-draw-workspace-section=publish] .draw-workspace-readiness { display: none; }
+@media (max-width: 600px) {
+  .draw-workspace-sections > a { padding: 9px 12px; font-size: .85rem; }
+  .draw-workspace-header .ct-page-actions > .dropdown { grid-column: 1 / -1; }
+  .draw-workspace-header .ct-page-actions > .dropdown > button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 .draw-workspace-header .ct-page-actions { justify-content: flex-end; gap: 8px; }
 .draw-workspace-header .ct-page-meta { gap: 6px; }
 .draw-workspace-publication > .dropdown-menu { width: 260px; max-width: calc(100vw - 32px); }

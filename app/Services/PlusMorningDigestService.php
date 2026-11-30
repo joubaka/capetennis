@@ -125,7 +125,7 @@ final class PlusMorningDigestService
     /** Called after a completed morning scan, never before the 06:00 SAST boundary. */
     public function prepare(int $limit = 50): int
     {
-        if (! config('plus_morning_digest.delivery_enabled') || ! $this->ready()) return 0;
+        if (! app(\App\Services\PlayerPlusAddons::class)->enabled('morning_digest') || ! $this->ready()) return 0;
         $local = now('Africa/Johannesburg');
         $run = DB::table('plus_digest_runs')->where('id', 1)->first();
         if ($local->format('H:i') < '06:00' || ! $run?->scan_completed_at
@@ -207,7 +207,7 @@ final class PlusMorningDigestService
     public function current(PlusDigestDelivery $delivery): bool
     {
         $user = User::find($delivery->user_id);
-        return config('plus_morning_digest.delivery_enabled') && $user && $this->eligible($user)
+        return app(\App\Services\PlayerPlusAddons::class)->enabled('morning_digest') && $user && $this->eligible($user)
             && mb_strtolower(trim($user->email)) === $delivery->recipient && count($delivery->items) > 0
             && collect($delivery->items)->every(fn ($item) => $this->itemCurrent($user, $item));
     }
@@ -221,7 +221,7 @@ final class PlusMorningDigestService
     /** Duplicate unclaimed jobs are safe: delivery claim is locked exactly once. */
     public function recoverPending(int $limit = 50): void
     {
-        if (! $this->ready() || ! config('plus_morning_digest.delivery_enabled')) return;
+        if (! $this->ready() || ! app(\App\Services\PlayerPlusAddons::class)->enabled('morning_digest')) return;
         foreach (PlusDigestDelivery::whereDate('digest_date', now('Africa/Johannesburg')->toDateString())->where('status', 'pending')
             ->where('queued_at', '<=', now()->subMinutes(15))->orderBy('id')->limit($limit)->get() as $candidate) {
             DB::transaction(function () use ($candidate): void {
