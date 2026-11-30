@@ -139,6 +139,23 @@ rankings, publication, registration, finance or premium-access configuration is
 required. Existing audience, roster and token boundaries apply unchanged.
 
 The current CTR pages and name badges read the last successful database snapshot.
+Badges visibly qualify insufficiently supported estimates as **Suggested CTR**.
+`SuggestedCtrPresentation` applies this wording to local or disconnected
+estimates, final-placing-only evidence, historical connections, or Low normalized
+confidence (including missing confidence metadata). Supported Medium/High
+estimates retain the ordinary CTR label; all CTR remains provisional, and the
+ordinary label is not a claim of confirmed accuracy. The qualification retains
+the score, ball pool, confidence and within-group explanation and is shared by
+static, SVG and dynamically loaded name badges. Existing evidence metadata is
+passed through the directory, profile and historical views without recalculating
+ratings or expanding access.
+
+This is a presentation policy only: it does not remove players from lists,
+change positions, introduce an inactivity cutoff, or alter the existing optional
+supported-evidence filter. Existing comparability and publication restrictions
+still apply. Regressions include `CtrBadgePresentationTest`, `PlayerRatingBadgeTest`,
+`PlayerRatingTopTenTest` and `tests/Frontend/player-rating-refresh.test.cjs`.
+
 An open page keeps its rendered badges. Dynamically loaded rows make an authorized
 saved-rating lookup when they appear. Family views show a Top 10 and the selected
 player’s position from the same eligible age and gender group. Super users can

@@ -1019,6 +1019,10 @@ Route::prefix('backend')->middleware('auth')->group(function () {
         Route::get('/players', 'players')->middleware('throttle:60,1')->name('players');
         Route::put('/', 'update')->name('update');
         Route::post('/nominations', 'transferNominations')->name('nominations');
+        Route::post('/players/{player}/wallet-refund/preview', [\App\Http\Controllers\Backend\CavaliersNominationWalletRefundController::class, 'preview'])
+          ->middleware('role:super-user')->name('wallet-refund.preview');
+        Route::post('/players/{player}/wallet-refund', [\App\Http\Controllers\Backend\CavaliersNominationWalletRefundController::class, 'confirm'])
+          ->middleware('role:super-user')->name('wallet-refund.confirm');
       });
 
     Route::get('{event}/selection-import', [\App\Http\Controllers\Backend\EventSelectionRosterImportController::class, 'index'])->name('backend.selection-import.index');

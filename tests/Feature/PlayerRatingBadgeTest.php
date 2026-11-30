@@ -169,7 +169,7 @@ class PlayerRatingBadgeTest extends TestCase
         $this->assertStringNotContainsString('72.3', $html);
         $svg = view('draw.partials.svg-player-identity', ['draw' => $draw, 'registration' => $registration, 'x' => 10, 'y' => 20, 'maxWidth' => 135])->render();
         $this->assertStringContainsString('<tspan class="player-rating-badge"', $svg);
-        $this->assertStringContainsString('[54.8 | Medium]', $svg);
+        $this->assertStringContainsString('[Suggested CTR 54.8 | Medium]', $svg);
         $this->assertStringContainsString('<title>'.$player->full_name.'</title>', $svg);
         $this->assertStringContainsString('...', $svg);
     }
@@ -211,7 +211,14 @@ class PlayerRatingBadgeTest extends TestCase
         $response = $this->getJson($url)->assertOk();
         $response->assertJsonPath('ratings.p:'.$playerId.'.0.evidence_basis', 'finish_only')
             ->assertJsonPath('ratings.p:'.$playerId.'.0.comparable', false)
-            ->assertJsonPath('ratings.p:'.$playerId.'.0.played', 0);
+            ->assertJsonPath('ratings.p:'.$playerId.'.0.played', 0)
+            ->assertJsonPath('ratings.p:'.$playerId.'.0.suggested', true);
+        $savedScore = $payload['ball_ratings']['standard']['ratings'][$playerId]['score'];
+        $response->assertJsonPath('ratings.p:'.$playerId.'.0.score', $savedScore);
+        $html = Blade::render('<x-player-rating :player-id="$id" :context="$draw" />', ['id' => $playerId, 'draw' => $draw]);
+        $svg = Blade::render('<x-player-rating :player-id="$id" :context="$draw" :svg="true" />', ['id' => $playerId, 'draw' => $draw]);
+        $this->assertStringContainsString('>Suggested CTR</span>', $html);
+        $this->assertStringContainsString('[Suggested CTR '.number_format($savedScore, 1), $svg);
         $ability = $service->forPlayer(Player::findOrFail($playerId));
         $this->assertFalse($ability['headline']['comparable']);
         $this->assertSame('finish_only', $ability['headline']['evidence_basis']);
@@ -353,11 +360,11 @@ class PlayerRatingBadgeTest extends TestCase
         $this->assertStringNotContainsString('C0', $html);
         $this->assertStringContainsString('not an accuracy percentage', $html);
         $svg = Blade::render('<svg><text>Name<x-player-rating :player-id="1" :svg="true" /></text></svg>');
-        $this->assertStringContainsString('[72.3 | Low]', $svg);
+        $this->assertStringContainsString('[Suggested CTR 72.3 | Low]', $svg);
         $this->getJson(route('backend.player-performance.badges').'?players[]=1')->assertOk()
             ->assertJsonPath('ratings.p:1.0.confidence_index', 0)
             ->assertJsonPath('ratings.p:1.0.confidence_band', 'Low')
-            ->assertJsonPath('ratings.p:1.0.display_label', '72.3 | Low');
+            ->assertJsonPath('ratings.p:1.0.display_label', 'Suggested CTR 72.3 | Low');
     }
 
 }

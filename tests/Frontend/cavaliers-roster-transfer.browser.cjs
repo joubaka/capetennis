@@ -6,6 +6,73 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const {buildFixture} = require('./cavaliers-roster-transfer-fixture.cjs');
 
+for (const width of [390, 768, 1440]) {
+  test(`full wallet refund review, guarded failures and decline at ${width}px`, async () => {
+    const directory = process.env.CT_ROSTER_REFUND_QA_OUTPUT || 'storage/app/testing/cavaliers-refund-qa';
+    const html = buildFixture(fs.readFileSync(path.join(directory, 'roster.html'), 'utf8'));
+    const browser = await chromium.launch({headless: true, executablePath: process.env.CT_BROWSER_EXECUTABLE});
+    try {
+      const page = await browser.newPage({viewport: {width, height: 1000}});
+      const errors = []; page.on('pageerror', error => errors.push(error.message));
+      await page.route('https://roster.test/**', route => {
+        const file = new URL(route.request().url()).pathname;
+        if (file.startsWith('/public/')) return route.fulfill({path: path.resolve('.' + file)});
+        return route.fulfill({contentType: 'text/html', body: html});
+      });
+      await page.goto('https://roster.test/');
+      const row = () => page.locator('[data-list="selected"] > li').filter({hasText: 'Fictional Player 01'});
+      const open = async () => {
+        await row().getByRole('button', {name: 'Actions — Fictional Player 01', exact: true}).click();
+        await row().getByRole('button', {name: 'Full wallet refund — Fictional Player 01', exact: true}).click();
+      };
+      await row().waitFor();
+      await page.locator('[data-list="selected"] > li').nth(1).getByRole('button', {name: /^Up —/}).click();
+      await row().getByRole('button', {name: 'Actions — Fictional Player 01', exact: true}).click();
+      assert.equal(await row().getByRole('button', {name: 'Full wallet refund — Fictional Player 01', exact: true}).isDisabled(), true);
+      await page.locator('[data-save]').click();
+      await page.waitForFunction(() => document.querySelector('[data-status]').textContent === 'Draft saved.');
+      await open();
+      assert.equal(await page.locator('[data-refund-confirm]').isDisabled(), true);
+      await page.locator('[data-refund-preview]').click();
+      await page.locator('[data-refund-status]').getByText('Enter a reason before previewing.').waitFor();
+      await page.locator('[data-refund-reason]').fill('No longer participating');
+      await page.evaluate(() => { window.rosterTransferFixture.delay = 120; });
+      await page.locator('[data-refund-preview]').click();
+      assert.equal(await page.locator('[data-refund-cancel]').isDisabled(), true);
+      await page.locator('[data-refund-review]:not([hidden])').waitFor();
+      assert.match(await page.locator('[data-refund-recipients]').innerText(), /R450\.00.*payer@example\.test/);
+      await page.locator('[data-refund-checked]').check();
+      assert.equal(await page.locator('[data-refund-confirm]').isEnabled(), true);
+      await page.locator('[data-refund-reason]').fill('Updated reason');
+      assert.equal(await page.locator('[data-refund-confirm]').isDisabled(), true);
+      assert.equal(await page.locator('[data-refund-review]').isHidden(), true);
+      await page.locator('[data-refund-preview]').click();
+      await page.locator('[data-refund-review]:not([hidden])').waitFor();
+      await page.locator('[data-refund-checked]').check();
+      await page.evaluate(() => { window.rosterTransferFixture.refundFailure = true; });
+      await page.locator('[data-refund-confirm]').click();
+      await page.waitForFunction(() => document.querySelector('[data-refund-status]').textContent.includes('Fictional refund rejected'));
+      assert.equal(await page.locator('[data-refund-confirm]').isDisabled(), true);
+      assert.equal(await row().count(), 1);
+      await page.locator('[data-refund-preview]').click();
+      await page.locator('[data-refund-review]:not([hidden])').waitFor();
+      await page.locator('[data-refund-checked]').check();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      const bounds = await page.locator('[data-wallet-refund]').boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+      await page.screenshot({path: path.join(directory, `wallet-refund-${width}.png`)});
+      await page.evaluate(() => { window.rosterTransferFixture.refundFailure = false; });
+      await page.locator('[data-refund-confirm]').click();
+      await page.waitForFunction(() => document.querySelector('[data-status]').textContent.includes('R450.00 credited'));
+      assert.equal(await page.locator('[data-wallet-refund]').isVisible(), false);
+      assert.equal(await row().count(), 0);
+      assert.match(await page.locator('[data-declined-list]').innerText(), /Fictional Player 01/);
+      assert.equal(await page.evaluate(() => window.rosterTransferFixture.refundConfirms.length), 2);
+      assert.deepEqual(errors, []);
+    } finally { await browser.close(); }
+  });
+}
+
 test('roster transfers stay private while declines save and publish automatically with guarded failures', async () => {
   const directory = process.env.CT_ROSTER_TRANSFER_QA_OUTPUT || 'storage/app/testing/cavaliers-transfer-qa';
   const html = buildFixture(fs.readFileSync(path.join(directory, 'roster.html'), 'utf8'));

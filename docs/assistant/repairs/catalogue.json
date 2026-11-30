@@ -2,6 +2,19 @@
   "version": 1,
   "repairs": [
     {
+      "id": "RK-093",
+      "title": "Weakly supported rating looks like an ordinary CTR badge",
+      "scope": "Presentation of existing CTR estimates across directory, profile, static name, SVG and dynamically loaded badges within each independent ball pool.",
+      "symptoms": "A finish-only, disconnected, historically connected or low-confidence estimate displays the same CTR stamp without an obvious suggested qualification.",
+      "cause": "The shared stamp previously received only a score and local flag in many contexts; confidence or finishing evidence was separate text or tooltip information, and dynamic rendering used its own compact label.",
+      "fix": "Use SuggestedCtrPresentation to qualify local/disconnected estimates, finish-only evidence, historical connections or Low normalized confidence. Pass existing evidence metadata into the shared ctr-badge and show an amber Suggested CTR label with accessible wording while retaining score, confidence, ball and within-group qualifications. Badge service projections and dynamic HTML/SVG renderers must carry the same designation. Preserve the previous list membership, positions, supported-only filter, score calculation and authorization/publication rules; do not introduce inactivity or confidence eligibility filtering. See docs/performance/all-age-rating.md.",
+      "verification": "Four focused component/badge/Top 10/directory feature suites passed 55 tests and 1068 assertions in isolated SQLite; 12 badge-refresh and round-robin frontend tests passed. Coverage includes visible/accessibility labels, retained scores/ball identity, supported estimates without the suggested label, withheld missing scores, original counts/positions and dynamic compact/SVG wording. Suggested template tooltips contain one explanation. The repair catalogue regression also passed. Local tests are separate from deployment and live verification.",
+      "limits": "Guide only. Suggested is an evidence qualification, not a new score or proof that another rating is confirmed or accurate. All CTR remains provisional. It neither establishes missing played results nor authorizes identity, publication, source-result, production, deployment or rating-refresh changes.",
+      "assistant_action": "guide_only",
+      "sources": ["app/Services/Performance/SuggestedCtrPresentation.php", "app/Services/Performance/PlayerRatingBadgeService.php", "docs/performance/all-age-rating.md"],
+      "tests": ["tests/Feature/CtrBadgePresentationTest.php", "tests/Feature/PlayerRatingBadgeTest.php", "tests/Feature/PlayerRatingTopTenTest.php", "tests/Frontend/player-rating-refresh.test.cjs", "tests/Unit/Assistant/AssistantRepairLibraryTest.php"]
+    },
+    {
       "id": "RK-091",
       "title": "Interpro fourth-place finishers have no play-out programme",
       "scope": "Confirmed individual four-group Interpro draws with three or four active fourth-place finishers.",
@@ -1327,6 +1340,19 @@
       "assistant_action": "guide_only",
       "sources": ["app/Domain/Payments/Services/LateIndividualPayfastReconciliationService.php", "app/Console/Commands/ReconcileLateIndividualPayfastPayment.php", "app/Domain/Payments/Services/CheckoutExpiryPolicy.php", "app/Domain/Payments/Services/ExpiredPayfastHandoffService.php", "app/Domain/Entries/Services/EntryService.php", "app/Domain/Payments/Services/PaymentTransactionService.php", "docs/late-individual-payment-reconciliation.md"],
       "tests": ["tests/Feature/LateIndividualPayfastReconciliationTest.php", "tests/Feature/IndividualPayfastReconciliationTest.php", "tests/Feature/UnpaidCheckoutExpiryTest.php", "tests/Unit/Assistant/AssistantRepairLibraryTest.php"]
+    },
+    {
+      "id": "RK-092",
+      "title": "Withdrawn wallet-refunded Cavaliers nominee cannot be marked declined",
+      "scope": "Authorized administrator Cavaliers roster decline saving/publication after a completed administrator wallet refund, plus the Super User-only combined full wallet refund action on selected/reserve nomination rows.",
+      "symptoms": "A withdrawn nominee displays Not registered but marking them declined fails because original payment and refund records still exist.",
+      "cause": "The shared no-participation guard treated immutable paid/refunded history as unresolved participation, while the registration badge excluded withdrawn entries.",
+      "fix": "For an already refunded entry use administrator decline save/publication, requiring exact withdrawn/completed state, original single-item paid order and matching admin_full_refund payer credit. For a current paid nominee a Super User may explicitly choose Full wallet refund in Actions: preview the full amount, reason, payer email and combined consequences, then confirm. The actor/state-bound review composes canonical wallet refund, withdrawal and exact nomination decline/removal atomically; another unresolved checkout rolls everything back. Preserve original receipts/payment history, strict public/no-response guards and all unrelated roster places; never promote a replacement.",
+      "verification": "Local roster/public decline checks passed 40 tests with 559 assertions. The combined action and existing wallet-refund confirmation suites passed 18 tests with 150 assertions, covering exact full credit, preview/no writes, role/event isolation, stale reviews, competing-checkout rollback and replay without another credit/mail. Fictional actual-JS responsive checks passed at 390, 768 and 1440px. Route registration, isolated Blade compilation, syntax and diff checks passed. Local/fake-mail evidence does not establish deployment, provider delivery or live nomination changes.",
+      "limits": "Guide only; this record grants no executable assistant capability or live-operation approval. Bank refunds, other refund sources, adjusted/shared funding and ambiguous evidence remain outside the exception. The combined menu action requires explicit preview/confirmation and does not publish other draft edits. Actual refund execution, mail dispatch and production release require their own authorization.",
+      "assistant_action": "guide_only",
+      "sources": ["app/Services/CavaliersNominationDecline.php", "app/Services/CavaliersNominationWalletRefund.php", "app/Http/Controllers/Backend/CavaliersTrialRosterController.php", "app/Http/Controllers/Backend/CavaliersNominationWalletRefundController.php", "docs/architecture/event-type-template-parity.md"],
+      "tests": ["tests/Feature/CavaliersTrialRosterDraftTest.php", "tests/Feature/CavaliersNominationWorkflowTest.php", "tests/Feature/CavaliersNominationWalletRefundTest.php", "tests/Unit/Assistant/AssistantRepairLibraryTest.php"]
     }
   ]
 }

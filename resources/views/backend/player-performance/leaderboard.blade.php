@@ -123,7 +123,7 @@
                                 @if($event && $member['regions'])<p>({{ implode(', ', $member['regions']) }})</p>@endif
                                 @if($groupBy === 'age')<p class="small text-muted">{{ $member['player_age'] === null ? 'Unknown age' : 'Age '.$member['player_age'] }}</p>@endif
                             </div>
-                            <div class="ctr-score">@if($displayRating)<x-ctr-badge :stage="$member['ball_stage']" size="inline" :score="$displayRating['score']" :local="($displayRating['comparable'] ?? true) === false" />@elseif($snapshot['reason'] && $member['player_id'])<span class="small text-muted">Rating unavailable</span>@else<span class="small text-muted">Unrated</span>@endif</div>
+                            <div class="ctr-score">@if($displayRating)<x-ctr-badge :stage="$member['ball_stage']" size="inline" :rating="$displayRating" :score="$displayRating['score']" :local="($displayRating['comparable'] ?? true) === false" />@elseif($snapshot['reason'] && $member['player_id'])<span class="small text-muted">Rating unavailable</span>@else<span class="small text-muted">Unrated</span>@endif</div>
                         <div class="ctr-evidence">
                         @if($displayRating)
                             <p><x-ctr-confidence-badge :rating="$displayRating" /></p>

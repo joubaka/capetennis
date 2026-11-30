@@ -20,7 +20,7 @@
   <h3>Latest saved rating</h3>
   @if($snapshotLatest)
     <div class="ct-rating-snapshot-score">
-      <x-ctr-badge size="small" :stage="$snapshot['stage']" :overall="empty($snapshot['stage'])" :score="$snapshotLatest['score']" :local="$snapshotLatest['connection_status'] === 'disconnected'" />
+      <x-ctr-badge size="small" :stage="$snapshot['stage']" :overall="empty($snapshot['stage'])" :rating="$snapshotLatest" :score="$snapshotLatest['score']" :local="$snapshotLatest['connection_status'] === 'disconnected'" />
       <p>{{ $snapshot['label'] }}<br>{{ $snapshotLatest['confidence_label'] }} confidence<br><time datetime="{{ $snapshotLatest['date'] }}">{{ $snapshotLatest['date'] }}</time></p>
     </div>
     <figure class="ct-rating-snapshot-trend">

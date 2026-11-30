@@ -6,12 +6,26 @@ function installFixture() {
   const nextRevision = () => `00000000-0000-4000-8000-${String(revision++).padStart(12, '0')}`;
   const candidates = Array.from({length: 50}, (_, i) => ({...player(i + 1), source: 'Inter-Districts', region: 'Fictional region', wins: 1, losses: 1, matches: []}));
   const publication = {published: true, fingerprint: 'a'.repeat(64), players: [player(70)]};
-  const fixture = window.rosterTransferFixture = {mode: 'success', delay: 0, puts: [], publicationCalls: 0,
+  const fixture = window.rosterTransferFixture = {mode: 'success', delay: 0, puts: [], publicationCalls: 0, refundPreviews: [], refundConfirms: [], refundFailure: false,
     draft: {revision: nextRevision(), selected: [player(1), player(2)], reserves: [player(3)], declined: [player(4)], no_response: [], publication, registration_statuses}};
   const response = (body, status = 200) => new Response(JSON.stringify(body), {status, headers: {'Content-Type': 'application/json'}});
   const save = body => { fixture.draft = {...fixture.draft, revision: nextRevision(), ...Object.fromEntries(['selected', 'reserves', 'declined', 'no_response'].map(key => [key, body[key].map(player)]))}; };
   window.fetch = async (input, options = {}) => {
     const url = new URL(input, location.href);
+    if (url.pathname.includes('/wallet-refund')) {
+      const body = JSON.parse(options.body);
+      if (url.pathname.endsWith('/preview')) {
+        fixture.refundPreviews.push(body);
+        await new Promise(resolve => setTimeout(resolve, fixture.delay));
+        return response({net: 450, fee: 0, to: 'payer@example.test', cc: ['admin@example.test'], reply_to: ['admin@example.test'],
+          token: 'fictional-reviewed-token', reason: body.reason, html: '<p>Fictional refund confirmation: R450.00</p>'});
+      }
+      fixture.refundConfirms.push(body);
+      if (fixture.refundFailure) return response({message: 'Fictional refund rejected; no credit made.'}, 422);
+      fixture.draft = {...fixture.draft, revision: nextRevision(), selected: fixture.draft.selected.filter(p => p.id !== 1),
+        declined: [...fixture.draft.declined, player(1)], publication: {...fixture.draft.publication, players: fixture.draft.publication.players.filter(p => p.id !== 1)}};
+      return response({message: 'R450.00 credited. Entry withdrawn and nomination declined. Confirmation email queued.', mail_queued: true});
+    }
     if (options.method === 'PUT') {
       const body = JSON.parse(options.body); fixture.puts.push(body);
       const mode = fixture.mode;

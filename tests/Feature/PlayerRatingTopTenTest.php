@@ -297,6 +297,7 @@ class PlayerRatingTopTenTest extends TestCase
         $this->assertSame(3, $result['summary']['age']['total']);
         $html = view('frontend.my-tennis.rating-top-ten', ['ratingTopTen' => $result, 'ratingPlayer' => $selected, 'ratingHistory' => []])->render();
         $this->assertStringContainsString('Rating position #2 of 3', strip_tags($html));
+        $this->assertStringContainsString('>Suggested CTR</span>', $html);
         $this->assertStringContainsString('Your age-group Top 10', $html);
         foreach (['Explore ratings', 'rating_per_page', 'name="rating_age"', 'name="rating_gender"', 'Next players'] as $hidden) $this->assertStringNotContainsString($hidden, $html);
     }

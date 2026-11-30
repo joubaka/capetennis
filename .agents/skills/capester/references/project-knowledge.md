@@ -41,6 +41,17 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   remain unavailable or explicitly qualified. Never invent calibration, replace
   a missing shared score with a local component score, or call confidence a
   guarantee of accuracy. Changes in comparison groups are not measured progress.
+- User decision (2026-11-30): retain the existing CTR list membership and rating
+  calculation rather than introducing an activity/confidence eligibility cutoff.
+  Qualify insufficiently supported estimates visibly as "Suggested CTR" on
+  badges, retaining confidence and local/comparability explanations. Do not call
+  ordinary CTR confirmed or guaranteed. This supersedes the same chat's rejected
+  active-list filtering proposal. `SuggestedCtrPresentation` identifies local or
+  disconnected estimates, finish-only evidence, historical connections and Low
+  normalized confidence. Static, SVG and dynamically loaded badges must agree;
+  pass existing evidence metadata without recalculating scores or widening
+  access. See `docs/performance/all-age-rating.md` and
+  `CtrBadgePresentationTest` for presentation criteria and verification.
 - Check attached event documents when structured evidence is absent, as required
   by `AGENTS.md`. A selection list or finishing order is not proof of played
   matches. Check the actual document and preserve identity/publication gates.
@@ -415,6 +426,16 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   preparation and payment finalization. Confirmed public decline synchronizes
   the private draft with revision/audit safeguards and blocks active entries or
   unresolved/payment-evidenced checkouts without changing financial state.
+  Administrator roster decline saves/publication alone may accept an exact
+  withdrawn entry with a completed, ledger-verified administrator wallet refund;
+  preserve original payment history and block unresolved or unrelated evidence.
+  Public self-service and no-response markers retain the stricter guard. See the
+  domain document below and `CavaliersTrialRosterDraftTest` for the narrow scope.
+  The Super User-only nomination Actions menu also offers a separately reviewed
+  full wallet refund that atomically withdraws the exact entry and records its
+  decline/removes its published nomination, without promoting replacements.
+  Reuse `CavaliersNominationWalletRefund` and its tests; preserve snapshot/stale
+  checks, original payer credit and post-commit mail. Bank refunds are excluded.
   See `docs/architecture/event-type-template-parity.md`,
   `CavaliersNominationWorkflowTest` and `PublicCavaliersNominationProvenanceTest`.
 

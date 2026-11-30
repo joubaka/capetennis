@@ -46,6 +46,7 @@ test('finish-only ball estimates retain explicit low-confidence local source lab
     evidence_basis: 'finish_only', confidence_label: 'Low', title: 'Published final placings only' }]);
   await h.flush();
   assert.match(h.node.innerHTML, /within-group only/);
+  assert.match(h.node.innerHTML, /Suggested CTR/);
   assert.match(h.node.innerHTML, /Low confidence · final placings only/);
   assert.match(h.node.innerHTML, /data-stage="orange"/);
 });
@@ -57,6 +58,7 @@ test('fixed-height draw rows retain rating caveats in the compact badge', async 
   await h.flush();
   assert.match(h.node.innerHTML, /fm-ctr-badge/);
   assert.match(h.node.innerHTML, /CTR 55\.1\*/);
+  assert.match(h.node.innerHTML, /Suggested CTR 55\.1\*/);
   assert.match(h.node.innerHTML, /Low confidence · within-group only · final placings only/);
   assert.doesNotMatch(h.node.innerHTML, /data-ctr-badge/);
 });
@@ -68,6 +70,7 @@ test('dynamic badges hydrate once and retain the saved values', async () => {
   assert.match(h.node.innerHTML, /61.2\/100/);
   assert.match(h.node.innerHTML, /Medium confidence/);
   assert.doesNotMatch(h.node.innerHTML, /within-group only/);
+  assert.doesNotMatch(h.node.innerHTML, /Suggested CTR/);
   assert.match(h.node.innerHTML, /&lt;safe&gt;/);
   assert.ok(h.calls.some(url => url.includes('players%5B%5D=7')));
   assert.ok(h.calls.every(url => !url.includes('draw_id=99'))); // explicit global SSR context stays global
@@ -117,6 +120,21 @@ test('dynamic markers retain SVG formatting', async () => {
   assert.match(h.node.innerHTML, /<tspan class="player-rating-badge"/);
   assert.match(h.node.innerHTML, /\[52.0 \| Low\]/);
   assert.ok(h.calls.some(url => url.includes('category_id=3')));
+});
+
+test('server suggested metadata labels shared stamps and SVG without changing the score', async () => {
+  const h = harness();
+  h.update([{ score: 68.9, rating_scope: 'ball', ball_type: 'standard', comparable: true, suggested: true,
+    confidence_label: 'Low', title: 'Suggested CTR: limited evidence', display_label: 'Suggested CTR 68.9 | Low' }]);
+  await h.flush();
+  assert.match(h.node.innerHTML, /68\.9\/100/);
+  assert.match(h.node.innerHTML, /ctr-suggested-label/);
+  assert.match(h.node.innerHTML, /Suggested CTR/);
+  assert.doesNotMatch(h.node.innerHTML, /within-group only/);
+  const svg = harness({ svg: true });
+  svg.update([{ suggested: true, title: 'Suggested CTR: limited evidence', display_label: 'Suggested CTR 68.9 | Low' }]);
+  await svg.flush();
+  assert.match(svg.node.innerHTML, /\[Suggested CTR 68\.9 \| Low\]/);
 });
 
 test('a comparable independent ball rating keeps its level stamp without a false local warning', async () => {

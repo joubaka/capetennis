@@ -7,7 +7,7 @@
   <p class="alert alert-warning text-dark" role="status">{{ $ability['reason'] }}</p>
 @elseif($selectedRating)
   <div class="d-flex flex-wrap align-items-center gap-3 p-3 mb-3 rounded border" style="background:#eff8f7">
-    <x-ctr-badge :overall="$ballType === 'overall'" :stage="$ballType === 'overall' ? null : $ballType" :score="$selectedRating['within_group_score'] ?? $selectedRating['score']" :local="$localRating" />
+    <x-ctr-badge :overall="$ballType === 'overall'" :stage="$ballType === 'overall' ? null : $ballType" :score="$selectedRating['within_group_score'] ?? $selectedRating['score']" :local="$localRating" :rating="$selectedRating" />
     <div>
       <p class="fw-semibold mb-1">{{ $localRating ? 'Rating within this group' : 'Singles playing strength' }}</p>
       <x-ctr-confidence-badge :rating="$selectedRating" />

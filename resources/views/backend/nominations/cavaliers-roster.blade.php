@@ -23,6 +23,10 @@
                     data-draft-url="{{ route('backend.cavaliers-roster.show', [$event, $division]) }}"
                     data-nominations-url="{{ route('backend.cavaliers-roster.nominations', [$event, $division]) }}"
                     data-search-url="{{ route('backend.cavaliers-roster.players', [$event, $division]) }}"
+                    @if (auth()->user()?->hasRole('super-user'))
+                        data-refund-preview-url="{{ route('backend.cavaliers-roster.wallet-refund.preview', [$event, $division, '__PLAYER__']) }}"
+                        data-refund-confirm-url="{{ route('backend.cavaliers-roster.wallet-refund.confirm', [$event, $division, '__PLAYER__']) }}"
+                    @endif
                     @if ((int) $event->id === CavaliersTrialCandidates::TRIALS_EVENT)
                         data-candidate-url="{{ route('backend.cavaliers-roster.candidates', [$event, $division]) }}"
                         data-setup-url="{{ route('backend.cavaliers-roster.setup', [$event, $division]) }}"
@@ -136,6 +140,26 @@
                     <button type="submit" value="publish" class="btn btn-sm btn-primary">Publish list</button>
                 </form>
             </dialog>
+            @if (auth()->user()?->hasRole('super-user'))
+                <dialog class="border-0 rounded shadow p-3" style="width: min(40rem, 94vw); max-height: 85vh; overflow: auto" data-wallet-refund aria-labelledby="cavaliers-refund-title">
+                    <h5 id="cavaliers-refund-title">Full wallet refund</h5>
+                    <p data-refund-player class="fw-semibold"></p>
+                    <p>This returns the full paid amount to the original payer’s wallet, withdraws the entry, removes this player’s public nomination and marks the saved nomination declined. Other players stay in their current places.</p>
+                    <label for="cavaliers-refund-reason" class="form-label">Reason for refund</label>
+                    <textarea id="cavaliers-refund-reason" data-refund-reason class="form-control ct-super-admin-control mb-3" maxlength="2000" required></textarea>
+                    <button type="button" data-refund-preview class="btn btn-outline-primary ct-super-admin-control mb-2">Preview refund and email</button>
+                    <p data-refund-status role="status" aria-live="polite"></p>
+                    <section data-refund-review hidden>
+                        <p data-refund-recipients class="text-break"></p>
+                        <iframe data-refund-email title="Refund confirmation email preview" sandbox="" class="w-100 border rounded mb-2" style="height: 18rem"></iframe>
+                        <label class="d-flex gap-2 mb-3"><input type="checkbox" data-refund-checked class="ct-super-admin-control">I checked the full amount, reason, recipients, withdrawal and nomination removal.</label>
+                    </section>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" data-refund-cancel class="btn btn-outline-secondary ct-super-admin-control">Cancel</button>
+                        <button type="button" data-refund-confirm class="btn btn-warning ct-super-admin-control" disabled>Confirm full wallet refund and decline</button>
+                    </div>
+                </dialog>
+            @endif
             @if ((int) $event->id === CavaliersTrialCandidates::TRIALS_EVENT)
                 <dialog class="border-0 rounded shadow p-3" style="width: min(32rem, 90vw)" data-player-info aria-labelledby="cavaliers-player-info-title">
                     <div class="d-flex justify-content-between align-items-start gap-3 mb-2">

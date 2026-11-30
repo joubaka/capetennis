@@ -15,25 +15,31 @@ class CtrBadgePresentationTest extends TestCase
         $user->shouldReceive('hasRole')->with('super-user')->andReturnTrue();
         $user->shouldReceive('hasAnyRole')->andReturnFalse();
         auth()->setUser($user);
+        $this->app->instance(\App\Services\Performance\PendingBankRefundCount::class, new class {
+            public function count(): int { return 0; }
+        });
 
         $html = view('draw.partials.player-rating-assets')->render();
         $this->assertSame(1, preg_match('/stampTemplates:\s*(\{.*\})\s*\};/s', $html, $matches));
         $templates = json_decode($matches[1], true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(['unknown', 'red', 'orange', 'green', 'yellow', 'standard'], array_keys($templates));
         foreach ($templates as $variants) {
-            $this->assertSame(['shared', 'local'], array_keys($variants));
+            $this->assertSame(['shared', 'suggested_shared', 'local', 'suggested_local'], array_keys($variants));
             foreach ($variants as $template) {
                 $this->assertStringContainsString('data-ctr-badge', $template);
                 $this->assertStringContainsString('stroke-dasharray=', $template);
                 $this->assertStringContainsString('__CTR_SCORE__', $template);
                 $this->assertStringContainsString('__CTR_TITLE__', $template);
                 $this->assertStringNotContainsString('98.7', $template);
+                $this->assertStringNotContainsString(\App\Services\Performance\SuggestedCtrPresentation::EXPLANATION, $template, 'Dynamic titles arrive complete from the canonical badge service.');
             }
         }
         $this->assertStringContainsString('within-group only', $templates['unknown']['local']);
         $this->assertStringNotContainsString('within-group only', $templates['unknown']['shared']);
         $this->assertStringContainsString('Red ball', $templates['red']['shared']);
         $this->assertStringContainsString('Orange ball', $templates['orange']['local']);
+        $this->assertStringContainsString('Suggested CTR', $templates['standard']['suggested_shared']);
+        $this->assertStringNotContainsString('Suggested CTR', $templates['standard']['shared']);
     }
 
     public function test_explicit_ball_stage_controls_colour_independently_of_local_status(): void
@@ -106,6 +112,32 @@ class CtrBadgePresentationTest extends TestCase
             $html = Blade::render('<x-ctr-badge :compact="true" :score="$score" />', compact('score'));
             $this->assertStringContainsString('unavailable', $html);
             $this->assertStringNotContainsString('/100', $html);
+            $this->assertStringNotContainsString('Suggested CTR', $html);
         }
+    }
+
+    public function test_suggested_ctr_is_visible_and_accessible_without_changing_the_score_or_ball(): void
+    {
+        $supported = ['score' => 68.9, 'comparable' => true, 'confidence_index' => 40,
+            'confidence_label' => 'Medium', 'played' => 10, 'rating_scope' => 'all_age', 'component_inferred' => 0, 'bridge_count' => 0];
+        foreach (['standard', 'small', 'inline'] as $size) {
+            $normal = Blade::render('<x-ctr-badge :score="$rating[\'score\']" :rating="$rating" :size="$size" stage="orange" />', ['rating' => $supported, 'size' => $size]);
+            $this->assertStringNotContainsString('Suggested CTR', $normal);
+            foreach ([['evidence_basis' => 'finish_only'], ['comparable' => false], ['confidence_index' => 39], ['historical_connection' => true], ['within_group_score' => 68.9]] as $change) {
+                $rating = array_replace($supported, $change);
+                $html = Blade::render('<x-ctr-badge :score="$rating[\'score\']" :rating="$rating" :size="$size" stage="orange" />', compact('rating', 'size'));
+                $this->assertStringContainsString('data-ctr-suggested="true"', $html);
+                $this->assertStringContainsString('aria-label="Suggested CTR 68.9', $html);
+                $this->assertStringContainsString('>Suggested CTR</span>', $html);
+                $this->assertStringContainsString('background:#fff3d9', $html);
+                $this->assertStringContainsString('68.9/100', preg_replace('/\s+/', '', strip_tags($html)));
+                $this->assertStringContainsString('data-ctr-stage="orange"', $html);
+                $this->assertStringNotContainsString('confirmed CTR', $html);
+            }
+        }
+        $rating = array_replace($supported, ['evidence_basis' => 'finish_only']);
+        $title = \App\Services\Performance\SuggestedCtrPresentation::EXPLANATION;
+        $html = Blade::render('<x-ctr-badge :score="68.9" :rating="$rating" :title="$title" />', compact('rating', 'title'));
+        $this->assertSame(1, substr_count($html, 'Suggested CTR:'));
     }
 }

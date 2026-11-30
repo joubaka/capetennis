@@ -40,10 +40,10 @@ class PlayerRatingBadgeService
             $rating = $ratings[$playerId] ?? null;
             if (!$rating || !is_numeric($rating['score'] ?? null)) return null;
             $rating = AbilityConfidenceDisplay::normalize($rating);
-            return $rating + ['label' => number_format($rating['score'], 1),
+            return $this->present($rating + ['label' => number_format($rating['score'], 1),
                 'display_label' => number_format($rating['score'], 1).' | '.$rating['confidence_label'].(!empty($rating['historical_connection']) ? ' · old link' : ''),
                 'title' => BallRatingModel::LABELS[$stage].' singles rating: '.number_format($rating['score'], 1).'/100. Only results in this ball level contribute; compare across ages within this ball level and comparison group '.$rating['component'].'. Evidence confidence: '.$rating['confidence_label'].'. '.($rating['reason'] ?? '')
-                    .(!empty($rating['historical_connection']) ? ' Historical connection: '.($rating['connection_age_days'] ?? '?').' days old.' : '')];
+                    .(!empty($rating['historical_connection']) ? ' Historical connection: '.($rating['connection_age_days'] ?? '?').' days old.' : '')]);
         }
         if (array_key_exists('all_age', app(PlayerAbilitySnapshotStore::class)->current())) return null;
         $cohort = $context ? $this->contextCohort($context) : null;
@@ -62,21 +62,33 @@ class PlayerRatingBadgeService
         if (!$rating || !is_numeric($rating['score'] ?? null)) { return null; }
         if ($allAge) {
             $rating = AbilityConfidenceDisplay::normalize($rating);
-            return $rating + ['label' => number_format($rating['score'], 1),
+            return $this->present($rating + ['label' => number_format($rating['score'], 1),
                 'display_label' => number_format($rating['score'], 1).' | '.$rating['confidence_label'].(($rating['comparable'] ?? true) === false ? ' · provisional' : (!empty($rating['historical_connection']) ? ' · old link' : '')),
                 'title' => 'Cape Tennis all-age singles rating: '.number_format($rating['score'], 1).'/100. Provisional; compare across ages within singles comparison group '.$rating['component']
                     .'. Evidence confidence: '.$rating['confidence_label'].'. '.($rating['confidence_explanation'] ?? '')
                     .' Recorded matches: '.($rating['played'] ?? 0).'. '.($rating['reason'] ?? '')
-                    .(!empty($rating['snapshot_stale']) ? ' Saved update is stale; awaiting the background refresh.' : '')];
+                    .(!empty($rating['snapshot_stale']) ? ' Saved update is stale; awaiting the background refresh.' : '')]);
         }
         $reference = $rating['baseline_status'] ?? 'No connected main-trial baseline';
         if ($rating['baseline_source'] ?? null) { $reference .= ': '.$rating['baseline_source']['event_name'].' ('.$rating['baseline_source']['date'].'). Model-derived trial-match reference, not a published finish.'; }
         else { $reference .= '. Local comparison only; not trial-calibrated.'; }
         $rating = AbilityConfidenceDisplay::normalize($rating);
         $confidenceLabel = $rating['confidence_label'];
-        return $rating + ['confidence_label' => $confidenceLabel, 'label' => number_format($rating['score'], 1),
+        return $this->present($rating + ['confidence_label' => $confidenceLabel, 'label' => number_format($rating['score'], 1),
             'display_label' => number_format($rating['score'], 1).' | '.$confidenceLabel,
-            'title' => 'Provisional singles ability: '.number_format($rating['score'], 1).'/100 · '.$rating['cohort'].' · comparison group '.$rating['component'].'. Recorded played matches: '.($rating['played'] ?? 'unknown').'; distinct opponents: '.($rating['direct_opponents'] ?? 'unknown').'. Evidence confidence: '.$confidenceLabel.' (strength and freshness of recorded evidence), as of '.($rating['confidence_as_of'] ?? 'unknown').'; not an accuracy percentage. '.$rating['confidence_explanation'].' Last direct match: '.($rating['last_direct_match'] ?? 'unknown').'. Last own eligible activity: '.($rating['last_eligible_activity'] ?? 'unknown').'. '.$reference.' Only compare players in this cohort and group.'.(!empty($rating['snapshot_stale']) ? ' Saved update is stale; awaiting the background refresh.' : '')];
+            'title' => 'Provisional singles ability: '.number_format($rating['score'], 1).'/100 · '.$rating['cohort'].' · comparison group '.$rating['component'].'. Recorded played matches: '.($rating['played'] ?? 'unknown').'; distinct opponents: '.($rating['direct_opponents'] ?? 'unknown').'. Evidence confidence: '.$confidenceLabel.' (strength and freshness of recorded evidence), as of '.($rating['confidence_as_of'] ?? 'unknown').'; not an accuracy percentage. '.$rating['confidence_explanation'].' Last direct match: '.($rating['last_direct_match'] ?? 'unknown').'. Last own eligible activity: '.($rating['last_eligible_activity'] ?? 'unknown').'. '.$reference.' Only compare players in this cohort and group.'.(!empty($rating['snapshot_stale']) ? ' Saved update is stale; awaiting the background refresh.' : '')]);
+    }
+
+    private function present(array $rating): array
+    {
+        $rating['suggested'] = SuggestedCtrPresentation::isSuggested($rating,
+            !in_array($rating['rating_scope'] ?? null, ['all_age', 'ball'], true));
+        if ($rating['suggested']) {
+            $rating['display_label'] = 'Suggested CTR '.$rating['display_label'];
+            $rating['title'] .= ' '.SuggestedCtrPresentation::EXPLANATION;
+        }
+
+        return $rating;
     }
 
     private function contextCohort(Draw|CategoryEvent|Category $context): ?string

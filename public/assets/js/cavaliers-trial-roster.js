@@ -22,6 +22,9 @@
   const candidateList = element('[data-candidate-list]');
   const meritList = element('[data-merit-list]');
   const playerInfo = element('[data-player-info]');
+  const walletRefund = element('[data-wallet-refund]');
+  let refundReview = null;
+  let refundPlayer = null;
   const addCandidates = element('[data-add-candidates]');
   const openSetup = element('[data-open-setup]');
   const candidateSetup = element('[data-candidate-setup]');
@@ -177,6 +180,11 @@
           item(meritCandidates.some(({ id }) => id === player.id) ? 'Return to merit list' : `Remove from ${key === 'selected' ? 'nominations' : 'reserves'}`, () => transferPlayer(player, null, key))
         );
         menu.lastElementChild.classList.add('text-danger');
+        if (walletRefund && draft.registration_statuses?.[player.id] === 'registered') {
+          const refund = item('Full wallet refund', () => openWalletRefund(player), dirty || !draft.revision);
+          refund.classList.add('ct-super-admin-control');
+          menu.append(refund);
+        }
         dropdown.append(toggle, menu);
         actions.append(dropdown);
         content.append(name, actions);
@@ -192,6 +200,88 @@
 
   function rosterIds() {
     return new Set([...draft.selected, ...draft.reserves, ...draft.declined, ...draft.no_response].map((player) => player.id));
+  }
+
+  function openWalletRefund(player) {
+    if (busy || stale || dirty || !draft?.revision) return;
+    refundPlayer = player;
+    refundReview = null;
+    element('[data-refund-player]').textContent = player.name;
+    element('[data-refund-reason]').value = '';
+    element('[data-refund-status]').textContent = '';
+    element('[data-refund-review]').hidden = true;
+    element('[data-refund-checked]').checked = false;
+    element('[data-refund-confirm]').disabled = true;
+    walletRefund.showModal();
+    element('[data-refund-reason]').focus();
+  }
+
+  if (walletRefund) {
+    const reason = element('[data-refund-reason]');
+    const checked = element('[data-refund-checked]');
+    const confirm = element('[data-refund-confirm]');
+    const preview = element('[data-refund-preview]');
+    const cancel = element('[data-refund-cancel]');
+    const message = element('[data-refund-status]');
+    const invalidate = () => {
+      refundReview = null;
+      checked.checked = false;
+      confirm.disabled = true;
+      element('[data-refund-review]').hidden = true;
+    };
+    reason.addEventListener('input', invalidate);
+    checked.addEventListener('change', () => { confirm.disabled = !refundReview || !checked.checked || busy; });
+    cancel.addEventListener('click', () => { if (!busy) walletRefund.close(); });
+    walletRefund.addEventListener('cancel', (event) => { if (busy) event.preventDefault(); });
+    preview.addEventListener('click', async () => {
+      if (busy || dirty || stale || !reason.value.trim()) {
+        message.textContent = 'Enter a reason before previewing.';
+        return;
+      }
+      invalidate();
+      busy = true;
+      preview.disabled = cancel.disabled = reason.disabled = true;
+      message.textContent = 'Preparing refund and email preview…';
+      render();
+      try {
+        refundReview = await request(division.selectedOptions[0].dataset.refundPreviewUrl.replace('__PLAYER__', String(refundPlayer.id)), {
+          method: 'POST', body: JSON.stringify({ reason: reason.value.trim(), revision: draft.revision, fingerprint: draft.publication.fingerprint }),
+        });
+        element('[data-refund-recipients]').textContent = `Full wallet credit: R${Number(refundReview.net).toFixed(2)} · To: ${refundReview.to} · CC: ${refundReview.cc.join(', ')} · Reply-to: ${refundReview.reply_to.join(', ')}`;
+        element('[data-refund-email]').srcdoc = refundReview.html;
+        element('[data-refund-review]').hidden = false;
+        message.textContent = 'Review the email and combined refund, withdrawal and decline before confirming.';
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        busy = false;
+        preview.disabled = cancel.disabled = reason.disabled = false;
+        render();
+      }
+    });
+    confirm.addEventListener('click', async () => {
+      if (busy || !refundReview || !checked.checked) return;
+      busy = true;
+      preview.disabled = cancel.disabled = reason.disabled = checked.disabled = confirm.disabled = true;
+      message.textContent = 'Processing wallet refund and nomination decline…';
+      render();
+      try {
+        const result = await request(division.selectedOptions[0].dataset.refundConfirmUrl.replace('__PLAYER__', String(refundPlayer.id)), {
+          method: 'POST', body: JSON.stringify({ reason: reason.value.trim(), preview_token: refundReview.token, confirmed: true }),
+        });
+        walletRefund.close();
+        busy = false;
+        await load();
+        setStatus(result.message + (!draft ? ' The roster could not refresh. Reload the saved draft to see the result.' : ''), !result.mail_queued || !draft);
+      } catch (error) {
+        invalidate();
+        message.textContent = `${error.message} Refresh the preview before trying again. If the result is uncertain, reload the roster first.`;
+      } finally {
+        busy = false;
+        preview.disabled = cancel.disabled = reason.disabled = checked.disabled = false;
+        render();
+      }
+    });
   }
 
   function renderExclusions() {

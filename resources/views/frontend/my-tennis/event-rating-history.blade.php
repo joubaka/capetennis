@@ -45,7 +45,7 @@
                         @php($rating = $event['levels'][$stage])
                         <section class="event-rating-level" data-event-rating-stage="{{ $stage }}" data-rating-as-of="{{ $event['date'] }}" style="--ball-color:{{ ['red' => '#b92727', 'orange' => '#bd640b', 'standard' => '#14645a'][$stage] }}">
                             <h3 class="h6">{{ $label }}</h3>
-                            <x-ctr-badge :stage="$stage" :score="$rating['score']" :local="$rating['local']" :title="'Reconstructed '.$label.' rating as of '.$event['date'].'. Retrospective estimate, not an original published rating.'" />
+                            <x-ctr-badge :stage="$stage" :rating="$rating" :score="$rating['score']" :local="$rating['local']" :title="'Reconstructed '.$label.' rating as of '.$event['date'].'. Retrospective estimate, not an original published rating.'" />
                             @if(($rating['evidence_basis'] ?? null) === 'finish_only')
                                 <p class="small mb-1">Low confidence · final placings only</p>
                             @endif

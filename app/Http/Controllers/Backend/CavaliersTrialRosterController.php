@@ -200,7 +200,7 @@ class CavaliersTrialRosterController extends Controller
         $conflict = 'This draft changed in another session. Reload it before editing again.';
         abort_unless($data['revision'] === $draft?->revision, 409, $conflict);
         foreach (array_unique([...array_diff($declined, $previousDeclines), ...array_diff($noResponse, $previousNoResponse)]) as $playerId) {
-            app(\App\Services\CavaliersNominationDecline::class)->assertNoParticipation($categoryEvent, $playerId);
+            app(\App\Services\CavaliersNominationDecline::class)->assertNoParticipation($categoryEvent, $playerId, false, in_array($playerId, $declined, true));
         }
         $existing = $draft ? [...json_decode($draft->selected, true), ...json_decode($draft->reserves, true)] : [];
         $players = Player::query()->select('id', 'name', 'surname')->whereIn('id', $ids)->get()->keyBy('id');
@@ -285,7 +285,7 @@ class CavaliersTrialRosterController extends Controller
             $noResponse = json_decode($draft->no_response ?? '[]', true, flags: JSON_THROW_ON_ERROR);
             foreach ($remove as $nomination) {
                 if (in_array((int) $nomination->player_id, [...$declined, ...$noResponse], true)) {
-                    app(\App\Services\CavaliersNominationDecline::class)->assertNoParticipation($division, (int) $nomination->player_id, true);
+                    app(\App\Services\CavaliersNominationDecline::class)->assertNoParticipation($division, (int) $nomination->player_id, true, in_array((int) $nomination->player_id, $declined, true));
                 }
             }
             abort_if(\App\Models\InterprovincialTrialInvitation::query()->whereIn('nomination_id', $remove->modelKeys())->exists(),

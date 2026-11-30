@@ -112,6 +112,8 @@ class PlayerRatingDirectoryFiltersTest extends TestCase
         foreach (['red', 'orange', 'standard', 'overall'] as $stage) {
             $response = $this->get($url.'?ball_type='.$stage.'&sort=shared&per_page=10')->assertOk();
             $this->assertCount(10, $response->viewData('players'));
+            $response->assertSee('Suggested CTR');
+            if ($path = getenv('CT_SUGGESTED_DIRECTORY_HTML')) file_put_contents($path, $response->getContent());
             $page = $this->get($url.'?ball_type='.$stage.'&sort=shared&per_page=10&page=2')->assertOk();
             $this->assertSame([11, 12], $page->viewData('players')->pluck('position')->all());
             $this->assertStringContainsString('ball_type='.$stage, $response->viewData('players')->url(2));

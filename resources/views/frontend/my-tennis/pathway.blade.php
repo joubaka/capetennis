@@ -34,14 +34,14 @@
       @if($pendingMove)
         <h3 class="h6">Latest rated ball level</h3>
         @if($pathway['badge']['stage'])
-          <div class="pathway-score" data-pathway-top-badge><x-ctr-badge :stage="$pathway['badge']['stage']" :score="$pathway['badge']['score']" :local="$pathway['badge']['local']" /></div>
+          <div class="pathway-score" data-pathway-top-badge><x-ctr-badge :stage="$pathway['badge']['stage']" :score="$pathway['badge']['score']" :local="$pathway['badge']['local']" :rating="$pathway['stageProgress'][$pathway['badge']['stage']] ?? null" /></div>
         @else
           <p class="small mb-2">No saved rating from an earlier ball level.</p>
         @endif
         <p class="small mb-0">{{ \App\Services\Performance\BallRatingModel::LABELS[$pendingMove['to']] }} · CTR pending for the recorded move.</p>
       @else
       <h3 class="h6">Ball level: {{ $pathway['current_stage'] === 'standard' ? 'Green/yellow ball' : $pathway['current_stage_label'] }}</h3>
-      <div class="pathway-score" data-pathway-top-badge><x-ctr-badge :stage="$pathway['badge']['stage']" :label="$pathway['badge']['stage'] === 'standard' ? 'Green/yellow ball' : null" :score="$pathway['badge']['score']" :local="$pathway['badge']['local']" /></div>
+      <div class="pathway-score" data-pathway-top-badge><x-ctr-badge :stage="$pathway['badge']['stage']" :label="$pathway['badge']['stage'] === 'standard' ? 'Green/yellow ball' : null" :score="$pathway['badge']['score']" :local="$pathway['badge']['local']" :rating="$pathway['stageProgress'][$pathway['badge']['stage']] ?? null" /></div>
       <p class="small text-muted mt-2 mb-0">@if($pathway['metrics']['date'] ?? null) Latest saved ball-level rating · {{ $pathway['metrics']['date'] }} @else No saved ball-level rating available. @endif</p>
       @if($pathway['metrics']['stale'] ?? false)<p class="small text-muted mt-2 mb-0">@if($pathway['assessment_available'] ?? false) Assessment uses the latest saved rating shown above while the nightly update is due. @else Saved rating awaiting an update; progress is not assessed. @endif</p>@endif
       @endif

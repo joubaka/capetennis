@@ -333,7 +333,7 @@
     <p class="small text-muted mt-3" data-rating-progress-explanation>Your CTR is recalculated from eligible results, including score margins, opponents’ playing strength and how recent the evidence is. There is no fixed number of CTR points for a win or loss. Compare monthly changes within the same comparison group.</p>
     <div class="ctr-stats">
       <div class="ctr-stat" data-selected-month-summary><h3>Selected month · {{ \Carbon\CarbonImmutable::parse($ratingHistory['months'][$ratingHistory['month']]['date'])->format('M Y') }}</h3>
-        <div>@if($selectedIsLatest)<p class="mb-0">Latest saved month</p>@elseif($point)<x-ctr-badge :stage="$ratingHistory['ball_stage'] ?? null" :overall="empty($ratingHistory['ball_stage'])" :score="$point['score']" :local="($point['connection_status'] ?? '') === 'disconnected'" />@else<span class="ctr-stat-value">Unrated</span>@endif</div>
+        <div>@if($selectedIsLatest)<p class="mb-0">Latest saved month</p>@elseif($point)<x-ctr-badge :stage="$ratingHistory['ball_stage'] ?? null" :overall="empty($ratingHistory['ball_stage'])" :rating="$point" :score="$point['score']" :local="($point['connection_status'] ?? '') === 'disconnected'" />@else<span class="ctr-stat-value">Unrated</span>@endif</div>
         @if(($point['evidence_basis'] ?? null) === 'finish_only')<p class="small mt-2 mb-0">Low confidence · final placings only</p>@endif
         @if($comparable)<p class="mt-2 mb-0"><strong>{{ sprintf('%+.1f', $point['score'] - $previous['score']) }}</strong> from the previous month · same comparison group</p>
         @elseif($point && $previous)<p class="small text-muted mt-2 mb-0">Comparison group changed. No like-for-like monthly change.</p>
@@ -360,7 +360,7 @@
       @foreach($points as $tablePoint)
         @php($before = $points[$loop->index - 1] ?? null)
         @php($same = $before && $before['index'] + 1 === $tablePoint['index'] && $before['group'] === $tablePoint['group'])
-        <tr><td><a href="{{ $ratingUrl(['month' => $tablePoint['index']]) }}" data-rating-link>{{ $tablePoint['date'] }}</a></td><td><x-ctr-badge size="small" :score="$tablePoint['score']" :local="($tablePoint['connection_status'] ?? '') === 'disconnected'" /></td>@if(auth()->user()?->hasRole('super-user'))<td>{{ $same ? sprintf('%+.1f', $tablePoint['score'] - $before['score']) : '—' }}</td><td>{{ !$before ? 'First estimate' : ($same ? 'Same group' : 'Group changed or gap') }}</td>@endif</tr>
+        <tr><td><a href="{{ $ratingUrl(['month' => $tablePoint['index']]) }}" data-rating-link>{{ $tablePoint['date'] }}</a></td><td><x-ctr-badge size="small" :rating="$tablePoint" :score="$tablePoint['score']" :local="($tablePoint['connection_status'] ?? '') === 'disconnected'" /></td>@if(auth()->user()?->hasRole('super-user'))<td>{{ $same ? sprintf('%+.1f', $tablePoint['score'] - $before['score']) : '—' }}</td><td>{{ !$before ? 'First estimate' : ($same ? 'Same group' : 'Group changed or gap') }}</td>@endif</tr>
       @endforeach
     </tbody></table></div></details>
     <section class="mt-4" aria-labelledby="ctr-results-heading">

@@ -120,6 +120,32 @@ or send mail automatically. See `CavaliersNominationWorkflowTest` and
 `PublicCavaliersNominationProvenanceTest` for admission, payer/identity, published
 provenance and financial-state preservation evidence.
 
+Administrator roster saves and publication have a narrow exception for a
+withdrawn entry with a completed administrator wallet refund. The exact original
+single-item completed order, player, division, payer, captured amount and refund
+amounts must match, with one matching `admin_full_refund` wallet credit. Original
+payment receipts and wallet debits remain immutable historical evidence. Active
+entries, new or unresolved checkouts, pending refunds, adjusted/shared funding,
+unresolved EFT/manual/recovery evidence and unrelated payment evidence still
+block the change. The exception applies only to recording a decline through the
+authorized administrator roster workflow, not public self-service or no-response
+markers. It neither executes another refund nor automatically publishes the
+saved draft. See `CavaliersTrialRosterDraftTest`.
+
+On the shared roster page, Super Users also have an orange-marked Full wallet
+refund action for registered selected/reserve players. Its separate preview
+shows the original payer, full amount, reason and confirmation email. The review
+binds the actor, exact event/division/player/entry, saved draft, publication
+fingerprint and canonical financial/mail snapshot. Confirmation composes the
+existing administrator wallet refund with withdrawal, removal of only that
+player's published nomination and movement to the saved Declined list in one
+transaction. An unresolved competing participation record rolls everything back.
+It never promotes a reserve or publishes other draft edits. Email is queued only
+after successful completion; repeated confirmation cannot create another credit
+or email. Unsaved roster edits must be saved or reloaded before using the action.
+This action fixes the deduction at zero and does not offer bank refunds. See
+`CavaliersNominationWalletRefundTest`.
+
 The Cavaliers nomination report shares a private copy of saved divisions with
 chosen existing accounts; it does not publish nominations or grant event access.
 Its combined PDF lists selected players and up to five ordered reserves, followed
