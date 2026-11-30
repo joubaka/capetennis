@@ -1,5 +1,31 @@
 # Round-robin retirement and void results
 
+## Automatic registration withdrawal outcomes
+
+Automatic individual Trials/Interpro withdrawal resolution distinguishes an
+unstarted match (scoreless **W/O**) from a started or partially scored match
+(**RET**, with the entered scores retained). The active opponent is the winner;
+partial scores must not override that withdrawal outcome. Preserve completed
+results and explicit group-void history. This is separate from the group-wide
+void confirmation described below.
+
+Venue completion and upcoming-match controls treat valid W/O, RET and group-void
+fixtures as resolved, including retirements with no set rows. This operational
+completion must not manufacture scores, rating evidence or a played meeting.
+The narrower recorded-result query retains its existing semantics.
+
+Previously persisted W/O records containing partial scores need inspected,
+explicit reconciliation; this fix does not rewrite history on page loads. A
+both-withdrawn match has no invented winner and can still require competition
+review before qualification. Local changes do not authorize live repairs.
+
+Owning sources: `Fixture::withdrawalMatchStatus`,
+`Fixture::isResolvedForScoring`, `InterproDrawWithdrawalService`,
+`TrialWithdrawalProgressionService`, `InterproRoundRobinFormat`,
+`VenueScoringController` and `VenueScoringProgress`.
+
+## Explicit group withdrawal and voiding
+
 An ordinary retirement remains a match result. After recording a retirement,
 an event administrator may explicitly confirm **Withdraw player and void
 matches** in the draw workspace or scoring workspace. Confirmation withdraws

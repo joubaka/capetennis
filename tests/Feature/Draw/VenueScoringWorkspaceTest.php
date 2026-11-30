@@ -53,6 +53,34 @@ class VenueScoringWorkspaceTest extends TestCase
         $this->assertDatabaseCount('fixture_results', 0);
     }
 
+    public function test_scoreless_retirement_and_voided_matches_are_resolved_in_every_venue_count_and_queue(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-09-10 09:00:00', config('app.timezone')));
+        [$event, $draw, $venue, $retired] = $this->scheduledFixture('Withdrawal progress');
+        $retired->update(['match_status' => FixtureState::STATUS_RETIRED, 'winner_registration' => $retired->registration2_id]);
+        $void = Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'RR', 'match_status' => 0,
+            'registration1_id' => $retired->registration1_id, 'registration2_id' => $retired->registration2_id,
+            'round_robin_voided_registration_id' => $retired->registration1_id]);
+        OrderOfPlay::create(['fixture_id' => $void->id, 'draw_id' => $draw->id, 'venue_id' => $venue->id,
+            'court' => '2', 'time' => '2026-09-10 10:00:00']);
+        $response = $this->actingAs($this->scorerFor($event))->get(route('frontend.scoring.workspace', [
+            'event' => $event, 'venue' => $venue->id, 'date' => '2026-09-10', 'schedule_source' => 'working',
+        ]))->assertOk()->assertSee('RET')->assertSee('Void');
+        $this->assertSame(2, $response->viewData('completed'));
+        $this->assertCount(0, $response->viewData('nextMatches'));
+        $this->assertSame(2, Fixture::where('draw_id', $draw->id)->resolvedForScoring()->count());
+        $counts = app(\App\Services\Scoring\VenueScoringProgress::class)->venues($event, $venue->id)->sole();
+        $this->assertSame(2, $counts->today_scored_count);
+        $this->assertSame(2, $counts->today_fixture_count);
+        foreach ([$retired, $void] as $fixture) {
+            $this->postJson(route('frontend.scoring.fixtures.playing', [$event, $fixture]), ['playing' => true])->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('fixture_results', 0);
+        // Operational completion must not turn void history into recorded score evidence.
+        $this->assertSame(0, Fixture::where('draw_id', $draw->id)->withRecordedResult()->count());
+        $this->travelBack();
+    }
+
     public function test_unresolved_monrad_queue_shows_qualification_paths_without_enabling_scoring(): void
     {
         [$event, $draw, $venue, $opening] = $this->scheduledFixture('Feeder Venue');
@@ -917,7 +945,7 @@ class VenueScoringWorkspaceTest extends TestCase
         $this->assertSame([$venue->id], $progress->venues($event, $venue->id)->pluck('id')->all());
         $this->actingAs($this->scorerFor($event));
         $html = view('frontend.event.partials._venue-scoring', ['event' => $event, 'scoringVenues' => $venues])->render();
-        $this->assertStringContainsString('Friday: 2 of 3 scored', $html);
+        $this->assertStringContainsString('Friday: 2 of 3 resolved', $html);
         $this->assertStringContainsString('4 scheduled total', $html);
         $this->travelBack();
     }
@@ -971,7 +999,7 @@ class VenueScoringWorkspaceTest extends TestCase
         $html = view('frontend.event.partials._venue-scoring', ['event' => $event, 'scoringVenues' => $sundayVenues])->render();
         $this->assertStringContainsString('Paul Roos', $html);
         foreach (['Bloemhof', 'Past only', 'Future team only', 'Undated only', 'Foreign only'] as $hidden) $this->assertStringNotContainsString($hidden, $html);
-        $this->assertStringContainsString('Sunday: 1 of 2 scored', $html);
+        $this->assertStringContainsString('Sunday: 1 of 2 resolved', $html);
         $this->assertStringContainsString('4 scheduled total', $html);
 
         $allScheduledVenues = $progress->venues($event, todayOnly: false);

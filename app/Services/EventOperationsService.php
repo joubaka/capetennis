@@ -52,7 +52,13 @@ class EventOperationsService
                 : ($event->isTeam() ? route('admin.events.transactions', $event) : route('admin.events.entries.new', $event));
             $this->warning($warnings, 'critical', 'pending_checkouts', 'Pending checkouts', $pendingCheckoutCount, $checkoutAction);
         }
-        $this->warning($warnings, 'warning', 'withdrawals', 'Withdrawals', $withdrawalCount, route('admin.events.overview', $event));
+        $withdrawalReview = app(EventWithdrawalReviewService::class);
+        $reviewCounts = null;
+        if ($withdrawalReview->canReview(auth()->user(), $event)) {
+            $reviewCounts = $withdrawalReview->counts($event, auth()->user());
+            $withdrawalCount = $reviewCounts['total'];
+            $this->warning($warnings, 'warning', 'withdrawals', $reviewCounts['new'].' new '.($reviewCounts['new'] === 1 ? 'withdrawal' : 'withdrawals').' · '.$reviewCounts['total'].' total', $reviewCounts['new'], route('admin.events.withdrawal-review', $event));
+        }
         $this->warning($warnings, 'warning', 'pending_refunds', 'Pending refunds', $pendingRefundCount, route('admin.registration.refunds.bank.index'));
         $this->warning($warnings, 'warning', 'draw_readiness', 'Draws not ready to display', $readiness->filter(fn (array $state) => ! $state['ready_to_publish'])->count(), route('event.tab.draws', $event->id));
 
@@ -93,6 +99,7 @@ class EventOperationsService
         }
 
         return [
+            'withdrawalReview' => $reviewCounts,
             'teamStats' => $teamStats ?? null,
             'lifecycle' => $this->lifecycle->snapshot($event),
             'counts' => $counts,

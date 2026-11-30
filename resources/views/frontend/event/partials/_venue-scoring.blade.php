@@ -29,7 +29,7 @@
               <i class="ti ti-map-pin" aria-hidden="true"></i>
               <span class="event-venue-scoring-name">{{ $scoringVenue->name }}
                 @if(($scoringVenue->today_fixture_count ?? 0) > 0)
-                  <span class="d-block small fw-normal mt-1">{{ \Carbon\Carbon::parse($scoringVenue->scoring_date)->format('l') }}: {{ $scoringVenue->today_scored_count }} of {{ $scoringVenue->today_fixture_count }} scored</span>
+                  <span class="d-block small fw-normal mt-1">{{ \Carbon\Carbon::parse($scoringVenue->scoring_date)->format('l') }}: {{ $scoringVenue->today_scored_count }} of {{ $scoringVenue->today_fixture_count }} resolved</span>
                 @endif
                 <span class="d-block small fw-normal">{{ $scoringVenue->fixture_count }} scheduled total</span>
               </span>

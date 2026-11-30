@@ -196,13 +196,14 @@ final class InterproRoundRobinFormat
                 }
                 if ($fixture->registration1_id && $fixture->registration2_id
                     && in_array((int) $fixture->match_status, [0, 2], true)
-                    && !$fixture->winner_registration && !$outcomes->winner($fixture) && !self::noMatchRequired($fixture)
+                    && ((int) $fixture->match_status === 2 || (!$fixture->winner_registration && !$outcomes->winner($fixture) && !$outcomes->isDraw($fixture)))
+                    && !$fixture->isRoundRobinVoided() && !self::noMatchRequired($fixture)
                     && ($withdrawn->contains((int) $fixture->registration1_id) || $withdrawn->contains((int) $fixture->registration2_id))) {
                     $firstOut = $withdrawn->contains((int) $fixture->registration1_id);
                     $secondOut = $withdrawn->contains((int) $fixture->registration2_id);
                     $fixture->winner_registration = $firstOut && $secondOut ? null
                         : ($firstOut ? $fixture->registration2_id : $fixture->registration1_id);
-                    $fixture->match_status = $firstOut && $secondOut ? 5 : 3;
+                    $fixture->match_status = $firstOut && $secondOut ? 5 : $fixture->withdrawalMatchStatus();
                     DrawAuditLog::record($draw->id, $draw->event->isInterprovincialTrials() ? 'trials_withdrawal_loss' : 'interpro_withdrawal_loss',
                         $fixture->id, ['registration_id' => $firstOut ? $fixture->registration1_id : $fixture->registration2_id]);
                 }

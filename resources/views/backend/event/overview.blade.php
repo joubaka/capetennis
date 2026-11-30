@@ -154,6 +154,9 @@
         @else
           <div class="p-4"><div class="alert alert-success mb-0">No outstanding operational warnings.</div></div>
         @endif
+        @if(!empty($operations['withdrawalReview']) && $operations['withdrawalReview']['total'] > 0)
+          <div class="px-4 py-3"><a href="{{ route('admin.events.withdrawal-review', ['event' => $event, 'history' => 1]) }}">View all withdrawals ({{ $operations['withdrawalReview']['total'] }})</a><small class="d-block text-muted">{{ $operations['withdrawalReview']['total'] - $operations['withdrawalReview']['new'] }} seen by you</small></div>
+        @endif
         <div class="event-kpi-grid">
           @foreach($operations['counts'] as $label => $count)
             <div class="event-kpi" data-metric="{{ $label }}">

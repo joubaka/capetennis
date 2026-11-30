@@ -14,9 +14,9 @@ final class VenueScoringProgress
     {
         $date = now(config('app.timezone'))->toDateString();
         $drawIds = $event->draws()->select('id');
-        // Match the scoring workspace: saved results (including legacy results
-        // without a completed status) or a valid two-player walkover are scored.
-        $scoredIndividuals = Fixture::query()->select('id')->withRecordedResult();
+        // Match the workspace's operational count, including retirements and
+        // voided matches without treating void history as played evidence.
+        $scoredIndividuals = Fixture::query()->select('id')->resolvedForScoring();
         $scoredTeams = TeamFixture::query()->select('id')->whereHas('fixtureResults');
         $individual = Fixture::query()->join('order_of_plays', 'order_of_plays.fixture_id', '=', 'fixtures.id')
             ->whereIn('fixtures.draw_id', $drawIds)->whereNotNull('order_of_plays.time')->whereNotNull('order_of_plays.venue_id')

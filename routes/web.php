@@ -2577,6 +2577,8 @@ Route::prefix('backend')->middleware('auth')->group(function () {
 
     Route::get('{event}/teams', [EventAdminController::class, 'show'])
       ->name('admin.events.teams');
+    Route::get('{event}/withdrawal-review', [\App\Http\Controllers\Backend\EventWithdrawalReviewController::class, 'index'])->name('admin.events.withdrawal-review');
+    Route::post('{event}/withdrawal-review', [\App\Http\Controllers\Backend\EventWithdrawalReviewController::class, 'acknowledge'])->name('admin.events.withdrawal-review.acknowledge');
     Route::get('{event}/overview', [EventAdminController::class, 'overview'])
       ->name('admin.events.overview');
 

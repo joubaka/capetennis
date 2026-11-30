@@ -241,7 +241,7 @@
           </div>
           <div class="scoring-hero-progress">
             <div class="d-flex justify-content-between mb-1 small">
-              <span><strong>{{ $completed }}</strong> of {{ $matches->count() }} scored</span>
+              <span><strong>{{ $completed }}</strong> of {{ $matches->count() }} resolved</span>
               <span>{{ $progress }}%</span>
             </div>
             <div class="progress scoring-progress" role="progressbar" aria-label="Scoring progress" aria-valuenow="{{ $progress }}" aria-valuemin="0" aria-valuemax="100">
@@ -359,7 +359,7 @@
         <p class="small text-muted mb-0">Start play, enter results, or review completed matches.</p>
       </div>
       <div class="scoring-queue-summary" aria-live="polite">
-        <strong id="score-visible-count">{{ $matches->filter(fn($match) => $match->fixtureResults->isEmpty() && !($match instanceof \App\Models\Fixture && $match->isWalkover()))->count() + $unscheduledPrerequisites->count() }}</strong>
+        <strong id="score-visible-count">{{ $matches->filter(fn($match) => $match instanceof \App\Models\Fixture ? !$match->isResolvedForScoring() : $match->fixtureResults->isEmpty())->count() + $unscheduledPrerequisites->count() }}</strong>
         <span id="score-visible-label">outstanding</span>
         <span> · {{ $ready }} ready to score</span>
       </div>
@@ -383,7 +383,7 @@
           $isTimed = !$isTeamFixture && $draw->settings?->scoreFormatForStage($match->stage) === 'timed';
           $isWalkover = !$isTeamFixture && $match->isWalkover();
           $isRetired = !$isTeamFixture && $match->isRetired();
-          $hasScore = $match->fixtureResults->isNotEmpty() || $isWalkover;
+          $hasScore = $isTeamFixture ? $match->fixtureResults->isNotEmpty() : $match->isResolvedForScoring();
           $isPlaying = !$hasScore && (int) ($match->match_status ?? 0) === \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL;
           $isFlexible = !$isTeamFixture && $draw->usesFlexibleMonrad();
 
@@ -443,7 +443,7 @@
                 : null;
             }
           }
-          $isTimedDraw = $isTimed && $hasScore && strtoupper((string) $match->stage) === 'RR'
+          $isTimedDraw = $isTimed && $hasScore && !$isRetired && !$isWalkover && !$isVoided && strtoupper((string) $match->stage) === 'RR'
             && $sets->count() === 1 && $sets[0][0] === $sets[0][1];
           $matchTiming = $isTimed && $match instanceof \App\Models\Fixture
             ? app(\App\Services\Scheduling\MatchTimingService::class)->forBookedFixture($match) : null;

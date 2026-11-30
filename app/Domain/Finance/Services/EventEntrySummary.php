@@ -95,7 +95,7 @@ class EventEntrySummary
     }
 
     /** Private finance drilldown: page entry identities first, then resolve only that page's names. */
-    public function withdrawals(Event $event): LengthAwarePaginator
+    public function withdrawalQuery(Event $event): Builder
     {
         if ($event->isTeam()) {
             $query = DB::table('team_payment_orders as entry')->join('teams as t', 't.id', '=', 'entry.team_id')
@@ -114,6 +114,13 @@ class EventEntrySummary
                 ->where(fn ($query) => $query->whereIn('entry.status', ['withdrawn', 'withdrawn_pending_refund', 'withdrawn_refunded'])->orWhereNotNull('entry.withdrawn_at'))
                 ->select(['entry.id', 'entry.registration_id', 'entry.withdrawn_at', 'entry.refund_status', 'entry.deleted_at', 'c.name as division']);
         }
+        return $query;
+    }
+
+    public function withdrawals(Event $event, ?callable $filter = null): LengthAwarePaginator
+    {
+        $query = $this->withdrawalQuery($event);
+        if ($filter) $filter($query);
         $page = $query->orderByDesc('entry.withdrawn_at')->orderByDesc('entry.id')->paginate(25)->withQueryString();
         $names = $event->isTeam() ? collect() : DB::table('player_registrations as pr')->join('players as p', 'p.id', '=', 'pr.player_id')
             ->whereIn('pr.registration_id', $page->getCollection()->pluck('registration_id'))->orderBy('p.surname')->orderBy('p.name')

@@ -55,12 +55,14 @@ final class InterproDrawWithdrawalService
                     ->where(fn ($query) => $query->whereIn('registration1_id', $withdrawn)->orWhereIn('registration2_id', $withdrawn))
                     ->orderBy('round')->orderBy('id')->lockForUpdate()->get();
                 foreach ($fixtures as $fixture) {
-                    if (InterproRoundRobinFormat::noMatchRequired($fixture) || $fixture->winner_registration
+                    $outcomes = app(\App\Services\IndividualMatchOutcomeService::class);
+                    if ($fixture->isRoundRobinVoided() || InterproRoundRobinFormat::noMatchRequired($fixture)
+                        || ((int) $fixture->match_status !== 2 && ($outcomes->winner($fixture) !== null || $outcomes->isDraw($fixture)))
                         || !$fixture->registration1_id || !$fixture->registration2_id) continue;
                     $firstOut = $withdrawn->contains((int) $fixture->registration1_id);
                     $secondOut = $withdrawn->contains((int) $fixture->registration2_id);
                     $winner = $firstOut && $secondOut ? null : (int) ($firstOut ? $fixture->registration2_id : $fixture->registration1_id);
-                    $fixture->update(['match_status' => $winner ? 3 : 5, 'winner_registration' => $winner]);
+                    $fixture->update(['match_status' => $winner ? $fixture->withdrawalMatchStatus() : 5, 'winner_registration' => $winner]);
                     $progressed = true;
                     DrawAuditLog::record($draw->id, $category->event->isInterprovincialTrials() ? 'trials_withdrawal_loss' : 'interpro_withdrawal_loss',
                         $fixture->id, ['registration_id' => $entry->registration_id]);

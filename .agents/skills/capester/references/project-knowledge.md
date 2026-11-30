@@ -225,6 +225,13 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   one-set correction is reviewed. See DK-32 and
   `docs/draw-knowledge/detailed-standings.md`; do not replay scores or duplicate
   carried fixture evidence to refresh a table.
+- Automatic individual withdrawal resolution preserves a started match's scores
+  as RET and uses scoreless W/O only before play. Venue resolved counts and queue
+  controls include valid RET and group-void outcomes without turning them into
+  played-match evidence. Preserve completed history; existing malformed W/O
+  records need explicit inspected reconciliation. See
+  `docs/draw-knowledge/round-robin-withdrawal.md`, RK-088,
+  `InterproRoundRobinFormatTest` and `VenueScoringWorkspaceTest`.
 - Reuse established loading helpers and consistent blue modal/loading feedback
   for slow requests. Handle success, failure and session expiry so a spinner
   cannot remain indefinitely. A loading indicator is not evidence of performance.
@@ -465,6 +472,14 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   so its submission also needs the cutoff; individual refunds after completed
   withdrawal remain separate. Verify `Event::allowsWithdrawalBy`, `EntryService`,
   `TeamPaymentService`, `TeamPlayerWithdrawController` and their withdrawal tests.
+
+- Event withdrawal attention is personal review state for assigned event admins
+  and super-users. Acknowledging the exact displayed page must leave later
+  arrivals and changed withdrawal timestamps unseen; other admins retain their
+  own review state. Total withdrawal history and pending refund tasks remain
+  independent. Verify `EventWithdrawalReviewService`, `EventEntrySummary` and
+  `EventWithdrawalReviewTest`; acknowledgement never changes participation or
+  financial records.
 
 - Completed team withdrawal mail uses an atomic completion activity's actor and
   time, not the payment order's `withdrawn_at`, which may only mark opening the

@@ -62,6 +62,42 @@ class InterproRoundRobinFormatTest extends TestCase
             'standings_snapshot' => $review['snapshot']])->assertOk();
     }
 
+    public function test_withdrawal_retires_started_tied_match_preserves_scores_and_resolves_group_progression(): void
+    {
+        $draw = $this->context();
+        $draw->settings()->update(['score_format' => \App\Domain\Draws\Services\TennisScoreFormat::TIMED]);
+        $partial = $this->fixture($draw, 1);
+        $partial->fixtureResults()->update(['registration1_score' => 2, 'registration2_score' => 2]);
+        $partial->update(['match_status' => 2, 'winner_registration' => null]);
+        $pending = $this->fixture($draw, 2);
+        $pending->fixtureResults()->delete();
+        $pending->update(['match_status' => 0, 'winner_registration' => null]);
+        $completed = $this->fixture($draw, 3);
+        $history = $completed->getAttributes();
+        $sets = $partial->fixtureResults()->get()->map->getAttributes()->all();
+        $entry = CategoryEventRegistration::where('category_event_id', $draw->category_event_id)
+            ->where('registration_id', $partial->registration1_id)->firstOrFail();
+        $entry->update(['status' => 'withdrawn', 'withdrawn_at' => now()]);
+        $foreign = Fixture::factory()->create(['registration1_id' => $partial->registration1_id, 'match_status' => 0]);
+        $foreignBefore = $foreign->fresh()->getAttributes();
+        $service = app(\App\Services\Draw\InterproDrawWithdrawalService::class);
+        $service->resolve($draw->fresh(), $entry->fresh());
+        $retired = $partial->fresh(['fixtureResults', 'draw.settings']);
+        $this->assertTrue($retired->isRetired());
+        $this->assertSame((int) $partial->registration2_id, app(IndividualMatchOutcomeService::class)->winner($retired));
+        $this->assertSame($sets, $retired->fixtureResults->map->getAttributes()->all());
+        $this->assertTrue($pending->fresh()->isWalkover());
+        $this->assertSame(0, $pending->fixtureResults()->count());
+        $this->assertSame($history, $completed->fresh()->getAttributes());
+        $this->assertSame($foreignBefore, $foreign->fresh()->getAttributes());
+        $readiness = app(RoundRobinProgressReadiness::class)->forDraw($draw->fresh());
+        $this->assertSame(0, $readiness['round_robin']['remaining']);
+        $this->assertTrue($readiness['ready'], $readiness['message']);
+        $audits = DB::table('draw_audit_logs')->count();
+        $service->resolve($draw->fresh(), $entry->fresh());
+        $this->assertSame($audits, DB::table('draw_audit_logs')->count());
+    }
+
     private function fixture(Draw $draw, int $number): Fixture
     {
         return $draw->drawFixtures()->where('match_nr', $number)->with(['draw.settings', 'fixtureResults'])->firstOrFail();

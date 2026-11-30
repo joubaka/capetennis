@@ -79,6 +79,32 @@ class Fixture extends Model
     return $this->stage === 'RR' && (int) $this->round_robin_voided_registration_id > 0;
   }
 
+  /** Operational completion includes void history without inventing a played result. */
+  public function isResolvedForScoring(): bool
+  {
+    return $this->fixtureResults->isNotEmpty() || $this->isWalkover()
+      || $this->isRetired() || $this->isRoundRobinVoided();
+  }
+
+  public function scopeResolvedForScoring(\Illuminate\Database\Eloquent\Builder $query): void
+  {
+    $query->where(fn ($resolved) => $resolved->withRecordedResult()
+      ->orWhere(fn ($void) => $void->where('stage', 'RR')->where('round_robin_voided_registration_id', '>', 0))
+      ->orWhere(fn ($retired) => $retired->where('match_status', \App\Domain\Draws\Enums\FixtureState::STATUS_RETIRED)
+        ->where('registration1_id', '>', 0)->where('registration2_id', '>', 0)
+        ->whereColumn('registration1_id', '!=', 'registration2_id')
+        ->where(fn ($winner) => $winner->whereColumn('winner_registration', 'registration1_id')->orWhereColumn('winner_registration', 'registration2_id'))));
+  }
+
+  /** A started match retains its scores and finishes by retirement on withdrawal. */
+  public function withdrawalMatchStatus(): int
+  {
+    return (int) $this->match_status === \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL
+      || $this->fixtureResults->isNotEmpty()
+      ? \App\Domain\Draws\Enums\FixtureState::STATUS_RETIRED
+      : \App\Domain\Draws\Enums\FixtureState::STATUS_BYE;
+  }
+
   /** Retirement is terminal, independently of the retained score leader. */
   public function isRetired(): bool
   {
