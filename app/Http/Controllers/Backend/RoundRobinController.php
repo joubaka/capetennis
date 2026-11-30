@@ -667,6 +667,7 @@ class RoundRobinController extends Controller
     }
 
     $this->authorize('generateBrackets', $draw);
+    \App\Services\Draw\FourthPlacePlayoutService::assertIndependent($draw);
     abort_if($draw->hasHybridRoundRobin() || $draw->hasTopBottomRoundRobin(), 409, 'Preserve this selected second-stage programme.');
     abort_if($draw->isRoundRobinOnly(), 422, 'Playoffs are not available for a round-robin-only draw.');
     if ($draw->drawFixtures()->where('stage', '!=', 'RR')->whereHas('fixtureResults')->exists()) {
@@ -1703,6 +1704,7 @@ class RoundRobinController extends Controller
     }
 
     $this->authorize('generateBrackets', $draw);
+    \App\Services\Draw\FourthPlacePlayoutService::assertIndependent($draw);
     abort_if($draw->hasHybridRoundRobin() || $draw->hasTopBottomRoundRobin(), 409, 'Preserve this selected second-stage programme.');
     abort_if($draw->isRoundRobinOnly(), 422, 'Playoffs are not available for a round-robin-only draw.');
 

@@ -28,6 +28,7 @@ final class QualificationDrawService
 
     public static function assertIndependent(Draw $draw): void
     {
+        FourthPlacePlayoutService::assertIndependent($draw);
         abort_if(self::metadata($draw) !== null, 409, 'This draw belongs to a linked qualification programme. Preserve its players, fixtures and qualification history.');
     }
 
@@ -281,6 +282,12 @@ final class QualificationDrawService
 
     public static function assertScoreMutable(Fixture $fixture): void
     {
+        if ($fixture->draw && array_key_exists(FourthPlacePlayoutService::KEY, $fixture->draw->settings?->playoff_config ?? [])) {
+            abort_unless(FourthPlacePlayoutService::metadata($fixture->draw), 409, 'Review the linked fourth-place play-out.');
+        }
+        if ($fixture->draw && FourthPlacePlayoutService::isChild($fixture->draw)) {
+            app(FourthPlacePlayoutService::class)->assertScoreMutable($fixture);
+        }
         $draw = $fixture->draw; $link = $draw ? self::metadata($draw) : null;
         if (!$link) return;
         if ((int) $draw->id === $link['source_draw_id'] && $link['state'] === 'confirmed') {

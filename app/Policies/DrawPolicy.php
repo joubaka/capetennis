@@ -7,6 +7,11 @@ use App\Models\User;
 
 class DrawPolicy
 {
+    public function createFourthPlacePlayout(User $user, Draw $draw): bool
+    {
+        return !$draw->locked && !$draw->isTeamDraw() && $this->canManage($user, $draw, false);
+    }
+
     /** A name-only edit preserves published competition structure and visibility. */
     public function rename(User $user, Draw $draw): bool
     {

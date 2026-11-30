@@ -40,6 +40,7 @@ final class AlternateReplacementService
     {
         return DB::transaction(function () use ($draw, $outgoing, $playerId, $label, $actor) {
             $draw = Draw::query()->lockForUpdate()->findOrFail($draw->id);
+            FourthPlacePlayoutService::assertIndependent($draw);
             abort_if($draw->locked || $draw->isTeamDraw(), 409, 'Choose an unlocked singles draw.');
             $flexible = $draw->usesFlexibleMonrad()
                 ? FlexibleMonradDraw::where('draw_id', $draw->id)->lockForUpdate()->first() : null;

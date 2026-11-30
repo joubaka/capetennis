@@ -610,8 +610,12 @@
     <div class="tab-pane fade show active" id="matrix-pane" role="tabpanel">
       @unless($draw->isTeamDraw() || \App\Services\Draw\QualificationDrawService::metadata($draw))
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-          @can('generateFixtures', $draw)<button type="button" class="btn btn-primary" data-journey-create-matches>Review pairings &amp; create matches</button>@endcan
-          <span class="small text-muted">Preview before generating. Existing matches and results remain protected by the normal rebuild checks.</span>
+          @unless(\App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
+            @can('generateFixtures', $draw)
+              <button type="button" class="btn btn-primary" data-journey-create-matches>Review pairings &amp; create matches</button>
+            @endcan
+            <span class="small text-muted">Preview before generating. Existing matches and results remain protected by the normal rebuild checks.</span>
+          @endunless
         </div>
       @endunless
       <div class="card mb-3">

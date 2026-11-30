@@ -67,7 +67,7 @@ final class DrawResultOrderService
 
         return $draws
             ->sortBy('id')
-            ->flatMap(fn (Draw $draw) => $this->forDraw($draw))
+            ->flatMap(fn (Draw $draw) => $this->forDraw($draw, $eligibleIds))
             ->filter(fn ($id) => $eligibleIds->contains((int) $id))
             ->map(fn ($id) => (int) $id)
             ->unique()
@@ -75,8 +75,21 @@ final class DrawResultOrderService
     }
 
     /** @return Collection<int, int> */
-    private function forDraw(Draw $draw): Collection
+    private function forDraw(Draw $draw, Collection $eligibleIds): Collection
     {
+        if (FourthPlacePlayoutService::isChild($draw)) {
+            $link = FourthPlacePlayoutService::metadata($draw);
+            $source = Draw::whereKey($link['source_draw_id'])->where('event_id', $draw->event_id)
+                ->where('category_event_id', $draw->category_event_id)->first();
+            if (!$source) return collect();
+            $parentRows = $this->placements->forDraw($source);
+            $rows = $this->placements->forDraw($draw);
+            // Category prefills are gapless: never promote positions 13 onward into undecided top places.
+            if ($parentRows->count() !== 12 || $parentRows->contains(fn ($row) => $row['status'] !== 'resolved')
+                || $parentRows->pluck('registration_id')->diff($eligibleIds)->isNotEmpty()
+                || $rows->count() !== count($link['registration_ids']) || $rows->contains(fn ($row) => $row['status'] !== 'resolved')) return collect();
+            return $rows->sortBy('position')->pluck('registration_id')->values();
+        }
         if ($draw->isTwoStageRoundRobin()) {
             $placements = $this->placements->forDraw($draw);
             // A plain ordered list has no position gaps. Do not promote a

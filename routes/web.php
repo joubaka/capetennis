@@ -1604,6 +1604,8 @@ Route::delete(
   Route::post('draw/{draw}/alternate', [\App\Http\Controllers\Backend\DrawAlternateController::class, 'store'])->name('draw.alternate.store');
   Route::get('draw/{draw}/setup', [\App\Http\Controllers\Backend\DrawSetupController::class, 'show'])->name('draw.setup.show');
   Route::post('draw/{draw}/setup', [\App\Http\Controllers\Backend\DrawSetupController::class, 'store'])->name('draw.setup.store');
+  Route::get('draw/{draw}/fourth-place-playout', [\App\Http\Controllers\Backend\FourthPlacePlayoutController::class, 'review'])->name('draw.fourth-place-playout.review');
+  Route::post('draw/{draw}/fourth-place-playout', [\App\Http\Controllers\Backend\FourthPlacePlayoutController::class, 'store'])->name('draw.fourth-place-playout.store');
   Route::get('draw/{draw}/qualification/setup', [\App\Http\Controllers\Backend\QualificationDrawController::class, 'setup'])->name('draw.qualification.setup');
   Route::post('draw/{draw}/qualification/setup', [\App\Http\Controllers\Backend\QualificationDrawController::class, 'store'])->name('draw.qualification.store');
   Route::get('draw/{draw}/qualification', [\App\Http\Controllers\Backend\QualificationDrawController::class, 'review'])->name('draw.qualification.review');

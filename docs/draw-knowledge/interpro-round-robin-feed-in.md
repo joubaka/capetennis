@@ -174,6 +174,27 @@ topology. Its 18 playoff identities remain stable after preparation, including
 before qualifiers are known. A full 16-player field has 24 RR matches and up to
 18 playoff matches; carried results reduce the matches actually played.
 
+## Fourth-place play-out
+
+Fourth-place finishers stay outside the protected A–D top-twelve template. The
+reviewed fourth-place action creates one linked supplementary draw in the same
+event and category: three active fourths play a three-match round robin for
+positions 13–15; four active fourths play two semifinals, a final and a bronze
+match for positions 13–16. Group qualification must already be confirmed and
+the canonical fourth-place identities must remain active and eligible.
+
+`FourthPlacePlayoutService` owns review, revision validation, exact linked-source
+assignment exclusion, creation and audit. Repeated confirmation returns the
+same child. Existing source results, bracket routes, bookings and publication
+are retained; the new draw starts private and unscheduled. Schedule and publish
+it separately using the normal draw and event schedule tools.
+
+The durable link tracks qualifying group evidence rather than later playoff
+results or schedule publication. Generic structural edits must preserve that
+link, while normal source playoff scoring continues. A completed lower draw
+must not fill the category's top positions while the source top-twelve order
+remains unresolved. The child uses its own 13-onward position range.
+
 ## Optional challenges and winner continuation
 
 Before results are recorded, draw setup can enable selected base-position

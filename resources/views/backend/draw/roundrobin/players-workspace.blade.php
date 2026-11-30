@@ -1,4 +1,5 @@
-<div class="tab-pane fade" id="groups-pane" role="tabpanel" aria-labelledby="groups-tab" data-assignment-editable="{{ auth()->user()->can('modifyGroups', $draw) && \App\Services\Draw\DrawMutationPolicy::for($draw)->canEditAssignments() ? '1' : '0' }}" data-generation-editable="{{ auth()->user()->can('generateFixtures', $draw) && \App\Services\Draw\DrawMutationPolicy::for($draw)->canGenerateFixtures() ? '1' : '0' }}" data-matches-generated="{{ $draw->drawFixtures->isNotEmpty() ? '1' : '0' }}">
+@php($fixedFourthPlayout = \App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
+<div class="tab-pane fade" id="groups-pane" role="tabpanel" aria-labelledby="groups-tab" data-assignment-editable="{{ !$fixedFourthPlayout && auth()->user()->can('modifyGroups', $draw) && \App\Services\Draw\DrawMutationPolicy::for($draw)->canEditAssignments() ? '1' : '0' }}" data-generation-editable="{{ !$fixedFourthPlayout && auth()->user()->can('generateFixtures', $draw) && \App\Services\Draw\DrawMutationPolicy::for($draw)->canGenerateFixtures() ? '1' : '0' }}" data-matches-generated="{{ $draw->drawFixtures->isNotEmpty() ? '1' : '0' }}">
   @if(\App\Services\Draw\QualificationDrawService::metadata($draw))
     <div class="card card-body"><h3 class="h5">Linked draw players</h3><p>Player places are fixed for this qualification programme. The qualifying winner fills the reserved main-draw place after review.</p>
       @foreach($draw->groups->sortBy('name') as $group)
@@ -6,6 +7,16 @@
         <ol>@foreach($group->groupRegistrations as $membership)<li>{{ $membership->registration?->display_name }}</li>@endforeach
         @if(\App\Services\Draw\QualificationDrawService::groupSize($draw, $group) > $group->groupRegistrations->count())<li><strong>Qualifier 1</strong> · awaiting confirmed winner</li>@endif</ol>
       @endforeach
+    </div>
+  @elseif($fixedFourthPlayout)
+    <div class="card card-body">
+      <h3 class="h5">Fourth-place play-out players</h3>
+      <p>These players qualified from fourth place in the linked group draw. Their places and matches are fixed; match times, scores and publication use the usual controls.</p>
+      <ol>
+        @foreach($draw->registrations()->with('players')->orderBy('registrations.id')->get() as $registration)
+          <li>{{ $registration->display_name }}</li>
+        @endforeach
+      </ol>
     </div>
   @else
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">

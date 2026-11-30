@@ -42,13 +42,20 @@ final class DrawWorkflow
             $expected = $roster ?: (app(GroupAssignmentService::class)->savedSelection($draw) ?? $eligible);
             $playersReady = $groups->isNotEmpty() && $groups->every(fn ($group) => $group->groupRegistrations->count() >= 2)
                 && !array_diff($expected, $eligible)
-                && !array_intersect($expected, app(GroupAssignmentService::class)->assignedElsewhere($draw)->all())
+                && !array_intersect($expected, app(GroupAssignmentService::class)->assignedElsewhere($draw, exceptDrawId: FourthPlacePlayoutService::peerId($draw))->all())
                 && !app(GroupAssignmentService::class)->hasRepeatedPlayers($assigned)
                 && $assigned->count() === $assigned->unique()->count() && $assigned->unique()->sort()->values()->all() === $expected;
             if (app(GroupAssignmentService::class)->fixturesNeedRegeneration($draw)) $generated = false;
         }
         if (QualificationDrawService::metadata($draw)) {
             $playersReady = app(QualificationDrawService::class)->structureValid($draw);
+        }
+        if (FourthPlacePlayoutService::isChild($draw)) {
+            try { app(FourthPlacePlayoutService::class)->assertCurrent($draw); $playersReady = true; }
+            catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+                if ($exception->getStatusCode() !== 409) throw $exception;
+                $playersReady = false;
+            }
         }
         if ($flexible) {
             $generated = $generated && is_array($record?->graph) && is_array($record?->fixture_map)

@@ -13,8 +13,14 @@
     <span class="small text-muted" role="status" data-share-status></span>
   </x-slot:meta>
   <x-slot:actions>
+    @if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw) && !empty($draw->settings?->playoff_config[0]['trials_confirmed']))
+      @can('createFourthPlacePlayout', $draw)<a class="btn btn-sm btn-outline-secondary" href="{{ route('draw.fourth-place-playout.review', $draw) }}">Fourth-place play-out</a>@endcan
+    @endif
+    @if(\App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
+      <a class="btn btn-sm btn-outline-secondary" href="{{ route('backend.draw.roundrobin.show', \App\Services\Draw\FourthPlacePlayoutService::metadata($draw)['source_draw_id']) }}">Back to qualifying draw</a>
+    @endif
     @can('replacePlayoffLuckyLoser', $draw)
-      @if($draw->drawFixtures()->where('stage', 'RR')->exists())
+      @if(!\App\Services\Draw\FourthPlacePlayoutService::isChild($draw) && $draw->drawFixtures()->where('stage', 'RR')->exists())
         <a class="btn btn-sm btn-outline-warning" href="{{ route('draw.playoff-lucky-loser.show', $draw) }}">Playoff lucky loser</a>
       @endif
     @endcan
@@ -23,9 +29,11 @@
       @endcan
       @include('backend.draw.partials.publication-controls', ['publicationDraw' => $draw, 'publicationSurface' => $workspacePublicationSurface, 'publicationDropdown' => true, 'publicationByDay' => $workspaceHasDayPublication])
       <details class="draw-workspace-tools" data-individual-draw-tools><summary class="btn btn-sm btn-outline-secondary">More tools</summary><div class="draw-workspace-tools-panel">
+      @unless(\App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
       @can('replaceAlternate', $draw)
         <a class="btn btn-sm btn-outline-secondary" href="{{ route('draw.alternate.show', $draw) }}">Replace with alternate</a>
       @endcan
+      @endunless
       @can('event.manage', $draw->event)<a data-draw-guide-open class="btn btn-sm btn-outline-secondary" href="{{ route('draw.guide.show', [$draw->event_id, $draw]) }}">Review setup</a>@endcan
       @if(!empty($rankingReference))
         <div class="dropdown draw-ranking-reference">

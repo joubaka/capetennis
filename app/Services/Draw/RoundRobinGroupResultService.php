@@ -37,6 +37,15 @@ final class RoundRobinGroupResultService
         }
         if (! $draw->isRoundRobinOnly()) return $standings;
 
+        $playoutCurrent = true;
+        if (FourthPlacePlayoutService::isChild($draw)) {
+            try { app(FourthPlacePlayoutService::class)->assertCurrent($draw); }
+            catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+                if ($exception->getStatusCode() !== 409) throw $exception;
+                $playoutCurrent = false;
+            }
+        }
+
         foreach ($draw->groups as $group) {
             $rows = array_values($standings[$group->id] ?? []);
             $withdrawn = RoundRobinWithdrawalService::withdrawnIds($draw->drawFixtures, (int) $group->id);
@@ -56,10 +65,17 @@ final class RoundRobinGroupResultService
             }
 
             $status = ! $complete || count($rows) !== $ids->count() ? 'incomplete' : 'complete';
+            if (!$playoutCurrent) $status = 'incomplete';
             if ($status === 'complete' && ! app(\App\Domain\Draws\Services\StandingsService::class)->hasUniqueLeader($draw, $rows, $fixtures)) $status = 'tied';
+            if ($status === 'complete' && FourthPlacePlayoutService::isChild($draw)
+                && !app(TwoStageRoundRobinService::class)->positionsResolved($draw, $rows, $fixtures)) $status = 'tied';
             foreach ($rows as $index => &$row) {
                 $row['group_result_status'] = $status;
                 $row['group_winner'] = $status === 'complete' && $index === 0;
+                if (FourthPlacePlayoutService::isChild($draw)) {
+                    $row['display_position'] = $status === 'complete' ? 13 + $index : '—';
+                    $row['group_result_message'] = 'Fourth-place play-out — positions 13 onward.';
+                }
             }
             unset($row);
             $standings[$group->id] = $rows;

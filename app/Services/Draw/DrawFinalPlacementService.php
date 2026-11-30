@@ -14,6 +14,25 @@ final class DrawFinalPlacementService
 
     public function forDraw(Draw $draw): Collection
     {
+        if (FourthPlacePlayoutService::isChild($draw)) {
+            $link = FourthPlacePlayoutService::metadata($draw);
+            try { app(FourthPlacePlayoutService::class)->assertCurrent($draw); }
+            catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+                if ($exception->getStatusCode() !== 409) throw $exception;
+                return collect(range(13, 12 + count($link['registration_ids'])))->map(fn ($position) => $this->awaiting($position));
+            }
+            if ($link['format'] === 'round_robin') return app(FourthPlacePlayoutService::class)->roundRobinPlacements($draw);
+            $draw->loadMissing(['drawFixtures.registration1.players', 'drawFixtures.registration2.players', 'drawFixtures.fixtureResults']);
+            $rows = collect();
+            foreach ([13, 15] as $position) {
+                $fixture = $draw->drawFixtures->firstWhere('position', $position);
+                if ($fixture) {
+                    $fixture->winner_registration = app(\App\Services\IndividualMatchOutcomeService::class)->winner($fixture);
+                    $this->applyPair($rows, $fixture, $position);
+                }
+            }
+            return $rows->sortKeys()->values();
+        }
         if ($draw->isTwoStageRoundRobin()) {
             $draw->loadMissing(['groups.groupRegistrations.registration.players', 'drawFixtures.fixtureResults']);
             $standings = app(\App\Domain\Draws\Services\StandingsService::class)->forDraw($draw);

@@ -2,6 +2,19 @@
   "version": 1,
   "repairs": [
     {
+      "id": "RK-091",
+      "title": "Interpro fourth-place finishers have no play-out programme",
+      "scope": "Confirmed individual four-group Interpro draws with three or four active fourth-place finishers.",
+      "symptoms": "The top-twelve playoff programme is prepared, but fourth-place finishers have no further matches.",
+      "cause": "The protected A-D Interpro template intentionally feeds only the top three from each group. Adding groups or fixtures inside it invalidates the fixed topology.",
+      "fix": "Use FourthPlacePlayoutService review/create for a reciprocal same-event/category child: three fourths play three RR matches for 13-15; four play semifinals, final and bronze for 13-16. Lock entries before draw participation, validate canonical active paid identities and a fresh qualifying snapshot, and exclude only the validated source from sibling aliases. Preserve source results/bookings/publication; child creation is private and unscheduled. Protect linked structure and score writers. Validate final feeders and withhold child category prefills unless all twelve parent positions remain resolved and eligible. See docs/draw-knowledge/interpro-round-robin-feed-in.md.",
+      "verification": "The related qualification, progression, replacement and recovery bundle passed in isolated SQLite: 87 tests and 972 assertions. Independent authorization and quality review covered source ownership, withdrawal serialization, reciprocal participation, source evidence, feeder identity and lower-position aggregation. The final FourthPlacePlayoutTest passed 12 tests and 79 assertions, including private creation, source booking preservation, eligibility filtering and exact final feeders. Routes and Blade compilation passed. Browser preview checked the review and child navigation at phone width; live creation and release evidence remain separate.",
+      "limits": "Guide only. Never regenerate the live Interpro source, duplicate entries, bypass genuine sibling conflicts or manufacture ranking evidence. New bookings and publication are separate actions. No live creation, schedule save, publication, communications or deployment authority is granted by this record.",
+      "assistant_action": "guide_only",
+      "sources": ["app/Services/Draw/FourthPlacePlayoutService.php", "app/Services/Draw/DrawFinalPlacementService.php", "app/Services/Draw/DrawResultOrderService.php", "docs/draw-knowledge/interpro-round-robin-feed-in.md"],
+      "tests": ["tests/Feature/Draw/FourthPlacePlayoutTest.php"]
+    },
+    {
       "id": "RK-090",
       "title": "Adding challenges during a tournament returns a generic conflict",
       "scope": "Append-only individual Interpro challenge pairs and winner continuation after qualification, including an explicit opt-in for earlier group meetings.",
