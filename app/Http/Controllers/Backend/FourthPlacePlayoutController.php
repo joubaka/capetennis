@@ -12,7 +12,13 @@ final class FourthPlacePlayoutController extends Controller
 {
     public function review(Draw $draw, FourthPlacePlayoutService $service)
     {
-        return view('backend.draw.fourth-place-playout', ['draw' => $draw, 'review' => $service->review($draw)]);
+        try {
+            $review = $service->review($draw);
+        } catch (HttpExceptionInterface $exception) {
+            if (request()->expectsJson() || $exception->getStatusCode() !== 409) throw $exception;
+            return redirect()->route('backend.draw.roundrobin.show', $draw)->withErrors(['playout' => $exception->getMessage()]);
+        }
+        return view('backend.draw.fourth-place-playout', ['draw' => $draw, 'review' => $review]);
     }
 
     public function store(Request $request, Draw $draw, FourthPlacePlayoutService $service)

@@ -4,7 +4,7 @@ namespace Tests\Feature\Draw;
 
 use App\Domain\Draws\Services\RoundRobinGenerationService;
 use App\Models\{CategoryEvent, Draw, Event, Fixture, OrderOfPlay, Player, Registration, User, Venue};
-use App\Services\Draw\{AlternateReplacementService, DrawFinalPlacementService, DrawFormatResetService, DrawResultOrderService, FourthPlacePlayoutService, IndividualScoreRevision, InterproRoundRobinFormat, QualificationDrawService};
+use App\Services\Draw\{AlternateReplacementService, DrawFinalPlacementService, DrawFormatResetService, DrawResultOrderService, DrawWorkflow, FourthPlacePlayoutService, IndividualScoreRevision, InterproRoundRobinFormat, QualificationDrawService};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Bus, DB, Http, Mail, Notification, Queue};
 use Spatie\Permission\Models\Role;
@@ -298,5 +298,62 @@ class FourthPlacePlayoutTest extends TestCase
         $bronze->update(['registration1_id' => $semi->winner_registration]);
         $submit($bronze)->assertConflict();
         $this->assertSame(0, $bronze->fixtureResults()->count());
+    }
+
+    private function assertLegacyScoringInherited(int $count, bool $fullSets, int $maxSets = 1): void
+    {
+        $source = $this->programme($count);
+        if ($maxSets === 3) {
+            foreach ($source->drawFixtures()->where('stage', 'RR')->get() as $match) {
+                $secondSet = $match->fixtureResults()->firstOrFail()->replicate();
+                $secondSet->set_nr = 2;
+                $secondSet->save();
+            }
+        }
+        $source->settings()->update(['score_format' => null, 'playoff_score_format' => null, 'num_sets' => $maxSets, 'require_full_sets' => $fullSets]);
+        $originalSettings = $source->fresh('settings')->settings->only(['score_format', 'playoff_score_format', 'num_sets', 'require_full_sets', 'preset_key']);
+        $originalFixtures = DB::table('fixtures')->where('draw_id', $source->id)->orderBy('id')->get()->toJson();
+        $this->get(route('draw.fourth-place-playout.review', $source))->assertOk()->assertSee('Scoring: same rules as the qualifying draw, up to '.$maxSets.' '.($maxSets === 1 ? 'set' : 'sets').' per match.');
+        $child = $this->createChild($source->fresh());
+        $this->assertNull($child->settings->score_format);
+        $this->assertNull($child->settings->playoff_score_format);
+        $this->assertNull($child->settings->preset_key);
+        $this->assertSame($maxSets, (int) $child->settings->num_sets);
+        $this->assertSame($fullSets, $child->settings->requiresFullSets());
+        $this->assertSame($originalSettings, $source->fresh('settings')->settings->only(['score_format', 'playoff_score_format', 'num_sets', 'require_full_sets', 'preset_key']));
+        $this->assertSame($originalFixtures, DB::table('fixtures')->where('draw_id', $source->id)->orderBy('id')->get()->toJson());
+        $workflow = app(DrawWorkflow::class)->forDraw($child);
+        $this->assertTrue($workflow['steps']['setup']['complete']);
+        $this->assertSame('schedule', $workflow['next']);
+        $this->assertStringContainsString('Scoring inherited from the qualifying draw', $workflow['steps']['setup']['detail']);
+        $fixture = $child->drawFixtures()->whereNotNull('registration1_id')->whereNotNull('registration2_id')->firstOrFail();
+        $this->postJson(route('rr.fixture.saveScore', $fixture), ['sets' => $maxSets === 3 ? ['6-2', '6-2'] : ['6-2'],
+            'score_revision' => app(IndividualScoreRevision::class)->forFixture($fixture)])->assertOk();
+        $this->assertSame($maxSets === 3 ? 2 : 1, $fixture->fixtureResults()->count());
+    }
+
+    public function test_three_player_playout_inherits_blank_legacy_scoring_without_selecting_a_preset(): void
+    {
+        $this->assertLegacyScoringInherited(3, false);
+    }
+
+    public function test_four_player_playout_inherits_blank_legacy_scoring_without_selecting_a_preset(): void
+    {
+        $this->assertLegacyScoringInherited(4, true);
+    }
+
+    public function test_legacy_best_of_three_scoring_is_inherited_and_remains_scoreable(): void
+    {
+        $this->assertLegacyScoringInherited(3, true, 3);
+    }
+
+    public function test_unknown_nonblank_source_scoring_is_rejected_with_actionable_browser_feedback(): void
+    {
+        $source = $this->programme();
+        $source->settings()->update(['score_format' => 'unknown_preset']);
+        $this->getJson(route('draw.fourth-place-playout.review', $source))->assertConflict();
+        $this->get(route('draw.fourth-place-playout.review', $source))->assertRedirect(route('backend.draw.roundrobin.show', $source))
+            ->assertSessionHasErrors('playout');
+        $this->assertSame(1, Draw::count());
     }
 }

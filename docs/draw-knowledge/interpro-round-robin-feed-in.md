@@ -189,6 +189,12 @@ same child. Existing source results, bracket routes, bookings and publication
 are retained; the new draw starts private and unscheduled. Schedule and publish
 it separately using the normal draw and event schedule tools.
 
+The child inherits its source stage's scoring rules. A historical blank preset
+is retained with the effective set count and full-set rule; it is not replaced
+with a guessed named preset. The reviewed scoring snapshot belongs to the link,
+so inherited legacy child readiness does not relax ordinary draw setup checks.
+Unknown nonblank presets remain conflicts requiring review.
+
 The durable link tracks qualifying group evidence rather than later playoff
 results or schedule publication. Generic structural edits must preserve that
 link, while normal source playoff scoring continues. A completed lower draw

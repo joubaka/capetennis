@@ -10,7 +10,11 @@
     <p>{{ $review['players']->count() }} active fourth-place finishers. {{ $review['format'] === 'round_robin' ? 'One round robin: everyone plays each other once.' : 'Two semifinals, a final and a third-place playoff.' }}</p>
     <ul>@foreach($review['players'] as $player)<li>Group {{ $player['group'] }}: {{ $player['name'] }}</li>@endforeach</ul>
     <p>Positions 13–{{ 12 + $review['players']->count() }} · {{ $review['match_count'] }} new matches.</p>
-    <p>Scoring: {{ \App\Domain\Draws\Services\TennisScoreFormat::get($review['score_format'])['label'] ?? $review['score_format'] }}.</p>
+    @if($review['score_format'] === null)
+      <p>Scoring: same rules as the qualifying draw, up to {{ $review['scoring']['num_sets'] }} {{ $review['scoring']['num_sets'] === 1 ? 'set' : 'sets' }} per match.</p>
+    @else
+      <p>Scoring: {{ \App\Domain\Draws\Services\TennisScoreFormat::get($review['score_format'])['label'] ?? $review['score_format'] }}.</p>
+    @endif
     <p>The existing draw, results and bookings are retained. The play-out starts private and unscheduled; publishing remains a separate action.</p>
     @if($review['child'])
       <a class="btn btn-primary" href="{{ route('backend.draw.roundrobin.show', $review['child']) }}">Open saved play-out</a>

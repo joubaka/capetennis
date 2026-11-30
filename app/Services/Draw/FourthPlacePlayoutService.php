@@ -76,13 +76,19 @@ final class FourthPlacePlayoutService
             && app(GroupAssignmentService::class)->eligible($source)->whereIn('registration_id', $ids)->distinct()->count('registration_id') === $ids->count(),
             409, 'A fourth-place entry changed or was withdrawn. Review the qualifying entries.');
         $format = $players->count() === 3 ? 'round_robin' : 'playoffs';
-        $score = $source->settings->scoreFormatForStage($format === 'round_robin' ? 'RR' : 'MAIN');
-        abort_unless(in_array($score, TennisScoreFormat::keys(), true), 409, 'Review the source scoring format first.');
+        $stage = $format === 'round_robin' ? 'RR' : 'MAIN';
+        $score = $source->settings->scoreFormatForStage($stage);
+        // Historical scoring is represented by a blank preset plus its effective
+        // maximum set count. Preserve those rules instead of inventing a preset.
+        $score = $score === '' ? null : $score;
+        abort_unless($score === null || in_array($score, TennisScoreFormat::keys(), true), 409, 'Review the source scoring format first.');
+        $scoring = ['score_format' => $score, 'num_sets' => $source->settings->numSetsForStage($stage),
+            'require_full_sets' => $source->settings->requiresFullSets()];
         $link = self::metadata($source);
         $child = $link ? $this->ownedChild($source, $link) : null;
-        return ['source' => $source, 'players' => $players, 'format' => $format, 'score_format' => $score,
+        return ['source' => $source, 'players' => $players, 'format' => $format, 'score_format' => $score, 'scoring' => $scoring,
             'match_count' => $players->count() === 3 ? 3 : 4, 'child' => $child,
-            'revision' => hash('sha256', $this->qualifierRevision($source).':'.$format.':'.$score)];
+            'revision' => hash('sha256', json_encode([$this->qualifierRevision($source), $format, $scoring], JSON_THROW_ON_ERROR))];
     }
 
     /** Only qualifying evidence is durable; later playoffs, schedules and publication may change normally. */
@@ -133,8 +139,8 @@ final class FourthPlacePlayoutService
                 409, 'A fourth-place player is already assigned to a different draw.');
             $settings = ['workflow' => $review['format'], 'preset_key' => null,
                 'draw_format_id' => $source->settings->draw_format_id, 'score_format' => $review['score_format'],
-                'playoff_score_format' => $review['score_format'], 'num_sets' => TennisScoreFormat::maxSets($review['score_format']),
-                'require_full_sets' => $source->settings->requiresFullSets(), 'boxes' => $review['format'] === 'round_robin' ? 1 : 0,
+                'playoff_score_format' => $review['score_format'], 'num_sets' => $review['scoring']['num_sets'],
+                'require_full_sets' => $review['scoring']['require_full_sets'], 'boxes' => $review['format'] === 'round_robin' ? 1 : 0,
                 'playoff_config' => []];
             $child->settings()->create($settings);
             $child->registrations()->sync($ids);
@@ -153,7 +159,8 @@ final class FourthPlacePlayoutService
                 }
             }
             $link = ['version' => 1, 'source_draw_id' => (int) $source->id, 'playout_draw_id' => (int) $child->id,
-                'registration_ids' => $ids, 'source_revision' => $this->qualifierRevision($source), 'format' => $review['format'], 'position_offset' => 12];
+                'registration_ids' => $ids, 'source_revision' => $this->qualifierRevision($source), 'format' => $review['format'], 'position_offset' => 12,
+                'scoring' => $review['scoring']];
             foreach ([$source, $child] as $draw) {
                 $config = $draw->fresh('settings')->settings->playoff_config ?? [];
                 $draw->settings()->update(['playoff_config' => $config + [self::KEY => $link]]);
@@ -192,6 +199,12 @@ final class FourthPlacePlayoutService
         $expected = $link['registration_ids']; sort($expected);
         abort_unless($actual === $expected, 409, 'The fourth-place play-out participants changed.');
         abort_unless($child->settings?->workflow === $link['format'], 409, 'The fourth-place play-out format changed.');
+        if (isset($link['scoring'])) {
+            $scoring = ['score_format' => $child->settings->scoreFormatForStage($link['format'] === 'round_robin' ? 'RR' : 'MAIN'),
+                'num_sets' => $child->settings->numSetsForStage($link['format'] === 'round_robin' ? 'RR' : 'MAIN'),
+                'require_full_sets' => $child->settings->requiresFullSets()];
+            abort_unless($scoring === $link['scoring'], 409, 'The inherited play-out scoring rules changed.');
+        }
         $fixtures = $child->drawFixtures()->orderBy('match_nr')->get();
         if ($link['format'] === 'round_robin') {
             $groups = $child->groups()->with('groupRegistrations')->get();
