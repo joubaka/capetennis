@@ -2,6 +2,19 @@
   "version": 1,
   "repairs": [
     {
+      "id": "RK-089",
+      "title": "Linked qualification rejects a winner with historical registration aliases",
+      "scope": "Reviewed single-match qualification feeding one reserved main-draw place; no general duplicate-player exemption.",
+      "symptoms": "Both reviews identify an eligible decisive winner, but confirmation reports that the qualifier is already assigned to another draw.",
+      "cause": "Competing-draw lookup expanded aliases of the qualification source participants before removing their current registration IDs, leaving historical aliases as false competing assignments.",
+      "fix": "Exclude the exact validated linked source draw before expanding player aliases. Retain rejection of a genuine separate sibling draw containing either the same registration or another alias. Keep canonical qualification review, locks, eligibility, stale-state, source-result protection and audit checks. Show safe HTTP 409 reasons on the browser review while retaining JSON status and authorization behavior. See docs/draw-knowledge/linked-qualification.md.",
+      "verification": "The complete QualificationDrawTest passed in isolated SQLite: 18 tests and 137 assertions. New coverage verifies historical-alias success through both entry points, idempotency, unchanged entries/player links/source roster, and rejection of genuine same-registration and alias sibling assignments. Independent authorization review found no material issue. Live progression and release evidence remain separate.",
+      "limits": "Guide only. Never delete historical registrations, detach source participation, bypass eligibility or disable duplicate-player checks to force a transfer. No live progression, publication, data correction or deployment authority is granted by this record.",
+      "assistant_action": "guide_only",
+      "sources": ["app/Services/Draw/QualificationDrawService.php", "app/Services/Draw/GroupAssignmentService.php", "app/Http/Controllers/Backend/QualificationDrawController.php", "docs/draw-knowledge/linked-qualification.md"],
+      "tests": ["tests/Feature/Draw/QualificationDrawTest.php"]
+    },
+    {
       "id": "RK-088",
       "title": "Withdrawal leaves a partially scored match unresolved or queued",
       "scope": "Automatic individual Trials/Interpro withdrawal outcomes and venue scoring completion; separate from explicit round-robin group voiding.",

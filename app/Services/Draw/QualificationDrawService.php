@@ -184,7 +184,9 @@ final class QualificationDrawService
             abort_if(app(GroupAssignmentService::class)->hasRepeatedPlayers($all), 409, 'A player identity appears more than once. Review the programme.');
             abort_unless(app(GroupAssignmentService::class)->eligible($main)->whereIn('registration_id', $all)->distinct()->count('registration_id') === 7,
                 409, 'An entry changed or was withdrawn. Review the programme before confirming qualification.');
-            $otherIds = app(GroupAssignmentService::class)->assignedElsewhere($main)->diff($link['qualifiers']);
+            // The validated qualification source is intentional participation.
+            // Exclude that draw before expanding aliases, retaining conflicts from every other sibling.
+            $otherIds = app(GroupAssignmentService::class)->assignedElsewhere($main, exceptDrawId: (int) $source->id);
             $aliases = DB::table('player_registrations')->whereIn('registration_id', $otherIds)->pluck('player_id');
             abort_if(DB::table('player_registrations')->where('registration_id', $winner)->whereIn('player_id', $aliases)->exists(), 409, 'The qualifier is already assigned to another draw.');
             $group = $main->groups()->findOrFail($link['target_group_id']);

@@ -22,6 +22,15 @@ is added through `QualificationDrawService`, preserving the source participation
 and the main matches' saved times and courts. Confirmation fixes the source
 result to protect downstream identities. Navigation never confirms a winner.
 All main-draw score entry remains closed until qualification is confirmed.
+During confirmation, exclude the exact validated qualification source draw
+before expanding registration aliases for competing-draw checks. Subtracting
+only the two current qualifier registration IDs afterward leaves historical
+registrations of the same players falsely classified as another assignment.
+Any genuinely separate sibling draw, including one using the same registration
+or a historical player alias, must still block confirmation. Preserve source
+participation, player links, entries, fixture identities and saved bookings.
+Browser confirmation conflicts return their safe explanation on the review
+page; JSON requests retain HTTP 409. Authorization failures remain unchanged.
 Use the shared event scheduler; the legacy scheduling engine rejects this
 linked format rather than omitting its cross-draw dependencies.
 

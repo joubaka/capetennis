@@ -129,6 +129,72 @@ class QualificationDrawTest extends TestCase
         if (getenv('QUALIFICATION_QA_EXPORT')) file_put_contents(storage_path('app/qualification-confirmed.html'), $page->getContent());
     }
 
+    public function test_historical_registration_aliases_do_not_block_the_valid_linked_source_winner(): void
+    {
+        [$source, $main] = $this->programme();
+        $fixture = $this->score($source);
+        $winner = Registration::findOrFail($fixture->registration1_id);
+        $historical = Registration::factory()->create();
+        $historical->players()->attach($winner->players()->sole());
+        $sourceRoster = $source->registrations()->reorder()->pluck('registrations.id')->sort()->values()->all();
+        $playerLinks = DB::table('player_registrations')->orderBy('registration_id')->orderBy('player_id')->get()->all();
+        $entries = DB::table('category_event_registrations')->orderBy('id')->get()->all();
+        $service = app(QualificationDrawService::class);
+        $review = $service->review($main);
+
+        $this->post(route('draw.qualification.confirm', $main), ['revision' => $review['revision'], 'confirm_qualification' => 1])
+            ->assertSessionHasNoErrors()->assertRedirect(route('backend.draw.roundrobin.show', $main));
+        $this->post(route('draw.qualification.confirm', $source), ['revision' => $review['revision'], 'confirm_qualification' => 1])
+            ->assertRedirect(route('backend.draw.roundrobin.show', $main));
+
+        $link = QualificationDrawService::metadata($main->fresh());
+        $this->assertSame('confirmed', $link['state']);
+        $this->assertSame((int) $winner->id, $link['winner_registration_id']);
+        $this->assertSame($sourceRoster, $source->registrations()->reorder()->pluck('registrations.id')->sort()->values()->all());
+        $this->assertSame(2, $main->drawFixtures()->whereIn('id', $link['pending_fixture_ids'])->where('registration2_id', $winner->id)->count());
+        $this->assertFalse($main->registrations()->whereKey($historical->id)->exists());
+        $this->assertEquals($playerLinks, DB::table('player_registrations')->orderBy('registration_id')->orderBy('player_id')->get()->all());
+        $this->assertEquals($entries, DB::table('category_event_registrations')->orderBy('id')->get()->all());
+        $this->assertSame(2, DB::table('draw_audit_logs')->where('action', 'qualification_confirmed')->count());
+    }
+
+    public function test_a_real_sibling_draw_with_the_same_qualifier_registration_still_blocks_confirmation(): void
+    {
+        $this->assertSiblingQualifierConflict(false);
+    }
+
+    public function test_a_real_sibling_draw_with_a_historical_player_alias_still_blocks_confirmation(): void
+    {
+        $this->assertSiblingQualifierConflict(true);
+    }
+
+    private function assertSiblingQualifierConflict(bool $historicalAlias): void
+    {
+        [$source, $main] = $this->programme();
+        $fixture = $this->score($source);
+        $winner = Registration::findOrFail($fixture->registration1_id);
+        $registration = $winner;
+        if ($historicalAlias) {
+            $registration = Registration::factory()->create();
+            $registration->players()->attach($winner->players()->sole());
+        }
+        $sibling = Draw::factory()->create(['event_id' => $main->event_id, 'category_event_id' => $main->category_event_id]);
+        $sibling->registrations()->attach($registration);
+        $service = app(QualificationDrawService::class);
+        $review = $service->review($main);
+        $data = ['revision' => $review['revision'], 'confirm_qualification' => 1];
+        $this->post(route('draw.qualification.confirm', $main), $data)
+            ->assertRedirect(route('draw.qualification.review', $main))->assertSessionHasErrors('qualification');
+        $this->get(route('draw.qualification.review', $main))->assertOk()->assertSee('The qualifier is already assigned to another draw.');
+        $this->postJson(route('draw.qualification.confirm', $main), $data)->assertConflict()
+            ->assertJsonPath('message', 'The qualifier is already assigned to another draw.');
+        $this->assertSame('pending', QualificationDrawService::metadata($main->fresh())['state']);
+        $this->assertFalse($main->registrations()->whereKey($winner->id)->exists());
+        $this->assertTrue($source->registrations()->whereKey($winner->id)->exists());
+        $this->assertTrue($sibling->registrations()->whereKey($registration->id)->exists());
+        $this->assertSame(0, DB::table('draw_audit_logs')->where('action', 'qualification_confirmed')->count());
+    }
+
     public function test_pending_scores_are_rejected_and_confirmed_source_scores_are_frozen(): void
     {
         [$source, $main] = $this->programme();

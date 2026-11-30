@@ -64,9 +64,10 @@ final class GroupAssignmentService
     }
 
     /** Competition identities already selected by another draw in the same scope. */
-    public function assignedElsewhere(Draw $draw, bool $lock = false): \Illuminate\Support\Collection
+    public function assignedElsewhere(Draw $draw, bool $lock = false, ?int $exceptDrawId = null): \Illuminate\Support\Collection
     {
         $siblings = Draw::query()->where('event_id', $draw->event_id)->whereKeyNot($draw->id)
+            ->when($exceptDrawId !== null, fn ($query) => $query->whereKeyNot($exceptDrawId))
             ->when($draw->category_event_id, fn ($query) => $query->where(fn ($scope) => $scope
                 ->where('category_event_id', $draw->category_event_id)->orWhereNull('category_event_id')))
             ->select('id');

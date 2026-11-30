@@ -37,7 +37,14 @@ final class QualificationDrawController extends Controller
     public function confirm(Request $request, Draw $draw, QualificationDrawService $service)
     {
         $data = $request->validate(['revision' => 'required|string|size:64', 'confirm_qualification' => 'required|accepted']);
-        $main = $service->confirm($draw, $data['revision']);
+        try {
+            $main = $service->confirm($draw, $data['revision']);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            if ($exception->getStatusCode() !== 409) throw $exception;
+            if ($request->expectsJson()) return response()->json(['message' => $exception->getMessage()], 409);
+            return redirect()->route('draw.qualification.review', $draw)
+                ->withErrors(['qualification' => $exception->getMessage()]);
+        }
         return redirect()->route('backend.draw.roundrobin.show', $main)->with('success', 'Qualification confirmed. The winner now occupies the reserved main-draw place.');
     }
 }
