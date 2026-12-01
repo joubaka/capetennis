@@ -47,6 +47,9 @@ class AppServiceProvider extends ServiceProvider
    */
   public function register()
   {
+    $this->app->afterResolving(\Illuminate\Contracts\Http\Kernel::class, function ($kernel) {
+      $kernel->prependToMiddlewarePriority(\App\Http\Middleware\PrivateDrawPlayerOverview::class);
+    });
     require_once base_path('packages/assistant-foundation/autoload.php');
     $this->app->scoped(\App\Services\Performance\PendingBankRefundCount::class);
     $this->app->scoped(\App\Services\Draw\CtrCertificationStatus::class);

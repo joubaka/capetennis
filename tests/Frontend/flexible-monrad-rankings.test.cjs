@@ -33,6 +33,7 @@ test('CTR ranking view independently rejects an actor without the CTR capability
 });
 test('rendering labels the exact pool and suggested scores, uses text nodes, and does not mutate draft', () => {
   const {c} = harness(); c.config.placement.players[39].rating_label = 'Suggested CTR';
+  Object.assign(c.config.placement, {using_saved_update: true, snapshot_as_of: '2026-11-30'});
   c.config.placement.players[39].rating_explanation = 'Limited evidence';
   c.state.players[39].name = '<script>unsafe name</script>';
   const nodes = {};
@@ -43,6 +44,7 @@ test('rendering labels the exact pool and suggested scores, uses text nodes, and
   assert.match(nodes['fm-rankings-body'].children[0].children[2].textContent, /39.0 · Suggested CTR/);
   assert.equal(nodes['fm-rankings-body'].children[0].children[1].textContent, '<script>unsafe name</script>');
   assert.equal(nodes['fm-rankings-body'].children[0].children[2].title, 'Limited evidence');
+  assert.match(nodes['fm-rankings-note'].textContent, /latest valid saved CTR as of 2026-11-30; update pending/);
   assert.equal(JSON.stringify(c.draft), before);
   c.config.placement.players[0].nomination_position = 17;
   nodes['fm-rankings-view'].value = 'nomination'; vm.runInContext('renderPlacementRankings()', c);

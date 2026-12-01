@@ -8,6 +8,19 @@ use App\Services\Performance\{BallRatingContext, PlayerAbilitySnapshotStore, Sug
 /** Private placement suggestions only; saving and generating use the existing draw services. */
 class FlexibleMonradPlacement
 {
+    public static function snapshotIssue(?string $reason): ?string
+    {
+        return match ($reason) {
+            null, '' => null,
+            'Ability update pending. A saved snapshot is not yet available.' => 'missing_snapshot',
+            'Ability update pending: the saved calculation uses an earlier policy.' => 'policy_changed',
+            'Ability update pending: the saved snapshot is unreadable.' => 'unreadable_snapshot',
+            'Saved ability estimates are withheld because their source publication or context changed.' => 'publication_changed',
+            'Player ratings are temporarily unavailable. Please try again later or contact Cape Tennis.' => 'read_budget',
+            default => 'unavailable',
+        };
+    }
+
     public function forDraw(Draw $draw, iterable $players): array
     {
         $ids = collect($players)->where('eligible', true)->where('withdrawn', false)->pluck('id');
@@ -24,11 +37,13 @@ class FlexibleMonradPlacement
         $canUseCtr = auth()->user()?->hasRole('super-user') ?? false;
         $snapshot = $canUseCtr ? app(PlayerAbilitySnapshotStore::class)->current() : [];
         $status = !$canUseCtr ? 'restricted' : ($pool === null ? 'pool_unknown'
-            : (!empty($snapshot['reason']) ? 'snapshot_unavailable' : (!empty($snapshot['snapshot_stale']) ? 'snapshot_stale' : 'ready')));
+            : (!empty($snapshot['reason']) ? 'snapshot_unavailable' : (!empty($snapshot['snapshot_stale']) ? 'saved_previous' : 'ready')));
         $rows = $registrations->map(function ($registration) use ($nominationRanks, $nominationPositions, $snapshot, $pool, $status) {
             $player = $registration->players->count() === 1 ? $registration->players->first() : null;
             $rating = $player && $pool !== null ? ($snapshot['ball_ratings'][$pool]['ratings'][$player->id] ?? []) : [];
-            $valid = empty($snapshot['reason']) && empty($snapshot['snapshot_stale'])
+            // current() already validates policy and publication. A previous-day
+            // saved calculation remains usable here, matching normal CTR badges.
+            $valid = empty($snapshot['reason'])
                 && is_numeric($rating['score'] ?? null) && is_finite((float) $rating['score'])
                 && $rating['score'] >= 0 && $rating['score'] <= 100 && ($rating['comparable'] ?? false) === true
                 && !empty($rating['component']) && empty($rating['snapshot_stale']);
@@ -36,7 +51,7 @@ class FlexibleMonradPlacement
                 'nomination' => $player ? $nominationRanks->get($player->id) : null,
                 'nomination_position' => $player && $nominationPositions->get($player->id) !== null ? (int) $nominationPositions->get($player->id) : null,
                 'score' => $valid ? (float) $rating['score'] : null,
-                'ctr_unavailable_reason' => $valid ? null : ($status !== 'ready' ? $status : (empty($rating) ? 'no_rating' : 'not_comparable')),
+                'ctr_unavailable_reason' => $valid ? null : (!in_array($status, ['ready', 'saved_previous'], true) ? $status : (empty($rating) ? 'no_rating' : 'not_comparable')),
                 'rating_label' => $valid ? (SuggestedCtrPresentation::isSuggested($rating) ? 'Suggested CTR' : 'CTR') : null,
                 'rating_explanation' => $valid && SuggestedCtrPresentation::isSuggested($rating) ? SuggestedCtrPresentation::EXPLANATION : null,
                 'component' => $valid ? (string) $rating['component'] : null];
@@ -46,6 +61,10 @@ class FlexibleMonradPlacement
             $status = 'different_components';
             $rows = $rows->map(fn ($row) => array_replace($row, ['score' => null, 'rating_label' => null, 'rating_explanation' => null, 'ctr_unavailable_reason' => 'different_components']));
         }
-        return ['pool' => $pool, 'canUseCtr' => $canUseCtr, 'ctr_status' => $status, 'players' => $rows->all()];
+        return ['pool' => $pool, 'canUseCtr' => $canUseCtr, 'ctr_status' => $status,
+            'snapshot_issue' => $canUseCtr ? self::snapshotIssue($snapshot['reason'] ?? null) : null,
+            'snapshot_as_of' => $canUseCtr ? ($snapshot['snapshot_as_of'] ?? null) : null,
+            'using_saved_update' => $canUseCtr && empty($snapshot['reason']) && !empty($snapshot['snapshot_stale']),
+            'players' => $rows->all()];
     }
 }

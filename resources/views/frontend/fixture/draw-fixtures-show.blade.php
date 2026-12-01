@@ -3,6 +3,7 @@
 @section('title', ($draw->drawName ?? 'Tournament') . ' matches')
 
 @section('content')
+@if(auth()->check() && $draw->published && !($liveResultsFragment ?? false))@include('frontend.draw.partials.player-overview-dialog')@endif
 @if($draw->published)
   @include('frontend.fixtures.partials.live-results-status')
 @endif

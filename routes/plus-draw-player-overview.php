@@ -5,6 +5,6 @@ use App\Http\Middleware\PrivateDrawPlayerOverview;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware([PrivateDrawPlayerOverview::class, 'auth', 'throttle:60,1'])->group(function () {
-    Route::get('roundrobin/{draw}/player-overview/context', [PublishedDrawPlayerOverviewController::class, 'context'])->name('public.draw.player-overview.context');
-    Route::get('roundrobin/{draw}/player-overview/{player}', [PublishedDrawPlayerOverviewController::class, 'show'])->whereNumber('player')->name('public.draw.player-overview');
+    Route::get('roundrobin/{draw}/player-overview/context', [PublishedDrawPlayerOverviewController::class, 'context'])->whereNumber('draw')->name('public.draw.player-overview.context');
+    Route::get('roundrobin/{draw}/player-overview/{player}', [PublishedDrawPlayerOverviewController::class, 'show'])->whereNumber(['draw', 'player'])->name('public.draw.player-overview');
 });

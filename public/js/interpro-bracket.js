@@ -10,6 +10,7 @@
   };
   const playerIdentity = (player, className) => {
     const label = create('span', className, player.name);
+    if (Number(player.id) > 0) label.dataset.publicDrawRegistration = String(Number(player.id));
     if (player.lucky_loser) {
       const name = player.name.replace(/(\s*\(LL\))+$/, '');
       label.replaceChildren(create('span', 'fm-player-name-text', name), create('span', 'fm-player-ll', ' (LL)'));

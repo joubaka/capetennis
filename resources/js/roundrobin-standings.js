@@ -35,7 +35,7 @@
     rows.forEach(function (row, index) {
       var played = row.played == null ? number(row.wins) + number(row.losses) + number(row.draws) : number(row.played);
       var values = [escape(row.display_position == null ? index + 1 : row.display_position),
-        escape(row.player) + (row.group_winner ? ' <span class="badge bg-success">Group winner</span>' : ''), played,
+        '<span data-public-draw-registration="' + number(row.reg_id ?? row.registration_id) + '">' + escape(row.player) + '</span>' + (row.group_winner ? ' <span class="badge bg-success">Group winner</span>' : ''), played,
         number(row.wins), number(row.draws), number(row.losses), row.remaining == null ? '—' : number(row.remaining),
         number(row.points), number(row.sets_won) + '–' + number(row.sets_lost), percent(row.sets_won, row.sets_lost),
         number(row.games_won) + '–' + number(row.games_lost), percent(row.games_won, row.games_lost), escape(row.tiebreak || '—')];
@@ -48,7 +48,7 @@
     rows.forEach(function (row) {
       var matches = row.match_details || [];
       if (!matches.length) return;
-      html += '<details class="rr-player-match"><summary><strong>' + escape(row.player) + '</strong><span class="rr-match-counts">' + number(row.played) + ' played, ' + number(row.remaining) + ' remaining</span></summary><ul class="list-unstyled mb-0">';
+      html += '<details class="rr-player-match"><summary><strong data-public-draw-registration="' + number(row.reg_id ?? row.registration_id) + '">' + escape(row.player) + '</strong><span class="rr-match-counts">' + number(row.played) + ' played, ' + number(row.remaining) + ' remaining</span></summary><ul class="list-unstyled mb-0">';
       matches.forEach(function (match) {
         var labels = {won: 'Won', lost: 'Lost', drawn: 'Draw', incomplete: 'Incomplete match', pending: 'Still to play'};
         html += '<li class="border-top py-2" style="overflow-wrap:anywhere"><span>' + escape(labels[match.status] || 'Still to play') + ' vs <strong>' + escape(match.opponent) + '</strong></span>';

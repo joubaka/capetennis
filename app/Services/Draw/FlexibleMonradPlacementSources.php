@@ -26,7 +26,7 @@ class FlexibleMonradPlacementSources
             $seed = $seeds[(int) $id] ?? null;
             $basis = $source['basis'];
             if ($source['path'] !== $paths[(int) $id] || ($source['seed'] ?? null) !== $seed) $basis = 'manual';
-            if (!$canUseCtr && in_array($basis, ['ctr', 'ctr_unavailable'], true) && ($saved[$id] ?? null) !== $source) {
+            if (!$canUseCtr && in_array($basis, ['ctr', 'ctr_unavailable'], true) && ($saved[$id] ?? null) != $source) {
                 throw ValidationException::withMessages(['draft' => 'Only Super Users can assign CTR placement labels.']);
             }
             $normalized[(int) $id] = ['basis' => $basis, 'path' => $paths[(int) $id], 'seed' => $seed];

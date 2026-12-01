@@ -9,7 +9,13 @@ class PrivateDrawPlayerOverview
 {
     public function handle(Request $request, Closure $next)
     {
-        $response = $next($request);
+        try {
+            $response = $next($request);
+        } catch (\Throwable $error) {
+            $handler = app(\Illuminate\Contracts\Debug\ExceptionHandler::class);
+            $handler->report($error);
+            $response = $handler->render($request, $error);
+        }
         $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
         $response->headers->set('Vary', 'Cookie, Authorization');
         return $response;

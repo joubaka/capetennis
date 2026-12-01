@@ -16,6 +16,43 @@ class FlexibleMonradTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_placement_sources_save_privately_and_manual_changes_cannot_retain_automatic_attribution(): void
+    {
+        [$draw, $draft, $registrations] = $this->setupDraw();
+        foreach ($draft['slots'] as $path => $slot) {
+            $seed = array_search($slot['id'], $registrations->pluck('id')->all(), true) + 1;
+            $draft['seeds'][$slot['id']] = $seed;
+            $draft['placement_sources'][$slot['id']] = ['basis' => 'nomination', 'path' => $path, 'seed' => $seed];
+        }
+        $service = app(FlexibleMonradService::class);
+        $record = $service->save($draw, $draft, 0);
+        $this->assertSame($draft['placement_sources'], $record->draft['placement_sources']);
+        $first = $registrations[0]->id;
+        $second = $registrations[1]->id;
+        $draft['seeds'][$first] = 2;
+        $draft['seeds'][$second] = 1;
+        $saved = $service->save($draw, $draft, 1)->draft;
+        $this->assertSame('manual', $saved['placement_sources'][$first]['basis']);
+        $this->assertSame('manual', $saved['placement_sources'][$second]['basis']);
+        $draft = $saved;
+        $draft['placement_sources'][$first]['basis'] = 'ctr';
+        $this->putJson(route('flexible-monrad.save', $draw), ['revision' => 2, 'draft' => $draft])->assertUnprocessable();
+        $foreign = Registration::factory()->create();
+        $foreignDraft = $saved;
+        $foreignDraft['placement_sources'][$foreign->id] = ['basis' => 'nomination', 'path' => 'aa', 'seed' => 1];
+        $this->putJson(route('flexible-monrad.save', $draw), ['revision' => 2, 'draft' => $foreignDraft])->assertUnprocessable();
+        Role::firstOrCreate(['name' => 'super-user', 'guard_name' => 'web']);
+        auth()->user()->assignRole('super-user');
+        $record = $service->save($draw, $draft, 2);
+        $this->assertSame('ctr', $record->draft['placement_sources'][$first]['basis']);
+        $service->generate($draw, 3);
+        $service->publish($draw, 4, true);
+        $this->getJson(route('public.flexible-monrad.live', $draw))->assertOk()->assertJsonMissingPath('state.draft.placement_sources');
+        auth()->logout();
+        $this->getJson(route('public.flexible-monrad.live', $draw))->assertOk()->assertJsonMissingPath('state.draft.placement_sources');
+        $this->assertSame('ctr', $service->state($draw->fresh())['draft']['placement_sources'][$first]['basis']);
+    }
+
     public function test_automatic_placement_projection_scopes_nominations_and_ctr_to_the_draw_and_role(): void
     {
         [$draw, , $registrations] = $this->setupDraw();
@@ -38,11 +75,14 @@ class FlexibleMonradTest extends TestCase
         unset($snapshot['ball_ratings']['orange']['ratings'][$players[3]->id]);
         $disconnected = $snapshot;
         $disconnected['ball_ratings']['orange']['ratings'][$players[1]->id]['component'] = 'other';
-        $store->shouldReceive('current')->times(3)->andReturn($snapshot, $snapshot + ['snapshot_stale' => true], $disconnected);
+        $store->shouldReceive('current')->times(4)->andReturn($snapshot,
+            $snapshot + ['snapshot_stale' => true, 'snapshot_as_of' => now()->subDay()->toDateString()],
+            $snapshot + ['reason' => 'Saved ability estimates are withheld because their source publication or context changed.', 'snapshot_stale' => true], $disconnected);
         $service = app(\App\Services\Draw\FlexibleMonradPlacement::class);
         $state = app(FlexibleMonradService::class)->state($draw);
         $ordinary = $service->forDraw($draw, $state['players']);
         $this->assertFalse($ordinary['canUseCtr']);
+        $this->assertNull($ordinary['snapshot_issue']);
         $this->assertSame([null, null, null, null], array_column($ordinary['players'], 'score'));
         $this->assertSame([null, null, null, null], array_column($ordinary['players'], 'rating_label'));
         Role::firstOrCreate(['name' => 'super-user', 'guard_name' => 'web']);
@@ -57,8 +97,17 @@ class FlexibleMonradTest extends TestCase
         $this->assertSame(\App\Services\Performance\SuggestedCtrPresentation::EXPLANATION, $rows[$registrations[0]->id]['rating_explanation']);
         $this->assertNull($rows[$registrations[3]->id]['score'], 'Never borrow the standard-pool score.');
         $this->assertSame('orange', $projection['pool']);
+        $this->assertSame('ready', $projection['ctr_status']);
+        $previousDay = $service->forDraw($draw, $state['players']);
+        $this->assertSame('saved_previous', $previousDay['ctr_status']);
+        $this->assertTrue($previousDay['using_saved_update']);
+        $this->assertSame(now()->subDay()->toDateString(), $previousDay['snapshot_as_of']);
+        $this->assertSame(20.0, collect($previousDay['players'])->keyBy('id')[$registrations[0]->id]['score']);
         foreach (range(1, 2) as $attempt) {
-            $unavailable = $service->forDraw($draw, $state['players'])['players'];
+            $unavailableProjection = $service->forDraw($draw, $state['players']);
+            $this->assertSame($attempt === 1 ? 'snapshot_unavailable' : 'different_components', $unavailableProjection['ctr_status']);
+            $this->assertSame($attempt === 1 ? 'publication_changed' : null, $unavailableProjection['snapshot_issue']);
+            $unavailable = $unavailableProjection['players'];
             $this->assertSame([null, null, null, null], array_column($unavailable, 'score'));
             $this->assertSame([null, null, null, null], array_column($unavailable, 'rating_label'));
         }

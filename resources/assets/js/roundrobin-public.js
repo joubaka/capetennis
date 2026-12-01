@@ -164,14 +164,14 @@
           <thead>
             <tr>
               <th scope="col" aria-label="Player"></th>
-              ${players.map(p => `<th scope="col" class="text-center" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}${window.CTPlayerRatings?.marker({registrationId:p.id}) || ''}</th>`).join('')}
+              ${players.map(p => `<th scope="col" class="text-center" title="${escapeHtml(p.name)}"><span data-public-draw-registration="${Number(p.id) || 0}">${escapeHtml(p.name)}</span>${window.CTPlayerRatings?.marker({registrationId:p.id}) || ''}</th>`).join('')}
             </tr>
           </thead>
           <tbody>
       `;
 
       players.forEach(rowP => {
-        html += `<tr><th scope="row" class="small" title="${escapeHtml(rowP.name)}">${escapeHtml(rowP.name)}${window.CTPlayerRatings?.marker({registrationId:rowP.id}) || ''}</th>`;
+        html += `<tr><th scope="row" class="small" title="${escapeHtml(rowP.name)}"><span data-public-draw-registration="${Number(rowP.id) || 0}">${escapeHtml(rowP.name)}</span>${window.CTPlayerRatings?.marker({registrationId:rowP.id}) || ''}</th>`;
 
         players.forEach(colP => {
           if (rowP.id === colP.id) {
@@ -227,7 +227,7 @@
           : (fx.time ? formatDayTimeVenue(fx) : 'Awaiting schedule'));
 
         html += `<div class="rr-mobile-match" role="group" aria-label="${escapeHtml(home)} versus ${escapeHtml(away)}">
-          <span class="rr-mobile-players"><span class="${homeClass}">${escapeHtml(home)}${window.CTPlayerRatings?.marker({registrationId:fx.r1_id}) || ''}${outcomeLabel(homeClass)}</span><span class="rr-mobile-versus">vs</span><span class="${awayClass}">${escapeHtml(away)}${window.CTPlayerRatings?.marker({registrationId:fx.r2_id}) || ''}${outcomeLabel(awayClass)}</span></span>
+          <span class="rr-mobile-players"><span class="${homeClass}"><span data-public-draw-registration="${Number(fx.r1_id) || 0}">${escapeHtml(home)}</span>${window.CTPlayerRatings?.marker({registrationId:fx.r1_id}) || ''}${outcomeLabel(homeClass)}</span><span class="rr-mobile-versus">vs</span><span class="${awayClass}"><span data-public-draw-registration="${Number(fx.r2_id) || 0}">${escapeHtml(away)}</span>${window.CTPlayerRatings?.marker({registrationId:fx.r2_id}) || ''}${outcomeLabel(awayClass)}</span></span>
           <span class="rr-mobile-status">${escapeHtml(status)}</span>
         </div>`;
       });
@@ -277,8 +277,8 @@
       html += `
         <tr>
           <td data-label="Match" class="text-center fw-semibold">${escapeHtml(fx.match_nr || '')}</td>
-          <td data-label="Player 1">${escapeHtml(fx.home)}</td>
-          <td data-label="Player 2">${escapeHtml(fx.away)}</td>
+          <td data-label="Player 1"><span data-public-draw-registration="${Number(fx.r1_id) || 0}">${escapeHtml(fx.home)}</span></td>
+          <td data-label="Player 2"><span data-public-draw-registration="${Number(fx.r2_id) || 0}">${escapeHtml(fx.away)}</span></td>
           <td data-label="Round" class="text-center">${escapeHtml(fx.round)}</td>
           <td data-label="Stage" class="text-center">${escapeHtml(stage)}</td>
           <td data-label="Date" class="text-center">${escapeHtml(schedule.date || '—')}</td>

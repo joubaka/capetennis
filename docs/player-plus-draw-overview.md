@@ -28,6 +28,14 @@ private report/history, contact details, birth date, raw snapshot, evidence grap
 or unrelated player data belongs in the response. Missing or invalid saved data
 is an unavailable state, not permission to calculate ratings during a page read.
 
+The card shows at most five latest recorded singles meetings, with the total
+within the available saved record and its update date. This is not a claim of a
+complete lifetime head-to-head record. A team lineup name needs a canonical player
+identity before it can open a card; never identify a player by name matching.
+Team name bindings use the exact fixture, side and lineup slot. A live lineup
+replacement must revalidate that binding before displaying a card, even if the
+previous player still appears elsewhere in the draw.
+
 ## Browser behaviour and evidence
 
 Load premium data only when requested, using authenticated, throttled, private
@@ -40,3 +48,17 @@ Owning code: `PublishedDrawPlayerOverview`,
 `PublishedDrawPlayerOverviewController` and
 `public/js/plus-draw-player-overview.js`. Local implementation and tests do not
 establish deployment, production activation or live verification.
+
+`tests/Feature/PublishedDrawPlayerOverviewTest.php` protects ordinary member
+access independently of Super User preview, publication and exact-target scope,
+rating pools, meeting evidence and private response headers. Its optional
+`CT_PLUS_DRAW_QA_HTML=1` export contains fictional rendered draw/context/card
+fixtures under `storage/framework/testing/plus-draw-overview`; no real account or
+player data is required for browser checks.
+
+`tests/Browser/plus-draw-player-overview.cjs` uses those fictional exports and the
+shipped assets to check narrow and desktop layouts, keyboard/focus behaviour,
+context selection, error/late-response handling and live identity refresh. It
+requires the existing Node 20+ and Playwright test runtime; it intercepts requests
+rather than contacting production. Render fixtures with the feature test before
+running the browser harness.

@@ -4,6 +4,7 @@ const code = source.slice(source.indexOf('  function automaticPlacement('), sour
 function harness(size = 32, count = 32) {
   const players = Array.from({length: count}, (_, i) => ({id: i + 1, nomination: i, score: i, eligible: true}));
   const context = {config: {placement: {canUseCtr: true, players}}, state: {players: structuredClone(players)}, draft: {size, slots: {}}};
+  context.assignedPath = id => Object.keys(context.draft.slots).find(path => context.draft.slots[path].type === 'player' && Number(context.draft.slots[path].id) === Number(id));
   vm.createContext(context); vm.runInContext(code, context);
   return {context, run: order => vm.runInContext(`automaticPlacement('${order}')`, context)};
 }
@@ -33,4 +34,58 @@ test('ineligible and withdrawn excluded; oversize and insufficient nominations r
 test('CTR capability is checked independently of the selector', () => {
   const {context: c, run} = harness(); c.config.placement.canUseCtr = false;
   assert.throws(() => run('ctr'), /Super Users/); run('nomination');
+});
+test('mixed records nomination first16 and actual CTR tail, including changed order and fallback', () => {
+  const {context: c, run} = harness(); const impact = run('mixed');
+  assert.equal(impact.ctrCount, 16); assert.equal(impact.changed, 16);
+  assert.equal(c.draft.placement_sources[1].basis, 'nomination');
+  assert.equal(c.draft.placement_sources[16].basis, 'nomination');
+  assert.equal(c.draft.placement_sources[32].basis, 'ctr');
+  c.config.placement.players.forEach(p => p.score = null); const fallback = run('mixed');
+  assert.equal(fallback.ctrCount, 0); assert.equal(c.draft.placement_sources[17].basis, 'ctr_unavailable');
+});
+test('equal CTR and nomination order is recorded as CTR used without changed order', () => {
+  const {context: c, run} = harness(); c.config.placement.players.forEach(p => p.score = 100 - p.id);
+  const impact = run('mixed'); assert.equal(impact.ctrCount,16); assert.equal(impact.changed,0);
+  assert.equal(c.draft.placement_sources[17].basis, 'ctr');
+});
+test('source survives reload and becomes manual after position or seed edits, without inventing legacy origin', () => {
+  const {context: c, run} = harness(); run('mixed');
+  c.draft = JSON.parse(JSON.stringify(c.draft)); assert.equal(vm.runInContext('placementSource(32)', c), 'ctr');
+  c.draft.seeds[32] = 42; vm.runInContext('normalizePlacementSources()', c);
+  assert.equal(c.draft.placement_sources[32].basis, 'manual');
+  const path = c.assignedPath(31); c.draft.slots.aaaaa = c.draft.slots[path]; delete c.draft.slots[path];
+  vm.runInContext('normalizePlacementSources()', c); assert.equal(c.draft.placement_sources[31].basis, 'manual');
+  delete c.draft.placement_sources; assert.equal(vm.runInContext('placementSource(31)', c), 'unknown');
+});
+test('a manual player swap marks both placements manual and Undo restores the recorded method', () => {
+  const {context:c, run} = harness(); run('mixed'); const before = structuredClone(c.draft);
+  const a = c.assignedPath(31), b = c.assignedPath(32);
+  [c.draft.slots[a], c.draft.slots[b]] = [c.draft.slots[b], c.draft.slots[a]];
+  vm.runInContext('normalizePlacementSources()',c);
+  assert.equal(c.draft.placement_sources[31].basis, 'manual'); assert.equal(c.draft.placement_sources[32].basis, 'manual');
+  c.draft = before; assert.equal(vm.runInContext('placementSource(32)',c), 'ctr');
+});
+test('availability explains invalid and disconnected pool data instead of claiming CTR influence', () => {
+  const {context: c} = harness(); c.config.placement.pool = 'orange'; c.config.placement.ctr_status = 'snapshot_unavailable';
+  c.config.placement.players.forEach(p => p.score = null);
+  assert.match(vm.runInContext('ctrAvailabilityText()',c), /Orange CTR: 0 of 32.*unavailable or no longer valid/);
+  c.config.placement.ctr_status = 'different_components';
+  assert.match(vm.runInContext('ctrAvailabilityText()',c), /do not share one comparable rating scale/);
+});
+test('previous-day valid CTR remains usable and carries saved-date update-pending wording', () => {
+  const {context:c, run} = harness(); Object.assign(c.config.placement, {pool:'standard', ctr_status:'saved_previous', using_saved_update:true, snapshot_as_of:'2026-11-30'});
+  const impact = run('mixed'); assert.equal(impact.ctrCount,16); assert.equal(impact.changed,16);
+  assert.match(vm.runInContext('ctrAvailabilityText()',c), /32 of 32.*latest valid saved CTR as of 2026-11-30; update pending/);
+});
+test('private availability distinguishes safe specific snapshot failures without copying arbitrary text', () => {
+  const {context:c} = harness(); c.config.placement.players.forEach(p => p.score = null);
+  c.config.placement.ctr_status = 'snapshot_unavailable';
+  const cases = {missing_snapshot:/No saved rating calculation/, policy_changed:/earlier model or policy/, unreadable_snapshot:/could not be read or validated/, publication_changed:/source publication or context changed/, read_budget:/read limit was reached/};
+  for (const [issue, expected] of Object.entries(cases)) {
+    c.config.placement.snapshot_issue = issue; assert.match(vm.runInContext('ctrAvailabilityText()',c),expected);
+  }
+  c.config.placement.snapshot_issue = 'arbitrary-private-detail';
+  assert.doesNotMatch(vm.runInContext('ctrAvailabilityText()',c),/arbitrary-private-detail/);
+  c.config.placement.canUseCtr = false; assert.equal(vm.runInContext('ctrAvailabilityText()',c),'');
 });

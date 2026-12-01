@@ -44,3 +44,5 @@
     <span class="{{ $publicDrawSummary['available'] ? 'is-ready' : 'is-pending' }}">{{ $publicDrawSummary['available'] ? 'Match times published' : 'Match times to follow' }}</span>
   </div>
 </header>
+
+@if(auth()->check() && $draw->published)@include('frontend.draw.partials.player-overview-dialog')@endif

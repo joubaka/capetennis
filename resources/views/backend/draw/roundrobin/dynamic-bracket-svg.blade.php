@@ -197,6 +197,7 @@
                         <rect x="{{ $x + 1 }}" y="{{ $topLineY - 20 }}" width="{{ $identityWidth1 }}" height="17" rx="6" class="player-identity-bg{{ $winner1 ? ' winner' : ($loser1 ? ' loser' : '') }}" />
                     @endif
                     <text x="{{ $x + 5 }}" y="{{ $topLineY - 5 }}" class="player-name{{ $identity1 ? ' player-identity-text' : '' }}{{ $winner1 ? ' winner' : ($loser1 ? ' loser' : '') }}"
+                        @if(!$isEmpty && !$isFeeder1 && $fx?->registration1_id) data-public-draw-registration="{{ $fx->registration1_id }}" @endif
                         @include('draw.partials.playoff-lucky-loser-attributes', ['fixture' => $fx, 'slot' => 1])
                         @if($isBye1 && !$isEmpty) style="fill: #94a3b8; font-style: italic;"
                         @endif>{{ $isEmpty || $isFeeder1 ? $p1 : Str::limit(preg_replace('/ \(LL\)$/', '', $p1), 18) }}@if(!$isEmpty && !$isFeeder1 && ($fx?->registration1?->competition_replacement['show_lucky_loser'] ?? false))<tspan fill="#b45309" font-size="10" font-weight="700"> LL</tspan>@endif</text>
@@ -218,6 +219,7 @@
                         <rect x="{{ $x + 1 }}" y="{{ $bottomLineY - 20 }}" width="{{ $identityWidth2 }}" height="17" rx="6" class="player-identity-bg{{ $winner2 ? ' winner' : ($loser2 ? ' loser' : '') }}" />
                     @endif
                     <text x="{{ $x + 5 }}" y="{{ $bottomLineY - 5 }}" class="player-name{{ $identity2 ? ' player-identity-text' : '' }}{{ $winner2 ? ' winner' : ($loser2 ? ' loser' : '') }}"
+                        @if(!$isEmpty && !$isFeeder2 && $fx?->registration2_id) data-public-draw-registration="{{ $fx->registration2_id }}" @endif
                         @include('draw.partials.playoff-lucky-loser-attributes', ['fixture' => $fx, 'slot' => 2])
                         @if($isBye2 && !$isEmpty) style="fill: #94a3b8; font-style: italic;"
                         @endif>{{ $isEmpty || $isFeeder2 ? $p2 : Str::limit(preg_replace('/ \(LL\)$/', '', $p2), 18) }}@if(!$isEmpty && !$isFeeder2 && ($fx?->registration2?->competition_replacement['show_lucky_loser'] ?? false))<tspan fill="#b45309" font-size="10" font-weight="700"> LL</tspan>@endif</text>

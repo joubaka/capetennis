@@ -119,9 +119,9 @@ $fxWinnerClasses = fn ($fx) => \App\Support\ResultPresentation::classes($fx);
             @endif
           </div>
           <div class="public-match-players">
-            <div class="{{ $homeClass }}">@if($fx instanceof \App\Models\TeamFixture)@include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['home']])@else<x-player-name :players="$fx->registration1?->players ?? []" :context="$draw" separator=" + " />@endif<x-result-label :outcome="$homeClass" /></div>
+            <div class="{{ $homeClass }}">@if($fx instanceof \App\Models\TeamFixture)@include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['home'], 'overviewSide' => 'home'])@else<x-player-name :players="$fx->registration1?->players ?? []" :context="$draw" separator=" + " />@endif<x-result-label :outcome="$homeClass" /></div>
             <div class="public-match-versus">vs</div>
-            <div class="{{ $awayClass }}">@if($fx instanceof \App\Models\TeamFixture)@include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['away']])@else<x-player-name :players="$fx->registration2?->players ?? []" :context="$draw" separator=" + " />@endif<x-result-label :outcome="$awayClass" /></div>
+            <div class="{{ $awayClass }}">@if($fx instanceof \App\Models\TeamFixture)@include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['away'], 'overviewSide' => 'away'])@else<x-player-name :players="$fx->registration2?->players ?? []" :context="$draw" separator=" + " />@endif<x-result-label :outcome="$awayClass" /></div>
           </div>
           <div class="public-match-score">Match {{ $fx->match_nr }} · @forelse($fx->fixtureResults as $r){{ $fxScoreDisplay($r) }}@if(!$loop->last), @endif @empty {{ $fx instanceof \App\Models\Fixture && $fx->isWalkover() ? 'W/O' : 'No score yet' }} @endforelse @if($fx instanceof \App\Models\Fixture && $fx->isRetired()) RET @endif</div>
         </article>
@@ -171,14 +171,14 @@ $fxWinnerClasses = fn ($fx) => \App\Support\ResultPresentation::classes($fx);
             {{-- PLAYER / TEAM LABELS --}}
             <td class="{{ $homeClass }}"><x-result-label :outcome="$homeClass" />
               @if($fx instanceof \App\Models\TeamFixture)
-                @include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['home']])
+                @include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['home'], 'overviewSide' => 'home'])
               @else
                 <x-player-name :players="$fx->registration1?->players ?? []" :context="$draw" separator=" + " />
               @endif
             </td>
             <td class="{{ $awayClass }}"><x-result-label :outcome="$awayClass" />
               @if($fx instanceof \App\Models\TeamFixture)
-                @include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['away']])
+                @include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['away'], 'overviewSide' => 'away'])
               @else
                 <x-player-name :players="$fx->registration2?->players ?? []" :context="$draw" separator=" + " />
               @endif
@@ -214,8 +214,8 @@ $fxWinnerClasses = fn ($fx) => \App\Support\ResultPresentation::classes($fx);
           <tr id="details-{{ $fx->id }}" class="d-none d-md-none bg-light">
             <td colspan="6">
               <div class="p-2">
-                <strong>Player/Team 1:</strong> @if($fx instanceof \App\Models\TeamFixture)@include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['home']])@else<x-player-name :players="$fx->registration1?->players ?? []" :context="$draw" separator=" + " />@endif<br>
-                <strong>Player/Team 2:</strong> @if($fx instanceof \App\Models\TeamFixture)@include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['away']])@else<x-player-name :players="$fx->registration2?->players ?? []" :context="$draw" separator=" + " />@endif<br>
+                <strong>Player/Team 1:</strong> @if($fx instanceof \App\Models\TeamFixture)@include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['home'], 'overviewSide' => 'home'])@else<x-player-name :players="$fx->registration1?->players ?? []" :context="$draw" separator=" + " />@endif<br>
+                <strong>Player/Team 2:</strong> @if($fx instanceof \App\Models\TeamFixture)@include('frontend.fixture.lineup-side', ['lineup' => $fx->lineup_display['away'], 'overviewSide' => 'away'])@else<x-player-name :players="$fx->registration2?->players ?? []" :context="$draw" separator=" + " />@endif<br>
                 <strong>Score:</strong>
                 @forelse($fx->fixtureResults as $r)
                     {{ $fxScoreDisplay($r) }}

@@ -13,10 +13,31 @@ only the editable draft and supports Undo; saving, fixture generation and
 publication retain their existing guards.
 
 CTR reads use `BallRatingContext` and `PlayerAbilitySnapshotStore::current()`;
-never fit on GET or borrow another ball pool. Missing, stale, non-comparable or
+never fit on GET or borrow another ball pool. Missing, invalidated, non-comparable or
 different-component scores use nomination/registration order with an explicit
 message. Added system players remain in the field with that fallback until a
 fresh projection is loaded. Public config omits the private suggestion data.
+
+Normal draft seeding uses the latest valid saved CTR, matching canonical name
+badges. `current()` validates the saved policy, model and publication context;
+its date-only `snapshot_stale` means an earlier successful update, not an invalid
+rating. Do not discard every available rating merely because the date changed.
+Show the saved as-of date and **update pending** qualification in availability
+and ranking views. Invalid source/policy/publication reasons, unavailable pools,
+non-comparable ratings and differing components still fail closed. This replaces
+the earlier blanket same-day freshness check for this editor only; the separate
+CTR Certified planner keeps its own stricter freshness policy. No read fits or
+refreshes a rating. Regression: the automatic-placement feature test checks a
+previous-day valid saved rating remains numeric while an invalidated saved
+snapshot is withheld.
+
+Super User availability diagnostics map only the canonical snapshot store's
+known static failure reasons to safe codes: missing snapshot, earlier
+model/policy, unreadable snapshot, changed source publication/context, or read
+budget reached. Unknown reasons use generic unavailable wording; never project
+raw exception text or infer a missing player's rating from a global failure.
+Ordinary roles receive no snapshot reason, and public projections omit placement
+data. See `FlexibleMonradPlacementReasonTest` and the placement frontend tests.
 
 The read-only **View rankings** dialog shows nomination top sixteen, the full
 eligible draw nomination list, and (Super Users only) the full comparable CTR
@@ -27,6 +48,21 @@ nomination position; missing original positions and unavailable CTR remain
 explicitly unavailable, never invented. Full lists use the actual eligible
 field count rather than truncating at thirty-two players. Regression:
 `tests/Frontend/flexible-monrad-rankings.test.cjs`.
+
+Private placement-method markers distinguish nomination, CTR, unavailable-CTR
+fallback, registration order and subsequent manual edits. They persist with the
+draft and are bound to each player's recorded starting path and seed; changing
+either marks the placement manual, while Undo restores the earlier method.
+Legacy drafts without recorded methods remain unknown. These are editorial
+placement descriptions, not server-attested rating evidence or authorization.
+The public viewer and public refresh omit the private marker map. New CTR
+markers retain the existing Super User restriction. The editor reports the
+current pool's comparable-rating count and withheld/saved-update/different-component
+states. Applying mixed seeding reports whether CTR reordered its remaining
+portion or agreed with nomination order; it never claims CTR influence when no
+comparable tail scores exist or the field has no players after seed sixteen.
+Regression: the placement frontend tests and
+`FlexibleMonradTest::test_placement_sources_save_privately_and_manual_changes_cannot_retain_automatic_attribution`.
 
 Sources: `app/Services/Draw/FlexibleMonradPlacement.php`, `public/js/flexible-monrad.js`.
 Regression: `FlexibleMonradTest::test_automatic_placement_projection_scopes_nominations_and_ctr_to_the_draw_and_role`,

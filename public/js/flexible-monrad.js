@@ -189,8 +189,17 @@
     const players = orderedPlacementPlayers('nomination');
     const available = players.filter(player => player.score !== null).length;
     const reasons = {pool_unknown: 'The draw ball level needs review.', snapshot_unavailable: 'The saved rating calculation is unavailable or no longer valid.',
-      snapshot_stale: 'The saved rating calculation is out of date.', different_components: 'The players do not share one comparable rating scale.'};
-    return `${pool}: ${available} of ${players.length} eligible players have comparable ratings. ${reasons[placement.ctr_status] || (available < players.length ? 'Some players have no comparable rating in this pool.' : 'Available ratings will order the CTR portion from highest to lowest.')} Unavailable CTR uses nomination / registration order.`;
+      different_components: 'The players do not share one comparable rating scale.'};
+    const snapshotReasons = {missing_snapshot: 'No saved rating calculation is available yet.', policy_changed: 'The saved rating calculation uses an earlier model or policy and is withheld until a valid update is available.',
+      unreadable_snapshot: 'The saved rating calculation could not be read or validated.', publication_changed: 'The saved ratings are withheld because their source publication or context changed.',
+      read_budget: 'The rating read limit was reached; try again later.'};
+    const reason = placement.ctr_status === 'snapshot_unavailable' ? (snapshotReasons[placement.snapshot_issue] || reasons.snapshot_unavailable) : reasons[placement.ctr_status];
+    return `${pool}: ${available} of ${players.length} eligible players have comparable ratings.${savedCtrQualifier()} ${reason || (available < players.length ? 'Some players have no comparable rating in this pool.' : 'Available ratings will order the CTR portion from highest to lowest.')} Unavailable CTR uses nomination / registration order.`;
+  }
+  function savedCtrQualifier() {
+    const placement = config.placement;
+    if (!placement?.using_saved_update) return '';
+    return ` Using the latest valid saved CTR${placement.snapshot_as_of ? ` as of ${placement.snapshot_as_of}` : ''}; update pending.`;
   }
   function renderPlacementSources() {
     if ($('fm-ctr-status')) {
@@ -238,7 +247,7 @@
     $('fm-rankings-caption').textContent = ctr ? `${pool} — full draw (${rows.length} players)` : `Nomination ${view === 'top16' ? 'top 16' : 'full draw'} (${rows.length} players)`;
     $('fm-rankings-value-heading').textContent = ctr ? pool : 'Nomination position';
     $('fm-rankings-note').textContent = ctr
-      ? 'Highest comparable saved CTR first. Players without comparable CTR follow nomination / registration order and have no CTR rank. All CTR ratings remain provisional.'
+      ? `Highest comparable saved CTR first.${savedCtrQualifier()} Players without comparable CTR follow nomination / registration order and have no CTR rank. All CTR ratings remain provisional.`
       : 'Rank is the nomination order among eligible players in this draw. Nomination position is the original stored list number, where recorded. Missing nominations follow registration order and have no rank.';
     $('fm-rankings-view').classList.toggle('ct-super-admin-control', ctr);
     const body = $('fm-rankings-body');
