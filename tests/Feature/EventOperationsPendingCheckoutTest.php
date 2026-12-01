@@ -74,9 +74,17 @@ class EventOperationsPendingCheckoutTest extends TestCase
             ->assertSee('Canonical unpaid checkout drafts are shown separately')
             ->assertSee('Pending '.$pending->registration->players->first()->surname)
             ->assertSee('Confirmed '.$paid->registration->players->first()->surname)
-            ->assertDontSee('Withdrawn '.$withdrawn->registration->players->first()->surname)
             ->assertDontSee('OtherEvent '.$otherPending->registration->players->first()->surname)
             ->assertSee('1</span> confirmed entries', false);
+        $document = new \DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $withdrawnRows = $xpath->query('//tr[@data-entry-id="'.$withdrawn->id.'"]');
+        $this->assertSame(1, $withdrawnRows->length);
+        $this->assertSame('withdrawn', $withdrawnRows->item(0)->getAttribute('data-entry-status'));
+        $this->assertStringContainsString('Withdrawn '.$withdrawn->registration->players->first()->surname, $withdrawnRows->item(0)->textContent);
+        $this->assertSame(0, $xpath->query('//tr[@data-entry-id="'.$withdrawn->id.'" and not(@data-entry-status="withdrawn")]')->length);
+        $this->assertSame(1, $xpath->query('//tr[@data-pending-checkout-id="'.$pending->id.'"]')->length);
         $response
             ->assertSee('data-entry-player-search', false)
             ->assertSee('data-entry-category-search', false)

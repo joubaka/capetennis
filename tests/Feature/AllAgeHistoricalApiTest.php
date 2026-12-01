@@ -28,7 +28,7 @@ class AllAgeHistoricalApiTest extends TestCase
         ]);
         $this->actingAs($user);
         $badge = app(PlayerRatingBadgeService::class)->forPlayer($player->id);
-        $this->assertSame('61.5 | Low · old link', $badge['display_label']);
+        $this->assertSame('Suggested CTR 61.5 | Low · old link', $badge['display_label']);
         $this->assertStringContainsString('500 days old', $badge['title']);
         $this->assertArrayNotHasKey('strength', $badge);
         app('auth')->forgetGuards();

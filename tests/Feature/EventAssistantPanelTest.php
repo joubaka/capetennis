@@ -9,6 +9,9 @@ class EventAssistantPanelTest extends TestCase
 {
     public function test_event_panel_renders_real_routes_and_assets_without_participant_data(): void
     {
+        $this->app->instance(\App\Services\Performance\PendingBankRefundCount::class, new class {
+            public function count(): int { return 0; }
+        });
         $user = \Mockery::mock(\App\Models\User::class)->makePartial();
         $user->shouldReceive('hasAnyRole')->andReturn(false);
         $user->shouldReceive('hasRole')->with('super-user')->andReturn(true);

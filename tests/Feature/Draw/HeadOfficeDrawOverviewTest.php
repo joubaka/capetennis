@@ -14,6 +14,13 @@ use Tests\TestCase;
 
 class HeadOfficeDrawOverviewTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // The controller normally supplies this required stale-publication token.
+        view()->share('schedulePublicationRevision', 'synthetic-publication-revision');
+    }
+
     public function test_team_overview_compiles_to_valid_php(): void
     {
         $compiled = app('blade.compiler')->compileString(

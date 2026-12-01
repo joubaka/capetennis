@@ -5,6 +5,17 @@ live npm audit and production build. Keep the audit fail-closed: an unavailable
 registry or a newly discovered advisory is not a clean result. The existing
 named, expiring advisory exception is not permission to allow other findings.
 
+## Development process and local server dependencies
+
+The npm and Yarn locks use `cross-spawn` 7.1.2 (the patched 7.1 line) and the
+existing `engine.io` override pins 6.6.12. These address the Windows batch-file
+argument escaping and unhandled upgrade-error advisories, respectively. They
+are development-tool dependencies; the Socket.IO audit finding is resolved by
+its patched Engine.IO dependency. Keep the existing audit exception unchanged.
+Validate a clean install, both security regression suites, live audit and the
+production build. Review emitted assets separately rather than assuming every
+generated difference belongs to a development-only package update.
+
 ## Shepherd's embedded merge helper
 
 Shepherd 12.0.6 retains its MIT license and published browser distribution.
@@ -30,6 +41,16 @@ a verified production build. An isolated build proves compilation but does not
 by itself replace the browser code served in production. Preserve unrelated
 public assets and test the emitted tour, KaTeX and translation entry points.
 Local dependency work never authorizes a commit, deployment or live operation.
+
+A full Mix build can also overwrite maintained public-first scripts from older
+resource copies. Review every generated difference before staging: a successful
+build alone does not establish behavioral parity. In particular, preserve
+reviewed round-robin scoring, fixture-reset protections and bracket sizing when
+the build's source copy lacks them. A development-only dependency repair does
+not require publishing those unrelated differences. Reconcile source ownership
+in a separately reviewed scope; do not silently promote stale generated code or
+discard unrelated user edits. Verify the retained security-sensitive vendor
+bundles with the emitted-bundle smoke after excluding task-owned build drift.
 
 ## Verified local checks
 

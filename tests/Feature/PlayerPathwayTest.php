@@ -113,7 +113,7 @@ class PlayerPathwayTest extends TestCase
         $this->mock(PlayerRatingHistoryService::class)->shouldReceive('forPlayer')->andReturn($history);
         $this->actingAs($this->actor());
         $response = $this->get(route('my.tennis.pathway', 1))->assertOk()->assertSee('Ball level: Green/yellow ball');
-        $this->assertMatchesRegularExpression('/data-pathway-top-badge>.*?aria-label="CTR 67\\.9 · Green\/yellow ball"/s', $response->getContent());
+        $this->assertMatchesRegularExpression('/data-pathway-top-badge>.*?aria-label="Suggested CTR 67\\.9 · Green\/yellow ball"/s', $response->getContent());
         $response->assertDontSee('a starting stage must be recorded')->assertSee('Current rating stage')->assertDontSee('Not completed')->assertDontSee('Current suitable competition');
         $response->assertSee('Suggested next step')->assertSee('All levels and targets')
             ->assertSee('data-pathway-snapshot', false)->assertSee('Your rating stage · latest saved CTR')->assertSee('data-pathway-competition="Wilson A"', false);
@@ -374,7 +374,7 @@ class PlayerPathwayTest extends TestCase
         $this->assertTrue($locked->headers->hasCacheControlDirective('private'));
         $this->assertTrue($locked->headers->hasCacheControlDirective('no-store'));
         $entitled = true;
-        $this->get(route('my.tennis', ['player' => 1]))->assertOk()->assertSee('aria-label="CTR 67.9 · Green/Yellow ball"', false)
+        $this->get(route('my.tennis', ['player' => 1]))->assertOk()->assertSee('aria-label="Suggested CTR 67.9 · Green/Yellow ball"', false)
             ->assertDontSee('Preview Plus')->assertSee('tab=rating', false)->assertDontSee('data-rating-preview', false)
             ->assertDontSee('data-rating-url=', false);
         // Entitlement to this player does not allow an unlinked viewer to load the badge.

@@ -71,24 +71,37 @@ class LegacyAdapterCallsCanonicalServicesTest extends TestCase
             'payfast_amount_due' => 100,
             'pay_status'         => false,
         ]);
+        $event = \App\Models\Event::factory()->create(['published' => true, 'eventType' => 1]);
+        $category = \App\Models\CategoryEvent::factory()->create(['event_id' => $event->id]);
+        $player = \App\Models\Player::factory()->create();
+        $registration = \App\Models\Registration::factory()->create();
+        $registration->players()->attach($player);
+        CategoryEventRegistration::factory()->create(['registration_id' => $registration->id,
+            'category_event_id' => $category->id, 'status' => 'pending_checkout', 'payment_status_id' => null]);
         $item = new RegistrationOrderItems();
         $item->forceFill([
             'order_id' => $order->id,
             'item_price' => 100,
+            'registration_id' => $registration->id,
+            'category_event_id' => $category->id,
+            'player_id' => $player->id,
         ])->save();
 
         $mock = Mockery::mock(PaymentOrchestrator::class)->makePartial();
         $mock->shouldReceive('initiatePayment')
             ->once()
+            ->with(Mockery::on(fn ($actual) => $actual->id === $order->id && $actual->user_id === $user->id), 0.0, 100.0)
             ->andReturn($order);
         app()->instance(PaymentOrchestrator::class, $mock);
 
-        $this->actingAs($user)->post(route('registration.hybrid.pay'), [
+        $response = $this->actingAs($user)->post(route('registration.hybrid.pay'), [
             'type'             => 'registration',
             'custom_int5'      => $order->id,
             'wallet_applied'   => 50,
             'remaining_amount' => 50,
+            'terms_accepted' => '1',
         ]);
+        $response->assertOk()->assertSessionHasNoErrors();
 
         // Mockery assertion happens via shouldReceive()->once() above
         $this->assertTrue(true); // If we got here, mock was satisfied

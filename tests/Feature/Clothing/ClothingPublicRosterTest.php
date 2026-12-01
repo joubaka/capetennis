@@ -117,7 +117,8 @@ class ClothingPublicRosterTest extends TestCase
         $order = new TeamPaymentOrder(['user_id' => $actor->id, 'event_id' => $event->id, 'team_id' => $team->id, 'player_id' => $player->id]); $order->id = 123;
         $html = view('frontend.payfast.team_payment', ['event' => $event, 'team' => $team, 'player' => $player, 'order' => $order,
             'payfast' => (object) ['item_name' => 'Test registration', 'custom_str4' => 'Test team'], 'total' => 100, 'regionFee' => 0,
-            'walletBalance' => 100, 'walletReserved' => 100, 'payfastDue' => 0, 'autoSubmitPayfast' => false])->render();
+            'walletBalance' => 100, 'walletReserved' => 100, 'payfastDue' => 0, 'autoSubmitPayfast' => false,
+            'errors' => new \Illuminate\Support\ViewErrorBag])->render();
         if (getenv('CT_CLOTHING_BROWSER_FIXTURE')) {
             $directory = storage_path('framework/testing/browserqa-clothing');
             if (!is_dir($directory)) mkdir($directory, 0777, true);

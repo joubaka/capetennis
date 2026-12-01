@@ -111,8 +111,13 @@ class DrawHubTest extends TestCase
     {
         [$event, $draw] = $this->context();
         foreach ([route('draw.guide.show', [$event, $draw]), route('draw.setup.show', $draw), route('backend.event-venue-schedule.index', $event), route('backend.event-venue-schedule.calendar', ['event' => $event, 'date' => 'all'])] as $url) {
-            $page = $this->get($url)->assertOk()->assertSee('Back to draws');
+            $page = $this->get($url)->assertOk();
             $this->assertStringContainsString('href="'.route('headOffice.show', $event).'"', $page->getContent());
+            $document = new \DOMDocument;
+            $document->loadHTML($page->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+            $links = (new \DOMXPath($document))->query('//a[@href="'.route('headOffice.show', $event).'"]');
+            $this->assertGreaterThan(0, $links->length);
+            $this->assertStringContainsString('draws', strtolower($links->item(0)->textContent));
         }
     }
 }

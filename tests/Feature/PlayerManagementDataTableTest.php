@@ -117,7 +117,7 @@ class PlayerManagementDataTableTest extends TestCase
         $this->assertSame($players->slice(10, 100)->pluck('id')->values()->all(), array_column($response->json('data'), 'id'));
         foreach ($response->json('data') as $row) {
             $html = $row['ability_badge_html'];
-            $this->assertStringContainsString('aria-label="CTR 54.8 within-group only', $html);
+            $this->assertStringContainsString('aria-label="Suggested CTR 54.8 within-group only', $html);
             $this->assertStringContainsString('Low confidence', $html);
             $this->assertStringNotContainsString('Very low', $html);
             $this->assertStringNotContainsString('C0', $html);

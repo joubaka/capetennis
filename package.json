@@ -122,7 +122,7 @@
     "uuid": "^14.0.2",
     "prop-types": "15.7.2",
     "semver": "7.7.3",
-    "engine.io": "6.6.11",
+    "engine.io": "6.6.12",
     "brace-expansion": "1.1.21"
   },
   "resolutions": {

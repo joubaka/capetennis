@@ -92,7 +92,7 @@ class InterproOneOffPlayoffCorrectionTest extends TestCase
         [$draw, , $second, $alias] = $this->context(true);
         $this->assertSame($alias, $second->registration2_id);
         $this->assertSame($alias, $draw->team_draw_selection['playoff_lucky_losers'][$second->id.':2']['incoming_registration_id']);
-        $this->assertSame('2026-11-28 10:00:00', (string) $second->orderOfPlay->time);
+        $this->assertSame('2026-11-28 10:00:00', \Carbon\Carbon::parse($second->orderOfPlay->time)->format('Y-m-d H:i:s'));
         $graph = InterproDailyMatchGraph::build($draw, $draw->drawFixtures()->with('fixtureResults')->get());
         $this->assertSame(['type' => 'player', 'id' => $alias], $graph[3004]['sources'][1]);
     }

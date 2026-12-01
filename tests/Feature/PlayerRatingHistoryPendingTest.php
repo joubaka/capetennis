@@ -9,6 +9,14 @@ use Tests\TestCase;
 
 class PlayerRatingHistoryPendingTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->app->instance(\App\Services\Performance\PendingBankRefundCount::class, new class {
+            public function count(): int { return 0; }
+        });
+    }
+
     public function test_background_build_captures_context_for_every_month_not_only_latest_month(): void
     {
         $ability = Mockery::mock(PlayerSharedAbilityService::class);
