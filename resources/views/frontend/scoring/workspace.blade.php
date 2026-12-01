@@ -696,11 +696,13 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     let visible = 0;
     document.querySelectorAll('[data-score-state]').forEach(function (card) {
+      // Upcoming follows match state: a delayed start must not hide an unplayed match.
       const matches = filter === 'all'
+        || (filter === 'upcoming' && card.dataset.scoreState === 'outstanding')
         || (filter === 'outstanding' && card.dataset.scoreState !== 'completed')
         || (filter === 'now' && card.dataset.scoreState === 'playing')
         || card.dataset.scoreState === filter
-        || card.dataset.scoreTiming === filter;
+        || (filter !== 'upcoming' && card.dataset.scoreTiming === filter);
       card.classList.toggle('d-none', !matches);
       if (matches) visible++;
     });
