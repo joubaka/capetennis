@@ -13,6 +13,7 @@
   let context, activeTarget, opener, requestSequence = 0, pending, refreshTimer, binding = {}, manualSelection = false;
   const participants = new Map();
   const attemptedBindings = new Set();
+  const svgCues = new Map();
   const headers = {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'};
 
   const targetIds = element => {
@@ -27,6 +28,9 @@
   };
 
   function enhance() {
+    for (const [owner, cue] of svgCues) {
+      if (!owner.isConnected || !cue.isConnected) { cue.remove(); svgCues.delete(owner); }
+    }
     document.querySelectorAll('[data-public-draw-player], [data-public-draw-registration], [data-public-draw-slot], a.fm-player-link').forEach(element => {
       if (!targetIds(element).length || element.dataset.plusOverviewReady) return;
       element.dataset.plusOverviewReady = '1';
@@ -34,6 +38,33 @@
       element.setAttribute('tabindex', '0');
       element.setAttribute('aria-haspopup', 'dialog');
       element.setAttribute('title', 'Open Player Plus overview');
+      if (element.namespaceURI !== 'http://www.w3.org/2000/svg') {
+        const hint = document.createElement('span');
+        hint.className = 'plus-player-name-hint';
+        hint.setAttribute('aria-hidden', 'true');
+        hint.innerHTML = '<span class="plus-player-hint-label">Plus details ↗</span><span class="plus-player-hint-icon">⊕</span>';
+        element.append(hint);
+      } else if (!element.dataset.plusSvgCue && ['text', 'tspan', 'a'].includes(element.localName) && !element.hasAttribute('transform')) {
+        const svg = element.ownerSVGElement;
+        const box = element.getBBox();
+        const cue = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        cue.textContent = '⊕'; cue.dataset.plusSvgCue = '1';
+        cue.setAttribute('x', box.x + box.width + 4); cue.setAttribute('y', box.y + box.height * .85);
+        cue.setAttribute('font-size', '11'); cue.setAttribute('fill', '#a65c1b');
+        cue.setAttribute('aria-label', 'Open Player Plus details'); cue.setAttribute('title', 'Plus details');
+        for (const key of ['publicDrawPlayer', 'publicDrawRegistration', 'publicDrawSlot']) if (element.dataset[key]) cue.dataset[key] = element.dataset[key];
+        if (!targetIds(cue).length) cue.dataset.publicDrawPlayer = String(targetIds(element)[0]);
+        const parent = element.parentNode.localName === 'text' ? element.parentNode.parentNode : element.parentNode;
+        parent.append(cue);
+        const rect = cue.getBoundingClientRect(), frame = svg.getBoundingClientRect(), ownerRect = element.getBoundingClientRect();
+        const overlaps = [...svg.querySelectorAll('text')].some(other => {
+          if (other === cue || other === element || other.contains(element) || element.contains(other)) return false;
+          const bounds = other.getBoundingClientRect();
+          return rect.left < bounds.right + 2 && rect.right + 2 > bounds.left && rect.top < bounds.bottom && rect.bottom > bounds.top;
+        });
+        if (overlaps || rect.right > frame.right || rect.left < frame.left || rect.left < ownerRect.right + 1) cue.remove();
+        else { svgCues.set(element, cue); cue.dataset.plusOverviewReady = '1'; cue.setAttribute('role', 'button'); cue.setAttribute('tabindex', '0'); cue.setAttribute('aria-haspopup', 'dialog'); }
+      }
     });
   }
 
@@ -56,6 +87,7 @@
         return;
       }
       body.innerHTML = data.html;
+      body.scrollTop = 0;
       status.textContent = '';
       body.querySelector('[data-plus-card-heading]')?.focus({preventScroll:true});
     } catch (error) {
@@ -114,7 +146,7 @@
       if (!context) return;
       let scheduled = false;
       new MutationObserver(mutations => {
-        if (scheduled || !mutations.some(mutation => [...mutation.addedNodes].some(node => node.nodeType === 1))) return;
+        if (scheduled || !mutations.some(mutation => [...mutation.addedNodes, ...mutation.removedNodes].some(node => node.nodeType === 1))) return;
         scheduled = true;
         const replacedSlot = mutations.some(mutation => [...mutation.addedNodes].some(node => node.nodeType === 1 && (node.matches?.('[data-public-draw-slot]') || node.querySelector?.('[data-public-draw-slot]'))));
         requestAnimationFrame(() => {

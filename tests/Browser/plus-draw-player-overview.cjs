@@ -44,6 +44,19 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await page.goto('http://localhost/__plus_qa', {waitUntil:'networkidle'});
       await page.locator('[data-plus-overview-ready]:visible').first().waitFor();
       assert.equal(state.cards.length, 0, 'No ratings loaded before a name is clicked');
+      assert.equal(await page.locator('svg .plus-player-name-hint').count(), 0, 'SVG identity text and geometry receive no extra nodes');
+      assert.equal(await page.locator('.plus-player-draw-hint').isVisible(), true);
+      assert.equal(await page.locator('[data-plus-overview-ready] .plus-player-name-hint .plus-player-name-hint').count(), 0);
+      await page.evaluate(registration => {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.id='qa-svg-cue'; svg.setAttribute('width','280'); svg.setAttribute('height','45');
+        svg.innerHTML=`<text x="5" y="20" data-public-draw-registration="${registration}" id="qa-svg-name">Fictional player</text><text x="210" y="20" id="qa-svg-score">6 4</text>`;
+        (document.getElementById('round-robin-app') || document.querySelector('main') || document.body).append(svg);
+        const label=svg.querySelector('#qa-svg-name'); window.qaSvgBefore={text:label.textContent, box:label.getBBox().width, score:svg.querySelector('#qa-svg-score').getBBox().x};
+      }, Object.keys(context.registrations)[0]);
+      await page.locator('#qa-svg-name[data-plus-overview-ready]').waitFor();
+      assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 1, 'Roomy SVG name receives an adjacent visible cue');
+      assert.equal(await page.evaluate(() => { const label=document.querySelector('#qa-svg-name'); return label.textContent===window.qaSvgBefore.text && label.getBBox().width===window.qaSvgBefore.box && label.getBBox().x+label.getBBox().width<document.querySelector('#qa-svg-score').getBBox().x && label.children.length===0; }), true, 'SVG cue preserves original name width and separate score geometry');
       const trigger = page.locator('[data-plus-overview-ready]:visible').filter({hasText:context.participants[0].name}).first();
       await trigger.click();
       const dialog = page.locator('dialog.plus-player-dialog');
@@ -54,6 +67,8 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       assert.equal(state.cards.at(-1).selected_player, '90001', 'Initial card uses server default rather than the first option');
       assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-plus-card-heading')), true);
       assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, `${width}: dialog containment`);
+      const tiles = await dialog.locator('.plus-player-rating-tile').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+      assert.equal(tiles[0], tiles[1], `${width}: compact rating tiles remain side by side`);
       assert.equal(await dialog.locator('[data-plus-selected] option').count(), 2);
       context.default_player_id = context.players[0].id;
       await page.evaluate(() => { const span=document.createElement('span'); span.dataset.publicDrawSlot='900:home:0'; span.id='qa-default-refresh'; (document.getElementById('round-robin-app') || document.body).append(span); });
@@ -71,14 +86,35 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       if (width === 390 || width === 1440) await dialog.screenshot({path:path.join(fixtureRoot, `card-${width}.png`)});
       await dialog.locator('[data-plus-close]').click();
 
+      await page.locator('#qa-svg-cue [data-plus-svg-cue]').click();
+      await dialog.locator('[data-plus-player-card]').waitFor();
+      assert.equal(state.cards.at(-1).registration, Object.keys(context.registrations)[0], 'SVG name opens its canonical registration binding');
+      await dialog.locator('[data-plus-close]').click();
+
+      await page.emulateMedia({media:'print'});
+      assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').isVisible(), false, 'Print excludes decorative Plus cue');
+      assert.equal(await page.locator('#qa-svg-name').isVisible(), true);
+      assert.equal(await page.locator('#qa-svg-score').isVisible(), true);
+      await page.emulateMedia({media:'screen'});
+
       state.mode = 'recent';
       await trigger.click();
       await dialog.locator('[data-plus-player-card]').waitFor();
       const recent = dialog.locator('section').filter({has:page.getByRole('heading', {name:/Latest public results/})});
+      assert.equal(await dialog.locator('[data-plus-card-body]').evaluate(el => el.scrollTop), 0, 'New card starts at its identity and ratings');
       assert.equal(await recent.locator('li').count(), 3, 'Three actual HTTP-rendered public result rows');
       for (const text of ['6-2 6-4', '4-6 3-6', '6-3 7-5', 'Win', 'Loss', 'Alexandra Extremelylongfictionalopponentname']) assert.ok((await recent.innerText()).includes(text));
       assert.equal(await recent.locator('script,b').count(), 0, 'Public names remain escaped');
       assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, `${width}: populated recent results containment`);
+      if (width === 390 || width === 1440) await dialog.screenshot({path:path.join(fixtureRoot, `recent-card-top-${width}.png`)});
+      await dialog.locator('[data-plus-card-body]').evaluate(el => el.scrollTop = el.scrollHeight);
+      assert.equal(await dialog.locator('[data-plus-close]').isVisible(), true);
+      assert.equal(await dialog.locator('[data-plus-selected]').isVisible(), true);
+      const controls = await dialog.locator('[data-plus-selected]').boundingBox();
+      const frame = await dialog.boundingBox();
+      assert.ok(controls.y >= frame.y && controls.y + controls.height <= frame.y + frame.height, 'Compare remains inside visible dialog while results scroll');
+      await dialog.locator('.plus-player-explanation summary').click();
+      assert.match(await dialog.locator('.plus-player-explanation').innerText(), /All ratings remain provisional/);
       if (width === 390 || width === 1440) await dialog.screenshot({path:path.join(fixtureRoot, `recent-card-${width}.png`)});
       await dialog.locator('[data-plus-close]').click();
 
@@ -117,7 +153,23 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await page.evaluate(() => { const span = document.createElement('span'); span.dataset.publicDrawRegistration='90002'; span.textContent='New fictional draw participant'; span.id='qa-new-participant'; (document.getElementById('round-robin-app') || document.querySelector('main') || document.body).append(span); });
       await page.locator('#qa-new-participant[data-plus-overview-ready]').waitFor();
       assert.ok(state.contexts >= 2);
+      assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 1, 'Live enhancement never duplicates the SVG cue');
       assert.equal(await dialog.locator('[data-plus-selected]').inputValue(), '90001', 'Manual choice survives context refresh even when the server default differs');
+      await page.evaluate(registration => {
+        window.qaOldSvgCue=document.querySelector('#qa-svg-cue [data-plus-svg-cue]');
+        const original=document.querySelector('#qa-svg-name');
+        const replacement=original.cloneNode(true);
+        replacement.removeAttribute('data-plus-overview-ready');
+        replacement.dataset.publicDrawRegistration=registration;
+        replacement.textContent='Replacement player';
+        original.replaceWith(replacement);
+      }, '90002');
+      await page.waitForFunction(() => !window.qaOldSvgCue.isConnected && document.querySelector('#qa-svg-cue [data-plus-svg-cue]'));
+      assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 1, 'Replacing only the name removes its old sibling cue');
+      await page.locator('#qa-svg-cue [data-plus-svg-cue]').click();
+      await dialog.locator('[data-plus-player-card]').waitFor();
+      assert.equal(state.cards.at(-1).registration, '90002', 'Replacement cue opens the new canonical identity while the old player remains in the draw');
+      await dialog.locator('[data-plus-close]').click();
 
       context.players = [{...context.players[0], preview:true}]; context.preview_allowed = true; context.default_player_id = context.players[0].id;
       await page.reload({waitUntil:'networkidle'});

@@ -162,6 +162,8 @@ class PublishedDrawPlayerOverviewTest extends TestCase
     public function test_card_renders_only_allowlisted_public_recent_result_fields_with_escaped_names(): void
     {
         $context = $this->context();
+        $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->andReturn($this->snapshot($context));
+        $this->mockHistory($context, [$this->savedMatch($context, 'match:1')]);
         $this->mock(\App\Services\Performance\PublishedPlayerRecentResults::class)
             ->shouldReceive('forPlayer')->once()
             ->withArgs(fn (Player $player, string $stage) => (int) $player->id === $context['target']->id && $stage === 'standard')

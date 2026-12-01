@@ -1,6 +1,6 @@
     <div class="record-row" data-recent-results-row>
-      <time datetime="{{ $match['recorded_at'] ? \Carbon\CarbonImmutable::parse($match['recorded_at'])->toIso8601String() : null }}">
-        {{ $match['recorded_at'] ? \Carbon\CarbonImmutable::parse($match['recorded_at'])->format('j M, H:i') : '' }}
+      <time datetime="{{ $match['recorded_at'] ? \Carbon\CarbonImmutable::parse($match['recorded_at'])->toDateString() : null }}">
+        {{ $match['recorded_at'] ? \Carbon\CarbonImmutable::parse($match['recorded_at'])->format('j M') : '' }}
       </time>
       <div>
         @forelse($match['opponent_players'] ?? [] as $opponent)

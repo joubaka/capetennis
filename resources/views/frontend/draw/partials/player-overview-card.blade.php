@@ -1,12 +1,12 @@
 <article class="plus-player-card" data-plus-player-card>
-  <h3 tabindex="-1" data-plus-card-heading>{{ $card['name'] }}</h3>
-  @if($card['preview'])<p class="plus-player-note">Super User preview · {{ $card['selected_name'] ? 'linked-player comparison' : 'no personal comparison selected' }}.</p>@endif
-  <p>{{ $card['pool'] ? $card['pool'].' · singles' : 'Ball level cannot be verified for this draw.' }}</p>
+  <div class="plus-player-identity"><h3 tabindex="-1" data-plus-card-heading>{{ $card['name'] }}</h3>
+  <span class="plus-player-pool">{{ $card['pool'] ? $card['pool'].' · singles' : 'Ball level cannot be verified for this draw.' }}</span>
+  @if($card['preview'])<p class="plus-player-preview">Super User preview · {{ $card['selected_name'] ? 'linked-player comparison' : 'no personal comparison selected' }}.</p>@endif</div>
   <div class="plus-player-ratings">
     @foreach(['target_rating' => $card['name'], 'own_rating' => $card['selected_name']] as $key => $name)
       @if($name)
       @php($rating = $card[$key])
-      <section><h4>{{ $key === 'target_rating' ? 'Player rating' : 'Your selected player: '.$name }}</h4>
+      <section class="plus-player-rating-tile"><h4>{{ $key === 'target_rating' ? 'Player rating' : 'Your selected player: '.$name }}</h4>
         @if($rating)
           <p class="plus-player-score">{{ $rating['suggested'] ? 'Suggested '.$card['rating_label'] : $card['rating_label'] }} <strong>{{ number_format($rating['score'], 1) }}</strong></p>
           <p>{{ $rating['confidence'] }} evidence confidence{{ $rating['historical'] ? ' · historical connection' : '' }}{{ $rating['local'] ? ' · within-group estimate only' : '' }}</p>
@@ -17,10 +17,10 @@
   </div>
   @if($card['as_of'])<p class="plus-player-note">Saved rating date: {{ $card['as_of'] }}{{ $card['stale'] ? ' · awaiting an update' : '' }}.</p>@endif
   @if($card['same_player'])
-    <p>This is your selected player.</p>
+    <p class="plus-player-comparison">This is your selected player.</p>
   @elseif($card['selected_name'])
-    @if($card['comparable'])<p data-plus-comparable>Both saved ratings use the same {{ $card['pool'] }} comparison scale. @if($card['difference'] === 0.0)Both players have the same saved rating.@elseThe player’s rating is {{ number_format(abs($card['difference']), 1) }} {{ $card['difference'] > 0 ? 'higher' : 'lower' }} than {{ $card['selected_name'] }}’s rating.@endif</p>
-    @else<p data-plus-not-comparable>A direct rating comparison is unavailable. Both players need supported ratings on the same ball-level comparison scale.</p>@endif
+    @if($card['comparable'])<p class="plus-player-comparison" data-plus-comparable>Both saved ratings use the same {{ $card['pool'] }} comparison scale. @if($card['difference'] === 0.0)Both players have the same saved rating.@else The player’s rating is {{ number_format(abs($card['difference']), 1) }} {{ $card['difference'] > 0 ? 'higher' : 'lower' }} than {{ $card['selected_name'] }}’s rating.@endif</p>
+    @else<p class="plus-player-comparison plus-player-comparison-muted" data-plus-not-comparable>A direct rating comparison is unavailable. Both players need supported ratings on the same ball-level comparison scale.</p>@endif
   @endif
   @if($card['meetings'])
   <section><h4>Your recorded meetings · {{ $card['pool'] }}</h4>
@@ -29,7 +29,7 @@
     @else
       <p>{{ $card['meetings']['total'] }} recorded {{ $card['meetings']['total'] === 1 ? 'meeting' : 'meetings' }} · {{ $card['meetings']['wins'] }} {{ $card['meetings']['wins'] === 1 ? 'win' : 'wins' }} for {{ $card['selected_name'] }}. Showing up to five latest meetings.</p>
       <ul class="plus-player-meetings">
-        @foreach($card['meetings']['rows'] as $meeting)<li><time>{{ $meeting['date'] }}</time> · {{ $meeting['event'] }}<br><strong>{{ $meeting['score'] }}</strong> · {{ $meeting['won'] ? 'Won' : 'Lost' }} by {{ $card['selected_name'] }}<br><small>{{ $meeting['date_basis'] }}</small></li>@endforeach
+        @foreach($card['meetings']['rows'] as $meeting)<li><div class="plus-player-result-main"><span class="plus-player-result-event">{{ $meeting['event'] }}</span><strong class="plus-player-result-score">{{ $meeting['score'] }}</strong></div><div class="plus-player-result-meta"><span>{{ $meeting['won'] ? 'Won' : 'Lost' }} by {{ $card['selected_name'] }}</span><time>{{ $meeting['date'] }}</time></div><small>{{ $meeting['date_basis'] }}</small></li>@endforeach
       </ul>
     @endif
     @if($card['meetings']['as_of'] ?? null)<p class="plus-player-note">Saved results through {{ $card['meetings']['as_of'] }}{{ ($card['meetings']['stale'] ?? false) ? ' · awaiting an update' : '' }}. Records may be incomplete.</p>@endif
@@ -40,14 +40,14 @@
     @else
       <ul class="plus-player-meetings">
         @foreach($card['recent_results'] as $result)
-          <li><time>{{ $result['date'] }}</time> · {{ $result['event'] }}<br>
-            Against {{ $result['opponent'] }} · <strong>{{ $result['score'] }}</strong> · {{ $result['outcome'] }}<br>
-            <small>{{ $result['date_label'] }}</small>
+          <li><div class="plus-player-result-main"><span class="plus-player-result-event">Against {{ $result['opponent'] }}</span><strong class="plus-player-result-score">{{ $result['score'] }}</strong></div>
+            <div class="plus-player-result-meta"><span class="plus-player-outcome">{{ $result['outcome'] }}</span><span>{{ $result['event'] }}</span></div>
+            <small><time>{{ $result['date'] }}</time> · {{ $result['date_label'] }}</small>
           </li>
         @endforeach
       </ul>
       <p class="plus-player-note">Up to three latest available public results in this ball level. Unpublished results are excluded.</p>
     @endif
   </section>
-  <p class="plus-player-note">Ratings estimate playing strength; confidence describes the supporting evidence, not a guaranteed outcome. Suggested ratings have limited, older or indirect evidence and need more recorded singles results. All ratings remain provisional.</p>
+  <details class="plus-player-explanation"><summary>How to read these ratings</summary><p class="plus-player-note">Ratings estimate playing strength; confidence describes the supporting evidence, not a guaranteed outcome. Suggested ratings have limited, older or indirect evidence and need more recorded singles results. All ratings remain provisional.</p></details>
 </article>

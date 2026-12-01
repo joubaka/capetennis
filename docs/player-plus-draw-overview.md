@@ -75,6 +75,16 @@ accounts. Live draw replacement must preserve name interactions without adding
 another polling loop. The dialog must support keyboard opening/closing, focus
 return, phone layouts and understandable loading/error/empty states.
 
+Keep the viewer's Plus discovery cue separate from the target's membership:
+**Plus details** means this authorised viewer can open the overview, not that the
+named player has a Plus subscription. Enhance only verified identity bindings;
+unknown/imported names remain unchanged. Compact SVG cues must preserve the
+bracket's player and score geometry, remain keyboard-operable and avoid duplicate
+markers when live fragments are replaced. Omit these interaction cues in print.
+Separate SVG cues retain their original name element as owner: remove a cue when
+that owner is replaced, even if the old player still exists elsewhere in the
+draw. Add a cue only where its bounds clear the name, scores and SVG frame.
+
 Owning code: `PublishedDrawPlayerOverview`,
 `PublishedDrawPlayerOverviewController` and
 `public/js/plus-draw-player-overview.js`. Local implementation and tests do not
