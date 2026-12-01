@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Services\Performance\{PlayerAbilityConsistentRead, PlayerAbilityRefreshState, PlayerAbilitySnapshotStore, PlayerSharedAbilityService};
+use PHPUnit\Framework\Attributes\{PreserveGlobalState, RunInSeparateProcess};
 use Tests\TestCase;
 
 class AllAgeRatingRefreshTest extends TestCase
 {
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_dry_run_rejects_invalid_shared_graph_and_applies_only_a_process_memory_floor(): void
     {
         config(['cache.stores.file' => ['driver' => 'array']]);

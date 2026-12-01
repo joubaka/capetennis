@@ -955,7 +955,7 @@ class FlexibleMonradTest extends TestCase
         $this->postJson(route('draw.toggle.publish', $draw))->assertConflict();
         $this->postJson(route('flexible-monrad.reopen', $draw), ['revision' => 2])->assertOk()->assertJsonPath('generated', false);
         $this->assertSame(0, $draw->drawFixtures()->count());
-        $this->assertEquals($draft + ['mode' => 'custom_monrad'], FlexibleMonradDraw::where('draw_id', $draw->id)->first()->draft);
+        $this->assertEquals($draft + ['mode' => 'custom_monrad', 'seeds' => [], 'show_seeds_publicly' => false], FlexibleMonradDraw::where('draw_id', $draw->id)->first()->draft);
         $record = $service->generate($draw, 3);
         $service->score($draw, $record->fixture_map['main_a'], [[6, 2]], 4, false);
         $this->postJson(route('flexible-monrad.reopen', $draw), ['revision' => 5])->assertConflict();
