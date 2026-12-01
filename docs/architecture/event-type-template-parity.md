@@ -120,10 +120,13 @@ or send mail automatically. See `CavaliersNominationWorkflowTest` and
 `PublicCavaliersNominationProvenanceTest` for admission, payer/identity, published
 provenance and financial-state preservation evidence.
 
-Administrator roster saves and publication have a narrow exception for a
-withdrawn entry with a completed administrator wallet refund. The exact original
-single-item completed order, player, division, payer, captured amount and refund
-amounts must match, with one matching `admin_full_refund` wallet credit. Original
+Administrator roster saves, publication and canonical withdrawal synchronization
+have a narrow exception for a completed withdrawn entry before a refund, while a
+bank refund is pending, or after a verified administrator wallet refund. Refund
+completion does not establish withdrawal. The exact original
+single-item completed order, player, division, payer and captured
+amount must match; completed refunds additionally require matching refund amounts
+and one matching `admin_full_refund` wallet credit. Original
 payment receipts and wallet debits remain immutable historical evidence. Canonical
 PayFast receipts may have a null `registration_id`; the payment writer records
 the original order, payer, player, category and event in `custom_int1` through
@@ -131,15 +134,31 @@ the original order, payer, player, category and event in `custom_int1` through
 for one unambiguous individual receipt with the exact original tuple, provider
 ID and gross amount. A populated but mismatched registration link never falls
 back, and no receipt is backfilled or rewritten. Active
-entries, new or unresolved checkouts, pending refunds, adjusted/shared funding,
+entries, new or unresolved checkouts, inconsistent refunds, adjusted/shared funding,
 unresolved EFT/manual/recovery evidence and unrelated payment evidence still
 block the change. The exception applies only to recording a decline through the
-authorized administrator roster workflow, not public self-service or no-response
+authorized administrator roster workflow and canonical withdrawal synchronization,
+not public self-service nomination decisions or no-response
 markers. The guard and draft-save endpoint neither execute another refund nor
 publish the saved draft. On the roster page, Mark declined saves the draft and
 then calls the separate publication endpoint to synchronise the selected list;
 that endpoint rechecks the same participation guard. See
 `CavaliersTrialRosterDraftTest`.
+
+Canonical individual self-service and administrator withdrawals synchronize this
+exact Cavaliers nominee inside the withdrawal transaction through
+`CavaliersNominationWithdrawal`. The division and draft are locked, the saved
+selected/reserve/no-response place moves to declined, and only that player's
+published nomination is removed. A fresh revision rejects stale open editors;
+other pending draft edits are never published and reserves are never promoted.
+The existing original single-item payment checks remain; competing checkouts,
+ambiguous evidence and nominations belonging to the separate Interprovincial
+invitation workflow leave the list for administrator review without undoing the
+valid withdrawal. No draft means no synchronization. Completed bank/non-admin
+wallet refunds, private-admin/no-order entries and adjusted/shared funding remain
+outside this narrow history exception. Repeated synchronization is a no-op and
+adds no refund, wallet credit or communication. Existing withdrawn nominees can
+use administrator Mark declined; no bulk historical rewrite occurs on page load.
 
 On the shared roster page, Super Users also have an orange-marked Full wallet
 refund action for registered selected/reserve players. Its separate preview

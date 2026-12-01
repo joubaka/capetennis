@@ -109,6 +109,98 @@ class CavaliersTrialRosterDraftTest extends TestCase
         return ['registration-linked' => [false], 'canonical-order-linked' => [true]];
     }
 
+    public static function incompleteRefunds(): array
+    {
+        return ['no refund' => ['not_refunded'], 'pending bank refund' => ['pending']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('incompleteRefunds')]
+    public function test_admin_can_decline_a_completed_withdrawal_before_refund_completion_without_financial_writes(string $refundStatus): void
+    {
+        Mail::fake();
+        [$event, $division] = $this->division();
+        $actor = $this->administrator($event);
+        $this->actingAs($actor);
+        $player = Player::factory()->create();
+        [$entry, $order, $receipt] = $this->refundedEntry($event, $division, $player, $actor);
+        $entry->forceFill(['refund_status' => $refundStatus, 'refund_method' => $refundStatus === 'pending' ? 'bank' : null,
+            'refunded_at' => null, 'refund_gross' => 100, 'refund_fee' => 10, 'refund_net' => 90])->saveQuietly();
+        \App\Models\WalletTransaction::where('source_type', 'admin_full_refund')->where('source_id', $entry->id)->delete();
+        $nomination = EventNomination::create(['event_id' => $event->id, 'category_event_id' => $division->id, 'player_id' => $player->id]);
+        $remaining = Player::factory()->create();
+        $url = route('backend.cavaliers-roster.update', [$event, $division]);
+        $revision = $this->putJson($url, ['revision' => null, 'selected' => [$player->id, $remaining->id], 'reserves' => []])->assertOk()->json('revision');
+        $history = [$entry->fresh()->getRawOriginal(), $order->fresh()->getRawOriginal(), $receipt->fresh()->getRawOriginal()];
+        $counts = [\App\Models\WalletTransaction::count(), \App\Models\Transaction::count(), \App\Models\RegistrationOrder::count()];
+        $this->putJson($url, ['revision' => $revision, 'selected' => [$remaining->id], 'reserves' => [], 'declined' => [$player->id]])->assertOk();
+        $state = $this->getJson($url)->assertJsonPath('declined.0.id', $player->id)->json();
+        $this->postJson(route('backend.cavaliers-roster.nominations', [$event, $division]), ['publish' => true,
+            'revision' => $state['revision'], 'fingerprint' => $state['publication']['fingerprint']])->assertOk();
+        $this->assertDatabaseMissing('event_nominations', ['id' => $nomination->id]);
+        $this->assertSame($history, [$entry->fresh()->getRawOriginal(), $order->fresh()->getRawOriginal(), $receipt->fresh()->getRawOriginal()]);
+        $this->assertSame($counts, [\App\Models\WalletTransaction::count(), \App\Models\Transaction::count(), \App\Models\RegistrationOrder::count()]);
+        try {
+            app(\App\Services\CavaliersNominationDecline::class)->assertNoParticipation($division, $player->id);
+            $this->fail('Public/no-response guard must retain payment protection.');
+        } catch (\Illuminate\Validation\ValidationException) {
+            $this->assertTrue(true);
+        }
+        Mail::assertNothingSent();
+    }
+
+    public static function competingWithdrawalCheckouts(): array
+    {
+        return ['normal withdrawal' => [false], 'competing checkout needs review' => [true]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('competingWithdrawalCheckouts')]
+    public function test_canonical_self_withdrawal_declines_only_exact_nominee_and_invalidates_stale_roster_without_promotion(bool $competingCheckout): void
+    {
+        \Illuminate\Support\Facades\Event::fake([\App\Domain\Entries\Events\EntryWithdrawn::class]);
+        [$event, $division] = $this->division();
+        $event->update(['start_date' => now()->addMonth()]);
+        $actor = $this->administrator($event);
+        $this->actingAs($actor);
+        $payer = User::factory()->create();
+        [$player, $remaining, $reserve] = Player::factory()->count(3)->create()->all();
+        [$entry, $order, $receipt] = $this->refundedEntry($event, $division, $player, $payer);
+        $entry->forceFill(['status' => 'active', 'withdrawn_at' => null, 'refunded_at' => null, 'refund_status' => 'not_refunded'])->saveQuietly();
+        \App\Models\WalletTransaction::where('source_type', 'admin_full_refund')->where('source_id', $entry->id)->delete();
+        $nomination = EventNomination::create(['event_id' => $event->id, 'category_event_id' => $division->id, 'player_id' => $player->id]);
+        $otherNomination = EventNomination::create(['event_id' => $event->id, 'category_event_id' => $division->id, 'player_id' => $remaining->id]);
+        [, $otherDivision] = $this->division($event);
+        $unrelated = EventNomination::create(['event_id' => $event->id, 'category_event_id' => $otherDivision->id, 'player_id' => $player->id]);
+        [$otherEvent, $foreignDivision] = $this->division();
+        $foreign = EventNomination::create(['event_id' => $otherEvent->id, 'category_event_id' => $foreignDivision->id, 'player_id' => $player->id]);
+        $url = route('backend.cavaliers-roster.update', [$event, $division]);
+        $payload = ['revision' => null, 'selected' => [$player->id, $remaining->id], 'reserves' => [$reserve->id], 'declined' => []];
+        $revision = $this->putJson($url, $payload)->assertOk()->json('revision');
+        $history = [$order->fresh()->getRawOriginal(), $receipt->fresh()->getRawOriginal()];
+        if ($competingCheckout) $this->pendingCheckout($event, $division, $player);
+        app(\App\Domain\Entries\Services\EntryService::class)->withdrawEntry($entry->fresh(), $payer);
+        $this->assertSame('withdrawn', $entry->fresh()->status);
+        if ($competingCheckout) {
+            $this->getJson($url)->assertJsonPath('revision', $revision)->assertJsonPath('selected.0.id', $player->id)->assertJsonPath('declined', []);
+            $this->assertDatabaseHas('event_nominations', ['id' => $nomination->id]);
+            $this->assertSame($history, [$order->fresh()->getRawOriginal(), $receipt->fresh()->getRawOriginal()]);
+            return;
+        }
+        $state = $this->getJson($url)->assertJsonPath('selected.0.id', $remaining->id)->assertJsonCount(1, 'selected')
+            ->assertJsonPath('reserves.0.id', $reserve->id)->assertJsonPath('declined.0.id', $player->id)->json();
+        $this->assertNotSame($revision, $state['revision']);
+        $this->putJson($url, array_replace($payload, ['revision' => $revision]))->assertConflict();
+        $this->assertDatabaseMissing('event_nominations', ['id' => $nomination->id]);
+        $this->assertDatabaseHas('event_nominations', ['id' => $otherNomination->id]);
+        $this->assertDatabaseHas('event_nominations', ['id' => $unrelated->id]);
+        $this->assertDatabaseHas('event_nominations', ['id' => $foreign->id]);
+        $this->assertSame($history, [$order->fresh()->getRawOriginal(), $receipt->fresh()->getRawOriginal()]);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+        $auditCount = \Illuminate\Support\Facades\DB::table('activity_log')->where('description', 'Cavaliers withdrawn nomination declined')->count();
+        $this->assertDatabaseHas('activity_log', ['description' => 'Cavaliers withdrawn nomination declined', 'causer_id' => $payer->id]);
+        \Illuminate\Support\Facades\DB::transaction(fn () => app(\App\Services\CavaliersNominationWithdrawal::class)->synchronize($entry->fresh(), $actor));
+        $this->assertSame($auditCount, \Illuminate\Support\Facades\DB::table('activity_log')->where('description', 'Cavaliers withdrawn nomination declined')->count());
+    }
+
     #[\PHPUnit\Framework\Attributes\DataProvider('refundedReceiptLinks')]
     public function test_admin_can_decline_and_publish_a_completed_refunded_withdrawal_without_changing_financial_history(bool $orderLinkedReceipt): void
     {

@@ -33,23 +33,26 @@ final class CavaliersNominationDecline
             ->get(['id', 'event_id', 'player_id', 'roster_position'])->toArray(), JSON_THROW_ON_ERROR));
     }
 
-    public function assertNoParticipation(CategoryEvent $division, int $playerId, bool $lock = false, bool $allowCompletedRefund = false): void
+    public function assertNoParticipation(CategoryEvent $division, int $playerId, bool $lock = false, bool $allowWithdrawnHistory = false): void
     {
         $fail = fn () => throw ValidationException::withMessages(['nomination' => 'This player has a registration, checkout or payment record that must be reviewed first. Use the existing checkout or withdrawal process, or contact the event manager.']);
         $entries = CategoryEventRegistration::withTrashed()->where('category_event_id', $division->id)
             ->whereHas('registration.players', fn ($query) => $query->where('players.id', $playerId))->when($lock, fn ($query) => $query->lockForUpdate())->get();
-        // Only the authorized administrator roster workflow opts in. Public decisions
-        // continue to require no payment history at all.
+        // Administrator decline and canonical withdrawal synchronization may retain
+        // verified withdrawn payment history. Public decisions remain strict.
         $settledOrderIds = [];
         $settledEntryIds = [];
         $settledReceiptIds = [];
-        if ($allowCompletedRefund) {
+        if ($allowWithdrawnHistory) {
             foreach ($entries as $entry) {
-                if ($entry->status !== 'withdrawn' || ! $entry->withdrawn_at || ! $entry->refunded_at
-                    || $entry->refund_status !== 'completed' || ! $entry->is_paid
-                    || $entry->refund_method !== 'wallet'
+                if ($entry->status !== 'withdrawn' || ! $entry->withdrawn_at || ! $entry->is_paid
+                    || $entry->registration->players()->count() !== 1) continue;
+                $completedRefund = $entry->refund_status === 'completed';
+                if ($completedRefund && (! $entry->refunded_at || $entry->refund_method !== 'wallet'
                     || (float) $entry->refund_net <= 0 || (float) $entry->refund_fee < 0
-                    || round((float) $entry->refund_net + (float) $entry->refund_fee, 2) !== round((float) $entry->refund_gross, 2)) continue;
+                    || round((float) $entry->refund_net + (float) $entry->refund_fee, 2) !== round((float) $entry->refund_gross, 2))) continue;
+                if (! $completedRefund && ($entry->refunded_at
+                    || ! in_array($entry->refund_status, [null, ...CategoryEventRegistration::NO_REFUND_STATUSES, 'pending'], true))) continue;
                 $items = RegistrationOrderItems::where('registration_id', $entry->registration_id)
                     ->where('category_event_id', $division->id)->get();
                 if ($items->count() !== 1 || (int) $items->first()->player_id !== $playerId) continue;
@@ -58,18 +61,18 @@ final class CavaliersNominationDecline
                 // Shared baskets and adjusted funding require separate reconciliation.
                 if (! $order || ! $order->pay_status || $order->status !== 'completed' || $order->items()->count() !== 1
                     || $entry->hasCategoryAdjustedFunding()
-                    || round((float) $item->item_price, 2) !== round((float) $entry->refund_gross, 2)
-                    || round((float) $order->total_fee, 2) !== round((float) $entry->refund_gross, 2)
+                    || round((float) $item->item_price, 2) !== round((float) $order->total_fee, 2)
+                    || ($completedRefund && round((float) $order->total_fee, 2) !== round((float) $entry->refund_gross, 2))
                     || ($item->user_id && (int) $item->user_id !== (int) $order->user_id)
                     || (int) $entry->user_id !== (int) $order->user_id) continue;
                 $credits = WalletTransaction::where('source_type', 'admin_full_refund')->where('source_id', $entry->id)->get();
-                if ($credits->count() !== 1 || $credits->first()->type !== 'credit'
+                if ($completedRefund && ($credits->count() !== 1 || $credits->first()->type !== 'credit'
                     || round((float) $credits->first()->amount, 2) !== round((float) $entry->refund_net, 2)
                     || $credits->first()->wallet?->payable_type !== User::class
-                    || (int) $credits->first()->wallet?->payable_id !== (int) $order->user_id) continue;
+                    || (int) $credits->first()->wallet?->payable_id !== (int) $order->user_id)) continue;
                 $captured = ($order->payfast_paid ? (float) $order->payfast_amount_due : 0)
                     + ($order->wallet_debited ? (float) $order->wallet_reserved : 0);
-                if (round($captured, 2) !== round((float) $entry->refund_gross, 2)
+                if (round($captured, 2) !== round((float) $order->total_fee, 2)
                     || ((float) $order->payfast_amount_due > 0 && (! $order->payfast_paid || ! $order->payfast_pf_payment_id
                         || $order->payfast_pf_payment_id !== $entry->pf_transaction_id))
                     || ((float) $order->wallet_reserved > 0 && (! $order->wallet_debited || ! $order->walletTransaction

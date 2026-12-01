@@ -44,7 +44,11 @@ final class CavaliersNominationWalletRefund
             // Roll back the entire refund if another checkout or unresolved record
             // prevents removing this exact player from participation.
             app(CavaliersNominationDecline::class)->assertNoParticipation($division, $player->id, true, true);
-            $state = $context['state'];
+            // Canonical withdrawal may already have synchronized this exact nominee.
+            // The division/draft locks remain held; continue from that committed-in-
+            // transaction state instead of overwriting it with the pre-withdrawal copy.
+            $state = (array) DB::table('cavaliers_trial_roster_drafts')->where('event_id', $event->id)
+                ->where('category_event_id', $division->id)->lockForUpdate()->first();
             $revision = (string) Str::uuid();
             $remove = fn (string $key) => json_encode(array_values(array_diff(json_decode($state[$key], true, flags: JSON_THROW_ON_ERROR), [$player->id])), JSON_THROW_ON_ERROR);
             $changed = DB::table('cavaliers_trial_roster_drafts')->where('event_id', $event->id)->where('category_event_id', $division->id)

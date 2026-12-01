@@ -401,6 +401,7 @@ class EntryService
             ]));
 
             $this->removeFromUnplayedDrawParticipation($entry, 'player');
+            app(\App\Services\CavaliersNominationWithdrawal::class)->synchronize($entry, $actingUser);
 
             activity('withdrawal')
                 ->performedOn($entry)
@@ -461,6 +462,7 @@ class EntryService
             ]));
 
             $this->removeFromUnplayedDrawParticipation($entry, 'admin');
+            app(\App\Services\CavaliersNominationWithdrawal::class)->synchronize($entry, $actingUser);
 
             activity('withdrawal')
                 ->performedOn($entry)
