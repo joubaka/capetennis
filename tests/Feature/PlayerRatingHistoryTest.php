@@ -41,7 +41,7 @@ class PlayerRatingHistoryTest extends TestCase
             'source_fingerprint' => str_repeat('a', 64), 'policy_hash' => $store->policyHash(), 'version' => PlayerRatingHistoryStore::VERSION];
         try {
             $this->assertNull($store->read());
-            $this->assertSame(strlen(json_encode($saved, JSON_THROW_ON_ERROR)), $store->checkReplacement($saved, str_repeat('a', 64)));
+            $this->assertSame(strlen(app(\App\Services\Performance\PlayerRatingHistoryStorageCodec::class)->encode($saved)), $store->checkReplacement($saved, str_repeat('a', 64)));
             $this->assertFileDoesNotExist($path);
             $store->replace($saved, str_repeat('a', 64));
             $this->assertSame($saved, $store->read());
@@ -218,6 +218,10 @@ class PlayerRatingHistoryTest extends TestCase
 
     public function test_rating_endpoint_renders_graph_and_private_response_and_explains_pending_saved_state(): void
     {
+        // The shared navigation's financial badge is unrelated to this isolated rating view fixture.
+        $this->app->instance(\App\Services\Performance\PendingBankRefundCount::class, new class {
+            public function count(): int { return 0; }
+        });
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-01', 'Africa/Johannesburg'));
         $user = Mockery::mock(User::class)->makePartial();
         $user->shouldReceive('hasRole')->with('super-user')->andReturn(true);

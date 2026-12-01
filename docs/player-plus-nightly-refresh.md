@@ -80,6 +80,25 @@ good file merely because it is near capacity. Check the exact failure first.
 Normal refresh failures now retain a safe `reason` code alongside the exception
 class in the existing history warning; builder contention has its own code.
 
+### Lossless history storage
+
+`PlayerRatingHistoryStorageCodec` shortens only repeated field names in monthly
+player-rating rows, using the tagged `rating-row-keys-v1` format. Readers restore
+the original keys before the existing policy, date, evidence and publication
+validation. Values, types, row order, all three independent ball pools and the
+Green/Yellow compatibility projection remain separate and unchanged. Evidence
+and source/publication metadata are not compacted or removed. Unknown row fields
+are retained with collision-safe escaping; unknown tags, aliases, collisions and
+malformed tagged documents fail closed. Older untagged history remains readable.
+The same final encoded bytes are checked by `--check` and the real writer.
+
+Deploy the compatible reader before writing a compact artifact. Before an
+authorized production refresh, retain the last-good raw artifact in private
+server storage without exposing or downloading it. A rollback to pre-codec code
+also requires restoring its compatible prior artifact through the reviewed
+rollback procedure; older readers deliberately withhold the tagged format.
+No page visit, storage migration or automatic rewrite converts old files.
+
 ```powershell
 php artisan player-plus:refresh-derived
 php artisan player-plus:refresh-derived --resume

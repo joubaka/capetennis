@@ -2,6 +2,19 @@
   "version": 1,
   "repairs": [
     {
+      "id": "RK-094",
+      "title": "Overnight Player Plus history refresh exceeds its storage limit",
+      "scope": "Canonical private twelve-month history artifact used by Player Plus, after a successful current-rating stage but before dependent per-player reconstruction.",
+      "symptoms": "The ordered nightly pipeline stops at history_failed, retains an older history and processes no dependent player reconstructions. The non-saving canonical build check returns history_storage_limit; a near-cap last-good file alone does not prove this cause.",
+      "cause": "Repeated long field names in monthly rating rows can push the complete validated history beyond the twenty-MiB serialized-file bound. The writer correctly refuses replacement and retains the last-good artifact.",
+      "fix": "Use player-plus:readiness and the explicitly authorized player-rating-history:refresh --check to establish the failure before changing anything. Deploy the compatible PlayerRatingHistoryStorageCodec reader/writer, which losslessly aliases repeated monthly rating-row keys and restores them before the existing semantic validation. Keep the twenty-MiB final-file limit, all independent ball pools, values, evidence and publication/source context. Before an authorized refresh, retain the prior raw artifact privately on the same server for rollback. A pre-codec code rollback also needs its compatible prior artifact. Re-run the check and then the canonical ordered refresh; inspect current history, projection validity and pipeline completion without enabling sales or mail. Follow docs/player-plus-nightly-refresh.md.",
+      "verification": "Focused codec, store and history checks passed thirty tests and 281 assertions. A legitimate synthetic 48000-row history exceeded twenty MiB in raw form, stored below the same cap after compaction and round-tripped with exact array equality. Tests also cover legacy plain files, separate pool values, unknown metadata, key escaping, malformed aliases/tags, oversize rejection and retention of the last-good file/projection pointer. The standalone history endpoint fixture passed one test and 74 assertions with unrelated navigation counts isolated. Independent randomized round-trips covered mixed types and reserved keys. Local evidence is separate from deployment and production refresh success.",
+      "limits": "Guide only. This does not authorize deployment, production diagnostics or refresh, data download, sales activation, mail or payment changes. Do not truncate evidence, mix pools, relax validation or raise the limit to hide an unverified failure. A successful check does not prove later source stability, projection generation or full pipeline completion. Unknown causes require diagnosis.",
+      "assistant_action": "guide_only",
+      "sources": ["app/Services/Performance/PlayerRatingHistoryStorageCodec.php", "app/Services/Performance/PlayerRatingHistoryStore.php", "app/Console/Commands/RefreshPlayerRatingHistory.php", "docs/player-plus-nightly-refresh.md"],
+      "tests": ["tests/Unit/PlayerRatingHistoryStorageCodecTest.php", "tests/Feature/PlayerRatingHistoryStorageCodecTest.php", "tests/Feature/PlayerRatingHistoryTest.php", "tests/Feature/PlayerRatingHistoryCheckTest.php", "tests/Unit/Assistant/AssistantRepairLibraryTest.php"]
+    },
+    {
       "id": "RK-093",
       "title": "Weakly supported rating looks like an ordinary CTR badge",
       "scope": "Presentation of existing CTR estimates across directory, profile, static name, SVG and dynamically loaded badges within each independent ball pool.",

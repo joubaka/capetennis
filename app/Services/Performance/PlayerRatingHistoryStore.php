@@ -40,7 +40,7 @@ class PlayerRatingHistoryStore
         try {
             if (!File::exists($this->path()) || File::size($this->path()) > self::MAX_BYTES) return null;
             if (! app(PlayerRatingReadBudget::class)->ensure()) return null;
-            $saved = json_decode(File::get($this->path()), true, 512, JSON_THROW_ON_ERROR);
+            $saved = app(PlayerRatingHistoryStorageCodec::class)->decode(File::get($this->path()));
             if (!$this->valid($saved)) return null;
             return $saved;
         } catch (\Throwable) { return null; }
@@ -66,7 +66,7 @@ class PlayerRatingHistoryStore
         if (!$this->valid($saved) || $saved['source_fingerprint'] !== $currentFingerprint) throw new \RuntimeException('History sources or policy changed before save.');
         $existing = $this->read();
         if ($existing && [$existing['as_of'], $existing['built_at']] > [$saved['as_of'], $saved['built_at']]) throw new \RuntimeException('An older history cannot replace the saved build.');
-        $json = json_encode($saved, JSON_THROW_ON_ERROR);
+        $json = app(PlayerRatingHistoryStorageCodec::class)->encode($saved);
         if (strlen($json) > self::MAX_BYTES) throw new \RuntimeException('History exceeds storage limit.');
         return $json;
     }
