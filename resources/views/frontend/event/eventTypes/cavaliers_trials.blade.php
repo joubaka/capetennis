@@ -192,7 +192,11 @@
                     <a href="{{route('frontend.bracket.fixtures',$draw->id)}}" class="btn btn-sm btn-primary">Fixtures</a>
                     @endcan
                     @else
+                    @if(auth()->user()?->hasRole('super-user') && (int) $draw->event_id === (int) $event->id && auth()->user()->can('view', $draw))
+                    <a href="{{ route('backend.draw.roundrobin.show', $draw) }}" class="badge bg-danger ct-super-admin-control" data-unpublished-draw-open title="Open unpublished draw workspace">{{$draw->drawName}} - Not published</a>
+                    @else
                     <div class="badge bg-danger">{{$draw->drawName}} - Not published</div>
+                    @endif
 
                     @endif
                 </div>
