@@ -10,7 +10,7 @@
   const targetSelect = root.querySelector('#plus-player-target');
   const status = root.querySelector('[data-plus-status]');
   const body = root.querySelector('[data-plus-card-body]');
-  let context, activeTarget, opener, requestSequence = 0, pending, refreshTimer, binding = {};
+  let context, activeTarget, opener, requestSequence = 0, pending, refreshTimer, binding = {}, manualSelection = false;
   const participants = new Map();
   const attemptedBindings = new Set();
   const headers = {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'};
@@ -84,7 +84,7 @@
     const trigger = event.target.closest('[data-plus-overview-ready]');
     if (trigger && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); open(trigger); }
   });
-  ownSelect.addEventListener('change', loadCard);
+  ownSelect.addEventListener('change', () => { manualSelection = true; loadCard(); });
   targetSelect.addEventListener('change', () => { activeTarget = Number(targetSelect.value); loadCard(); });
   root.querySelector('[data-plus-close]').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { if (dialog.open) return; ++requestSequence; pending?.abort(); body.replaceChildren(); status.textContent = ''; opener?.focus(); });
@@ -96,12 +96,16 @@
       participants.clear();
       data.participants.forEach(player => participants.set(Number(player.id), player));
       const previous = ownSelect.value;
-      ownSelect.replaceChildren(...data.players.map(player => new Option(player.name, player.id)));
-      if (data.players.some(player => String(player.id) === previous)) ownSelect.value = previous;
-      if (!data.players.length && data.preview_allowed) ownSelect.append(new Option('Super User preview · no personal comparison', ''));
-      root.querySelector('.plus-player-context').hidden = data.players.length < 2;
+      ownSelect.replaceChildren(...data.players.map(player => new Option(player.name + (player.preview ? ' · Super User preview' : ''), player.id)));
+      if (data.preview_allowed) ownSelect.append(new Option('Super User preview · no personal comparison', ''));
+      const valid = value => data.players.some(player => String(player.id) === value) || (value === '' && data.preview_allowed);
+      const preferred = data.default_player_id == null ? '' : String(data.default_player_id);
+      if (!valid(previous)) manualSelection = false;
+      ownSelect.value = manualSelection ? previous : valid(preferred) ? preferred : (data.players[0] ? String(data.players[0].id) : '');
+      root.querySelector('.plus-player-context').hidden = false;
       root.hidden = false;
       enhance();
+      if (dialog.open && previous !== ownSelect.value) loadCard();
   }
 
   const getContext = () => fetch(root.dataset.contextUrl, {headers, credentials:'same-origin', cache:'no-store'}).then(response => response.ok ? response.json() : null);

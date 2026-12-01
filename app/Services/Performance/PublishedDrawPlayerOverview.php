@@ -10,13 +10,18 @@ use Illuminate\Support\Facades\DB;
 /** One published participant at a time; no directory, profile access or rating calculation. */
 class PublishedDrawPlayerOverview
 {
-    public function context(User $actor, Draw $draw): array
+    public function context(User $actor, Draw $draw, ?int $rememberedPlayerId = null): array
     {
         $this->assertPublished($draw);
         $choices = $this->choices($actor);
         abort_unless($choices || $actor->hasRole('super-user'), 403, 'An active linked Player Plus membership is required.');
         $scope = $this->participants($draw);
+        $choiceIds = array_column($choices, 'id');
+        $drawChoices = array_values(array_intersect($choiceIds, array_keys($scope['players'])));
+        $preferred = $drawChoices ?: $choiceIds;
+        $defaultPlayerId = in_array($rememberedPlayerId, $preferred, true) ? $rememberedPlayerId : ($preferred[0] ?? null);
         return ['players' => $choices, 'preview_allowed' => $actor->hasRole('super-user'),
+            'default_player_id' => $defaultPlayerId,
             'participants' => array_values($scope['players']), 'registrations' => $scope['registrations'], 'slots' => $scope['slots']];
     }
 
@@ -25,10 +30,11 @@ class PublishedDrawPlayerOverview
         $this->assertPublished($draw);
         $selected = null;
         if ($selectedId) {
-            abort_unless(PlayerPlusService::ready(), 403);
+            abort_unless(PlayerPlusService::ready() || $actor->hasRole('super-user'), 403);
             $selected = app(PlayerPlusEntitlement::class)->linkedPlayers($actor)->whereKey($selectedId)->first(['players.id', 'name', 'surname']);
-            abort_unless($selected && app(PlayerPlusEntitlement::class)->forPlayer($actor, $selected), 403, 'An active linked Player Plus membership is required.');
-            $preview = false;
+            $active = $selected && PlayerPlusService::ready() && app(PlayerPlusEntitlement::class)->forPlayer($actor, $selected);
+            abort_unless($selected && ($active || $actor->hasRole('super-user')), 403, 'An active linked Player Plus membership is required.');
+            $preview = ! $active;
         } else {
             abort_unless($preview && $actor->hasRole('super-user'), 403, 'Choose your linked Plus player first.');
         }
@@ -49,6 +55,7 @@ class PublishedDrawPlayerOverview
             'own_rating' => $own, 'target_rating' => $target, 'comparable' => (bool) $comparable,
             'difference' => $comparable ? round($target['score'] - $own['score'], 1) : null,
             'same_player' => $selected && (int) $selected->id === $targetId,
+            'recent_results' => $stage ? app(PublishedPlayerRecentResults::class)->forPlayer((new Player)->forceFill(['id' => $targetId]), $stage) : [],
             'meetings' => $selected && $stage && (int) $selected->id !== $targetId ? $this->meetings($selected, $targetId, $stage) : null];
     }
 
@@ -60,11 +67,14 @@ class PublishedDrawPlayerOverview
 
     private function choices(User $actor): array
     {
-        if (! PlayerPlusService::ready()) return [];
-        return app(PlayerPlusEntitlement::class)->activePlayers()
-            ->whereIn('players.id', app(PlayerPlusEntitlement::class)->linkedPlayers($actor)->select('players.id'))
-            ->orderBy('players.name')->orderBy('players.id')->limit(51)->get(['players.id', 'name', 'surname'])
-            ->take(50)->map(fn ($player) => ['id' => (int) $player->id, 'name' => trim($player->full_name)])->all();
+        $entitlement = app(PlayerPlusEntitlement::class);
+        if (! $actor->hasRole('super-user') && ! PlayerPlusService::ready()) return [];
+        $linked = $entitlement->linkedPlayers($actor);
+        if (! $actor->hasRole('super-user')) $linked->whereIn('players.id', $entitlement->activePlayers()->select('players.id'));
+        $players = $linked->orderBy('players.name')->orderBy('players.id')->limit(50)->get(['players.id', 'name', 'surname']);
+        $activeIds = PlayerPlusService::ready() ? $entitlement->activePlayers()->whereIn('players.id', $players->modelKeys())->pluck('players.id')->map(fn ($id) => (int) $id)->all() : [];
+        return $players->map(fn ($player) => ['id' => (int) $player->id, 'name' => trim($player->full_name),
+            'preview' => ! in_array((int) $player->id, $activeIds, true)])->all();
     }
 
     /** Identities already shown by this exact published draw, not an event's entire entry list. */

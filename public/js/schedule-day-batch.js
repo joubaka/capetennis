@@ -276,9 +276,10 @@
     get('day-batch-next-rounds').addEventListener('click',()=>{if(!state.courts.size)return status('Choose the courts available for this day.',true);get('day-batch-rounds-step').hidden=false;renderRounds();get('day-batch-rounds-step').scrollIntoView({behavior:'smooth',block:'start'});});
     get('day-batch-preview').addEventListener('click',async event=>{
       const invalid=get('day-batch-workflow').querySelector('input:invalid');if(invalid){invalid.reportValidity();return;}
-      const button=event.currentTarget;button.disabled=true;
+      const button=event.currentTarget;const originalLabel=button.innerHTML;button.disabled=true;button.ariaBusy='true';
+      button.innerHTML='<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Building preview…';
       try{const config=readOptions();if(config.limit_daily_matches!==savedDailyLimit)throw new Error('Daily match limit changed. Click Save timing settings before previewing matches.');const payload=buildPayload(state,config);status('Checking selected matches, courts, player rest and draw order…');await options.onPreview(payload,state);status('Review this day’s selected matches below. Saving and publishing are separate.');}
-      catch(error){if(!error.stalePreview)status(error.message,true);}finally{button.disabled=false;}
+      catch(error){if(!error.stalePreview)status(error.message,true);}finally{button.disabled=false;button.ariaBusy='false';button.innerHTML=originalLabel;}
     });
     get('day-batch-save-timing').addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const config=readOptions();await options.onSaveTiming?.(config);state.updateSavedTiming(config,false);status('Timing settings saved. Existing match times are unchanged.');}catch(error){status(error.message,true);}finally{button.disabled=false;}});
     return state;

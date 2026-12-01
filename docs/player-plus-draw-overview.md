@@ -8,6 +8,20 @@ to browse their rating history. An ordinary account needs a currently linked
 player with active Plus access. That player supplies the comparison context and
 does not have to be entered in the draw being viewed.
 
+Choose the default comparison from the account's eligible linked players who
+appear in this exact draw. When several qualify, prefer the remembered My Tennis
+player within that group. If none appears in the draw, use the remembered My
+Tennis player only when still eligible, then the first eligible linked player.
+Keep the comparison selector visible and preserve an explicit choice while the
+draw page remains open, including through live context refreshes. A remembered
+session ID never establishes ownership or Plus eligibility.
+
+Super Users may additionally compare their own canonically linked players without
+an active membership under their existing preview authority. Such selections are
+labelled Super User preview; they do not activate Plus, alter an entitlement or
+permit an ordinary member to select a non-Plus player. Automatic selection still
+uses exact player identities from the draw, never names or unrelated profiles.
+
 Resolve the event and draw's public visibility, target registration and target
 player on every request. A submitted player ID is never sufficient. Private draw
 previews and unrelated event registrations must not become public identities.
@@ -35,6 +49,23 @@ identity before it can open a card; never identify a player by name matching.
 Team name bindings use the exact fixture, side and lineup slot. A live lineup
 replacement must revalidate that binding before displaying a card, even if the
 previous player still appears elsewhere in the draw.
+
+The opponent's recent-results section is a separate, bounded public projection:
+at most three public results in the draw's ball pool, with opponent, score,
+outcome, event and an accurately labelled date. Recheck event/draw visibility and
+canonical participation for each result, including in Super User preview. Do not
+read the target's private saved-history projection to populate this section.
+Hidden results, private team sources, void history and working/unpublished match
+times must not enter the response. A result-update time must not be described as
+the date the match was played.
+
+`PublishedPlayerRecentResults` considers at most 100 individual fixtures and 100
+team rubbers from recent public events, then returns at most three qualifying
+singles results. Event start date orders events; result updates order matches
+within an event. Dates are labelled **Event date**. Only canonical single-player
+team lineups qualify, and carried round-robin copies are not additional matches.
+This bounded view does not promise a complete career record. Regression coverage
+is in `tests/Feature/PublishedPlayerRecentResultsTest.php`.
 
 ## Browser behaviour and evidence
 

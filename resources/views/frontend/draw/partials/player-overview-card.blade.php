@@ -1,6 +1,6 @@
 <article class="plus-player-card" data-plus-player-card>
   <h3 tabindex="-1" data-plus-card-heading>{{ $card['name'] }}</h3>
-  @if($card['preview'])<p class="plus-player-note">Super User preview · no personal comparison selected.</p>@endif
+  @if($card['preview'])<p class="plus-player-note">Super User preview · {{ $card['selected_name'] ? 'linked-player comparison' : 'no personal comparison selected' }}.</p>@endif
   <p>{{ $card['pool'] ? $card['pool'].' · singles' : 'Ball level cannot be verified for this draw.' }}</p>
   <div class="plus-player-ratings">
     @foreach(['target_rating' => $card['name'], 'own_rating' => $card['selected_name']] as $key => $name)
@@ -35,5 +35,19 @@
     @if($card['meetings']['as_of'] ?? null)<p class="plus-player-note">Saved results through {{ $card['meetings']['as_of'] }}{{ ($card['meetings']['stale'] ?? false) ? ' · awaiting an update' : '' }}. Records may be incomplete.</p>@endif
   </section>
   @endif
+  <section><h4>Latest public results · {{ $card['pool'] ?? 'this ball level' }}</h4>
+    @if(empty($card['recent_results']))<p>No recent published results available in this ball level.</p>
+    @else
+      <ul class="plus-player-meetings">
+        @foreach($card['recent_results'] as $result)
+          <li><time>{{ $result['date'] }}</time> · {{ $result['event'] }}<br>
+            Against {{ $result['opponent'] }} · <strong>{{ $result['score'] }}</strong> · {{ $result['outcome'] }}<br>
+            <small>{{ $result['date_label'] }}</small>
+          </li>
+        @endforeach
+      </ul>
+      <p class="plus-player-note">Up to three latest available public results in this ball level. Unpublished results are excluded.</p>
+    @endif
+  </section>
   <p class="plus-player-note">Ratings estimate playing strength; confidence describes the supporting evidence, not a guaranteed outcome. Suggested ratings have limited, older or indirect evidence and need more recorded singles results. All ratings remain provisional.</p>
 </article>

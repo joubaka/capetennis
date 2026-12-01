@@ -59,6 +59,70 @@ class PublishedDrawPlayerOverviewTest extends TestCase
             + $query + ['selected_player' => $context['own']->id]);
     }
 
+    public function test_context_defaults_to_linked_active_participant_before_remembered_player_outside_draw(): void
+    {
+        $context = $this->context();
+        $context['own']->update(['name' => 'Aaron']);
+        $context['actor']->players()->attach($context['target']);
+        PlayerPlusAccessOverride::create(['player_id' => $context['target']->id, 'mode' => 'grant', 'starts_at' => now()->subDay(), 'ends_at' => now()->addDay()]);
+        $this->mock(PlayerAbilitySnapshotStore::class)->shouldNotReceive('current');
+        $this->mock(PlayerRatingHistoryService::class)->shouldNotReceive('recordSource');
+        $response = $this->actingAs($context['actor'])->withSession(['my_tennis.selected_player' => $context['own']->id])
+            ->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
+        $response->assertJsonPath('players.0.id', $context['own']->id)->assertJsonPath('default_player_id', $context['target']->id);
+        $this->assertPrivateResponse($response);
+
+        $context['actor']->players()->attach($context['other']);
+        PlayerPlusAccessOverride::create(['player_id' => $context['other']->id, 'mode' => 'grant', 'starts_at' => now()->subDay(), 'ends_at' => now()->addDay()]);
+        $this->withSession(['my_tennis.selected_player' => $context['target']->id])->getJson(route('public.draw.player-overview.context', $context['draw']))
+            ->assertOk()->assertJsonPath('default_player_id', $context['target']->id);
+    }
+
+    public function test_context_falls_back_to_remembered_eligible_player_and_ignores_unlinked_expired_or_suspended_ids(): void
+    {
+        $context = $this->context();
+        $context['own']->update(['name' => 'Aaron']);
+        $second = Player::factory()->create(['userId' => 0, 'name' => 'Zoe']);
+        $context['actor']->players()->attach($second);
+        $grant = PlayerPlusAccessOverride::create(['player_id' => $second->id, 'mode' => 'grant', 'starts_at' => now()->subDay(), 'ends_at' => now()->addDay()]);
+        $url = route('public.draw.player-overview.context', $context['draw']);
+        $this->actingAs($context['actor'])->withSession(['my_tennis.selected_player' => $second->id])->getJson($url)
+            ->assertOk()->assertJsonPath('default_player_id', $second->id);
+        $grant->update(['ends_at' => now()]);
+        $this->getJson($url)->assertOk()->assertJsonPath('default_player_id', $context['own']->id);
+        $grant->update(['mode' => 'suspended', 'ends_at' => now()->addDay()]);
+        $this->getJson($url)->assertOk()->assertJsonPath('default_player_id', $context['own']->id);
+        $grant->update(['mode' => 'grant']); $context['actor']->players()->detach($second);
+        $this->getJson($url)->assertOk()->assertJsonPath('default_player_id', $context['own']->id);
+        $this->withSession(['my_tennis.selected_player' => $context['target']->id])->getJson($url)
+            ->assertOk()->assertJsonPath('default_player_id', $context['own']->id);
+        $this->withSession(['my_tennis.selected_player' => [$context['own']->id]])->getJson($url)
+            ->assertOk()->assertJsonPath('default_player_id', $context['own']->id);
+    }
+
+    public function test_super_user_defaults_to_linked_non_plus_draw_participant_as_explicit_preview_without_granting_membership(): void
+    {
+        $context = $this->context();
+        Role::findOrCreate('super-user', 'web');
+        $context['actor']->assignRole('super-user');
+        $context['actor']->players()->attach($context['target']);
+        $response = $this->actingAs($context['actor'])->withSession(['my_tennis.selected_player' => $context['own']->id])
+            ->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk()
+            ->assertJsonPath('default_player_id', $context['target']->id);
+        $choice = collect($response->json('players'))->firstWhere('id', $context['target']->id);
+        $this->assertTrue($choice['preview']);
+        $this->getJson(route('public.draw.player-overview', ['draw' => $context['draw'], 'player' => $context['other']->id, 'selected_player' => $context['target']->id]))
+            ->assertOk()->assertSee('Super User preview')->assertSee('linked-player comparison')->assertSee('Public Draw Player')->assertDontSee('no personal comparison selected');
+        $this->getJson(route('public.draw.player-overview', ['draw' => $context['draw'], 'player' => $context['target']->id, 'selected_player' => $context['other']->id]))->assertForbidden();
+        $this->assertDatabaseCount('player_plus_access_overrides', 1);
+        $this->assertDatabaseCount('player_plus_memberships', 0);
+        $this->assertDatabaseCount('player_plus_orders', 0);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+        $context['actor']->removeRole('super-user');
+        $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk()->assertJsonCount(1, 'players')->assertJsonPath('default_player_id', $context['own']->id);
+        $this->getJson($this->cardUrl($context, ['selected_player' => $context['target']->id, 'preview' => true]))->assertForbidden();
+    }
+
     private function snapshot(array $context, array $scores = ['standard' => [57.2, 63.4]]): array
     {
         $graphs = [];
@@ -93,6 +157,34 @@ class PublishedDrawPlayerOverviewTest extends TestCase
     {
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control', ''));
         $this->assertStringContainsString('private', $response->headers->get('Cache-Control', ''));
+    }
+
+    public function test_card_renders_only_allowlisted_public_recent_result_fields_with_escaped_names(): void
+    {
+        $context = $this->context();
+        $this->mock(\App\Services\Performance\PublishedPlayerRecentResults::class)
+            ->shouldReceive('forPlayer')->once()
+            ->withArgs(fn (Player $player, string $stage) => (int) $player->id === $context['target']->id && $stage === 'standard')
+            ->andReturn([['date' => '2026-11-30', 'date_label' => 'Result updated',
+                'event' => 'Public event <script>private()</script>', 'opponent' => 'Fictional opponent <b>name</b>',
+                'score' => '6-2 6-4', 'outcome' => 'Win', 'unexpected_private_field' => 'NEVER_RENDER_THIS'],
+                ['date' => '2026-11-29', 'date_label' => 'Event date', 'event' => 'Fictional coastal public tournament',
+                    'opponent' => 'Alexandra Extremelylongfictionalopponentname Example-Surname', 'score' => '4-6 3-6', 'outcome' => 'Loss'],
+                ['date' => '2026-11-28', 'date_label' => 'Event date', 'event' => 'Fictional public round robin',
+                    'opponent' => 'Jordan Example', 'score' => '6-3 7-5', 'outcome' => 'Win']]);
+        $response = $this->actingAs($context['actor'])->getJson($this->cardUrl($context))->assertOk();
+        $html = $response->json('html');
+        foreach (['Latest public results', '2026-11-30', 'Result updated', '6-2 6-4', 'Win',
+            'Public event &lt;script&gt;private()&lt;/script&gt;', 'Fictional opponent &lt;b&gt;name&lt;/b&gt;'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertStringNotContainsString('NEVER_RENDER_THIS', $html);
+        $this->assertStringNotContainsString('<script>private()', $html);
+        if (getenv('CT_PLUS_DRAW_QA_HTML') === '1') {
+            $directory = storage_path('framework/testing/plus-draw-overview');
+            File::ensureDirectoryExists($directory);
+            File::put($directory.'/recent-card.json', $response->getContent());
+        }
     }
 
     public function test_linked_active_member_can_inspect_a_published_draw_their_player_has_not_entered(): void

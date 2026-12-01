@@ -11,7 +11,8 @@ class PublishedDrawPlayerOverviewController extends Controller
 {
     public function context(Request $request, int $draw, PublishedDrawPlayerOverview $overview)
     {
-        return response()->json($overview->context($request->user(), Draw::query()->findOrFail($draw)));
+        $remembered = filter_var($request->session()->get('my_tennis.selected_player'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+        return response()->json($overview->context($request->user(), Draw::query()->findOrFail($draw), $remembered));
     }
 
     public function show(Request $request, int $draw, int $player, PublishedDrawPlayerOverview $overview)
