@@ -91,6 +91,8 @@ and source/publication metadata are not compacted or removed. Unknown row fields
 are retained with collision-safe escaping; unknown tags, aliases, collisions and
 malformed tagged documents fail closed. Older untagged history remains readable.
 The same final encoded bytes are checked by `--check` and the real writer.
+The v1 alias map is part of the saved format and must remain fixed. A different
+mapping requires a new encoding tag and continued support for reading v1 files.
 
 Deploy the compatible reader before writing a compact artifact. Before an
 authorized production refresh, retain the last-good raw artifact in private
