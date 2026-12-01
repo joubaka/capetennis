@@ -52,7 +52,7 @@ class PlayerPlusReadinessReportTest extends TestCase
         $ability = $this->mock(PlayerSharedAbilityService::class);
         $ability->shouldReceive('fingerprint')->once()->andReturn('PRIVATE_FINGERPRINT_SENTINEL');
         $ability->shouldNotReceive('calculateSnapshot', 'historySnapshot', 'validationSnapshot');
-        $this->mock(PlayerRatingHistoryStore::class)->shouldReceive('read')->once()->andReturn(['as_of' => '2026-11-15', 'source_fingerprint' => 'PRIVATE_FINGERPRINT_SENTINEL', 'publication_manifest' => [], 'months' => [
+        $this->partialMock(PlayerRatingHistoryStore::class)->shouldReceive('read')->once()->andReturn(['as_of' => '2026-11-15', 'source_fingerprint' => 'PRIVATE_FINGERPRINT_SENTINEL', 'publication_manifest' => [], 'months' => [
             ['cohorts' => [AllAgeRatingModel::COHORT => [7 => ['group' => 'same']]]],
             ['cohorts' => [AllAgeRatingModel::COHORT => [7 => ['group' => 'same']]]],
             ['cohorts' => [AllAgeRatingModel::COHORT => [7 => ['group' => 'changed']]]],
@@ -86,7 +86,7 @@ class PlayerPlusReadinessReportTest extends TestCase
     public function test_missing_optional_schema_is_reported_without_errors_or_mutations(): void
     {
         $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->once()->andReturn(['reason' => 'Saved ratings are unavailable.']);
-        $this->mock(PlayerRatingHistoryStore::class)->shouldReceive('read')->once()->andReturn(null);
+        $this->partialMock(PlayerRatingHistoryStore::class)->shouldReceive('read')->once()->andReturn(null);
         $this->assertSame(0, Artisan::call('player-plus:readiness'));
         $report = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
         foreach (['offers', 'saved_ratings', 'saved_history', 'billing_review', 'relationships'] as $section) $this->assertFalse($report[$section]['available']);
@@ -101,7 +101,7 @@ class PlayerPlusReadinessReportTest extends TestCase
             ['key' => 'player_plus_monthly_price_cents', 'value' => '-1'],
         ]);
         $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->once()->andReturn(['reason' => 'Saved ratings are unavailable.']);
-        $this->mock(PlayerRatingHistoryStore::class)->shouldReceive('read')->once()->andReturn(null);
+        $this->partialMock(PlayerRatingHistoryStore::class)->shouldReceive('read')->once()->andReturn(null);
         $this->assertSame(0, Artisan::call('player-plus:readiness'));
         $output = Artisan::output();
         $report = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
@@ -123,17 +123,20 @@ class PlayerPlusReadinessReportTest extends TestCase
         $ability->shouldReceive('fingerprint')->times(3)->andReturn('current-source');
         $ability->shouldNotReceive('calculateSnapshot', 'historySnapshot', 'validationSnapshot');
         $saved = fn ($date, $source) => ['as_of' => $date, 'source_fingerprint' => $source, 'publication_manifest' => [], 'months' => []];
-        $this->mock(PlayerRatingHistoryStore::class)->shouldReceive('read')->times(3)->andReturn(
+        $this->partialMock(PlayerRatingHistoryStore::class)->shouldReceive('read')->times(3)->andReturn(
             $saved($today, 'current-source'), $saved($yesterday, 'current-source'), $saved($today, 'earlier-source')
         );
         foreach ([[false, true], [true, true], [true, false]] as [$stale, $sourceCurrent]) {
             $this->assertSame(0, Artisan::call('player-plus:readiness'));
             $output = Artisan::output();
-            $history = json_decode($output, true, flags: JSON_THROW_ON_ERROR)['saved_history'];
+            $report = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+            $history = $report['saved_history'];
             $this->assertTrue($history['available']);
             $this->assertTrue($history['publication_context_current']);
             $this->assertSame($stale, $history['stale']);
             $this->assertSame($sourceCurrent, $history['source_fingerprint_current']);
+            $this->assertSame($stale, in_array('saved_history_not_verified_fresh', $report['core_data_readiness']['blockers'], true));
+            $this->assertFalse($report['core_data_readiness']['launch_approved']);
             $this->assertStringNotContainsString('current-source', $output);
             $this->assertStringNotContainsString('earlier-source', $output);
         }
@@ -142,7 +145,7 @@ class PlayerPlusReadinessReportTest extends TestCase
     public function test_nightly_refresh_report_is_a_safe_read_only_aggregate_projection(): void
     {
         $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->once()->andReturn(['reason' => 'Saved ratings are unavailable.']);
-        $this->mock(PlayerRatingHistoryStore::class)->shouldReceive('read')->once()->andReturn(null);
+        $this->partialMock(PlayerRatingHistoryStore::class)->shouldReceive('read')->once()->andReturn(null);
         $this->mock(\App\Services\Performance\PlayerPlusDerivedRefreshState::class)->shouldReceive('read')->once()->andReturn([
             'status' => 'pending', 'stage' => 'events', 'cycle_date' => '2026-11-15', 'processed' => 7, 'progress_failures' => 1, 'event_failures' => 0,
             'ability_attempts' => 1, 'history_attempts' => 1, 'updated_at' => '2026-11-15T03:12:00+02:00', 'reason' => null,
@@ -151,5 +154,111 @@ class PlayerPlusReadinessReportTest extends TestCase
         $this->assertSame(0, Artisan::call('player-plus:readiness')); $output = Artisan::output(); $report = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
         $this->assertTrue($report['nightly_refresh']['available']); $this->assertSame('pending', $report['nightly_refresh']['status']); $this->assertSame(7, $report['nightly_refresh']['processed']);
         foreach (['cursor', 'player_id', 'context', 'reference', 'PRIVATE_SOURCE_SENTINEL', 'PRIVATE_REFERENCE_SENTINEL', '123456', '654321'] as $private) $this->assertStringNotContainsString($private, json_encode($report['nightly_refresh']));
+        $this->assertFalse($report['nightly_refresh']['cycle_is_today']);
+        $this->assertFalse($report['nightly_refresh']['completed_without_errors']);
+    }
+
+    private function emptySavedReaders(): void
+    {
+        $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->andReturn(['reason' => 'Saved ratings unavailable.']);
+        $this->partialMock(PlayerRatingHistoryStore::class)->shouldReceive('read')->andReturn(null);
+    }
+
+    public function test_addon_report_distinguishes_gates_missing_baseline_and_legacy_suppression_without_raw_values(): void
+    {
+        $this->emptySavedReaders();
+        foreach (['site_settings', 'player_plus_orders', 'player_plus_memberships', 'plus_digest_preferences', 'plus_event_update_states', 'plus_event_update_deliveries', 'plus_publication_states', 'plus_publication_deliveries', 'jobs'] as $table) {
+            Schema::create($table, function (Blueprint $t) use ($table) { $t->id(); if ($table === 'site_settings') { $t->string('key'); $t->string('value'); } });
+        }
+        config(['plus_event_updates.delivery_enabled' => true, 'publication_notifications.delivery_enabled' => true,
+            'plus_morning_digest.delivery_enabled' => false, 'queue.connections.database.connection' => 'sqlite']);
+        DB::table('site_settings')->insert([
+            ['key' => \App\Services\PlayerPlusAddons::settingKey('morning_digest'), 'value' => '1'],
+            ['key' => \App\Services\PlayerPlusAddons::settingKey('event_updates'), 'value' => 'SECRET_INVALID_ADDON_SENTINEL'],
+        ]);
+        $writes = [];
+        DB::listen(function ($query) use (&$writes) { if (preg_match('/^\s*(insert|update|delete|replace|alter|create|drop|truncate)\b/i', $query->sql)) $writes[] = $query->sql; });
+        $this->assertSame(0, Artisan::call('player-plus:readiness'));
+        $output = Artisan::output(); $report = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        $channels = $report['addons']['channels'];
+        $this->assertSame('enabled', $channels['morning_digest']['saved_preference']);
+        $this->assertFalse($channels['morning_digest']['server_permitted']);
+        $this->assertFalse($channels['morning_digest']['delivery_switch_enabled']);
+        $this->assertSame('invalid', $channels['event_updates']['saved_preference']);
+        $this->assertFalse($channels['event_updates']['schema_ready'], 'Missing resume baselines must remain unready.');
+        $this->assertTrue($channels['draw_notifications']['delivery_switch_enabled']);
+        $this->assertTrue($channels['draw_notifications']['superseded']);
+        $this->assertFalse($channels['draw_notifications']['eligible_for_scheduled_checks']);
+        $this->assertTrue($report['notification_queue']['atomic_queue_prerequisites_present']);
+        $this->assertFalse($report['notification_queue']['worker_execution_verified']);
+        $this->assertFalse($report['notification_queue']['scheduler_execution_verified']);
+        $this->assertSame([], $writes);
+        $this->assertStringNotContainsString('SECRET_INVALID_ADDON_SENTINEL', $output);
+    }
+
+    public function test_queue_report_detects_separate_database_without_opening_it(): void
+    {
+        $this->emptySavedReaders();
+        config(['queue.connections.database.connection' => 'private_separate_queue',
+            'database.connections.private_separate_queue' => ['driver' => 'mysql', 'host' => 'SECRET_HOST_SENTINEL', 'database' => 'SECRET_DB_SENTINEL', 'password' => 'SECRET_PASSWORD_SENTINEL']]);
+        $this->assertSame(0, Artisan::call('player-plus:readiness'));
+        $output = Artisan::output(); $queue = json_decode($output, true, flags: JSON_THROW_ON_ERROR)['notification_queue'];
+        $this->assertTrue($queue['available']);
+        $this->assertFalse($queue['shares_application_database']);
+        $this->assertFalse($queue['atomic_queue_prerequisites_present']);
+        $this->assertNull($queue['database_queue_table_present']);
+        foreach (['SECRET_HOST_SENTINEL', 'SECRET_DB_SENTINEL', 'SECRET_PASSWORD_SENTINEL'] as $private) $this->assertStringNotContainsString($private, $output);
+    }
+
+    public function test_queue_alias_with_identical_configuration_still_fails_canonical_atomic_connection_requirement(): void
+    {
+        $this->emptySavedReaders();
+        config(['database.connections.launch_alias' => config('database.connections.sqlite'), 'queue.connections.database.connection' => 'launch_alias']);
+        $this->assertSame(0, Artisan::call('player-plus:readiness'));
+        $queue = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)['notification_queue'];
+        $this->assertFalse($queue['uses_application_connection']);
+        $this->assertFalse($queue['atomic_queue_prerequisites_present']);
+        $this->assertNull($queue['database_queue_table_present']);
+    }
+
+    public function test_nightly_summary_distinguishes_current_complete_and_error_cycles_without_triggering_a_refresh(): void
+    {
+        $this->emptySavedReaders();
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-01 07:05:00', 'Africa/Johannesburg'));
+        $states = [
+            ['status' => 'complete', 'cycle_date' => '2026-12-01', 'progress_failures' => 0, 'event_failures' => 0],
+            ['status' => 'complete_with_errors', 'cycle_date' => '2026-12-01', 'progress_failures' => 1, 'event_failures' => 0],
+            ['status' => 'complete', 'cycle_date' => '2026-11-30', 'progress_failures' => 0, 'event_failures' => 0],
+        ];
+        $this->mock(\App\Services\Performance\PlayerPlusDerivedRefreshState::class)->shouldReceive('read')->times(3)->andReturn(...$states);
+        foreach ([[true, true], [true, false], [false, true]] as [$current, $complete]) {
+            $this->assertSame(0, Artisan::call('player-plus:readiness'));
+            $report = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+            $state = $report['nightly_refresh'];
+            $this->assertSame($current, $state['cycle_is_today']);
+            $this->assertSame($complete, $state['completed_without_errors']);
+            $this->assertFalse($state['scheduled_window_open']);
+            $blockers = $report['core_data_readiness']['blockers'];
+            $this->assertSame(! $complete, in_array('nightly_refresh_not_completed_without_errors', $blockers, true));
+        }
+    }
+
+    public function test_history_artifact_stat_reports_exact_headroom_without_reading_contents(): void
+    {
+        $this->emptySavedReaders();
+        $path = storage_path('framework/testing/plus-launch-history-stat.json');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($path));
+        file_put_contents($path, str_repeat('x', 100));
+        $this->partialMock(PlayerRatingHistoryStore::class)->shouldReceive('path')->andReturn($path);
+        app(PlayerRatingHistoryStore::class)->shouldReceive('read')->andReturn(null);
+        try {
+            $this->assertSame(0, Artisan::call('player-plus:readiness'));
+            $artifact = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)['saved_history_artifact'];
+            $this->assertTrue($artifact['available']);
+            $this->assertTrue($artifact['present']);
+            $this->assertSame(100, $artifact['serialized_bytes']);
+            $this->assertSame(PlayerRatingHistoryStore::MAX_BYTES - 100, $artifact['remaining_bytes']);
+            $this->assertTrue($artifact['within_size_limit']);
+        } finally { unlink($path); }
     }
 }

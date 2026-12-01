@@ -57,6 +57,29 @@ and history from unavailable per-player reconstructions.
 
 ## Explicit operator refresh
 
+Before retrying an unexplained history failure, the non-saving build check can
+distinguish a storage-limit, changed-source or solver failure:
+
+```powershell
+php artisan player-rating-history:refresh --check
+```
+
+This performs the full historical calculation and the same replacement validation
+as a real refresh. It can consume similar CPU and memory; it is an explicit
+operator diagnostic, never an HTTP or scheduler action. It does not replace
+history, invalidate projections, change refresh markers or send mail. It prints
+only a safe result code and aggregate storage size, never exception messages,
+players, evidence, source fingerprints or private paths. A successful check does
+not prove that a later refresh will succeed after source changes, nor does it
+verify projection generation or per-player reconstruction. Production execution
+and deployment still require explicit authorization.
+
+History remains bounded to `PlayerRatingHistoryStore::MAX_BYTES` (20 MiB).
+Do not raise the limit, discard evidence, bypass validation or overwrite the last
+good file merely because it is near capacity. Check the exact failure first.
+Normal refresh failures now retain a safe `reason` code alongside the exception
+class in the existing history warning; builder contention has its own code.
+
 ```powershell
 php artisan player-plus:refresh-derived
 php artisan player-plus:refresh-derived --resume

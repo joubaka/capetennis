@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\File;
 class PlayerRatingHistoryStore
 {
     public const VERSION = 4;
+    public const MAX_BYTES = 20 * 1024 * 1024;
 
     public function path(): string { return storage_path('app/private/player-rating-history.json'); }
 
@@ -37,7 +38,7 @@ class PlayerRatingHistoryStore
     private function readFresh(): ?array
     {
         try {
-            if (!File::exists($this->path()) || File::size($this->path()) > 20 * 1024 * 1024) return null;
+            if (!File::exists($this->path()) || File::size($this->path()) > self::MAX_BYTES) return null;
             if (! app(PlayerRatingReadBudget::class)->ensure()) return null;
             $saved = json_decode(File::get($this->path()), true, 512, JSON_THROW_ON_ERROR);
             if (!$this->valid($saved)) return null;
@@ -47,17 +48,27 @@ class PlayerRatingHistoryStore
 
     public function replace(array $saved, string $currentFingerprint): void
     {
+        $json = $this->encodeReplacement($saved, $currentFingerprint);
+        File::ensureDirectoryExists(dirname($this->path()));
+        // Invalidate the old projection before publishing its canonical replacement.
+        app(PlayerHistoryProjectionStore::class)->invalidate();
+        File::replace($this->path(), $json);
+    }
+
+    /** Validate the exact prospective write without changing files or projection pointers. */
+    public function checkReplacement(array $saved, string $currentFingerprint): int
+    {
+        return strlen($this->encodeReplacement($saved, $currentFingerprint));
+    }
+
+    private function encodeReplacement(array $saved, string $currentFingerprint): string
+    {
         if (!$this->valid($saved) || $saved['source_fingerprint'] !== $currentFingerprint) throw new \RuntimeException('History sources or policy changed before save.');
         $existing = $this->read();
         if ($existing && [$existing['as_of'], $existing['built_at']] > [$saved['as_of'], $saved['built_at']]) throw new \RuntimeException('An older history cannot replace the saved build.');
         $json = json_encode($saved, JSON_THROW_ON_ERROR);
-        if (strlen($json) > 20 * 1024 * 1024) throw new \RuntimeException('History exceeds storage limit.');
-        File::ensureDirectoryExists(dirname($this->path()));
-        // Clear the fast-path pointer before replacing its canonical source.
-        // A failed projection build must fall back to this new validated file,
-        // never prefer an older database generation indefinitely.
-        app(PlayerHistoryProjectionStore::class)->invalidate();
-        File::replace($this->path(), $json);
+        if (strlen($json) > self::MAX_BYTES) throw new \RuntimeException('History exceeds storage limit.');
+        return $json;
     }
 
     private function valid(mixed $saved): bool

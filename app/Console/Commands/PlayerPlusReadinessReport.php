@@ -27,21 +27,41 @@ class PlayerPlusReadinessReport extends Command
                 return ['available' => true, 'tables' => $tables];
             }),
             'offers' => $this->read(fn () => $this->offers()),
+            'addons' => $this->read(fn () => $this->addons()),
+            'notification_queue' => $this->read(fn () => $this->notificationQueue()),
             'saved_ratings' => $this->read(fn () => $this->ratings()),
             'saved_history' => $this->read(fn () => $this->history()),
+            'saved_history_artifact' => $this->read(function () {
+                $path = app(PlayerRatingHistoryStore::class)->path();
+                $present = \Illuminate\Support\Facades\File::exists($path);
+                $bytes = $present ? \Illuminate\Support\Facades\File::size($path) : null;
+                return ['available' => true, 'present' => $present, 'serialized_bytes' => $bytes,
+                    'maximum_bytes' => PlayerRatingHistoryStore::MAX_BYTES,
+                    'remaining_bytes' => $bytes === null ? null : PlayerRatingHistoryStore::MAX_BYTES - $bytes,
+                    'within_size_limit' => $bytes === null ? null : $bytes <= PlayerRatingHistoryStore::MAX_BYTES];
+            }),
             'billing_review' => $this->read(fn () => $this->billing()),
             'relationships' => $this->read(fn () => $this->relationships()),
-            'nightly_refresh' => $this->read(function () {
-                $state = app(PlayerPlusDerivedRefreshState::class)->read();
-                return $state ? ['available' => true] + array_intersect_key($state, array_flip(['status', 'stage', 'cycle_date', 'processed', 'progress_failures', 'event_failures', 'ability_attempts', 'history_attempts', 'updated_at', 'reason']))
-                    : ['available' => false, 'reason' => 'No readable nightly refresh state is available.'];
-            }),
+            'nightly_refresh' => $this->read(fn () => $this->nightly()),
             'limitations' => [
                 'Aggregate diagnostics do not certify identity, relationship entitlement, rating accuracy or provider settlement.',
                 'Missing relationship audit evidence is unknown, not proof that a relationship is invalid. No links or access are changed.',
                 'No refresh, cancellation, reconciliation, notification or provider request is performed.',
+                'Notification switches and database prerequisites do not verify scheduler execution, worker health, transport acceptance or inbox delivery.',
             ],
         ];
+        $blockers = [];
+        if (! ($report['saved_ratings']['available'] ?? false)) $blockers[] = 'saved_ratings_unavailable';
+        elseif (($report['saved_ratings']['stale'] ?? null) !== false) $blockers[] = 'saved_ratings_not_verified_fresh';
+        if (! ($report['saved_history']['available'] ?? false)) $blockers[] = 'saved_history_unavailable';
+        elseif (($report['saved_history']['stale'] ?? null) !== false) $blockers[] = 'saved_history_not_verified_fresh';
+        if (! ($report['nightly_refresh']['available'] ?? false)) $blockers[] = 'nightly_refresh_status_unavailable';
+        else {
+            if (! $report['nightly_refresh']['cycle_is_today']) $blockers[] = 'nightly_refresh_not_current_cycle';
+            if (! $report['nightly_refresh']['completed_without_errors']) $blockers[] = 'nightly_refresh_not_completed_without_errors';
+        }
+        $report['core_data_readiness'] = ['blockers' => $blockers, 'saved_data_checks_pass' => $blockers === [],
+            'launch_approved' => false, 'basis' => 'Saved core data and nightly completion only; payment testing, member acceptance and operational launch verification remain separate.'];
         $this->line(json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 
         return self::SUCCESS;
@@ -79,6 +99,57 @@ class PlayerPlusReadinessReport extends Command
             'recurring_provider_configured' => PlayerPlusService::monthlyProviderReady(),
             'annual_price' => $price(PlayerPlusService::PRICE_SETTING, PlayerPlusService::PRICE_CENTS),
             'monthly_price' => $price(PlayerPlusService::MONTHLY_PRICE_SETTING, 6900)];
+    }
+
+    private function addons(): array
+    {
+        $channels = [];
+        foreach (app(\App\Services\PlayerPlusAddons::class)->catalogue() as $key => $item) {
+            $preference = match ($item['configured']) { null => 'inherit', '0' => 'disabled', '1' => 'enabled', default => 'invalid' };
+            $channels[$key] = ['implemented' => true, 'settings_available' => $item['settings_ready'],
+                'saved_preference' => $preference, 'server_permitted' => $item['permitted'],
+                'delivery_switch_enabled' => $item['enabled'], 'schema_ready' => $item['schema_ready'],
+                'superseded' => $item['superseded'],
+                'eligible_for_scheduled_checks' => $item['enabled'] && $item['schema_ready'] && ! $item['superseded']];
+        }
+        return ['available' => true, 'channels' => $channels];
+    }
+
+    private function notificationQueue(): array
+    {
+        $queue = config('queue.connections.database');
+        if (! is_array($queue)) return ['available' => false, 'reason' => 'Database queue configuration is unavailable.'];
+        $connection = $queue['connection'] ?? config('database.default');
+        $sameConnection = $connection === config('database.default');
+        $application = config('database.connections.'.config('database.default'));
+        $worker = config('database.connections.'.$connection);
+        $sameDatabase = is_array($application) && is_array($worker);
+        foreach (['driver', 'host', 'port', 'database', 'unix_socket', 'url'] as $key) {
+            $sameDatabase = $sameDatabase && ($application[$key] ?? null) === ($worker[$key] ?? null);
+        }
+        if (($application['driver'] ?? null) === 'sqlite' && ($application['database'] ?? null) === ':memory:') {
+            $sameDatabase = $sameDatabase && $connection === config('database.default');
+        }
+        $table = $queue['table'] ?? 'jobs';
+        // A mismatch already blocks atomic dispatch; do not open a different configured database to inspect it.
+        $tablePresent = $sameConnection && $sameDatabase ? Schema::connection($connection)->hasTable($table) : null;
+        return ['available' => true, 'database_queue_table_present' => $tablePresent,
+            'shares_application_database' => $sameDatabase, 'uses_application_connection' => $sameConnection,
+            'atomic_queue_prerequisites_present' => $sameConnection && $sameDatabase && $tablePresent,
+            'worker_execution_verified' => false, 'scheduler_execution_verified' => false,
+            'transport_acceptance_verified' => false];
+    }
+
+    private function nightly(): array
+    {
+        $state = app(PlayerPlusDerivedRefreshState::class)->read();
+        if (! $state) return ['available' => false, 'reason' => 'No readable nightly refresh state is available.'];
+        $now = now('Africa/Johannesburg');
+        return ['available' => true] + array_intersect_key($state, array_flip(['status', 'stage', 'cycle_date', 'processed', 'progress_failures', 'event_failures', 'ability_attempts', 'history_attempts', 'updated_at', 'reason']))
+            + ['cycle_is_today' => ($state['cycle_date'] ?? null) === $now->toDateString(),
+                'completed_without_errors' => ($state['status'] ?? null) === 'complete'
+                    && ($state['progress_failures'] ?? 0) === 0 && ($state['event_failures'] ?? 0) === 0,
+                'scheduled_window_open' => $now->format('H:i') >= '03:02' && $now->format('H:i') <= '06:57'];
     }
 
     private function ratings(): array

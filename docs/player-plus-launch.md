@@ -205,6 +205,26 @@ Export fictional HTTP-rendered pages with `CT_OVERVIEW_EXPORT_DIR` and run
 
 ## Verification and launch gates
 
+Launch preparation and activation are separate. For a core-only launch, keep
+morning digest and entered-event delivery disabled and excluded from the public
+purchase offer until their own scheduler, queue and transport checks pass. An
+account's receive/snooze preference never proves global delivery is enabled.
+
+Before requesting activation, collect the target environment's read-only
+`player-plus:readiness` report and inspect the live add-ons page. A current base
+rating does not establish current monthly history or complete per-player graphs.
+Resolve failed prerequisite stages before signing off the advertised saved-data
+benefits. Use the non-saving history build check in
+`docs/player-plus-nightly-refresh.md` when existing retained evidence cannot
+identify a history failure; never guess the cause from an artifact's size alone.
+
+Use ordinary-account HTTP regressions for linked active, expired, suspended,
+unlinked and sponsor-only access. Super User previews are separate evidence and
+must never substitute for this matrix or authorize a synthetic production grant.
+Keep production deployment, required migrations, controlled refresh, sales
+activation and communication authorization explicit and separate. Excluding
+live PayFast testing from an assessment does not certify provider behavior.
+
 Saved ability and twelve-month history readers establish a 512 MiB request/process-local memory floor before fetching or decoding their private payloads. Larger and unlimited budgets are preserved. This does not alter `php.ini`, environment configuration or the global server limit. If PHP cannot provide that budget, readers withhold the data before loading it; the history file's existing 20 MiB cap and all policy/publication validation remain in place. Page reads still do not calculate ratings, enqueue a refresh or change source data. Verify normal web-process reads against representative saved data, as a successful CLI builder alone does not establish reader availability.
 
 Local implementation does not authorise deployment, production migration execution, activating sales, contacting customers, or live payments. Keep the following evidence separate:

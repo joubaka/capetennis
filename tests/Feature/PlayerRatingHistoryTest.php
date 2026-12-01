@@ -41,10 +41,18 @@ class PlayerRatingHistoryTest extends TestCase
             'source_fingerprint' => str_repeat('a', 64), 'policy_hash' => $store->policyHash(), 'version' => PlayerRatingHistoryStore::VERSION];
         try {
             $this->assertNull($store->read());
+            $this->assertSame(strlen(json_encode($saved, JSON_THROW_ON_ERROR)), $store->checkReplacement($saved, str_repeat('a', 64)));
+            $this->assertFileDoesNotExist($path);
             $store->replace($saved, str_repeat('a', 64));
             $this->assertSame($saved, $store->read());
+            $original = file_get_contents($path);
+            $store->checkReplacement($saved, str_repeat('a', 64));
+            $this->assertSame($original, file_get_contents($path));
             foreach ([[$saved, str_repeat('b', 64)], [array_replace($saved, ['policy_hash' => 'old']), str_repeat('a', 64)],
+                [array_replace($saved, ['oversize_test_payload' => str_repeat('x', PlayerRatingHistoryStore::MAX_BYTES)]), str_repeat('a', 64)],
                 [array_replace($saved, ['evidence' => [['kind' => 'match', 'months' => 4096]]]), str_repeat('a', 64)]] as [$invalid, $fingerprint]) {
+                try { $store->checkReplacement($invalid, $fingerprint); $this->fail('Invalid prospective history passed validation'); }
+                catch (\RuntimeException) { $this->assertSame($original, file_get_contents($path)); }
                 try { $store->replace($invalid, $fingerprint); $this->fail('Invalid history replaced last good data'); }
                 catch (\RuntimeException) { $this->assertSame($saved, $store->read()); }
             }
