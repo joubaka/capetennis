@@ -76,6 +76,16 @@ ordering. This is presentation only: never reorder saved schedules or renumber
 fixtures. `PublicDrawPresentationTest` and `public-roundrobin-order.test.cjs`
 cover the outcome metadata and shipped renderer.
 
+## Player Plus player overview
+
+Published draw names can provide an on-demand Plus player overview without
+opening another player's private profile. The target must resolve to that exact
+public draw; comparison and recorded meetings use a currently linked, active
+Plus player chosen by the account. See
+[the overview contract](../player-plus-draw-overview.md) for rating-pool,
+publication, private-response and browser boundaries. This does not grant player
+ownership or access to the target's private history.
+
 ## Verification
 
 `PublicTournamentWorkflowTest` covers empty publication, published-vs-working

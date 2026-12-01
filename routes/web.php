@@ -1627,6 +1627,7 @@ Route::delete(
   Route::post('draw/{draw}/flexible-monrad/players', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'addPlayer'])->name('flexible-monrad.players.add');
   Route::post('draw/{draw}/flexible-monrad/generate', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'generate'])->name('flexible-monrad.generate');
   Route::post('draw/{draw}/flexible-monrad/publish', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'publish'])->name('flexible-monrad.publish');
+  Route::put('draw/{draw}/flexible-monrad/seed-visibility', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'seedVisibility'])->name('flexible-monrad.seed-visibility');
   Route::post('draw/{draw}/flexible-monrad/rolling-challenges', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'enableRollingChallenges'])->name('flexible-monrad.rolling-challenges');
   Route::post('draw/{draw}/flexible-monrad/rolling-challenges/configure', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'configureRollingChallenges'])->name('flexible-monrad.rolling-challenges.configure');
   Route::post('draw/{draw}/flexible-monrad/reopen', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'reopen'])->name('flexible-monrad.reopen');
@@ -2761,3 +2762,5 @@ Route::middleware('auth')->group(function () {
   Route::post('/events/{event}/scoring/team-fixtures/{fixture}/playing', [\App\Http\Controllers\Frontend\VenueScoringController::class, 'setTeamFixturePlaying'])
     ->name('frontend.scoring.team-fixtures.playing');
 });
+
+require __DIR__.'/plus-draw-player-overview.php';

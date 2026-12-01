@@ -173,6 +173,22 @@ final class FlexibleMonradService
         });
     }
 
+    public function showSeedsPublicly(Draw $draw, int $revision, bool $show): FlexibleMonradDraw
+    {
+        return DB::transaction(function () use ($draw, $revision, $show) {
+            $draw = Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
+            abort_if($draw->locked, 409, 'The draw is locked.');
+            $record = FlexibleMonradDraw::where('draw_id', $draw->id)->lockForUpdate()->firstOrFail();
+            $this->revision($record, $revision);
+            $draft = $record->draft;
+            if ((bool) ($draft['show_seeds_publicly'] ?? false) === $show) return $record;
+            $draft['show_seeds_publicly'] = $show;
+            $record->fill(['draft' => $draft, 'revision' => $revision + 1])->save();
+            DrawAuditLog::record($draw->id, 'monrad_seed_visibility_changed', null, ['show_seeds_publicly' => $show]);
+            return $record;
+        });
+    }
+
     /** Append tournament-day challenges without regenerating or publishing the draw. */
     public function enableRollingChallenges(Draw $draw, int $revision): FlexibleMonradDraw
     {
@@ -712,13 +728,17 @@ final class FlexibleMonradService
         $draft['slots'] = array_filter($draft['slots'], fn ($slot) => ! is_array($slot)
             || ($slot['type'] ?? null) !== 'player'
             || ! in_array((int) ($slot['id'] ?? 0), $withdrawn, true));
+        foreach ($withdrawn as $id) unset($draft['seeds'][$id], $draft['placement_sources'][$id]);
         return $draft;
     }
 
     private function validateDraft(Draw $draw, array $draft): array
     {
         $draft = Validator::make($draft, ['size' => 'required|integer|in:4,8,16,32,64', 'slots' => 'present|array|max:64',
-            'slots.*.type' => 'required|in:player,bye', 'slots.*.id' => 'nullable|integer|min:1'])->validate();
+            'slots.*.type' => 'required|in:player,bye', 'slots.*.id' => 'nullable|integer|min:1',
+            'seeds' => 'sometimes|array|max:64', 'seeds.*' => 'required|integer|min:1|max:64|distinct',
+            'placement_sources' => 'sometimes|array|max:64',
+            'show_seeds_publicly' => 'sometimes|boolean'])->validate();
         $slots = [];
         $ids = [];
         foreach ($draft['slots'] as $path => $source) {
@@ -740,9 +760,26 @@ final class FlexibleMonradService
         if ($this->eligible($draw)->whereIn('registrations.id', $ids)->count() !== count($ids)) {
             $this->fail('Players must be eligible category entrants or explicitly added to this draw by an administrator.');
         }
+        $seeds = [];
+        foreach ($draft['seeds'] ?? [] as $id => $seed) {
+            if (! ctype_digit((string) $id) || (int) $id < 1 || (int) $seed > (int) $draft['size']) {
+                $this->fail('Seed numbers must identify eligible players and fit the starting bracket.');
+            }
+            $seeds[(int) $id] = (int) $seed;
+        }
+        if ($this->eligible($draw)->whereIn('registrations.id', array_keys($seeds))->count() !== count($seeds)) {
+            $this->fail('Seed numbers must belong to eligible players in this draw.');
+        }
         // The saved workflow, never a submitted mode, controls progression.
-        $additional = FlexibleMonradDraw::where('draw_id', $draw->id)->first()?->draft['additional_registration_ids'] ?? [];
-        return ['size' => (int) $draft['size'], 'slots' => $slots]
+        $savedDraft = FlexibleMonradDraw::where('draw_id', $draw->id)->first()?->draft ?? [];
+        $additional = $savedDraft['additional_registration_ids'] ?? [];
+        $sources = app(FlexibleMonradPlacementSources::class)->normalize(
+            $draft['placement_sources'] ?? array_intersect_key($savedDraft['placement_sources'] ?? [], array_fill_keys($ids, true)),
+            $slots, $seeds, $savedDraft['placement_sources'] ?? [], auth()->user()?->hasRole('super-user') ?? false);
+        return ['size' => (int) $draft['size'], 'slots' => $slots,
+            // Public visibility is changed only by the separately authorised endpoint.
+            'seeds' => $seeds, 'show_seeds_publicly' => (bool) ($savedDraft['show_seeds_publicly'] ?? false)]
+            + ($sources ? ['placement_sources' => $sources] : [])
             + ($draw->settings?->workflow === 'feed_in_monrad' && ($draw->settings?->playoff_config['rolling_challenges'] ?? false)
                 ? ['rolling_challenges' => true, 'rolling_challenge_stages' => $draw->settings->playoff_config['rolling_challenge_stages'] ?? FlexibleMonradCompiler::ROLLING_STAGES] : [])
             + ($draw->settings?->workflow === 'feed_in_monrad' && ($draw->settings?->playoff_config['challenge_playoffs'] ?? false)

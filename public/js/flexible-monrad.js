@@ -16,9 +16,14 @@
     busy = false,
     scoreKey = null,
     demoGraph = null;
+  const publicSeedsVisible = () => Boolean(state.draft.show_seeds_publicly);
+  const seedSuffix = id => {
+    const seed = draft.seeds?.[Number(id)];
+    return Number.isInteger(Number(seed)) && Number(seed) > 0 ? ` [${Number(seed)}]` : '';
+  };
   const name = id => {
     const player = state.players.find(p => Number(p.id) === Number(id));
-    return player ? player.name + (player.withdrawn ? ` (${player.late_withdrawal ? 'LW — Late withdrawal' : 'W — Withdrawn'})` : '') : (id ? 'Player unavailable' : 'Awaiting result');
+    return player ? player.name + seedSuffix(id) + (player.withdrawn ? ` (${player.late_withdrawal ? 'LW — Late withdrawal' : 'W — Withdrawn'})` : '') : (id ? 'Player unavailable' : 'Awaiting result');
   };
   const playerRecord = id => state.players.find(p => Number(p.id) === Number(id));
   function playerNameNode(id, extraClass = '') {
@@ -36,7 +41,16 @@
         wrapper.append(link);
       });
     } else {
-      wrapper.textContent = player?.name ?? name(id);
+      wrapper.append(el('span', 'fm-player-name-text', player?.name ?? name(id)));
+    }
+    if (seedSuffix(id)) wrapper.append(el('span', 'fm-player-seed', seedSuffix(id)));
+    if (!config.readOnly && assignedPath(id)) {
+      const source = placementSource(id);
+      const badge = el('span', `fm-placement-source fm-placement-source-${source}`, placementSourceLabel(source));
+      badge.title = source === 'ctr' ? 'Placed by descending comparable CTR; equal scores use nomination order.'
+        : source === 'ctr_unavailable' ? 'CTR was unavailable: placed using nomination / registration fallback.'
+          : source === 'manual' ? 'Starting position or seed was changed manually.' : 'Recorded placement method for this player.';
+      wrapper.append(badge);
     }
     if (window.CTPlayerRatings) wrapper.insertAdjacentHTML('beforeend', window.CTPlayerRatings.marker({registrationId:id}, {drawId:config.drawId || config.draw_id}));
     if (player?.withdrawn) {
@@ -76,6 +90,7 @@
     const before = clone(draft);
     try {
       fn();
+      normalizePlacementSources();
     } catch (error) {
       draft = before;
       message(error.message, true);
@@ -126,12 +141,73 @@
     }
   }
   function automaticPlacement(order) {
+    const players = orderedPlacementPlayers(order);
+    if (!players.length) throw Error('No eligible players are available for automatic placement.');
+    if (players.length > draft.size) throw Error('Choose a starting bracket that fits all eligible players.');
+    // Deterministic bracket seeding: 1 and 2 in opposite halves, 1–4 in separate quarters.
+    let seeds = [1, 2];
+    while (seeds.length < draft.size) seeds = seeds.flatMap(seed => [seed, seeds.length * 2 + 1 - seed]);
+    const depth = Math.log2(draft.size);
+    const slots = {};
+    seeds.forEach((seed, index) => {
+      const path = index.toString(2).padStart(depth, '0').replaceAll('0', 'a').replaceAll('1', 'b');
+      slots[path] = players[seed - 1] ? {type: 'player', id: Number(players[seed - 1].id)} : {type: 'bye'};
+    });
+    draft.slots = slots;
+    draft.seeds = Object.fromEntries(players.map((player, index) => [Number(player.id), index + 1]));
+    const nominationOrder = orderedPlacementPlayers('nomination');
+    draft.placement_sources = Object.fromEntries(players.map((player, index) => [Number(player.id), {
+      basis: order === 'nomination' || (order === 'mixed' && index < 16)
+        ? (player.nomination !== null ? 'nomination' : 'registration')
+        : (player.score !== null ? 'ctr' : 'ctr_unavailable'),
+      path: Object.keys(slots).find(path => slots[path].id === Number(player.id)), seed: index + 1,
+    }]));
+    const ctrPlayers = players.filter(player => draft.placement_sources[player.id].basis === 'ctr');
+    const changed = ctrPlayers.filter(player => nominationOrder.findIndex(other => Number(other.id) === Number(player.id)) !== players.indexOf(player)).length;
+    return {ctrCount: ctrPlayers.length, changed};
+  }
+  function placementSource(id) {
+    const source = draft.placement_sources?.[id];
+    if (!source) return 'unknown';
+    return source.path === assignedPath(id) && (source.seed ?? null) === (draft.seeds?.[id] ?? null) ? source.basis : 'manual';
+  }
+  function placementSourceLabel(source) {
+    return {nomination: 'Nomination', ctr: 'CTR', ctr_unavailable: 'CTR unavailable · fallback', registration: 'Registration order', manual: 'Manual edit', unknown: 'Source not recorded'}[source] || 'Source not recorded';
+  }
+  function normalizePlacementSources() {
+    if (!draft.placement_sources) return;
+    Object.keys(draft.placement_sources).forEach(id => {
+      const path = assignedPath(id);
+      if (!path) delete draft.placement_sources[id];
+      else if (placementSource(id) === 'manual') draft.placement_sources[id] = {basis: 'manual', path, seed: draft.seeds?.[id] ?? null};
+    });
+  }
+  function ctrAvailabilityText() {
+    const placement = config.placement;
+    if (!placement?.canUseCtr) return '';
+    const pool = {red: 'Red CTR', orange: 'Orange CTR', standard: 'CTR (Green/Yellow)'}[placement.pool] || 'CTR';
+    const players = orderedPlacementPlayers('nomination');
+    const available = players.filter(player => player.score !== null).length;
+    const reasons = {pool_unknown: 'The draw ball level needs review.', snapshot_unavailable: 'The saved rating calculation is unavailable or no longer valid.',
+      snapshot_stale: 'The saved rating calculation is out of date.', different_components: 'The players do not share one comparable rating scale.'};
+    return `${pool}: ${available} of ${players.length} eligible players have comparable ratings. ${reasons[placement.ctr_status] || (available < players.length ? 'Some players have no comparable rating in this pool.' : 'Available ratings will order the CTR portion from highest to lowest.')} Unavailable CTR uses nomination / registration order.`;
+  }
+  function renderPlacementSources() {
+    if ($('fm-ctr-status')) {
+      $('fm-ctr-status').textContent = ctrAvailabilityText();
+      $('fm-ctr-status').hidden = config.readOnly || !config.placement?.canUseCtr;
+    }
+    if (!$('fm-placement-summary')) return;
+    const counts = {};
+    state.players.filter(player => assignedPath(player.id)).forEach(player => { const source = placementSource(player.id); counts[source] = (counts[source] || 0) + 1; });
+    $('fm-placement-summary').textContent = Object.entries(counts).map(([basis, count]) => `${count} ${placementSourceLabel(basis)}`).join(' · ');
+    $('fm-placement-summary').hidden = config.readOnly || !Object.keys(counts).length;
+  }
+  function orderedPlacementPlayers(order) {
     const source = config.placement?.players || [];
     if (order !== 'nomination' && !config.placement?.canUseCtr) throw Error('CTR placement is available to Super Users only.');
     const players = state.players.filter(player => player.eligible !== false && !player.withdrawn).map(player =>
       source.find(p => Number(p.id) === Number(player.id)) || {id: player.id, nomination: null, score: null});
-    if (!players.length) throw Error('No eligible players are available for automatic placement.');
-    if (players.length > draft.size) throw Error('Choose a starting bracket that fits all eligible players.');
     const nomination = (a, b) => (a.nomination ?? Infinity) - (b.nomination ?? Infinity) || Number(a.id) - Number(b.id);
     const ctr = (a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity) || nomination(a, b);
     players.sort(nomination);
@@ -143,16 +219,52 @@
       const firstIds = new Set(first.map(p => Number(p.id)));
       players.splice(0, players.length, ...first, ...players.filter(p => !firstIds.has(Number(p.id))).sort(ctr));
     }
-    // Deterministic bracket seeding: 1 and 2 in opposite halves, 1–4 in separate quarters.
-    let seeds = [1, 2];
-    while (seeds.length < draft.size) seeds = seeds.flatMap(seed => [seed, seeds.length * 2 + 1 - seed]);
-    const depth = Math.log2(draft.size);
-    const slots = {};
-    seeds.forEach((seed, index) => {
-      const path = index.toString(2).padStart(depth, '0').replaceAll('0', 'a').replaceAll('1', 'b');
-      slots[path] = players[seed - 1] ? {type: 'player', id: Number(players[seed - 1].id)} : {type: 'bye'};
+    return players;
+  }
+  function placementRankingRows(view) {
+    const ctr = view === 'ctr';
+    const players = orderedPlacementPlayers(ctr ? 'ctr' : 'nomination');
+    return (view === 'top16' ? players.slice(0, 16) : players).map((player, index) => ({
+      ...player,
+      name: state.players.find(current => Number(current.id) === Number(player.id))?.name || 'Player unavailable',
+      position: (ctr ? player.score !== null : player.nomination !== null) ? index + 1 : null,
+    }));
+  }
+  function renderPlacementRankings() {
+    const view = $('fm-rankings-view').value;
+    const ctr = view === 'ctr';
+    const rows = placementRankingRows(view);
+    const pool = {red: 'Red CTR', orange: 'Orange CTR', standard: 'CTR (Green/Yellow)'}[config.placement?.pool] || 'CTR — ball level needs review';
+    $('fm-rankings-caption').textContent = ctr ? `${pool} — full draw (${rows.length} players)` : `Nomination ${view === 'top16' ? 'top 16' : 'full draw'} (${rows.length} players)`;
+    $('fm-rankings-value-heading').textContent = ctr ? pool : 'Nomination position';
+    $('fm-rankings-note').textContent = ctr
+      ? 'Highest comparable saved CTR first. Players without comparable CTR follow nomination / registration order and have no CTR rank. All CTR ratings remain provisional.'
+      : 'Rank is the nomination order among eligible players in this draw. Nomination position is the original stored list number, where recorded. Missing nominations follow registration order and have no rank.';
+    $('fm-rankings-view').classList.toggle('ct-super-admin-control', ctr);
+    const body = $('fm-rankings-body');
+    body.replaceChildren();
+    rows.forEach(player => {
+      const row = el('tr');
+      row.append(el('td', '', player.position ?? '—'), el('td', 'fm-ranking-player', player.name));
+      const value = el('td');
+      value.textContent = ctr ? (player.score === null ? 'No comparable CTR' : `${Number(player.score).toFixed(1)} · ${player.rating_label || 'CTR'}`)
+        : (player.nomination === null ? 'Unavailable' : player.nomination_position == null ? 'Not recorded' : String(player.nomination_position));
+      if (ctr && player.rating_explanation) value.title = player.rating_explanation;
+      row.append(value); body.append(row);
     });
-    draft.slots = slots;
+    $('fm-rankings-empty').hidden = rows.length > 0;
+  }
+  function setPlayerSeed(id, value) {
+    const seed = value === '' ? null : Number(value);
+    if (seed !== null && (!Number.isInteger(seed) || seed < 1 || seed > draft.size)) {
+      throw Error(`Choose a seed number from 1 to ${draft.size}, or leave it blank.`);
+    }
+    draft.seeds = Object.assign({}, draft.seeds);
+    if (seed !== null && Object.entries(draft.seeds).some(([other, assigned]) => Number(other) !== Number(id) && Number(assigned) === seed)) {
+      throw Error('That seed number belongs to another player. Clear or change their seed first.');
+    }
+    if (seed === null) delete draft.seeds[id];
+    else draft.seeds[id] = seed;
   }
   function clearDrag() {
     draggedPlayer = null;
@@ -273,6 +385,9 @@
     $('fm-pick-search').value = '';
     pickerOptions();
     $('fm-remove').disabled = !draft.slots[path];
+    $('fm-seed-controls').hidden = draft.slots[path]?.type !== 'player';
+    $('fm-seed').value = draft.seeds?.[draft.slots[path]?.id] ?? '';
+    $('fm-seed').max = draft.size;
     $('fm-slot-dialog').showModal();
     if (!enhancePlayerPicker()) $('fm-pick-search').focus();
   }
@@ -347,8 +462,23 @@
             label
           );
           button.type = 'button';
+          if (source?.type === 'player' && seedSuffix(source.id)) {
+            button.classList.add('fm-seeded-slot');
+            button.replaceChildren(el('span', 'fm-player-name-text', playerRecord(source.id)?.name ?? name(source.id)),
+              el('span', 'fm-player-seed', seedSuffix(source.id)));
+          }
+          if (source?.type === 'player' && !config.readOnly) {
+            if (!seedSuffix(source.id)) button.replaceChildren(el('span', 'fm-player-name-text', label));
+            const basis = placementSource(source.id);
+            const badge = el('span', `fm-placement-source fm-placement-source-${basis}`, {nomination: 'Nom', ctr: 'CTR', ctr_unavailable: 'CTR n/a', registration: 'Reg', manual: 'Manual', unknown: '?'}[basis] || '?');
+            badge.title = placementSourceLabel(basis);
+            badge.setAttribute('aria-label', placementSourceLabel(basis));
+            button.append(badge);
+            button.classList.add('fm-sourced-slot');
+            button.title = `${label} · ${placementSourceLabel(basis)}`;
+          }
           button.style.top = (slot ? boxes.get(path).bottom - boxes.get(path).top : 0) + 'px';
-          button.title = label;
+          if (!button.title) button.title = label;
           button.dataset.slot = key;
           button.disabled = !editable() || !allowedStart(key);
           if (source?.type === 'player') draggablePlayer(button, source.id, editable() && allowedStart(key));
@@ -582,6 +712,7 @@
     });
   }
   function render() {
+    renderPlacementSources();
     $('fm-swap-help').hidden = !config.canSwap || config.readOnly || !state.generated || state.locked;
     document.querySelectorAll('[data-draw-next-schedule]').forEach(section => { section.hidden = !state.generated; });
     $('fm-app').dataset.dirty = String(dirty || busy);
@@ -623,9 +754,16 @@
     });
     $('fm-size').parentElement.hidden = state.generated || config.readOnly;
     $('fm-undo').disabled = !editable() || !history.length;
+    if ($('fm-public-seeds-control')) {
+      $('fm-public-seeds-control').hidden = !config.canConfigureSeedVisibility;
+      $('fm-public-seeds').checked = publicSeedsVisible();
+      $('fm-public-seeds').disabled = busy || state.locked || !state.revision;
+      $('fm-public-seeds-control').title = state.revision ? 'Changes only public seed visibility; player positions stay unchanged.' : 'Save draft before changing public seed visibility.';
+    }
     ['fm-placement-label', 'fm-auto-place', 'fm-placement-help'].forEach(id => {
       if ($(id)) $(id).hidden = !config.canEdit || state.generated || state.published || state.locked || !config.placement;
     });
+    if ($('fm-view-rankings')) $('fm-view-rankings').hidden = config.readOnly || !config.placement;
     if ($('fm-auto-place')) $('fm-auto-place').disabled = !editable();
     if ($('fm-placement-order')) $('fm-placement-order').disabled = !editable();
     ['fm-placement-order', 'fm-auto-place'].forEach(id => $(id)?.classList.toggle('ct-super-admin-control', $('fm-placement-order')?.value !== 'nomination'));
@@ -1080,6 +1218,26 @@
   $('fm-pick-search').addEventListener('input', pickerOptions);
   $('fm-place').addEventListener('click', () => place(Number($('fm-pick').value), selected));
   $('fm-swap').addEventListener('click', () => place(Number($('fm-pick').value), selected, true));
+  $('fm-seed-save').addEventListener('click', () => {
+    const id = draft.slots[selected]?.id;
+    if (id && mutate(() => setPlayerSeed(id, $('fm-seed').value))) {
+      $('fm-slot-dialog').close();
+      message('Seed number updated. Save draft to keep it.');
+    }
+  });
+  $('fm-public-seeds')?.addEventListener('change', async event => {
+    if (!config.canConfigureSeedVisibility || state.locked || busy || !state.revision) return;
+    const show = event.target.checked;
+    busy = true;
+    render();
+    try {
+      state = await request(config.urls.seedVisibility, {revision: state.revision, show_seeds_publicly: show}, 'PUT');
+      // Keep unsaved player placements, seeds and Undo history intact.
+      draft.show_seeds_publicly = state.draft.show_seeds_publicly;
+      message(show ? 'Seed numbers are visible publicly.' : 'Seed numbers are hidden publicly. Administrators can still see them.');
+    } catch (error) { message(error.message, true); }
+    finally { busy = false; render(); }
+  });
   $('fm-remove').addEventListener('click', () => {
     if (mutate(() => delete draft.slots[selected])) $('fm-slot-dialog').close();
   });
@@ -1110,11 +1268,21 @@
     if (Object.values(draft.slots).some(slot => slot.type === 'player') &&
         !confirm('Replace the current starting positions? You can Undo this change.')) return;
     const order = $('fm-placement-order').value;
-    if (mutate(() => automaticPlacement(order))) {
-      message(`Players placed. Save draft to keep these positions.${order !== 'nomination' ? ' Players without comparable CTR follow nomination / registration order.' : ''}`);
+    let impact;
+    if (mutate(() => { impact = automaticPlacement(order); })) {
+      const effect = order === 'nomination' ? '' : impact.ctrCount
+        ? ` CTR used for ${impact.ctrCount} players; ${impact.changed ? `${impact.changed} seed positions differ from nomination order.` : 'the CTR order agrees with nomination order, so their positions are unchanged.'}`
+        : ' CTR did not influence placement: no comparable CTR was available for the CTR portion.';
+      message(`Players placed. Save draft to keep these positions.${order === 'mixed' && state.players.filter(player => player.eligible !== false && !player.withdrawn).length <= 16 ? ' All players are within the first 16 nomination seeds; there is no remaining CTR portion.' : effect}`);
     }
   });
   $('fm-placement-order')?.addEventListener('change', render);
+  $('fm-view-rankings')?.addEventListener('click', () => {
+    if (config.readOnly || !config.placement) return;
+    renderPlacementRankings();
+    $('fm-rankings-dialog').showModal();
+  });
+  $('fm-rankings-view')?.addEventListener('change', renderPlacementRankings);
   $('fm-size').addEventListener('change', event => {
     const size = Number(event.target.value);
     if (Object.values(draft.slots).some(s => s.type === 'player')) {

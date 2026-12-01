@@ -18,10 +18,46 @@ different-component scores use nomination/registration order with an explicit
 message. Added system players remain in the field with that fallback until a
 fresh projection is loaded. Public config omits the private suggestion data.
 
+The read-only **View rankings** dialog shows nomination top sixteen, the full
+eligible draw nomination list, and (Super Users only) the full comparable CTR
+list with numeric ratings, the exact ball pool and canonical Suggested CTR
+qualification. It shares the placement sorter but never changes draft positions
+or seed numbers. Its draw-relative rank is distinct from the original recorded
+nomination position; missing original positions and unavailable CTR remain
+explicitly unavailable, never invented. Full lists use the actual eligible
+field count rather than truncating at thirty-two players. Regression:
+`tests/Frontend/flexible-monrad-rankings.test.cjs`.
+
 Sources: `app/Services/Draw/FlexibleMonradPlacement.php`, `public/js/flexible-monrad.js`.
 Regression: `FlexibleMonradTest::test_automatic_placement_projection_scopes_nominations_and_ctr_to_the_draw_and_role`,
 `tests/Frontend/flexible-monrad-placement.test.cjs`. These source references do
 not establish production deployment or acceptance.
+
+## Flexible Monrad seed labels and public visibility
+
+Seed numbers are saved by registration identity in the draft JSON, separately
+from bracket slots. Automatic placement records the full chosen order; moving or
+swapping players preserves their seed. The starting-position picker can change
+or clear a seed before generation. Seeds must be unique positive numbers within
+the bracket size and belong to eligible players in that draw. Existing draws
+without recorded seeds remain unseeded; never reconstruct historical seeds from
+slot order or current ratings. Names use a compact `[seed]` suffix in the editor,
+generated brackets and print output.
+
+Administrators and Super Users can see recorded seeds, including in their
+signed-in public viewer. Guest and other-role public responses omit the entire
+seed map unless **Show seed positions publicly** is enabled. Even when visible,
+the public map is restricted to participants in the generated graph. Role-specific
+public pages are private/no-store. Raw placement ratings are not seed labels.
+
+The visibility switch requires a saved draft and the existing draw-publication
+capability, a current revision and an unlocked draw. Its dedicated service changes
+only visibility and audit/revision metadata, including after publication; it does
+not save unsaved placements or alter fixtures, results or publication. Ordinary
+draft saves preserve the stored visibility setting, preventing a placement-only
+convenor from changing it. Undo and bracket resizing must display the server's
+current visibility setting. Regression: `FlexibleMonradSeedTest` and
+`tests/Frontend/flexible-monrad-seeds.test.cjs`.
 
 Paths below are relative to the repository root. Test references are executable coverage, not a claim they all passed in this review. See [verification](verification.md).
 

@@ -38,7 +38,7 @@ class FlexibleMonradController extends Controller
         }
         abort_unless($draw->flexibleMonrad?->graph, 404);
         $response = response($this->page($draw, true));
-        if (! $draw->published || auth()->user()?->hasRole('super-user')) {
+        if (! $draw->published || auth()->user()?->hasAnyRole(['admin', 'super-user'])) {
             $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
         }
         return $response;
@@ -152,6 +152,14 @@ class FlexibleMonradController extends Controller
         return response()->json($this->monrad->state($draw->fresh()));
     }
 
+    public function seedVisibility(Request $request, Draw $draw)
+    {
+        $this->authorize('publish', $draw);
+        $data = $request->validate(['revision' => 'required|integer|min:0', 'show_seeds_publicly' => 'required|boolean']);
+        $this->monrad->showSeedsPublicly($draw, $data['revision'], $data['show_seeds_publicly']);
+        return response()->json($this->monrad->state($draw->fresh()));
+    }
+
     public function reopen(Request $request, Draw $draw)
     {
         $this->authorize('update', $draw);
@@ -201,8 +209,15 @@ class FlexibleMonradController extends Controller
         $workflow = $draw->settings?->workflow ?? 'custom_monrad';
         $label = DrawSetupController::OPTIONS[$workflow][0] ?? 'Custom Monrad';
         if ($public) {
+            unset($state['draft']['placement_sources']);
+            if (! ($state['draft']['show_seeds_publicly'] ?? false) && ! (auth()->user()?->hasAnyRole(['admin', 'super-user']) ?? false)) {
+                unset($state['draft']['seeds']);
+            }
             $draftPreview = ! $draw->published && (auth()->user()?->can('view', $draw) ?? false);
             $ids = $draw->flexibleMonrad->graph['players'];
+            if (isset($state['draft']['seeds'])) {
+                $state['draft']['seeds'] = array_intersect_key($state['draft']['seeds'], array_fill_keys($ids, true));
+            }
             $state['players'] = $state['players']->whereIn('id', $ids)->values();
             unset($state['revision'], $state['reopen_blocker']);
             $fixtures = $draw->drawFixtures()->with('orderOfPlay.venue')->get();
@@ -277,6 +292,7 @@ class FlexibleMonradController extends Controller
             'canScore' => ! $public && auth()->user()->can('saveScore', $draw),
             'canSwap' => ! $public && auth()->user()->can('replaceAlternate', $draw),
             'canPublish' => ! $public && auth()->user()->can('publish', $draw),
+            'canConfigureSeedVisibility' => ! $public && auth()->user()->can('publish', $draw),
             'canPrepareWithdrawalRedraw' => ! $public && auth()->user()->can('prepareWithdrawalRedraw', $draw),
             'backUrl' => $public ? null : route('backend.draw.roundrobin.show', $draw),
             'publicUrl' => route('public.flexible-monrad.show', $draw),
@@ -286,6 +302,7 @@ class FlexibleMonradController extends Controller
                 'searchPlayers' => route('flexible-monrad.players.search', $draw),
                 'addPlayer' => route('flexible-monrad.players.add', $draw),
                 'publish' => route('flexible-monrad.publish', $draw),
+                'seedVisibility' => route('flexible-monrad.seed-visibility', $draw),
                 'rollingChallenges' => route('flexible-monrad.rolling-challenges', $draw),
                 'configureRollingChallenges' => route('flexible-monrad.rolling-challenges.configure', $draw),
                 'reopen' => route('flexible-monrad.reopen', $draw),

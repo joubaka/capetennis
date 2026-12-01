@@ -44,17 +44,23 @@ class FlexibleMonradTest extends TestCase
         $ordinary = $service->forDraw($draw, $state['players']);
         $this->assertFalse($ordinary['canUseCtr']);
         $this->assertSame([null, null, null, null], array_column($ordinary['players'], 'score'));
+        $this->assertSame([null, null, null, null], array_column($ordinary['players'], 'rating_label'));
         Role::firstOrCreate(['name' => 'super-user', 'guard_name' => 'web']);
         auth()->user()->assignRole('super-user');
         $projection = $service->forDraw($draw, $state['players']);
         $rows = collect($projection['players'])->keyBy('id');
         $this->assertSame(1, $rows[$registrations[0]->id]['nomination']);
+        $this->assertSame(2, $rows[$registrations[0]->id]['nomination_position']);
         $this->assertSame(0, $rows[$registrations[2]->id]['nomination']);
         $this->assertSame(20.0, $rows[$registrations[0]->id]['score']);
+        $this->assertSame('Suggested CTR', $rows[$registrations[0]->id]['rating_label']);
+        $this->assertSame(\App\Services\Performance\SuggestedCtrPresentation::EXPLANATION, $rows[$registrations[0]->id]['rating_explanation']);
         $this->assertNull($rows[$registrations[3]->id]['score'], 'Never borrow the standard-pool score.');
         $this->assertSame('orange', $projection['pool']);
         foreach (range(1, 2) as $attempt) {
-            $this->assertSame([null, null, null, null], array_column($service->forDraw($draw, $state['players'])['players'], 'score'));
+            $unavailable = $service->forDraw($draw, $state['players'])['players'];
+            $this->assertSame([null, null, null, null], array_column($unavailable, 'score'));
+            $this->assertSame([null, null, null, null], array_column($unavailable, 'rating_label'));
         }
         $this->assertDatabaseCount('fixtures', 0);
         $this->assertDatabaseCount('flexible_monrad_draws', 0);

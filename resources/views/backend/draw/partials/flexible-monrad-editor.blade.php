@@ -6,6 +6,9 @@
   </p></div><span id="fm-status" class="fm-badge">Draft</span></div>
   @endunless
   <div id="fm-message" role="status" aria-live="polite"></div>
+  @unless($config['readOnly'] ?? false)
+  <label id="fm-public-seeds-control" class="fm-help" hidden><input type="checkbox" id="fm-public-seeds"> Show seed positions publicly</label>
+  @endunless
   <p id="fm-swap-help" class="fm-help" hidden>Drag a player’s name onto another player’s name to swap their draw positions. Match times and courts stay the same; the schedule updates with the players.</p>
   <p id="fm-withdrawn" class="fm-rule" hidden></p>
   <p id="fm-reopen-help" class="fm-help" role="status" hidden></p>
@@ -16,6 +19,7 @@
     @unless($config['readOnly'] ?? false)
     <label id="fm-placement-label">Seed order <select id="fm-placement-order"><option value="nomination">Nomination list</option>@if($config['placement']['canUseCtr'] ?? false)<option value="ctr">CTR</option><option value="mixed">1–16 nomination, remaining by CTR</option>@endif</select></label>
     <button type="button" id="fm-auto-place">Place players</button>
+    <button type="button" id="fm-view-rankings">View rankings</button>
     @endunless
     <button type="button" id="fm-add-player" hidden>{{ ($config['paidEntryRequired'] ?? false) ? 'Add paid player' : 'Add system player' }}</button>
     <button type="button" id="fm-byes">Mark remaining empty paths as byes</button>
@@ -30,6 +34,8 @@
   </div>
   @unless($config['readOnly'] ?? false)
   <p id="fm-placement-help" class="fm-help">Places eligible players in seeded bracket positions. Missing nomination positions follow registration order. Missing CTR follows nomination order, then registration order. Save draft to keep the placement.</p>
+  <p id="fm-ctr-status" class="fm-help" role="status" hidden></p>
+  <p id="fm-placement-summary" class="fm-help" role="status" hidden></p>
   @endunless
   <div class="fm-workspace">
     <aside id="fm-sidebar"><h2>Players <span id="fm-count"></span></h2><label for="fm-search">Search players</label><input id="fm-search" type="search" placeholder="Name…"><p class="fm-help">Drag names from this list or between draw boxes. Placed players stay green in the list. Drag a name back here to clear its placement, or click a box for more options.</p><div id="fm-players"></div></aside>
@@ -38,6 +44,18 @@
   <section id="fm-print-content" class="fm-print-only" aria-label="Printable draw"></section>
   <section id="fm-results" hidden><h2>Final positions</h2><div id="fm-positions"></div></section>
 </main>
+@unless($config['readOnly'] ?? false)
+<dialog id="fm-rankings-dialog" aria-labelledby="fm-rankings-title" aria-describedby="fm-rankings-note">
+  <form method="dialog"><button class="fm-close" aria-label="Close rankings">×</button></form>
+  <h2 id="fm-rankings-title">Draw rankings</h2>
+  <label for="fm-rankings-view">View</label>
+  <select id="fm-rankings-view"><option value="top16">Nomination top 16</option><option value="nomination">Nomination full draw</option>@if($config['placement']['canUseCtr'] ?? false)<option value="ctr">CTR full draw</option>@endif</select>
+  <p id="fm-rankings-note" class="fm-help"></p>
+  <p class="fm-help">Review only — opening this list does not change positions or seed numbers.</p>
+  <table class="fm-rankings-table"><caption id="fm-rankings-caption"></caption><thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col" id="fm-rankings-value-heading">Nomination position</th></tr></thead><tbody id="fm-rankings-body"></tbody></table>
+  <p id="fm-rankings-empty" hidden>No eligible players are available for this draw.</p>
+</dialog>
+@endunless
 <dialog id="fm-add-player-dialog" aria-labelledby="fm-add-player-title">
   <form method="dialog"><button class="fm-close" aria-label="Close system player search">×</button></form>
   <h2 id="fm-add-player-title">{{ ($config['paidEntryRequired'] ?? false) ? 'Add paid player' : 'Add system player' }}</h2>
@@ -52,6 +70,7 @@
   <form method="dialog"><button class="fm-close" aria-label="Close player picker">×</button></form>
   <h2 id="fm-slot-title">Starting position</h2><p id="fm-slot-description"></p>
   <p id="fm-slot-error" role="alert"></p>
+  <div id="fm-seed-controls" hidden><label for="fm-seed">Seed number <small>(blank for unseeded)</small></label><input id="fm-seed" type="number" min="1" max="64" step="1"><button type="button" id="fm-seed-save">Update seed number</button></div>
   <div id="fm-pick-search-fallback"><label for="fm-pick-search">Find a player</label><input id="fm-pick-search" type="search" placeholder="Search names…"></div>
   <label for="fm-pick">Player</label><select id="fm-pick" size="6"></select>
   <div class="fm-dialog-actions"><button type="button" id="fm-place" class="fm-primary">Place / move player</button><button type="button" id="fm-swap">Swap players</button><button type="button" id="fm-remove">Remove player / bye</button><button type="button" id="fm-bye">Set this path as a bye</button></div>

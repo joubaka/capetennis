@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Services\Performance;
+
+use App\Models\{CategoryEventRegistration, Draw, Player, Registration, TeamFixture, User};
+use App\Services\{PublicTournamentVisibility, TeamFixtureLineupPresenter};
+use App\Services\Draw\QualificationDrawService;
+use Illuminate\Support\Facades\DB;
+
+/** One published participant at a time; no directory, profile access or rating calculation. */
+class PublishedDrawPlayerOverview
+{
+    public function context(User $actor, Draw $draw): array
+    {
+        $this->assertPublished($draw);
+        $choices = $this->choices($actor);
+        abort_unless($choices || $actor->hasRole('super-user'), 403, 'An active linked Player Plus membership is required.');
+        $scope = $this->participants($draw);
+        return ['players' => $choices, 'preview_allowed' => $actor->hasRole('super-user'),
+            'participants' => array_values($scope['players']), 'registrations' => $scope['registrations']];
+    }
+
+    public function card(User $actor, Draw $draw, int $targetId, ?int $selectedId, bool $preview = false): array
+    {
+        $this->assertPublished($draw);
+        $selected = null;
+        if ($selectedId) {
+            $selected = app(PlayerPlusEntitlement::class)->linkedPlayers($actor)->whereKey($selectedId)->first(['players.id', 'name', 'surname']);
+            abort_unless($selected && app(PlayerPlusEntitlement::class)->forPlayer($actor, $selected), 403, 'An active linked Player Plus membership is required.');
+            $preview = false;
+        } else {
+            abort_unless($preview && $actor->hasRole('super-user'), 403, 'Choose your linked Plus player first.');
+        }
+        $scope = $this->participants($draw);
+        abort_unless(isset($scope['players'][$targetId]), 404);
+        $stage = app(BallRatingContext::class)->stage($draw);
+        $snapshot = app(PlayerAbilitySnapshotStore::class)->current();
+        $graph = $stage && ($snapshot['reason'] ?? 'unavailable') === null ? ($snapshot['ball_ratings'][$stage] ?? []) : [];
+        $own = $selected ? $this->rating($graph, (int) $selected->id) : null;
+        $target = $this->rating($graph, $targetId);
+        $comparable = $selected && $own && $target && $this->comparable($graph, (int) $selected->id, $targetId);
+        return ['name' => $scope['players'][$targetId]['name'], 'selected_name' => $selected?->full_name,
+            'preview' => $preview, 'pool' => $stage ? BallRatingModel::LABELS[$stage] : null,
+            'as_of' => $snapshot['snapshot_as_of'] ?? null, 'stale' => ($snapshot['snapshot_stale'] ?? false) === true,
+            'own_rating' => $own, 'target_rating' => $target, 'comparable' => (bool) $comparable,
+            'difference' => $comparable ? round($target['score'] - $own['score'], 1) : null,
+            'same_player' => $selected && (int) $selected->id === $targetId,
+            'meetings' => $selected && $stage && (int) $selected->id !== $targetId ? $this->meetings($selected, $targetId, $stage) : null];
+    }
+
+    private function assertPublished(Draw $draw): void
+    {
+        abort_unless($draw->published && $draw->event && app(PublicTournamentVisibility::class)->eventIsVisible($draw->event, null), 404);
+        abort_if($draw->category_event_id && (int) $draw->categoryEvent?->event_id !== (int) $draw->event_id, 404);
+    }
+
+    private function choices(User $actor): array
+    {
+        return app(PlayerPlusEntitlement::class)->activePlayers()
+            ->whereIn('players.id', app(PlayerPlusEntitlement::class)->linkedPlayers($actor)->select('players.id'))
+            ->orderBy('players.name')->orderBy('players.id')->limit(51)->get(['players.id', 'name', 'surname'])
+            ->take(50)->map(fn ($player) => ['id' => (int) $player->id, 'name' => trim($player->full_name)])->all();
+    }
+
+    /** Identities already shown by this exact published draw, not an event's entire entry list. */
+    private function participants(Draw $draw): array
+    {
+        if ($draw->isTeamDraw()) return $this->teamParticipants($draw);
+        $ids = [];
+        if ($draw->usesFlexibleMonrad()) {
+            $ids = $draw->flexibleMonrad?->graph['players'] ?? [];
+            abort_unless(is_array($ids) && count($ids) <= 256, 404);
+        } else {
+            $fixtures = $draw->drawFixtures()->limit(2049)->get(['id', 'draw_id', 'registration1_id', 'registration2_id']);
+            abort_if($fixtures->count() > 2048, 404);
+            $ids = $fixtures->pluck('registration1_id')->merge($fixtures->pluck('registration2_id'))->all();
+            $groupIds = DB::table('group_registrations')->join('draw_groups', 'draw_groups.id', '=', 'group_registrations.group_id')
+                ->where('draw_groups.draw_id', $draw->id)->limit(513)->pluck('group_registrations.registration_id');
+            abort_if($groupIds->count() > 512, 404);
+            $ids = [...$ids, ...$groupIds->all()];
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn ($id) => $id > 0)));
+        abort_if(count($ids) > 512, 404);
+        $link = QualificationDrawService::metadata($draw);
+        if ($link && (int) $draw->id === $link['main_draw_id'] && $link['state'] !== 'confirmed') {
+            $ids = array_values(array_intersect($ids, [...$link['direct_a'], ...$link['direct_b']]));
+        }
+        $entries = CategoryEventRegistration::query()->whereIn('registration_id', $ids)
+            ->whereHas('categoryEvent', fn ($query) => $query->where('event_id', $draw->event_id)
+                ->when($draw->category_event_id, fn ($field) => $field->whereKey($draw->category_event_id)))
+            ->pluck('registration_id')->map(fn ($id) => (int) $id)->all();
+        $players = $registrations = [];
+        foreach (Registration::query()->whereIn('id', $ids)->with('players:id,name,surname')->get() as $registration) {
+            if (! in_array((int) $registration->id, $entries, true) && ! $registration->isAuditedPlayoffLuckyLoserFor($draw)) continue;
+            $idsForRegistration = [];
+            foreach ($registration->players as $player) {
+                $players[(int) $player->id] = ['id' => (int) $player->id, 'name' => trim($player->full_name)];
+                $idsForRegistration[] = (int) $player->id;
+            }
+            $registrations[(int) $registration->id] = $idsForRegistration;
+        }
+        return ['players' => $players, 'registrations' => $registrations];
+    }
+
+    private function teamParticipants(Draw $draw): array
+    {
+        $fixtures = TeamFixture::query()->where('draw_id', $draw->id)->publicDrawFixtures()->publishedTeamTies()
+            ->with(['draw', 'teamTie', 'fixturePlayers'])->limit(513)->get();
+        abort_if($fixtures->count() > 512, 404);
+        $presenter = app(TeamFixtureLineupPresenter::class);
+        $fixtures = $presenter->eligiblePublicLineups($fixtures);
+        $presenter->prepare($fixtures, publicDraw: true, includeProfileIds: true);
+        $players = [];
+        foreach ($fixtures as $fixture) foreach (['home', 'away'] as $side) {
+            foreach ($fixture->lineup_display[$side]['players'] ?? [] as $player) {
+                if (! empty($player['player_id'])) $players[(int) $player['player_id']] = ['id' => (int) $player['player_id'], 'name' => $player['name']];
+            }
+        }
+        return ['players' => $players, 'registrations' => []];
+    }
+
+    private function rating(array $graph, int $id): ?array
+    {
+        $rating = $graph['ratings'][$id] ?? null;
+        if (! is_array($rating) || ! is_numeric($rating['score'] ?? null) || ! is_finite((float) $rating['score']) || $rating['score'] < 0 || $rating['score'] > 100) return null;
+        $rating = AbilityConfidenceDisplay::normalize($rating);
+        $local = ($rating['comparable'] ?? false) !== true || ($rating['component'] ?? null) !== ($graph['reference_component'] ?? null);
+        return ['score' => round((float) $rating['score'], 1), 'confidence' => $rating['confidence_label'],
+            'suggested' => SuggestedCtrPresentation::isSuggested($rating, $local), 'local' => $local,
+            'historical' => ! empty($rating['historical_connection'])];
+    }
+
+    private function comparable(array $graph, int $own, int $target): bool
+    {
+        $reference = $graph['reference_component'] ?? null;
+        $component = $graph['components'][$reference ?? ''] ?? [];
+        return $reference && ($component['converged'] ?? false) === true
+            && in_array($own, $component['members'] ?? [], true) && in_array($target, $component['members'] ?? [], true)
+            && ($graph['ratings'][$own]['component'] ?? null) === $reference && ($graph['ratings'][$target]['component'] ?? null) === $reference
+            && ($graph['ratings'][$own]['comparable'] ?? false) === true && ($graph['ratings'][$target]['comparable'] ?? false) === true;
+    }
+
+    private function meetings(Player $selected, int $targetId, string $stage): array
+    {
+        $source = app(PlayerRatingHistoryService::class)->recordSource($selected);
+        $rows = $conflicts = [];
+        if (($source['reason'] ?? null) !== null) return ['available' => false, 'rows' => [], 'total' => null];
+        foreach ($source['evidence'] ?? [] as $row) {
+            if (($row['kind'] ?? null) !== 'match' || ! ($row['months'] ?? 0) || ($row['date'] ?? '') > ($source['as_of'] ?? '')
+                || str_starts_with($row['source_id'] ?? '', 'teamsheet:') || count($row['players'] ?? []) !== 2) continue;
+            $pair = $row['players']; sort($pair); $expected = [(int) $selected->id, $targetId]; sort($expected);
+            if ($pair !== $expected || $this->evidencePool($row) !== $stage) continue;
+            $side = array_search((int) $selected->id, $row['players'], true);
+            $match = ['date' => $row['date'], 'event' => $row['event'], 'date_basis' => $row['date_basis'],
+                'won' => $row['winner_side'] === $side + 1,
+                'score' => $side === 0 ? $row['score'] : preg_replace_callback('/(\d+)-(\d+)/', fn ($pair) => $pair[2].'-'.$pair[1], $row['score'])];
+            $key = $row['source_id'];
+            if (isset($rows[$key]) && $rows[$key] !== $match) $conflicts[$key] = true;
+            $rows[$key] = $match;
+        }
+        $rows = array_values(array_diff_key($rows, $conflicts));
+        usort($rows, fn ($one, $two) => strcmp($two['date'], $one['date']));
+        return ['available' => true, 'total' => count($rows), 'wins' => count(array_filter($rows, fn ($row) => $row['won'])),
+            'rows' => array_slice($rows, 0, 5), 'as_of' => $source['as_of'] ?? null, 'stale' => (bool) ($source['stale'] ?? false)];
+    }
+
+    private function evidencePool(array $row): ?string
+    {
+        if (array_key_exists('rating_ball_type', $row) || in_array($row['ball_type'] ?? null, ['red', 'orange', 'green', 'yellow', 'standard'], true)) return BallRatingModel::forMatch($row);
+        return BallRatingModel::stage($row['cohort'] ?? '') ?? (($row['cohort'] ?? null) === AllAgeRatingModel::COHORT ? 'standard' : null);
+    }
+}
