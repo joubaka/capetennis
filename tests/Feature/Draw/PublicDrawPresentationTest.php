@@ -49,8 +49,8 @@ class PublicDrawPresentationTest extends TestCase
         $this->assertStringContainsString('Round-robin standings', $html);
         $this->assertStringNotContainsString('id="matrix-tab"', $html);
         $this->assertStringContainsString('<details class="mt-4 rr-matrix-details" id="matrix-pane">', $html);
-        $this->assertMatchesRegularExpression('/id="oop-tab"[\s\S]*?aria-selected="true"/', $html);
-        $this->assertMatchesRegularExpression('/class="tab-pane fade show active"\s+id="oop-pane"/', $html);
+        $this->assertMatchesRegularExpression('/id="standings-tab"[\s\S]*?aria-selected="true"/', $html);
+        $this->assertStringContainsString('class="tab-pane fade show active" id="standings-pane"', $html);
         $this->assertStringContainsString('Find your name, then confirm the date, time and venue.', $html);
         $this->assertStringContainsString('Match times to follow', $html);
         $this->assertStringContainsString('Match times and venues have not been published yet.', $html);

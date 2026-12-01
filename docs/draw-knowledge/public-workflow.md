@@ -58,6 +58,15 @@ Public RR and Flexible Monrad links support `#draw` and `#schedule`. Selecting a
 tab updates the URL, including RR keyboard tab changes; changing the fragment
 opens the corresponding panel. Return links go to the tournament's draw section.
 
+For public round-robin draws, bare links and generic **View draw** (`#draw`)
+open round-robin standings until a playoff fixture in that draw has an actual
+assigned registration, then open the playoff bracket, even before playoff scores
+exist. Empty deferred group-position sources and fixtures in another draw do not
+activate playoffs; round-robin-only workflows retain standings. Explicit
+`#standings`, `#matrix`, `#fixtures`, `#schedule`, `#playoffs` and `#main-bracket`
+links keep their requested panel. `PublicDrawDefaultTabTest` and
+`public-roundrobin-default-tab.test.cjs` cover this read-only navigation rule.
+
 The public round-robin fixtures list orders published dates and start times
 chronologically across all stages. Hidden, absent and invalid times come last.
 For tied or unscheduled rows, completion uses canonical outcomes, including drawn

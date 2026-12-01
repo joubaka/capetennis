@@ -14,7 +14,9 @@ test('public fixtures rotate through group rounds and tabs fit phone and desktop
   try {
     const view = read('resources/views/frontend/roundrobin/show.blade.php');
     const tabs = view.match(/<ul class="nav nav-tabs ct-public-draw-nav"[\s\S]*?<\/ul>/)[0]
-      .replace(/@unless[^\n]*|@endunless/g, '');
+      .replace(/@unless[^\n]*|@endunless/g, '')
+      .replace(/{{ \$defaultDrawTab === '(standings|playoffs)' \? '([^']*)' : '([^']*)' }}/g,
+        (_, tab, yes, no) => tab === 'standings' ? yes : no);
     // Match the base theme followed by this view's stylesheet links and inline style.
     const styles = ['public/assets/vendor/css/core.css', 'public/assets/vendor/css/theme-default.css',
       'public/css/frontend-workspace.css', 'public/css/mobile-workspace.css',
@@ -33,6 +35,7 @@ test('public fixtures rotate through group rounds and tabs fit phone and desktop
       await page.addScriptTag({path: path.join(process.env.DRAW_NODE_MODULES || path.join(root, 'node_modules'), 'jquery/dist/jquery.min.js')});
       await page.addScriptTag({path: path.join(process.env.DRAW_NODE_MODULES || path.join(root, 'node_modules'), 'bootstrap/dist/js/bootstrap.bundle.min.js')});
       await page.evaluate(() => {
+        location.hash = '#fixtures';
         const names = ['Alexandra Example Longsurname', 'Jasper Example', 'Karli Example', 'Liam Example', 'Lize Example'];
         window.RR_GROUPS = [{id: 1, name: 'A', registrations: names.map((name, i) => ({id: i + 1, display_name: name, pivot: {seed: i + 1}}))},
           {id: 2, name: 'B', registrations: names.slice(0, 4).map((name, i) => ({id: i + 6, display_name: name}))}];
@@ -70,7 +73,7 @@ test('public fixtures rotate through group rounds and tabs fit phone and desktop
       await page.locator('#standings-tab').press('ArrowLeft');
       await page.waitForTimeout(250);
       assert.equal(await page.evaluate(() => location.hash), '#fixtures');
-      await page.evaluate(() => { location.hash = '#draw'; });
+      await page.evaluate(() => { location.hash = '#matrix'; });
       await page.waitForTimeout(250);
       assert.equal(await page.locator('#matrix-pane').isVisible(), true);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -93,13 +96,13 @@ test('public fixtures rotate through group rounds and tabs fit phone and desktop
       assert.deepEqual(errors, []);
       await page.close();
     }
-    // Existing explicit draw links continue to open the matrix instead of the default schedule.
+    // Named panels remain explicit; generic draw links use the round-robin default.
     const source = read('public/assets/js/roundrobin-public.js');
     const startup = source.slice(source.lastIndexOf('  $(document).ready(function () {'), source.lastIndexOf('})(jQuery'));
     const vm = require('node:vm');
-    for (const [hash, expected] of [['', 'oop-tab'], ['#fixtures', 'oop-tab'], ['#schedule', 'oop-tab'], ['#matrix', 'standings-tab'], ['#draw', 'standings-tab'], ['#standings', 'standings-tab'], ['#playoffs', 'main-bracket-tab']]) {
+    for (const [hash, expected] of [['', 'standings-tab'], ['#fixtures', 'oop-tab'], ['#schedule', 'oop-tab'], ['#matrix', 'standings-tab'], ['#draw', 'standings-tab'], ['#standings', 'standings-tab'], ['#playoffs', 'main-bracket-tab']]) {
       let clicked;
-      vm.runInNewContext(startup, {$: () => ({ready(fn) {fn();}}), document: {getElementById: id => ({click() {clicked = id;}, addEventListener() {}})}, window: {location: {hash}, addEventListener() {}}, history: {replaceState() {}}});
+      vm.runInNewContext(startup, {$: () => ({ready(fn) {fn();}}), $app: {data: () => 'standings'}, document: {getElementById: id => ({click() {clicked = id;}, addEventListener() {}})}, window: {location: {hash}, addEventListener() {}}, history: {replaceState() {}}});
       assert.equal(clicked, expected);
     }
   } finally { await browser.close(); }

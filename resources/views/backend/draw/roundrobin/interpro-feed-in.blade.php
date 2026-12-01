@@ -100,7 +100,7 @@
     </button>
   </div>
   <dialog id="interpro-info-{{ $draw->id }}" class="interpro-info-modal" aria-labelledby="interpro-info-title-{{ $draw->id }}">
-  <h4 id="interpro-info-title-{{ $draw->id }}">Interpro — fixed feed-in</h4>
+  <h4 id="interpro-info-title-{{ $draw->id }}" tabindex="-1" autofocus>Interpro — fixed feed-in</h4>
   <p>Four groups A–D. Fourth place finishes after the round robin. Group winners play for the title; second and third places cross over and feed into positions 3–12. <strong>First result stands in the base playoffs:</strong> players who meet again use their first playoff result without replaying. Round-robin results do not carry into playoffs.</p>
   <p class="text-muted interpro-screen-hint">The four group winners play at the top. In the lower bracket, the championship semifinal losers flip into Round 3. Scroll across to later rounds.</p>
   @if($allChallengeMatches->isNotEmpty())

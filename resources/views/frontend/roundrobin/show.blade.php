@@ -3,6 +3,7 @@
 @section('title', ($draw->hasHybridRoundRobin() ? 'Round Robin & Playoffs' : ($draw->isTwoStageRoundRobin() ? 'Round Robin → Round Robin' : ($draw->isRoundRobinOnly() ? 'Round Robin' : 'Round Robin & Playoffs'))) . ' — ' . ($draw->drawName ?? 'Draw'))
 
 @section('content')
+@php($defaultDrawTab = $defaultDrawTab ?? 'standings')
 <link rel="stylesheet" href="{{ asset('css/public-draw.css') }}?v={{ filemtime(public_path('css/public-draw.css')) }}">
 <link rel="stylesheet" href="{{ asset('assets/css/draw-roundrobin.css') }}?v={{ filemtime(public_path('assets/css/draw-roundrobin.css')) }}">
 <style>
@@ -114,7 +115,7 @@
 @endif
 <div id="round-robin-app" class="rr-public-view"
      @if(!empty($liveResultsRevision)) data-live-results="round-robin" data-live-results-reload data-live-results-url="{{ route('frontend.fixtures.index', $draw) }}" @endif
-     data-draw-id="{{ $draw->id }}">
+     data-draw-id="{{ $draw->id }}" data-default-tab="{{ $defaultDrawTab }}">
 
   @include('frontend.draw.partials.public-header')
 
@@ -130,32 +131,32 @@
  <ul class="nav nav-tabs ct-public-draw-nav" id="rrTabs" role="tablist">
 
   <li class="nav-item" role="presentation">
-    <button class="nav-link active"
+    <button class="nav-link"
             id="oop-tab"
             data-bs-toggle="tab"
             data-bs-target="#oop-pane"
-            type="button" role="tab" aria-controls="oop-pane" aria-selected="true">
+            type="button" role="tab" aria-controls="oop-pane" aria-selected="false">
       Fixtures
     </button>
   </li>
 
   <li class="nav-item" role="presentation">
-    <button class="nav-link"
+    <button class="nav-link {{ $defaultDrawTab === 'standings' ? 'active' : '' }}"
             id="standings-tab"
             data-bs-toggle="tab"
             data-bs-target="#standings-pane"
-            type="button" role="tab" aria-controls="standings-pane" aria-selected="false">
+            type="button" role="tab" aria-controls="standings-pane" aria-selected="{{ $defaultDrawTab === 'standings' ? 'true' : 'false' }}">
       Round-robin standings
     </button>
   </li>
   @unless($draw->isRoundRobinOnly())
    <li class="nav-item" role="presentation">
-    <button class="nav-link"
+    <button class="nav-link {{ $defaultDrawTab === 'playoffs' ? 'active' : '' }}"
             id="main-bracket-tab"
             data-bs-toggle="tab"
             data-bs-target="#main-bracket-pane"
             type="button"
-            role="tab" aria-controls="main-bracket-pane" aria-selected="false">
+            role="tab" aria-controls="main-bracket-pane" aria-selected="{{ $defaultDrawTab === 'playoffs' ? 'true' : 'false' }}">
       Playoff bracket
     </button>
 </li>
@@ -172,7 +173,7 @@
     {{-- ============================
          FIXTURES
        ============================ --}}
-    <div class="tab-pane fade show active"
+    <div class="tab-pane fade"
          id="oop-pane" 
          role="tabpanel" aria-labelledby="oop-tab">
        <div class="col-12">
@@ -221,7 +222,7 @@
   {{-- ============================
      TAB 4 — STANDINGS
    ============================ --}}
-<div class="tab-pane fade" id="standings-pane" role="tabpanel" aria-labelledby="standings-tab">
+<div class="tab-pane fade {{ $defaultDrawTab === 'standings' ? 'show active' : '' }}" id="standings-pane" role="tabpanel" aria-labelledby="standings-tab">
 
   <div class="card">
     <div class="card-header">
@@ -254,7 +255,7 @@
      Brackets
 ========================================= -->
 
-  <div class="tab-pane fade" id="main-bracket-pane" role="tabpanel" aria-labelledby="main-bracket-tab">
+  <div class="tab-pane fade {{ $defaultDrawTab === 'playoffs' ? 'show active' : '' }}" id="main-bracket-pane" role="tabpanel" aria-labelledby="main-bracket-tab">
     <div class="card">
       <div class="card-header d-flex justify-content-between align-items-center py-2">
         <h5 class="card-title mb-0">Playoff bracket</h5>

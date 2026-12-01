@@ -349,11 +349,12 @@
     const tabs = {'oop-tab': 'fixtures', 'standings-tab': 'standings', 'main-bracket-tab': 'playoffs'};
     function openHash() {
       const hash = window.location.hash;
-      const id = ['#draw', '#matrix'].includes(hash) ? 'standings-tab'
-        : hash === '#standings' ? 'standings-tab'
-        : ['#playoffs', '#main-bracket'].includes(hash) ? 'main-bracket-tab' : 'oop-tab';
+      const defaultId = $app.data('default-tab') === 'playoffs' ? 'main-bracket-tab' : 'standings-tab';
+      const id = ['#standings', '#matrix'].includes(hash) ? 'standings-tab'
+        : ['#playoffs', '#main-bracket'].includes(hash) ? 'main-bracket-tab'
+        : ['#fixtures', '#schedule'].includes(hash) ? 'oop-tab' : defaultId;
       document.getElementById(id)?.click();
-      if (['#draw', '#matrix'].includes(hash)) {
+      if (hash === '#matrix') {
         const grid = document.getElementById('matrix-pane');
         if (grid) grid.open = true;
       }

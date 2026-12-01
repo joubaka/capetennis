@@ -86,6 +86,10 @@ class PublicRoundRobinController extends Controller
   
     return response()->view('frontend.roundrobin.show', [
       'draw' => $draw,
+      'defaultDrawTab' => ! $draw->isRoundRobinOnly() && $draw->drawFixtures->contains(
+        fn ($fixture) => filled($fixture->stage) && $fixture->stage !== 'RR'
+          && ((int) $fixture->registration1_id > 0 || (int) $fixture->registration2_id > 0)
+      ) ? 'playoffs' : 'standings',
       'svg' => $svgData,
       'groupsJson' => \App\Services\Draw\QualificationDrawService::projectGroups($draw, $groupsJson),
       'rrFixtures' => $hub['rrFixtures'],
