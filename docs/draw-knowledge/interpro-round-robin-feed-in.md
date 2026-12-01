@@ -48,6 +48,12 @@ fixture IDs, participants, scores, bookings and publication remain intact.
 New challenge fixtures have no booking or published schedule assignment; review,
 schedule and publish those separately. Challenge participants resolve from their
 own completed terminal feeders, independently of unrelated base playoff matches.
+Schedule previews and individual booking changes use those same winner/loser
+feeder links, including their ancestors and required player rest. An unrelated
+unfinished base playoff does not delay a challenge whose own feeders are ready.
+The scheduling regression in `InterproChallengeSelectionTest` covers early
+8 v 9 and 10 v 11 bookings, unchanged unrelated bookings and results, and rejected
+changes when a real feeder is missing or leaves insufficient rest.
 Repeating an already applied selection
 is a no-op with no duplicate fixtures or audit record.
 

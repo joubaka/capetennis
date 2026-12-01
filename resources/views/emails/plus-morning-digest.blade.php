@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>Cape Tennis Plus morning updates</title></head>
 <body style="font-family:Arial,sans-serif;color:#20384b;line-height:1.6">
 <h1>Cape Tennis Plus morning updates</h1>
-<p>Here is new information you have not marked as read on Cape Tennis.</p>
+<p>Here are the latest updates from Cape Tennis.</p>
 @foreach($items as $item)
   <section style="margin-bottom:24px">
     <h2>{{ $item['snapshot']['name'] }}</h2>
@@ -16,10 +16,10 @@
       @if($item['snapshot']['venue_notes'])<p>{{ \Illuminate\Support\Str::limit(strip_tags($item['snapshot']['venue_notes']), 300) }}</p>@endif
       @if($item['snapshot']['information'])<p>{{ \Illuminate\Support\Str::limit(strip_tags($item['snapshot']['information']), 500) }}</p>@endif
     @endif
-    <p><a href="{{ route('events.show', $item['snapshot']['event_id']).($item['kind'] === 'announcement' ? '#event-announcement-'.substr($item['key'], 13) : '') }}">View event details and latest registration or nomination information</a></p>
+    <p><a href="{{ route('events.show', $item['snapshot']['event_id']).($item['kind'] === 'announcement' ? '#event-announcement-'.substr($item['key'], 13) : '') }}">View event details</a></p>
   </section>
 @endforeach
-<p>Check the event page for current dates, entry requirements and any later changes. Essential event information remains free.</p>
+<p>Check the event page for the latest dates and entry requirements. Event information is free to view.</p>
 <p><a href="{{ route('home') }}">Browse Cape Tennis events</a></p>
-<p><a href="{{ route('player-plus.notifications') }}">Snooze or turn off your Plus update emails</a></p>
+<p><a href="{{ route('player-plus.notifications') }}">Pause or turn off Plus emails</a></p>
 </body></html>

@@ -1,5 +1,28 @@
 # Draw questions and verified solutions
 
+## Automatic starting-position seeding
+
+The Flexible Monrad editor can replace draft starting positions using nomination
+list order, or (for Super Users) the draw's validated saved CTR pool. The mixed
+choice keeps the first sixteen eligible nominees in nomination order and orders
+only the remaining players by CTR. Nomination order uses the exact event and
+division's unarchived roster positions, with nomination ID as the stable fallback.
+Bracket positions separate the top two seeds into opposite halves and the top
+four into separate quarters; empty opening positions become byes. This changes
+only the editable draft and supports Undo; saving, fixture generation and
+publication retain their existing guards.
+
+CTR reads use `BallRatingContext` and `PlayerAbilitySnapshotStore::current()`;
+never fit on GET or borrow another ball pool. Missing, stale, non-comparable or
+different-component scores use nomination/registration order with an explicit
+message. Added system players remain in the field with that fallback until a
+fresh projection is loaded. Public config omits the private suggestion data.
+
+Sources: `app/Services/Draw/FlexibleMonradPlacement.php`, `public/js/flexible-monrad.js`.
+Regression: `FlexibleMonradTest::test_automatic_placement_projection_scopes_nominations_and_ctr_to_the_draw_and_role`,
+`tests/Frontend/flexible-monrad-placement.test.cjs`. These source references do
+not establish production deployment or acceptance.
+
 Paths below are relative to the repository root. Test references are executable coverage, not a claim they all passed in this review. See [verification](verification.md).
 
 ## DK-28 — Number new standalone knockout draws by progression round

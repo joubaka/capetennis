@@ -248,4 +248,74 @@ class InterproChallengeSelectionTest extends TestCase
         $this->actingAs(User::factory()->create());
         $this->post(route('draw.interpro-challenges.append',$draw),$payload)->assertForbidden();
     }
+
+    public function test_challenge_schedule_uses_its_actual_feeders_and_preserves_unrelated_playoffs(): void
+    {
+        $draw = $this->draw();
+        $this->submit($draw, [8, 10])->assertOk();
+        $venue = Venue::forceCreate(['name' => 'Fictional challenge courts']);
+        $draw->event->venues()->attach($venue->id, ['num_courts' => 3]);
+        $draw->venues()->attach($venue->id, ['num_courts' => 3]);
+        $fixtures = $draw->drawFixtures()->get()->keyBy('match_nr');
+        foreach ($draw->drawFixtures()->where('stage', '!=', 'CHALLENGE')->get() as $fixture) {
+            $registrations = Registration::factory()->count(2)->create();
+            $fixture->update(['registration1_id' => $registrations[0]->id, 'registration2_id' => $registrations[1]->id,
+                'winner_registration' => $registrations[0]->id, 'match_status' => 1]);
+            $fixture->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 6, 'registration2_score' => 2,
+                'winner_registration' => $registrations[0]->id, 'loser_registration' => $registrations[1]->id]);
+            OrderOfPlay::create(['fixture_id' => $fixture->id, 'draw_id' => $draw->id, 'venue_id' => $venue->id,
+                'court' => '1', 'time' => '2026-12-01 08:00:00', 'duration_minutes' => 45]);
+        }
+        $unrelated = $fixtures[3011]->fresh();
+        $unrelated->fixtureResults()->delete();
+        $unrelated->update(['winner_registration' => null, 'match_status' => 0]);
+        $unrelated->orderOfPlay()->update(['time' => '2026-12-02 08:45:00']);
+        foreach ([5008 => [3010, 4003], 5010 => [4003, 4004]] as $number => [$loser, $winner]) {
+            $fixtures[$number]->update(['registration1_id' => $fixtures[$loser]->fresh()->registration2_id,
+                'registration2_id' => $fixtures[$winner]->fresh()->registration1_id]);
+        }
+        $results = DB::table('fixture_results')->orderBy('id')->get()->toJson();
+        $unrelatedBooking = $unrelated->orderOfPlay()->first()->getAttributes();
+        $options = ['start' => '2026-12-02 08:45:00', 'end' => '2026-12-02 14:00:00', 'duration' => 45,
+            'wave_minutes' => 45, 'court_gap' => 0, 'player_rest' => 45, 'draw_ids' => [$draw->id],
+            'full_day_scope' => '2026-12-02', 'venue_ids' => [$venue->id],
+            'draw_rounds' => [['draw_id' => $draw->id, 'rounds' => [5]]]];
+        $preview = app(\App\Services\Scheduling\EventVenueScheduleService::class)->preview($draw->event, $options);
+        $this->assertSame([], $preview['unscheduled']);
+        foreach ([5008, 5010] as $number) {
+            $row = collect($preview['matches'])->firstWhere('fixture_id', $fixtures[$number]->id);
+            $this->assertNotNull($row);
+            $this->assertSame('2026-12-02 08:45:00', $row['scheduled_at']);
+        }
+        $url = route('backend.event-venue-schedule.manual-assignment', $draw->event);
+        foreach ([5008 => '2', 5010 => '3'] as $number => $court) {
+            $this->postJson($url, ['fixture_id' => $fixtures[$number]->id, 'scheduled_at' => '2026-12-02 08:45:00',
+                'venue_id' => $venue->id, 'court' => $court, 'duration' => 45, 'court_gap' => 0, 'player_rest' => 45])
+                ->assertOk()->assertJsonPath('assignment.scheduled_at', '2026-12-02 08:45:00');
+        }
+        $this->assertSame($unrelatedBooking, $unrelated->orderOfPlay()->first()->getAttributes());
+        $this->assertSame($results, DB::table('fixture_results')->orderBy('id')->get()->toJson());
+        $source = $fixtures[4004]->fresh();
+        $source->orderOfPlay()->update(['time' => '2026-12-02 08:00:00']);
+        $assignment = ['fixture_id' => $fixtures[5010]->id, 'scheduled_at' => '2026-12-02 08:45:00',
+            'venue_id' => $venue->id, 'court' => '3', 'duration' => 45, 'court_gap' => 0, 'player_rest' => 45];
+        $targetBooking = $fixtures[5010]->orderOfPlay()->first()->getAttributes();
+        $bookingCount = OrderOfPlay::count();
+        $this->postJson($url, $assignment)->assertUnprocessable();
+        $replan = app(\App\Services\Scheduling\EventVenueScheduleService::class)->preview($draw->event,
+            $options + ['replan_venue_ids' => [$venue->id]]);
+        $this->assertGreaterThanOrEqual('2026-12-02 09:30:00',
+            collect($replan['matches'])->firstWhere('fixture_id', $fixtures[5010]->id)['scheduled_at']);
+        $this->assertSame($targetBooking, $fixtures[5010]->orderOfPlay()->first()->getAttributes());
+        $this->assertSame($bookingCount, OrderOfPlay::count());
+        $source->orderOfPlay()->delete();
+        $source->fixtureResults()->delete();
+        $source->update(['winner_registration' => null, 'match_status' => 0]);
+        $this->postJson($url, $assignment)->assertUnprocessable();
+        $blocked = app(\App\Services\Scheduling\EventVenueScheduleService::class)->preview($draw->event,
+            $options + ['replan_venue_ids' => [$venue->id]]);
+        $this->assertNotNull(collect($blocked['unscheduled'])->firstWhere('fixture_id', $fixtures[5010]->id));
+        $this->assertSame($targetBooking, $fixtures[5010]->orderOfPlay()->first()->getAttributes());
+        $this->assertSame($bookingCount - 1, OrderOfPlay::count());
+    }
 }

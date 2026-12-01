@@ -125,6 +125,35 @@
       selectedPlayer = null;
     }
   }
+  function automaticPlacement(order) {
+    const source = config.placement?.players || [];
+    if (order !== 'nomination' && !config.placement?.canUseCtr) throw Error('CTR placement is available to Super Users only.');
+    const players = state.players.filter(player => player.eligible !== false && !player.withdrawn).map(player =>
+      source.find(p => Number(p.id) === Number(player.id)) || {id: player.id, nomination: null, score: null});
+    if (!players.length) throw Error('No eligible players are available for automatic placement.');
+    if (players.length > draft.size) throw Error('Choose a starting bracket that fits all eligible players.');
+    const nomination = (a, b) => (a.nomination ?? Infinity) - (b.nomination ?? Infinity) || Number(a.id) - Number(b.id);
+    const ctr = (a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity) || nomination(a, b);
+    players.sort(nomination);
+    if (order === 'ctr') players.sort(ctr);
+    else if (order === 'mixed') {
+      const nominated = players.filter(p => p.nomination !== null);
+      if (nominated.length < Math.min(16, players.length)) throw Error('The mixed option needs a nomination position for the first 16 players (or the full field if smaller).');
+      const first = nominated.slice(0, 16);
+      const firstIds = new Set(first.map(p => Number(p.id)));
+      players.splice(0, players.length, ...first, ...players.filter(p => !firstIds.has(Number(p.id))).sort(ctr));
+    }
+    // Deterministic bracket seeding: 1 and 2 in opposite halves, 1–4 in separate quarters.
+    let seeds = [1, 2];
+    while (seeds.length < draft.size) seeds = seeds.flatMap(seed => [seed, seeds.length * 2 + 1 - seed]);
+    const depth = Math.log2(draft.size);
+    const slots = {};
+    seeds.forEach((seed, index) => {
+      const path = index.toString(2).padStart(depth, '0').replaceAll('0', 'a').replaceAll('1', 'b');
+      slots[path] = players[seed - 1] ? {type: 'player', id: Number(players[seed - 1].id)} : {type: 'bye'};
+    });
+    draft.slots = slots;
+  }
   function clearDrag() {
     draggedPlayer = null;
     $('fm-sidebar').classList.remove('drop-target');
@@ -594,6 +623,12 @@
     });
     $('fm-size').parentElement.hidden = state.generated || config.readOnly;
     $('fm-undo').disabled = !editable() || !history.length;
+    ['fm-placement-label', 'fm-auto-place', 'fm-placement-help'].forEach(id => {
+      if ($(id)) $(id).hidden = !config.canEdit || state.generated || state.published || state.locked || !config.placement;
+    });
+    if ($('fm-auto-place')) $('fm-auto-place').disabled = !editable();
+    if ($('fm-placement-order')) $('fm-placement-order').disabled = !editable();
+    ['fm-placement-order', 'fm-auto-place'].forEach(id => $(id)?.classList.toggle('ct-super-admin-control', $('fm-placement-order')?.value !== 'nomination'));
     $('fm-example').hidden = !config.demo || state.generated;
     $('fm-save').textContent = config.demo ? 'Save demo on this device' : 'Save draft';
     $('fm-generate').textContent = config.demo ? 'Preview fixtures' : 'Generate fixtures';
@@ -1070,6 +1105,16 @@
       message('Last placement change undone.');
     }
   });
+  $('fm-auto-place')?.addEventListener('click', () => {
+    if (!editable()) return;
+    if (Object.values(draft.slots).some(slot => slot.type === 'player') &&
+        !confirm('Replace the current starting positions? You can Undo this change.')) return;
+    const order = $('fm-placement-order').value;
+    if (mutate(() => automaticPlacement(order))) {
+      message(`Players placed. Save draft to keep these positions.${order !== 'nomination' ? ' Players without comparable CTR follow nomination / registration order.' : ''}`);
+    }
+  });
+  $('fm-placement-order')?.addEventListener('change', render);
   $('fm-size').addEventListener('change', event => {
     const size = Number(event.target.value);
     if (Object.values(draft.slots).some(s => s.type === 'player')) {

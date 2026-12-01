@@ -1657,11 +1657,6 @@ final class EventVenueScheduleService
             if ($qualification && (int) $draw->id === $qualification['main_draw_id']) {
                 $feeders[$fixture->id][] = $qualification['source_fixture_id'];
             }
-            if (\App\Services\Draw\InterproRoundRobinFormat::selected($draw) && $fixture->stage === 'CHALLENGE') {
-                foreach ($fixtures->where('stage', '!=', 'RR')->where('stage', '!=', 'CHALLENGE') as $source) {
-                    $feeders[$fixture->id][] = $source->id;
-                }
-            }
             if ($draw->isTwoStageRoundRobin() && (int) $fixture->drawGroup?->round_robin_phase === 2) {
                 foreach ($fixtures as $source) {
                     if ((int) $source->drawGroup?->round_robin_phase === 1) $feeders[$fixture->id][] = $source->id;

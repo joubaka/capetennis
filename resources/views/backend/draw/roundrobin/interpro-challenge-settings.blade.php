@@ -38,7 +38,7 @@
       <p class="small text-muted">These rules apply to newly added matches only. Existing challenges keep their saved rules. Enable winners play winners to add further rounds after the current challenges.</p>
       @error('challenge_pairs')<p class="text-danger">{{ $message }}</p>@enderror
       <button class="btn btn-primary" type="submit">Add selected challenges</button>
-      <p class="small text-muted mt-2 mb-0">New matches have no booking. Schedule them after every base playoff has finished, then review and publish their schedule separately.</p>
+      <p class="small text-muted mt-2 mb-0">New matches have no booking. Schedule each challenge after its own feeder matches and required player rest, then review and publish its schedule separately.</p>
     </form>
   </div>
 </div>

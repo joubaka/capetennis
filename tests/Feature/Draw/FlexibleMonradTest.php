@@ -16,6 +16,50 @@ class FlexibleMonradTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_automatic_placement_projection_scopes_nominations_and_ctr_to_the_draw_and_role(): void
+    {
+        [$draw, , $registrations] = $this->setupDraw();
+        $players = Player::factory()->count(4)->create();
+        foreach ($registrations as $index => $registration) $registration->players()->sync([$players[$index]->id]);
+        foreach ([2, 0, 1, 3] as $rank => $index) {
+            \App\Models\EventNomination::forceCreate(['event_id' => $draw->event_id,
+                'category_event_id' => $draw->category_event_id, 'player_id' => $players[$index]->id, 'roster_position' => $rank + 1]);
+        }
+        $foreign = CategoryEvent::factory()->create();
+        \App\Models\EventNomination::forceCreate(['event_id' => $foreign->event_id,
+            'category_event_id' => $foreign->id, 'player_id' => $players[0]->id, 'roster_position' => 0]);
+        $this->mock(\App\Services\Performance\BallRatingContext::class)->shouldReceive('stage')->andReturn('orange');
+        $snapshot = ['ball_ratings' => ['orange' => ['ratings' => []], 'standard' => ['ratings' => []]]];
+        foreach ($players as $index => $player) {
+            $snapshot['ball_ratings']['orange']['ratings'][$player->id] = ['score' => 20 + $index, 'comparable' => true, 'component' => 'reference'];
+            $snapshot['ball_ratings']['standard']['ratings'][$player->id] = ['score' => 90, 'comparable' => true, 'component' => 'reference'];
+        }
+        $store = $this->mock(\App\Services\Performance\PlayerAbilitySnapshotStore::class);
+        unset($snapshot['ball_ratings']['orange']['ratings'][$players[3]->id]);
+        $disconnected = $snapshot;
+        $disconnected['ball_ratings']['orange']['ratings'][$players[1]->id]['component'] = 'other';
+        $store->shouldReceive('current')->times(3)->andReturn($snapshot, $snapshot + ['snapshot_stale' => true], $disconnected);
+        $service = app(\App\Services\Draw\FlexibleMonradPlacement::class);
+        $state = app(FlexibleMonradService::class)->state($draw);
+        $ordinary = $service->forDraw($draw, $state['players']);
+        $this->assertFalse($ordinary['canUseCtr']);
+        $this->assertSame([null, null, null, null], array_column($ordinary['players'], 'score'));
+        Role::firstOrCreate(['name' => 'super-user', 'guard_name' => 'web']);
+        auth()->user()->assignRole('super-user');
+        $projection = $service->forDraw($draw, $state['players']);
+        $rows = collect($projection['players'])->keyBy('id');
+        $this->assertSame(1, $rows[$registrations[0]->id]['nomination']);
+        $this->assertSame(0, $rows[$registrations[2]->id]['nomination']);
+        $this->assertSame(20.0, $rows[$registrations[0]->id]['score']);
+        $this->assertNull($rows[$registrations[3]->id]['score'], 'Never borrow the standard-pool score.');
+        $this->assertSame('orange', $projection['pool']);
+        foreach (range(1, 2) as $attempt) {
+            $this->assertSame([null, null, null, null], array_column($service->forDraw($draw, $state['players'])['players'], 'score'));
+        }
+        $this->assertDatabaseCount('fixtures', 0);
+        $this->assertDatabaseCount('flexible_monrad_draws', 0);
+    }
+
     public function test_workflow_finishes_only_after_all_placement_results_are_recorded(): void
     {
         [$draw, $draft] = $this->setupDraw();
@@ -140,7 +184,11 @@ class FlexibleMonradTest extends TestCase
         $this->assertCount(4, $record->fixture_map);
         Fixture::whereKey($record->fixture_map['main_a'])->update(['match_nr' => 91]);
         $existing = $service->generate($draw, $record->revision);
-        $this->assertSame($record->fixture_map, $existing->fixture_map);
+        $originalMap = $record->fixture_map;
+        $existingMap = $existing->fixture_map;
+        ksort($originalMap);
+        ksort($existingMap);
+        $this->assertSame($originalMap, $existingMap);
         $this->assertSame(91, (int) Fixture::findOrFail($record->fixture_map['main_a'])->match_nr);
         $this->assertSame(4, $draw->drawFixtures()->count());
         $state = $service->state($draw->fresh());

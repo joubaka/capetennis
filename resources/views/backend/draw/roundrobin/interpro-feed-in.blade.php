@@ -70,6 +70,8 @@
   .bracket-zoom-inner:has(> .interpro-feed-in) { display: block; width: 100%; }
   .interpro-feed-in { font-size: 16px; line-height: 1.5; }
   .interpro-feed-in h4 { font-size: 22px; }
+  .interpro-info-modal { width: min(36rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; padding: 1.25rem; border: 1px solid #ddd; border-radius: .5rem; color: inherit; background: #fff; }
+  .interpro-info-modal::backdrop { background: rgb(0 0 0 / 50%); }
   .interpro-board-host { display: block; background: #fff; }
   .interpro-board-host[data-rendered="true"] [data-bracket-loading],
   .interpro-board-host[data-rendered="error"] [data-bracket-loading] { display: none; }
@@ -79,6 +81,7 @@
   .interpro-feed-in .fm-match-schedule.is-preview { color: #b45309; }
   .interpro-feed-in .fm-match-schedule.is-published { color: #176448; }
   @media print {
+    .interpro-info-control, .interpro-info-modal { display: none !important; }
     @page { size: A4 landscape; margin: 8mm; }
     .interpro-feed-in { font-size: 11px; line-height: 1.3; }
     .interpro-feed-in h4 { font-size: 15px; margin: 4px 0; }
@@ -91,7 +94,13 @@
   }
 </style>
 <section class="interpro-feed-in">
-  <h4>Interpro — fixed feed-in</h4>
+  <div class="interpro-info-control d-print-none mb-2">
+    <button type="button" class="btn btn-sm btn-outline-secondary" aria-haspopup="dialog" aria-controls="interpro-info-{{ $draw->id }}" onclick="document.getElementById('interpro-info-{{ $draw->id }}').showModal()">
+      <span aria-hidden="true">ⓘ</span> Draw information
+    </button>
+  </div>
+  <dialog id="interpro-info-{{ $draw->id }}" class="interpro-info-modal" aria-labelledby="interpro-info-title-{{ $draw->id }}">
+  <h4 id="interpro-info-title-{{ $draw->id }}">Interpro — fixed feed-in</h4>
   <p>Four groups A–D. Fourth place finishes after the round robin. Group winners play for the title; second and third places cross over and feed into positions 3–12. <strong>First result stands in the base playoffs:</strong> players who meet again use their first playoff result without replaying. Round-robin results do not carry into playoffs.</p>
   <p class="text-muted interpro-screen-hint">The four group winners play at the top. In the lower bracket, the championship semifinal losers flip into Round 3. Scroll across to later rounds.</p>
   @if($allChallengeMatches->isNotEmpty())
@@ -110,6 +119,8 @@
       @endif
     </p>
   @endif
+    <form method="dialog" class="text-end"><button type="submit" class="btn btn-secondary">Close</button></form>
+  </dialog>
   <ct-interpro-bracket class="interpro-board-host"><script type="application/json" data-interpro-payload>{!! json_encode($trialProjection, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script><p data-bracket-loading>Loading playoff bracket…</p></ct-interpro-bracket>
   <details class="interpro-route-details"><summary>Match sources and results</summary>
   <div class="table-responsive interpro-route-table">

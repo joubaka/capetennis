@@ -143,13 +143,6 @@ class ScheduleEngine
         foreach ($first as $source) $feeders[$target->id][$source->id] = $source->id;
       }
     }
-    if ($fixtures->first()?->draw && \App\Services\Draw\InterproRoundRobinFormat::selected($fixtures->first()->draw)) {
-      foreach ($fixtures->where('stage', 'CHALLENGE') as $target) {
-        foreach ($fixtures->whereNotIn('stage', ['RR', 'CHALLENGE']) as $source) {
-          $feeders[$target->id][$source->id] = $source->id;
-        }
-      }
-    }
     return $feeders;
   }
 

@@ -394,10 +394,12 @@ class InterproRoundRobinFormatTest extends TestCase
         $challengeId = $this->fixture($draw, 5002)->id;
         $feeders = (new \ReflectionMethod(\App\Services\ScheduleEngine::class, 'feederMap'))->invoke(
             app(\App\Services\ScheduleEngine::class), $planning->drawFixtures->keyBy('id'));
-        foreach ($draw->drawFixtures()->whereNotIn('stage', ['RR', 'CHALLENGE'])->pluck('id') as $baseId) {
-            $this->assertContains($baseId, $nodes[$challengeId]['dependencies']);
-            $this->assertContains($baseId, $feeders[$challengeId]);
-        }
+        $expectedFeeders = [$this->fixture($draw, 2003)->id, $this->fixture($draw, 3009)->id];
+        $this->assertEqualsCanonicalizing($expectedFeeders, $nodes[$challengeId]['dependencies']);
+        $this->assertEqualsCanonicalizing($expectedFeeders, array_values($feeders[$challengeId]));
+        $unrelatedFinal = $this->fixture($draw, 3011)->id;
+        $this->assertNotContains($unrelatedFinal, $nodes[$challengeId]['dependencies']);
+        $this->assertNotContains($unrelatedFinal, $feeders[$challengeId]);
         $this->reachFeedIn($draw);
         $this->assertNull($this->fixture($draw, 5002)->registration1_id);
         foreach ([2003, 3010, 4001, 4002, 4003, 4004, 3009] as $nr) $this->score($draw, $nr);

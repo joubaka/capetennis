@@ -1421,7 +1421,9 @@
           || readDrawRounds().some(selection => Number(selection.draw_id) === Number(row.draw_id) && selection.rounds.map(Number).includes(Number(row.round))))
         .flatMap(row => row.venue_ids.map(Number)))
   )];
-  const buildPayload = () => dayBatchPayload ? {...dayBatchPayload} : ({
+  const buildPayload = () => {
+    if (dayBatchPayload) return {...dayBatchPayload};
+    const options = {
     ...buildScheduleDraft(),
     allow_partial: true,
     draw_ids: values('.draw-choice'),
@@ -1434,14 +1436,19 @@
     @if($planningDate)
     start: @json($planningDate) + 'T' + document.getElementById('schedule-start').value.slice(11),
     end: @json($planningDate) + 'T' + document.getElementById('schedule-end').value.slice(11),
-    programme: null,
     reschedule_existing: false,
     replan_venue_ids: [],
     draw_starts: [],
     venue_starts: [],
     @if(!empty($planningScope['venue_id'])) venue_ids: [@json((int) $planningScope['venue_id'])], @endif
     @endif
-  });
+    };
+    @if($planningDate)
+    // A single-day preview has no multi-day programme. Omit it rather than sending null.
+    delete options.programme;
+    @endif
+    return options;
+  };
   const post = async (url, body) => {
     const generation = url === previewUrl ? ++previewGeneration : null;
     const stale = () => generation !== null && generation !== previewGeneration;

@@ -13,6 +13,10 @@
     <label>Starting bracket <select id="fm-size"><option>4</option><option>8</option><option>16</option><option>32</option><option>64</option></select></label>
     <span class="fm-help" title="The suggested size is the smallest bracket that fits the eligible players. Empty opening paths can be marked as byes.">Choose the smallest bracket that fits all players.</span>
     <button type="button" id="fm-undo">Undo</button>
+    @unless($config['readOnly'] ?? false)
+    <label id="fm-placement-label">Seed order <select id="fm-placement-order"><option value="nomination">Nomination list</option>@if($config['placement']['canUseCtr'] ?? false)<option value="ctr">CTR</option><option value="mixed">1–16 nomination, remaining by CTR</option>@endif</select></label>
+    <button type="button" id="fm-auto-place">Place players</button>
+    @endunless
     <button type="button" id="fm-add-player" hidden>{{ ($config['paidEntryRequired'] ?? false) ? 'Add paid player' : 'Add system player' }}</button>
     <button type="button" id="fm-byes">Mark remaining empty paths as byes</button>
     <button type="button" id="fm-example" hidden>Load 22-player example</button>
@@ -24,6 +28,9 @@
     <button type="button" id="fm-withdrawals" hidden>Continue as late withdrawal</button>
     <button type="button" id="fm-withdrawal-redraw" hidden>Redraw without player</button>
   </div>
+  @unless($config['readOnly'] ?? false)
+  <p id="fm-placement-help" class="fm-help">Places eligible players in seeded bracket positions. Missing nomination positions follow registration order. Missing CTR follows nomination order, then registration order. Save draft to keep the placement.</p>
+  @endunless
   <div class="fm-workspace">
     <aside id="fm-sidebar"><h2>Players <span id="fm-count"></span></h2><label for="fm-search">Search players</label><input id="fm-search" type="search" placeholder="Name…"><p class="fm-help">Drag names from this list or between draw boxes. Placed players stay green in the list. Drag a name back here to clear its placement, or click a box for more options.</p><div id="fm-players"></div></aside>
     <section class="fm-board-wrap" aria-label="Monrad bracket"><div class="fm-board-heading"><h2 id="fm-board-title">Main draw</h2><span>Scroll across to later rounds →</span></div><div id="fm-scroll" tabindex="0" aria-label="Scrollable bracket"><div id="fm-board"></div></div></section>
