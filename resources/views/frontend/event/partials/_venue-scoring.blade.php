@@ -21,6 +21,14 @@
         <p class="small mb-0">Choose a venue to enter or update match scores.</p>
       </div>
 
+      @if(!auth()->user()->is_event_score_keeper($event->id) || auth()->user()->scoringVenueIdForEvent($event->id) === null)
+        <a href="{{ route('frontend.scoring.workspace', ['event' => $event, 'schedule_source' => 'working', 'queue' => 'unscheduled', 'all_venues' => 1]) }}" class="btn event-venue-scoring-link mb-3" data-event-unscheduled-scoring>
+          <i class="ti ti-calendar-off" aria-hidden="true"></i>
+          <span class="event-venue-scoring-name">Unscheduled matches<span class="d-block small fw-normal">Enter results for draw matches without a scheduled time.</span></span>
+          <i class="ti ti-chevron-right event-venue-scoring-arrow" aria-hidden="true"></i>
+        </a>
+      @endif
+
       @if(($scoringVenues ?? collect())->isNotEmpty())
         <div class="event-venue-scoring-list">
           @foreach($scoringVenues as $scoringVenue)

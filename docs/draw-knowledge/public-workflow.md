@@ -88,6 +88,20 @@ ownership or access to the target's private history.
 
 ## Verification
 
+### Entering unscheduled results
+
+Authorized event-wide scorers can open **Unscheduled matches** from Events → Draws
+or the scoring queue. This working-schedule view lists existing individual,
+Flexible Monrad and team fixtures without a start time and reuses their canonical
+score handlers. It creates no booking and does not invent a played date. Resolved
+results remain accessible under Completed matches in the all-venues workspace.
+The shortcut clears venue/day filters and bypasses a remembered venue; draw
+selection retains the unscheduled context. Venue-restricted scorers cannot use
+the global queue, and published-schedule views do not expose this private list.
+Timed matches with incomplete duration/gap settings show guidance instead of
+breaking the queue or enabling score entry. `VenueScoringWorkspaceTest` and
+`tests/Frontend/scoring-upcoming-filter.test.cjs` cover these boundaries.
+
 `PublicTournamentWorkflowTest` covers empty publication, published-vs-working
 venues, dated summaries, unique targets/order, foreign fixture assignment and
 first-match-only venue privacy alongside the existing publication tests.

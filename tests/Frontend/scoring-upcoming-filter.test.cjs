@@ -21,9 +21,9 @@ test('completion filters include delayed, unscheduled and playing matches withou
     ['playing', 'playing', 'unscheduled'], ['completed', 'completed', 'completed'],
     ['walkover', 'completed', 'completed'], ['retired', 'completed', 'completed'],
     ['voided', 'completed', 'completed']
-  ].map(([id, scoreState, scoreTiming]) => Object.assign(element({scoreState, scoreTiming}), {id}));
-  const buttons = ['uncompleted', 'completed', 'all'].map(scoreFilter => element({scoreFilter}));
-  assert.deepEqual([...source.matchAll(/data-score-filter="([^"]+)"/g)].map(match => match[1]), ['uncompleted', 'completed', 'all']);
+  ].map(([id, scoreState, scoreTiming]) => Object.assign(element({scoreState, scoreTiming, scoreUnscheduled: id === 'unscheduled' ? 'true' : 'false'}), {id}));
+  const buttons = ['uncompleted', 'unscheduled', 'completed', 'all'].map(scoreFilter => element({scoreFilter}));
+  assert.deepEqual([...source.matchAll(/data-score-filter="([^"]+)"/g)].map(match => match[1]), ['uncompleted', 'unscheduled', 'completed', 'all']);
   const ids = Object.fromEntries(['score-visible-count', 'score-visible-label', 'score-filter-empty'].map(id => [id, element()]));
   const context = vm.createContext({document: {
     querySelectorAll(selector) { return selector === '[data-score-filter]' ? buttons : cards; },
@@ -37,6 +37,9 @@ test('completion filters include delayed, unscheduled and playing matches withou
   assert.deepEqual(visible('uncompleted'), ['overdue', 'future', 'unscheduled', 'waiting', 'playing']);
   assert.equal(ids['score-visible-count'].textContent, 5);
   assert.equal(ids['score-visible-label'].textContent, 'uncompleted matches');
+  // A scheduled match playing now has timing=unscheduled in the legacy timing
+  // classification; only the explicit absence of a booking belongs here.
+  assert.deepEqual(visible('unscheduled'), ['unscheduled']);
   assert.deepEqual(visible('completed'), ['completed', 'walkover', 'retired', 'voided']);
   assert.equal(visible('all').length, 9);
   cards.splice(0, 5);

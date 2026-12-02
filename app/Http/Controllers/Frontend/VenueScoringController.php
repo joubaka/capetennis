@@ -30,7 +30,7 @@ class VenueScoringController extends Controller
         $this->authorize('event.score', $event);
         $request->validate([
             'schedule_source' => ['nullable', 'in:published,working'], 'date' => ['nullable', 'date_format:Y-m-d'],
-            'queue' => ['nullable', 'in:uncompleted,completed,all'],
+            'queue' => ['nullable', 'in:uncompleted,unscheduled,completed,all'],
             'draw_ids' => ['sometimes', 'array', 'min:1', 'max:200'], 'draw_ids.*' => ['integer', 'distinct'],
         ]);
         $publishedSchedule = $request->input('schedule_source') === 'published';
@@ -41,6 +41,9 @@ class VenueScoringController extends Controller
         $restrictedVenueId = $user->is_event_score_keeper($event->id)
             ? $user->scoringVenueIdForEvent($event->id)
             : null;
+
+        $unscheduledQueue = $request->input('queue') === 'unscheduled';
+        abort_if($unscheduledQueue && ($publishedSchedule || $restrictedVenueId !== null), 403);
 
         $draws = $event->draws()
             ->with(['settings', 'flexibleMonrad', 'draw_types', 'categoryEvent.category'])
@@ -113,7 +116,7 @@ class VenueScoringController extends Controller
 
         $fixtures = Fixture::query()
             ->whereIn('draw_id', $drawIds)
-            ->when(! $publishedSchedule && $request->filled('date'), fn ($query) => $query->whereHas(
+            ->when(! $publishedSchedule && ! $unscheduledQueue && $request->filled('date'), fn ($query) => $query->whereHas(
                 'orderOfPlay', fn ($schedule) => $schedule->whereDate('time', $request->input('date'))
             ))
             ->when($selectedDraw, fn ($query) => $query->where('draw_id', $selectedDraw->id))
@@ -122,7 +125,7 @@ class VenueScoringController extends Controller
                 'orderOfPlay',
                 fn ($schedule) => $schedule->where('venue_id', $selectedVenue->id)
             ))
-            ->when(! $publishedSchedule && ! $selectedDraw && ! $selectedVenue, fn ($query) => $query->whereHas('orderOfPlay'))
+            ->when($unscheduledQueue, fn ($query) => $query->whereDoesntHave('orderOfPlay', fn ($schedule) => $schedule->whereNotNull('time')))
             ->with([
                 'draw.settings',
                 'draw.flexibleMonrad',
@@ -141,12 +144,12 @@ class VenueScoringController extends Controller
 
         $teamFixtures = TeamFixture::query()
             ->whereIn('draw_id', $drawIds)
-            ->when(! $publishedSchedule && $request->filled('date'), fn ($query) => $query->whereDate('scheduled_at', $request->input('date')))
+            ->when(! $publishedSchedule && ! $unscheduledQueue && $request->filled('date'), fn ($query) => $query->whereDate('scheduled_at', $request->input('date')))
             ->when($publishedSchedule, fn ($query) => $query->whereIn('id', $publishedRows->where('fixture_kind', 'team')->pluck('fixture_id')))
             ->whereHas('draw', fn ($query) => $query->where('event_id', $event->id))
             ->when($selectedDraw, fn ($query) => $query->where('draw_id', $selectedDraw->id))
             ->when($selectedVenue && ! $publishedSchedule, fn ($query) => $query->where('venue_id', $selectedVenue->id))
-            ->when(! $publishedSchedule && ! $selectedDraw && ! $selectedVenue, fn ($query) => $query->whereNotNull('venue_id'))
+            ->when($unscheduledQueue, fn ($query) => $query->whereNull('scheduled_at'))
             ->with([
                 'draw.settings',
                 'draw.flexibleMonrad',
@@ -244,7 +247,7 @@ class VenueScoringController extends Controller
             'operatorName' => (string) $request->session()->get('venue_scoring.operator', ''),
             'venueRestricted' => $restrictedVenueId !== null,
             'scheduleSource' => $publishedSchedule ? 'published' : 'working',
-            'scheduleDate' => $request->input('date'),
+            'scheduleDate' => $unscheduledQueue ? null : $request->input('date'),
             'availableDates' => $availableDates,
             'scheduleDrawIds' => $scheduleDrawIds,
             'playoffProgression' => $playoffProgression,

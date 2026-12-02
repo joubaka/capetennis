@@ -53,6 +53,64 @@ class VenueScoringWorkspaceTest extends TestCase
         $this->assertDatabaseCount('fixture_results', 0);
     }
 
+    public function test_unscheduled_queue_ignores_date_lists_individual_and_team_matches_and_keeps_completed_results_accessible(): void
+    {
+        [$event, $draw, $venue, $fixture] = $this->scheduledFixture('Unscheduled results');
+        $fixture->orderOfPlay()->delete();
+        $draw->settings()->updateOrCreate([], ['num_sets' => 1]);
+        [, $foreignDraw, , $foreign] = $this->scheduledFixture('Foreign results');
+        $foreign->orderOfPlay()->delete();
+        $team = TeamFixture::create(['draw_id' => $draw->id, 'round_nr' => 1, 'match_nr' => 90]);
+        $actor = $this->scorerFor($event);
+        $url = route('frontend.scoring.workspace', ['event' => $event, 'queue' => 'unscheduled', 'date' => '2026-12-02', 'all_venues' => 1]);
+        $page = $this->actingAs($actor)->get($url)->assertOk()->assertSee('Unscheduled matches')->assertSee('Enter score');
+        if (getenv('UNSCHEDULED_SCORING_SNAPSHOT') === '1') {
+            file_put_contents(storage_path('framework/testing/unscheduled-scoring-review.html'), $page->getContent());
+        }
+        $page->assertSee(route('frontend.scoring.workspace', ['event' => $event, 'schedule_source' => 'working', 'draw' => $draw->id, 'queue' => 'unscheduled', 'all_venues' => 1]));
+        $this->assertEqualsCanonicalizing([$fixture->id], $page->viewData('matches')->filter(fn ($match) => $match instanceof Fixture)->pluck('id')->all());
+        $this->assertSame([$team->id], $page->viewData('matches')->filter(fn ($match) => $match instanceof TeamFixture)->pluck('id')->all());
+        $this->assertNull($page->viewData('scheduleDate'));
+        $this->assertCount(0, $page->viewData('nextMatches'));
+        $this->postJson(route('api.draws.fixtures.score.store', ['draw' => $draw, 'fixture' => $fixture]), [
+            'score_revision' => app(\App\Services\Draw\IndividualScoreRevision::class)->forFixture($fixture->fresh()),
+            'sets' => ['6-3'],
+        ])->assertOk();
+        $completed = $this->get(route('frontend.scoring.workspace', ['event' => $event, 'queue' => 'completed', 'all_venues' => 1]))->assertOk()->assertSee('Correct score');
+        $this->assertSame(1, $completed->viewData('completed'));
+        $this->assertFalse($fixture->fresh()->orderOfPlay()->exists());
+        $this->assertSame(0, \App\Models\OrderOfPlay::where('fixture_id', $fixture->id)->count());
+        $this->get(route('frontend.scoring.workspace', ['event' => $event, 'queue' => 'unscheduled', 'draw' => $foreignDraw]))->assertNotFound();
+        $this->get(route('frontend.scoring.workspace', ['event' => $event, 'queue' => 'unscheduled', 'schedule_source' => 'published']))->assertForbidden();
+        $html = view('frontend.event.partials._venue-scoring', ['event' => $event])->render();
+        $this->assertStringContainsString('data-event-unscheduled-scoring', $html);
+    }
+
+    public function test_venue_restricted_scorer_cannot_open_global_unscheduled_queue(): void
+    {
+        [$event, $draw, $venue, $fixture] = $this->scheduledFixture('Restricted results');
+        $fixture->orderOfPlay()->delete();
+        $actor = $this->scorerFor($event);
+        EventConvenor::where('event_id', $event->id)->where('user_id', $actor->id)->update(['venue_id' => $venue->id]);
+        $this->actingAs($actor)->get(route('frontend.scoring.workspace', ['event' => $event,
+            'queue' => 'unscheduled', 'all_venues' => 1, 'draw' => $draw, 'date' => '2026-12-02',
+        ]))->assertForbidden();
+        $html = view('frontend.event.partials._venue-scoring', ['event' => $event])->render();
+        $this->assertStringNotContainsString('data-event-unscheduled-scoring', $html);
+    }
+
+    public function test_unscheduled_timed_match_with_incomplete_settings_does_not_break_the_queue(): void
+    {
+        [$event, $draw, , $fixture] = $this->scheduledFixture('Incomplete timed settings');
+        $fixture->orderOfPlay()->delete();
+        $draw->settings()->updateOrCreate([], ['score_format' => 'timed', 'num_sets' => 1,
+            'match_duration_minutes' => null, 'changeover_minutes' => null]);
+        $this->actingAs($this->scorerFor($event))->get(route('frontend.scoring.workspace', [
+            'event' => $event, 'queue' => 'unscheduled', 'all_venues' => 1,
+        ]))->assertOk()->assertSee('Review timed settings before entering this unscheduled match.')
+            ->assertDontSee('class="btn btn-sm btn-primary score-action js-open-score"', false);
+    }
+
     public function test_scoreless_retirement_and_voided_matches_are_resolved_in_every_venue_count_and_queue(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-09-10 09:00:00', config('app.timezone')));

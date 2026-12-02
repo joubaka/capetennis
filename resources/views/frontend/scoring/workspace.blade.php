@@ -233,7 +233,7 @@
             <div class="scoring-hero-eyebrow mb-2">Tournament operations</div>
             <h1 class="scoring-title h3 mb-2" id="scoring-workspace-title">{{ $event->name }}</h1>
             <div class="scoring-hero-context small">
-              <strong class="scoring-venue">{{ $selectedVenue?->name ?? ($selectedDraw ? $selectedDraw->drawName : 'All scheduled venues') }}</strong>
+              <strong class="scoring-venue">{{ request('queue') === 'unscheduled' ? 'Unscheduled matches' : ($selectedVenue?->name ?? ($selectedDraw ? $selectedDraw->drawName : 'All venues')) }}</strong>
               <i class="ti ti-device-mobile me-1" aria-hidden="true"></i> {{ $selectedDraw && !$selectedVenue ? 'Draw scoring' : 'Venue scoring' }}
               @if($selectedDraw && $selectedVenue) · {{ $selectedDraw->drawName }} @endif
               @if($selectedDraw && !$selectedVenue) · No schedule required @endif
@@ -320,9 +320,9 @@
         <div>
           <label class="scoring-filter-label mb-1" for="draw-filter">Draw</label>
           <select class="form-select scoring-select" id="draw-filter" data-nav-select>
-            <option value="{{ route('frontend.scoring.workspace', ['event' => $event, 'schedule_source' => $scheduleSource ?? 'working', 'date' => $scheduleDate ?? null, 'draw_ids' => $scheduleDrawIds ?? [], 'venue' => $selectedVenue?->id]) }}" @selected(!$selectedDraw)>All draws</option>
+            <option value="{{ route('frontend.scoring.workspace', ['event' => $event, 'schedule_source' => $scheduleSource ?? 'working', 'date' => $scheduleDate ?? null, 'draw_ids' => $scheduleDrawIds ?? [], 'venue' => $selectedVenue?->id, 'queue' => request('queue'), 'all_venues' => request()->boolean('all_venues') ? 1 : null]) }}" @selected(!$selectedDraw)>All draws</option>
             @foreach($draws as $draw)
-              <option value="{{ route('frontend.scoring.workspace', ['event' => $event, 'schedule_source' => $scheduleSource ?? 'working', 'date' => $scheduleDate ?? null, 'draw_ids' => $scheduleDrawIds ?? [], 'venue' => $selectedVenue?->id, 'draw' => $draw->id]) }}" @selected($selectedDraw?->id === $draw->id)>{{ $draw->drawName }}</option>
+              <option value="{{ route('frontend.scoring.workspace', ['event' => $event, 'schedule_source' => $scheduleSource ?? 'working', 'date' => $scheduleDate ?? null, 'draw_ids' => $scheduleDrawIds ?? [], 'venue' => $selectedVenue?->id, 'draw' => $draw->id, 'queue' => request('queue'), 'all_venues' => request()->boolean('all_venues') ? 1 : null]) }}" @selected($selectedDraw?->id === $draw->id)>{{ $draw->drawName }}</option>
             @endforeach
           </select>
         </div>
@@ -354,13 +354,14 @@
 
     @php
       $queueFilter = request('queue') ?: 'uncompleted';
-      $queueCount = $queueFilter === 'completed' ? $completed : ($queueFilter === 'all' ? $matches->count() + $unscheduledPrerequisites->count() : $matches->count() - $completed + $unscheduledPrerequisites->count());
+      $unscheduledCount = $matches->filter(fn ($match) => !$match->isResolvedForScoring() && !($match instanceof \App\Models\TeamFixture ? $match->scheduled_at : $match->orderOfPlay?->time))->count() + $unscheduledPrerequisites->count();
+      $queueCount = $queueFilter === 'unscheduled' ? $unscheduledCount : ($queueFilter === 'completed' ? $completed : ($queueFilter === 'all' ? $matches->count() + $unscheduledPrerequisites->count() : $matches->count() - $completed + $unscheduledPrerequisites->count()));
     @endphp
     <section aria-labelledby="match-queue-title">
     <div class="scoring-section-heading mb-3 px-1">
       <div>
         <h2 class="h5 mb-1" id="match-queue-title">Match queue</h2>
-        <p class="small text-muted mb-0">Uncompleted includes matches waiting to start and playing now, regardless of scheduled time. Completed includes walkovers, retirements and voided matches.</p>
+        <p class="small text-muted mb-0">Uncompleted includes matches waiting to start and playing now. Unscheduled lists matches without a start time; enter their results directly. Completed includes walkovers, retirements and voided matches.</p>
       </div>
       <div class="scoring-queue-summary" aria-live="polite">
         <strong id="score-visible-count">{{ $queueCount }}</strong>
@@ -371,6 +372,9 @@
     <div class="scoring-queue-toolbar mb-3">
       <div class="scoring-status-strip" role="group" aria-label="Filter match queue">
         <a href="{{ request()->fullUrlWithQuery(['queue' => 'uncompleted']) }}" role="button" class="btn {{ $queueFilter === 'uncompleted' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="uncompleted" aria-pressed="{{ $queueFilter === 'uncompleted' ? 'true' : 'false' }}">Uncompleted matches</a>
+        @if(!$venueRestricted && $scheduleSource === 'working')
+        <a href="{{ request()->fullUrlWithQuery(['queue' => 'unscheduled', 'venue' => null, 'date' => null, 'all_venues' => 1]) }}" role="button" class="btn {{ $queueFilter === 'unscheduled' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="unscheduled" aria-pressed="{{ $queueFilter === 'unscheduled' ? 'true' : 'false' }}">Unscheduled matches</a>
+        @endif
         <a href="{{ request()->fullUrlWithQuery(['queue' => 'completed']) }}" role="button" class="btn {{ $queueFilter === 'completed' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="completed" aria-pressed="{{ $queueFilter === 'completed' ? 'true' : 'false' }}">Completed matches</a>
         <a href="{{ request()->fullUrlWithQuery(['queue' => 'all']) }}" role="button" class="btn {{ $queueFilter === 'all' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="all" aria-pressed="{{ $queueFilter === 'all' ? 'true' : 'false' }}">All matches</a>
       </div>
@@ -447,14 +451,23 @@
           }
           $isTimedDraw = $isTimed && $hasScore && !$isRetired && !$isWalkover && !$isVoided && strtoupper((string) $match->stage) === 'RR'
             && $sets->count() === 1 && $sets[0][0] === $sets[0][1];
-          $matchTiming = $isTimed && $match instanceof \App\Models\Fixture
-            ? app(\App\Services\Scheduling\MatchTimingService::class)->forBookedFixture($match) : null;
+          $matchTiming = null;
+          $timingNeedsReview = false;
+          if ($isTimed && $match instanceof \App\Models\Fixture) {
+            try {
+              $matchTiming = app(\App\Services\Scheduling\MatchTimingService::class)->forBookedFixture($match);
+            } catch (\InvalidArgumentException $exception) {
+              $timingNeedsReview = true;
+              $canWrite = false;
+            }
+          }
         @endphp
-        <article class="card match-card {{ $hasScore ? 'is-completed' : ($isPlaying ? 'is-playing' : ($hasPlayers ? '' : 'is-waiting')) }} {{ ($queueFilter === 'uncompleted' && $hasScore) || ($queueFilter === 'completed' && !$hasScore) ? 'd-none' : '' }}"
-                 data-score-state="{{ $state }}" data-score-timing="{{ $timing }}">
+        <article class="card match-card {{ $hasScore ? 'is-completed' : ($isPlaying ? 'is-playing' : ($hasPlayers ? '' : 'is-waiting')) }} {{ ($queueFilter === 'uncompleted' && $hasScore) || ($queueFilter === 'completed' && !$hasScore) || ($queueFilter === 'unscheduled' && ($hasScore || $scheduleTime)) ? 'd-none' : '' }}"
+                 data-score-state="{{ $state }}" data-score-timing="{{ $timing }}" data-score-unscheduled="{{ $scheduleTime ? 'false' : 'true' }}">
           <div class="card-body">
             <div class="match-card-header">
               <div class="match-meta">
+                @unless($scheduleTime)<span>Unscheduled</span>@endunless
                 @if($scheduleTime)<span><i class="ti ti-clock"></i> {{ \Carbon\Carbon::parse($scheduleTime)->format('D H:i') }}</span>@endif
                 @if($venueName)<span><i class="ti ti-map-pin"></i> {{ $venueName }}</span>@endif
               </div>
@@ -465,7 +478,7 @@
             <div class="match-card-main">
               <div class="match-identity">
                 <div class="small text-muted mb-1">{{ $draw->drawName }} · {{ $stageLabel }} · Match {{ $matchNumber }}</div>
-                @if($isTimed)
+                @if($isTimed && $matchTiming)
                   <div class="small text-muted mb-1">
                     {{ $matchTiming['duration_minutes'] }} minutes of play
                     @if($matchTiming['court_gap_minutes'] !== null)
@@ -495,6 +508,8 @@
                 @endunless
                 @include('frontend.scoring.score-button')
               </div>
+              @elseif($timingNeedsReview)
+                <span class="small text-warning">Review timed settings before entering this unscheduled match.</span>
               @elseif($match->scoring_venue_changed)
                 <span class="small text-warning">Venue assignment changed. Ask the tournament organiser to confirm scoring access.</span>
               @elseif($draw->locked)
@@ -507,7 +522,7 @@
         <div class="card"><div class="card-body text-center py-5">
           <i class="ti ti-calendar-off fs-1 text-muted"></i>
           <h2 class="h5 mt-2">No matches in this queue</h2>
-          <p class="text-muted mb-0">Choose another venue or draw, or publish and apply the order of play first.</p>
+          <p class="text-muted mb-0">Choose another venue, draw or queue filter. Unscheduled results do not require a booking.</p>
         </div></div>
       @endforelse
     </div>
@@ -701,7 +716,8 @@ document.addEventListener('DOMContentLoaded', function () {
       // Completion follows the recorded outcome, never the scheduled time.
       const matches = filter === 'all'
         || (filter === 'uncompleted' && card.dataset.scoreState !== 'completed')
-        || (filter === 'completed' && card.dataset.scoreState === 'completed');
+        || (filter === 'completed' && card.dataset.scoreState === 'completed')
+        || (filter === 'unscheduled' && card.dataset.scoreState !== 'completed' && (card.dataset.scoreUnscheduled === 'true' || card.hasAttribute?.('data-unscheduled-prerequisites')));
       card.classList.toggle('d-none', !matches);
       if (matches) visible++;
     });
@@ -794,6 +810,7 @@ document.addEventListener('DOMContentLoaded', function () {
   document.addEventListener('click', function (event) {
     const filterButton = event.target.closest('[data-score-filter]');
     if (filterButton) {
+      if (filterButton.dataset.scoreFilter === 'unscheduled' || currentFilter() === 'unscheduled') return;
       event.preventDefault();
       applyScoreFilter(filterButton.dataset.scoreFilter, true);
       return;
