@@ -69,8 +69,12 @@ is in `tests/Feature/PublishedPlayerRecentResultsTest.php`.
 
 ## Browser behaviour and evidence
 
-Load premium data only when requested, using authenticated, throttled, private
-no-store endpoints. The public draw must remain usable for guests and non-Plus
+The authenticated, throttled, private no-store context response supplies bounded
+saved rating summaries for the exact published participants after checking the
+viewer's existing linked Plus or Super User preview access. Read the saved
+snapshot once per context request; never calculate ratings, read histories or
+load recent results for these badges. The full card and its result/history
+projections remain on demand. The public draw must remain usable for guests and non-Plus
 accounts. Live draw replacement must preserve name interactions without adding
 another polling loop. The dialog must support keyboard opening/closing, focus
 return, phone layouts and understandable loading/error/empty states.
@@ -84,10 +88,21 @@ markers when live fragments are replaced. Omit these interaction cues in print.
 Separate SVG cues retain their original name element as owner: remove a cue when
 that owner is replaced, even if the old player still exists elsewhere in the
 draw. Add a cue only where its bounds clear the name, scores and SVG frame.
-Use a compact navy **P+** badge with a yellow plus for the name cue, rather than
-repeating the words "Plus details" beside every player. The tooltip explains the
-action. Use the same badge on phones and within HTML labels embedded in SVG
-brackets, preserving complete player names and readable scores.
+Use a compact navy circular badge containing the saved rating rounded to a whole
+number. Its native hover title and accessible label retain the full one-decimal
+score out of 100, exact pool, evidence confidence, suggested/within-group and
+historical qualifications, saved date and pending-update state. A missing exact
+pool rating shows **—**, with an unavailable explanation; never substitute a
+different ball level. A multi-player registration shows **…**, with a separate
+named summary for each player rather than an averaged or first-player rating.
+Clicking the name or circle still opens the existing Plus card. Hover and focus
+make no requests. Use the same circle on phones and within HTML labels embedded
+in SVG brackets, preserving complete player names and readable scores.
+
+Existing event-driven context refreshes update the saved numbers, qualifications
+and canonical bindings without adding polling or duplicating cues. Reused SVG
+name elements must update the sibling circle's registration/player/slot binding
+alongside its title, so a fresh number cannot open the former player's card.
 
 Owning code: `PublishedDrawPlayerOverview`,
 `PublishedDrawPlayerOverviewController` and

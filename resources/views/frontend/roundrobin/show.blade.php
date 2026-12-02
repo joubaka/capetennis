@@ -303,9 +303,9 @@
 </script>
 <script src="{{ asset('assets/js/roundrobin-standings.js') }}?v={{ md5_file(public_path('assets/js/roundrobin-standings.js')) }}"></script>
 <script src="{{ asset('assets/js/roundrobin-public.js') }}?v={{ md5_file(public_path('assets/js/roundrobin-public.js')) }}"></script>
-@if(\App\Services\Draw\InterproRoundRobinFormat::selected($draw))
+@unless($draw->isRoundRobinOnly())
   @include('draw.partials.interpro-bracket-assets')
-@endif
+@endunless
 
 <script>
 (function(){

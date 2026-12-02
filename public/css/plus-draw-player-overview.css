@@ -2,4 +2,4 @@
 .plus-player-dialog .plus-player-header h2{color:#fff}
 @media print{[data-plus-svg-cue]{display:none!important}}
 
-.plus-player-name-hint>span{color:#ffd34e}.plus-player-draw-hint>.plus-player-name-hint{margin:0 4px 0 0}
+.plus-player-name-hint{width:22px;height:22px;border-radius:50%;font-variant-numeric:tabular-nums}.plus-player-name-hint>span{color:#ffd34e}.plus-player-draw-hint>.plus-player-name-hint{margin:0 4px 0 0}

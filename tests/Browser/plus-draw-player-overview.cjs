@@ -44,7 +44,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       });
       await page.goto('http://localhost/__plus_qa', {waitUntil:'networkidle'});
       await page.locator('[data-plus-overview-ready]:visible').first().waitFor();
-      assert.equal(state.cards.length, 0, 'No ratings loaded before a name is clicked');
+      assert.equal(state.cards.length, 0, 'No full card or result/history request before a name is clicked');
       assert.equal(await page.locator('svg .plus-player-name-hint').count(), 0, 'SVG identity text and geometry receive no extra nodes');
       assert.equal(await page.locator('.plus-player-draw-hint').isVisible(), true);
       assert.equal(await page.locator('[data-plus-overview-ready] .plus-player-name-hint .plus-player-name-hint').count(), 0);
@@ -62,7 +62,19 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await page.locator('#qa-svg-name[data-plus-overview-ready]').waitFor();
       assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 1, 'Roomy SVG name receives an adjacent visible cue');
       await page.locator('#qa-foreign-short[data-plus-overview-ready]').waitFor();
-      assert.equal(await page.locator('#qa-foreign-short .plus-player-name-hint').textContent(), 'P+');
+      assert.equal(await page.locator('#qa-foreign-short .plus-player-name-hint').textContent(), '63');
+      const badge = page.locator('#qa-foreign-short .plus-player-name-hint');
+      assert.match(await badge.getAttribute('title'), /CTR 63\.4\/100/);
+      assert.match(await badge.getAttribute('title'), /Medium confidence/);
+      assert.match(await badge.getAttribute('title'), /2026-12-01/);
+      assert.equal(await badge.evaluate(el => { const style=getComputedStyle(el); return el.offsetWidth===el.offsetHeight && style.borderRadius==='50%'; }), true, 'Rounded rating is a circle');
+      await badge.hover();
+      await page.locator('#qa-foreign-short').focus();
+      assert.equal(state.cards.length, 0, 'Hover/focus uses the saved summary without another request');
+      const svgBadge = page.locator('#qa-svg-cue [data-plus-svg-cue]');
+      assert.equal(await svgBadge.locator('circle').count(), 1);
+      assert.equal(await svgBadge.locator('text').textContent(), '63');
+      assert.match(await svgBadge.locator('title').textContent(), /CTR 63\.4\/100/);
       assert.equal(await page.locator('#qa-foreign-long .plus-player-name-hint').count(), 0, 'Crowded foreignObject omits badge without truncating the name');
       assert.match(await page.locator('#qa-foreign-long').innerText(), /Alexandra Extremelylongfictionalname/);
       if (width === 1440) { await page.locator('#qa-svg-cue').scrollIntoViewIfNeeded(); const box=await page.locator('#qa-svg-cue').boundingBox(); await page.screenshot({path:path.join(fixtureRoot,'plus-badge-preview.png'),clip:{...box,height:34}}); }
@@ -101,6 +113,69 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await dialog.locator('[data-plus-player-card]').waitFor();
       assert.equal(state.cards.at(-1).registration, Object.keys(context.registrations)[0], 'SVG name opens its canonical registration binding');
       await dialog.locator('[data-plus-close]').click();
+
+      // Reusing a live SVG label must update both the displayed rating and its click binding.
+      const otherRegistration = Object.keys(context.registrations)[1];
+      await page.locator('#qa-svg-name').evaluate((el, registration) => el.dataset.publicDrawRegistration=registration, otherRegistration);
+      await page.waitForFunction(registration => document.querySelector('#qa-svg-cue [data-plus-svg-cue]')?.dataset.publicDrawRegistration === registration, otherRegistration);
+      assert.equal(await svgBadge.locator('text').textContent(), '—', 'Missing exact rating never borrows the former player score');
+      assert.match(await svgBadge.locator('title').textContent(), /unavailable in this ball level/);
+      await svgBadge.click(); await dialog.locator('[data-plus-player-card]').waitFor();
+      assert.equal(state.cards.at(-1).registration, otherRegistration, 'Reused SVG owner opens the new exact registration');
+      await dialog.locator('[data-plus-close]').click();
+      await page.locator('#qa-svg-name').evaluate((el, registration) => el.dataset.publicDrawRegistration=registration, Object.keys(context.registrations)[0]);
+      await page.waitForFunction(registration => document.querySelector('#qa-svg-cue [data-plus-svg-cue]')?.dataset.publicDrawRegistration === registration, Object.keys(context.registrations)[0]);
+
+      // Context refresh updates the existing cue, including rating qualifications, without fetching a card.
+      const cardsBeforeRefresh = state.cards.length;
+      context.participants[0].rating = {...context.participants[0].rating, score:64.6, suggested:true, local:true, historical:true};
+      context.rating_context.stale = true;
+      await page.evaluate(() => { const span=document.createElement('span'); span.dataset.publicDrawSlot='900:home:0'; (document.getElementById('round-robin-app') || document.body).append(span); });
+      await page.waitForFunction(() => document.querySelector('#qa-svg-cue [data-plus-svg-cue] text')?.textContent === '65');
+      assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 1);
+      for (const detail of ['64.6/100', 'Suggested', 'Within-group estimate only', 'Historical connection', 'Update pending']) assert.ok((await svgBadge.locator('title').textContent()).includes(detail));
+      assert.equal(state.cards.length, cardsBeforeRefresh, 'Live summary refresh never loads a full card');
+
+      // A doubles binding gives separate summaries rather than an invented team or averaged rating.
+      context.registrations['90003'] = context.participants.slice(0,2).map(player => player.id);
+      await page.evaluate(() => { const span=document.createElement('span'); span.dataset.publicDrawRegistration='90003'; span.id='qa-doubles'; span.textContent='Fictional doubles'; (document.getElementById('round-robin-app') || document.body).append(span); });
+      await page.locator('#qa-doubles[data-plus-overview-ready]').waitFor();
+      assert.equal(await page.locator('#qa-doubles .plus-player-name-hint').textContent(), '…');
+      const doublesTitle = await page.locator('#qa-doubles').getAttribute('title');
+      for (const player of context.participants.slice(0,2)) assert.ok(doublesTitle.includes(player.name));
+      assert.match(doublesTitle, /64\.6\/100/); assert.match(doublesTitle, /unavailable/);
+
+      // An href-only SVG identity keeps a stable fallback binding during unrelated enhancements.
+      await page.evaluate(player => {
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.id='qa-href-cue'; svg.setAttribute('width','280'); svg.setAttribute('height','40');
+        svg.innerHTML=`<a class="fm-player-link" href="/players/${player}/public-profile"><text x="5" y="22">Linked player</text></a>`;
+        (document.getElementById('round-robin-app') || document.body).append(svg);
+      }, context.participants[0].id);
+      await page.locator('#qa-href-cue [data-plus-svg-cue]').waitFor();
+      assert.equal(await page.locator('#qa-href-cue [data-plus-svg-cue]').getAttribute('data-public-draw-player'), String(context.participants[0].id));
+      assert.equal(await page.evaluate(async () => {
+        let changes=0; const cue=document.querySelector('#qa-href-cue [data-plus-svg-cue]');
+        const observer=new MutationObserver(rows => changes+=rows.length); observer.observe(cue,{attributes:true,attributeFilter:['data-public-draw-player']});
+        const span=document.createElement('span'); span.textContent='Unrelated refresh'; document.body.append(span);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        observer.disconnect(); span.remove(); return changes;
+      }), 0, 'Stable fallback binding never deletes/re-adds an unchanged player attribute');
+
+      // Text corrections in a retained SVG owner rerun the original geometry/collision check.
+      await page.locator('#qa-svg-name').evaluate(el => el.textContent='Longer fictional player');
+      await page.waitForFunction(() => {
+        const owner=document.querySelector('#qa-svg-name'), cue=document.querySelector('#qa-svg-cue [data-plus-svg-cue]');
+        if (!cue) return true;
+        return cue.getBoundingClientRect().left > owner.getBoundingClientRect().right;
+      });
+      if (await page.locator('#qa-svg-cue [data-plus-svg-cue]').count()) {
+        const owner=await page.locator('#qa-svg-name').boundingBox(), cue=await page.locator('#qa-svg-cue [data-plus-svg-cue]').boundingBox(), score=await page.locator('#qa-svg-score').boundingBox();
+        assert.ok(cue.x>owner.x+owner.width && cue.x+cue.width<score.x, 'Moved circle clears both longer name and score');
+      }
+      await page.locator('#qa-svg-name').evaluate(el => el.textContent='Fictional player');
+      // A live fragment changing the name creates an element mutation to re-evaluate an omitted badge too.
+      await page.evaluate(() => { const marker=document.createElement('span'); marker.textContent='Refresh'; document.body.append(marker); marker.remove(); });
+      await page.locator('#qa-svg-cue [data-plus-svg-cue]').waitFor();
 
       await page.emulateMedia({media:'print'});
       assert.equal(await page.locator('[data-plus-draw-overview]').isVisible(), false, 'Print excludes all Plus controls and helper legend');

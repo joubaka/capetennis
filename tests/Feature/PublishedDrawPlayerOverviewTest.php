@@ -65,7 +65,6 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $context['own']->update(['name' => 'Aaron']);
         $context['actor']->players()->attach($context['target']);
         PlayerPlusAccessOverride::create(['player_id' => $context['target']->id, 'mode' => 'grant', 'starts_at' => now()->subDay(), 'ends_at' => now()->addDay()]);
-        $this->mock(PlayerAbilitySnapshotStore::class)->shouldNotReceive('current');
         $this->mock(PlayerRatingHistoryService::class)->shouldNotReceive('recordSource');
         $response = $this->actingAs($context['actor'])->withSession(['my_tennis.selected_player' => $context['own']->id])
             ->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
@@ -198,7 +197,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $this->actingAs($context['actor']);
         $choices = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
         $choices->assertJsonPath('players.0.id', $context['own']->id)->assertJsonPath('preview_allowed', false);
-        $this->assertSame(['id', 'name'], array_keys($choices->json('participants.0')));
+        $this->assertSame(['id', 'name', 'rating'], array_keys($choices->json('participants.0')));
         $card = $this->getJson($this->cardUrl($context))->assertOk();
         $this->assertSame(['html'], array_keys($card->json()));
         $html = $card->json('html');
@@ -225,6 +224,54 @@ class PublishedDrawPlayerOverviewTest extends TestCase
             $page = $this->get(route('public.roundrobin.show', $context['draw']))->assertOk();
             File::put($directory.'/page.html', $page->getContent());
         }
+    }
+
+    public function test_context_badges_read_one_saved_snapshot_and_only_allowlisted_exact_pool_summaries(): void
+    {
+        $context = $this->context();
+        $snapshot = $this->snapshot($context);
+        $snapshot['snapshot_stale'] = true;
+        $snapshot['ball_ratings']['standard']['ratings'][$context['target']->id]['component'] = 'disconnected';
+        $snapshot['ball_ratings']['standard']['ratings'][$context['target']->id]['historical_connection'] = true;
+        $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->once()->andReturn($snapshot);
+        $this->mock(PlayerRatingHistoryService::class)->shouldNotReceive('recordSource');
+        $this->mock(\App\Services\Performance\PublishedPlayerRecentResults::class)->shouldNotReceive('forPlayer');
+        $response = $this->actingAs($context['actor'])->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
+        $target = collect($response->json('participants'))->firstWhere('id', $context['target']->id);
+        $this->assertSame(63.4, $target['rating']['score']);
+        $this->assertTrue($target['rating']['suggested']);
+        $this->assertTrue($target['rating']['local']);
+        $this->assertTrue($target['rating']['historical']);
+        $this->assertSame(['score', 'confidence', 'suggested', 'local', 'historical'], array_keys($target['rating']));
+        $this->assertNull(collect($response->json('participants'))->firstWhere('id', $context['other']->id)['rating']);
+        $response->assertJsonPath('rating_context.label', 'CTR')->assertJsonPath('rating_context.as_of', '2026-12-01')->assertJsonPath('rating_context.stale', true);
+        foreach (['PRIVATE_CONTACT_SENTINEL', 'PRIVATE_PHONE_SENTINEL', 'PRIVATE_STRENGTH_SENTINEL', 'PRIVATE_SNAPSHOT_SENTINEL',
+            'reference_component', 'recent_results', 'meetings', 'own_rating', '2013-02-03'] as $private) $this->assertStringNotContainsString($private, $response->getContent());
+        $this->assertFalse(collect($response->json('participants'))->contains('id', $context['own']->id));
+        $this->assertPrivateResponse($response);
+    }
+
+    public function test_context_badge_summaries_never_borrow_a_rating_from_another_ball_pool(): void
+    {
+        $context = $this->context();
+        $scores = ['red' => [32.1, 41.2], 'orange' => [54.3, 66.7], 'standard' => [71.8, 82.9]];
+        $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->andReturn($this->snapshot($context, $scores));
+        $this->mock(PlayerRatingHistoryService::class)->shouldNotReceive('recordSource');
+        $this->actingAs($context['actor']);
+        foreach (['red' => 'Red Ball U8', 'orange' => 'Orange Ball U9', 'standard' => 'U13 Girls'] as $pool => $label) {
+            $context['category']->update(['name' => $label]);
+            $response = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
+            $target = collect($response->json('participants'))->firstWhere('id', $context['target']->id);
+            $this->assertSame($scores[$pool][1], $target['rating']['score']);
+            $this->assertSame(match ($pool) { 'red' => 'Red ball rating', 'orange' => 'Orange ball rating', default => 'CTR' }, $response->json('rating_context.label'));
+        }
+        $context['category']->update(['name' => 'Orange Ball U9']);
+        $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->andReturn($this->snapshot($context));
+        $response = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
+        $this->assertNull(collect($response->json('participants'))->firstWhere('id', $context['target']->id)['rating']);
+        $this->mock(BallRatingContext::class)->shouldReceive('stage')->andReturn(null);
+        $response = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk()->assertJsonPath('rating_context.pool', null);
+        $this->assertNull(collect($response->json('participants'))->firstWhere('id', $context['target']->id)['rating']);
     }
 
     public function test_guests_nonmembers_expired_suspended_unlinked_and_sponsor_only_accounts_are_denied(): void

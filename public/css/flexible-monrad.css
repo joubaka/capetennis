@@ -14,6 +14,10 @@
 .fm-surface {
   margin: 0;
 }
+ct-interpro-bracket.interpro-board-host { display: block; max-width: 100%; }
+.interpro-board-host .interpro-bracket-scroll { max-width: 100%; margin-bottom: 20px; }
+.interpro-board-host .fm-match-schedule.is-preview { color: #b45309; }
+.interpro-board-host .fm-match-schedule.is-published { color: #176448; }
 .fm-public-panel[hidden] { display: none; }
 .fm-placement-source { display: inline-block; margin-left: 4px; padding: 1px 5px; border-radius: 4px; font-size: 10px; line-height: 1.4; font-weight: 600; white-space: normal; background: #e7edf3; color: #3b5066; }
 .fm-placement-source-ctr { background: #e1f4e8; color: #176448; }

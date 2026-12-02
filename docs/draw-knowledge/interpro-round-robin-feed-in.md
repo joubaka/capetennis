@@ -1,5 +1,25 @@
 # Interpro round robin and fixed feed-in
 
+## Shared public bracket presentation
+
+Ordinary configured round-robin playoffs now use the same read-only DOM renderer,
+layout primitives and stylesheet as this preset and Flexible Monrad. The
+`StandardBracketPresentation` adapter consumes `DynamicBracketEngine` sections;
+it does not replace the Interpro template or regenerate fixtures. Preserve
+explicit winner/loser target slots first. Historical generators without target
+slots retain ordered winner-then-loser fallback routes in remaining free slots.
+Blank previews retain those routes while withholding player identities, results
+and schedule metadata. Keep engine round headings, per-player set scores and
+published schedules; working schedule previews retain the canonical Super User
+gate. Backend scoring SVG and historical non-preset Trials remain separate.
+
+Regression: `StandardBracketPresentationTest`,
+`CanonicalBracketPresentationTest` and `tests/Browser/standard-bracket.cjs`.
+The focused local browser harness checks fictional AJAX-mounted brackets at
+375, 768 and 1440 pixels for aligned sections, canonical rows, scores, schedules,
+terminal endpoints and contained horizontal scrolling. This is local evidence,
+not production or exhaustive format verification.
+
 The explicit **Interpro — round robin → feed-in** setup choice uses the
 shared individual draw workspace. It stores `round_robin_playoffs` with preset
 `interpro_rr_feed_in`; it does not convert existing draws automatically.

@@ -1,6 +1,6 @@
 @once
 <div data-plus-draw-overview data-context-url="{{ route('public.draw.player-overview.context', $draw) }}" data-card-url="{{ route('public.draw.player-overview', ['draw' => $draw, 'player' => '__PLAYER__']) }}" hidden>
-  <p class="plus-player-draw-hint"><span class="plus-player-name-hint" aria-hidden="true">P<span>+</span></span> Select a player for <strong>Plus details</strong>.</p>
+  <p class="plus-player-draw-hint">Hover a rating for details. Select a player for <strong>Plus details</strong>.</p>
   <dialog class="plus-player-dialog" aria-labelledby="plus-player-dialog-title">
     <header class="plus-player-header"><div><span class="plus-player-brand">CAPE TENNIS <b>PLUS</b></span><h2 id="plus-player-dialog-title">Player overview</h2><p>Ratings, comparisons &amp; public results</p></div><button type="button" data-plus-close aria-label="Close player overview">Close <span aria-hidden="true">×</span></button></header>
     <div class="plus-player-context" hidden><label for="plus-player-selected">Compare with</label><select id="plus-player-selected" data-plus-selected></select></div>

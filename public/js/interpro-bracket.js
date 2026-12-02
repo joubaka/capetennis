@@ -123,7 +123,7 @@
           const match = matches[key], position = result.positions.get(key);
           const lineEnd = position.x + engine.dimensions.width + 120;
           const endpointLabel = match.stage === 'CHALLENGE' && match.round > 5
-            ? 'Challenge winner' : (match.position === 1 ? 'Champion' : 'Position ' + match.position);
+            ? 'Challenge winner' : (match.position === 1 ? 'Champion' : (match.position ? 'Position ' + match.position : 'Winner'));
           const endpoint = engine.createEndpoint(position, endpointLabel);
           endpoint.dataset.terminalFrom = key;
           const name = endpoint.querySelector('.fm-winner-name');

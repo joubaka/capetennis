@@ -127,7 +127,7 @@ class PublicRoundRobinController extends Controller
     $engine = new \App\Services\DynamicBracketEngine($draw);
     $svgData = $engine->build();
 
-    return response()->view('backend.draw.roundrobin.dynamic-bracket-svg', [
+    return response()->view('draw.partials.standard-bracket', [
       'draw' => $draw,
       'svgData' => $svgData,
       'emptyBracket' => $isEmpty,

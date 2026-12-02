@@ -20,9 +20,16 @@ class PublishedDrawPlayerOverview
         $drawChoices = array_values(array_intersect($choiceIds, array_keys($scope['players'])));
         $preferred = $drawChoices ?: $choiceIds;
         $defaultPlayerId = in_array($rememberedPlayerId, $preferred, true) ? $rememberedPlayerId : ($preferred[0] ?? null);
+        $stage = app(BallRatingContext::class)->stage($draw);
+        $snapshot = app(PlayerAbilitySnapshotStore::class)->current();
+        $graph = $stage && array_key_exists('reason', $snapshot) && $snapshot['reason'] === null ? ($snapshot['ball_ratings'][$stage] ?? []) : [];
+        $participants = array_map(fn ($player) => $player + ['rating' => $this->rating($graph, $player['id'])], array_values($scope['players']));
         return ['players' => $choices, 'preview_allowed' => $actor->hasRole('super-user'),
             'default_player_id' => $defaultPlayerId,
-            'participants' => array_values($scope['players']), 'registrations' => $scope['registrations'], 'slots' => $scope['slots']];
+            'participants' => $participants, 'registrations' => $scope['registrations'], 'slots' => $scope['slots'],
+            'rating_context' => ['pool' => $stage ? BallRatingModel::LABELS[$stage] : null,
+                'label' => match ($stage) { 'red' => 'Red ball rating', 'orange' => 'Orange ball rating', 'standard' => 'CTR', default => 'Rating' },
+                'as_of' => $snapshot['snapshot_as_of'] ?? null, 'stale' => ($snapshot['snapshot_stale'] ?? false) === true]];
     }
 
     public function card(User $actor, Draw $draw, int $targetId, ?int $selectedId, bool $preview = false, ?string $expectedSlot = null, ?int $expectedRegistration = null): array
