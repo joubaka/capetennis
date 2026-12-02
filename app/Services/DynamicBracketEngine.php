@@ -29,6 +29,7 @@ class DynamicBracketEngine
         // Determine all stages from playoff config (covers custom slugs like P6, P7, etc.)
         $playoffConfig = optional($draw->settings)->playoff_config ?? [];
         $stages = ['MAIN', 'PLATE', 'CONS', 'BOWL', 'SHIELD', 'SPOON'];
+        if (\App\Services\Draw\PositionChallengeService::metadata($draw)) $stages = array_merge($stages, ['PC2', 'PC4']);
         foreach ($playoffConfig as $cfg) {
             $s = is_array($cfg) && is_string($cfg['slug'] ?? null) ? strtoupper($cfg['slug']) : '';
             if ($s && !in_array($s, $stages)) {
@@ -95,6 +96,22 @@ class DynamicBracketEngine
             }
         }
 
+        foreach (\App\Services\Draw\PositionChallengeService::metadata($this->draw) as $upper => $entry) {
+            $fixture = $this->fixtures->firstWhere('id', $entry['fixture_id']);
+            if (!$fixture) continue;
+            $data = $this->buildBracket('PC'.$upper, 2, $currentY);
+            foreach ($data['rounds'] as &$matches) foreach ($matches as &$match) {
+                foreach ($entry['sources'] as $slot => $source) {
+                    $feeder = $this->fixtures->firstWhere('id', $source['fixture_id']);
+                    $match['feederLabel'.($slot + 1)] = $feeder
+                        ? ($source['outcome'] === 'winner' ? 'W' : 'L').$feeder->match_nr : 'Awaiting source';
+                }
+            }
+            unset($matches, $match);
+            $result['brackets'][] = array_merge($data, ['name' => 'Challenge '.$upper.' v '.($upper + 1),
+                'slug' => 'PC'.$upper, 'positions' => [], 'posFrom' => (int) $upper, 'posTo' => (int) $upper + 1, 'startY' => $currentY]);
+            $currentY += $data['height'] + self::BRACKET_GAP;
+        }
         $result['totalHeight'] = $currentY;
         $result['totalWidth'] = 1400; 
         return $result;

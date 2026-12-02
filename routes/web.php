@@ -1617,6 +1617,7 @@ Route::delete(
   Route::get('draw/{draw}/qualification', [\App\Http\Controllers\Backend\QualificationDrawController::class, 'review'])->name('draw.qualification.review');
   Route::post('draw/{draw}/qualification/confirm', [\App\Http\Controllers\Backend\QualificationDrawController::class, 'confirm'])->name('draw.qualification.confirm');
   Route::post('draw/{draw}/interpro-challenges', \App\Http\Controllers\Backend\InterproChallengeSelectionController::class)->name('draw.interpro-challenges.append');
+  Route::post('draw/{draw}/position-challenges', \App\Http\Controllers\Backend\PositionChallengeController::class)->name('draw.position-challenges.append');
   Route::get('draw/{draw}/interpro-scoring-correction',[\App\Http\Controllers\Backend\InterproScoringCorrectionController::class,'show'])->name('draw.interpro-scoring-correction.show');
   Route::post('draw/{draw}/interpro-scoring-correction',[\App\Http\Controllers\Backend\InterproScoringCorrectionController::class,'store'])->name('draw.interpro-scoring-correction.store');
   Route::get('draw/{draw}/flexible-monrad', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'show'])->name('flexible-monrad.show');

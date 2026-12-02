@@ -100,12 +100,20 @@
           <h2 class="h5">{{ $order->isMonthly() ? 'Monthly' : 'Annual' }} automatic renewal</h2>
           @if($subscription->cancelled_at)
             <p>Automatic renewal stopped. PayFast confirmed cancellation on {{ $subscription->cancelled_at->timezone('Africa/Johannesburg')->format('j M Y H:i') }} SAST. Verified paid access remains until its paid expiry.</p>
+            @if($order->player)
+              <p>To buy again or choose a different plan, wait until this player's current paid access expires, then review the available plans and current price. A new purchase needs fresh consent.</p>
+              <a class="btn btn-outline-primary" href="{{ route('player-plus.player', $order->player) }}">View player membership and available plans</a>
+            @endif
           @else
             @if($subscription->cancellation_requested_at)<p class="alert alert-warning">Cancellation needs PayFast confirmation. Automatic charges may continue until it is confirmed. Retry below or contact support.</p>
             @else<p>R{{ \App\Services\Performance\PlayerPlusService::amount($order->price_cents) }} per {{ $order->isMonthly() ? 'month' : 'year' }}. Next scheduled renewal: {{ $subscription->next_billing_at->timezone('Africa/Johannesburg')->format('j M Y') }}. Access extends only after verified payment.</p>@endif
             <form method="post" action="{{ route('player-plus.orders.stop-renewal', $order) }}" onsubmit="return confirm('Stop future automatic renewals? Your verified paid access remains until its paid expiry.');">
               @csrf<button class="btn btn-outline-danger" style="min-height:44px">{{ $subscription->cancellation_requested_at ? 'Retry stopping automatic renewal' : 'Stop automatic renewal' }}</button>
             </form>
+          @endif
+          <p class="small text-muted mt-3 mb-0">Stopping renewal does not refund the current term. Billing cannot be paused and resumed; to return later, stop renewal and make a new purchase after paid access expires.</p>
+          @if($subscription->cancellation_requested_at && !$subscription->cancelled_at)
+            <a class="d-block mt-2" href="mailto:support@capetennis.co.za?subject=Player%20Plus%20cancellation%20P{{ $order->id }}">Contact support about cancellation · P{{ $order->id }}</a>
           @endif
         </section>
       @endif

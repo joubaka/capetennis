@@ -152,6 +152,7 @@ final class DrawFinalPlacementService
         }
 
         $placements = $this->unpairedRoundRobinPosition($draw, $placements);
+        $placements = app(PositionChallengeService::class)->placements($draw, $placements);
         return $this->applyAdjustments($placements, $adjustments);
     }
 

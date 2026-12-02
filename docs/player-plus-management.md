@@ -10,6 +10,8 @@ Open **Super Admin → Player Plus → Manage Player Plus**, or `/superadmin/pla
 - **Restore underlying paid / admin access** lifts deactivation and uses the existing dated grant or paid entitlement. It does not extend expired terms.
 - **Remove admin grant · use paid access only** clears the grant and deactivation. Verified paid access then determines eligibility.
 
+The player detail separates access support from future billing and links directly to the order controls. There is no billing pause/resume or paid-time freeze. Restoring access retains the original expiry. Cancelled subscriptions do not display an obsolete next-billing date; pending cancellations explicitly warn that charges may continue.
+
 Dates use the configured application timezone and the end time is exclusive. A reason and confirmation are required. Changes lock the player, reject stale versions and retain append-only before/after audit evidence. Retried identical submissions do not duplicate a change. Grants and suspension do not make sponsors player owners; existing account/player links remain required for private access. Players with Plus history or admin overrides remain blocked from automatic duplicate merging.
 
 ## Checkout and subscription support
@@ -17,6 +19,8 @@ Dates use the configured application timezone and the end time is exclusive. A r
 The player detail lists orders, payer, stored amount, verified payment reference and subscription billing/cancellation state. **Resolve this order** allows a super user to close a consistent unpaid checkout through the canonical payment cancellation service. It rejects active payment windows, receipts, settlement or activation evidence. The payer can then start a new purchase. Original checkout/handoff evidence is retained.
 
 **Stop automatic renewal / retry cancellation** invokes the existing PayFast subscription cancellation service only on explicit confirmed submission. Every admin attempt and successful confirmation records the actual actor/reason. A failed confirmation remains pending; automatic charges may continue until PayFast confirms. Stopping billing preserves already paid access. No provider tokens are displayed.
+
+The action is available on renewal orders as well as the original subscription order, so a long paginated history does not hide cancellation behind the first purchase. The canonical service resolves and validates the original payer/player binding. Payment labels use canonical verified settlement evidence for the current page: exact payer-wallet debits display **Verified · Wallet**, and settled PayFast purchases display **Verified · PayFast**. Flags without matching wallet evidence remain **Not verified**.
 
 **Review receipts and record resolution** uses the existing reconciliation workflow. Resolution notes do not execute refunds, transfer purchases or change payment evidence. Refunds and other financial remedies still require the established separately authorised financial process. Do not mark an unpaid order paid or manufacture a receipt to fix access; use an audited admin grant when warranted.
 

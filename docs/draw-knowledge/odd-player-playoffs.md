@@ -53,9 +53,24 @@ prerequisite cards in its match queue for unplayed, unbooked winner or loser fee
 visible booked matches. Lookup stays within each anchor's event and draw,
 walks at most ten levels and one hundred candidates, and excludes completed
 or booked ancestors. Published views and dedicated event scorekeepers do not
-receive these cards. Outstanding and All include these cards; other queue
-filters exclude them. The visible outstanding count includes them, while
+receive these cards. Uncompleted matches and All matches include these cards;
+Completed matches excludes them. The visible uncompleted count includes them, while
 booked-match progress and next-on-court choices stay intact.
+
+The scoring queue uses Uncompleted matches (default), Completed matches and
+All matches. Uncompleted includes waiting and explicitly on-court matches,
+independently of scheduled time; Playing now remains a card status. Completed
+includes recorded outcomes, walkovers, retirements and void history. Admin
+round-robin match operations use the server's canonical completion flag rather
+than score text. Keep date/venue/draw scope and schedule ordering separate from
+completion. Canonical team rubbers need a completed outcome, not merely one
+saved set. Legacy fixtures without a tie retain their existing final-score
+semantics even when the draw has newer scoring rules. Partial scores remain
+visible with Continue score and cannot be moved on/off court while sets exist.
+Queue links also render the selected filter, visible cards, counts and empty
+state server-side when JavaScript is unavailable. See
+`tests/Frontend/scoring-upcoming-filter.test.cjs` and
+`tests/Feature/Draw/VenueScoringWorkspaceTest.php`.
 
 These cards reuse the normal score modal without assigning a time or court.
 Invalid timed defaults show a settings notice instead of inventing timing or

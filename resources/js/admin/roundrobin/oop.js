@@ -22,7 +22,7 @@
     return (
       (!query || [f.home, f.away, f.match_nr, f.id].join(' ').toLowerCase().includes(query)) &&
       (!court || court === 'all' || String(f.court) === court) &&
-      (status === 'all' || !status || (status === 'completed' ? !!f.score : !f.score))
+      (status === 'all' || !status || (status === 'completed' ? !!f.completed : !f.completed))
     );
   }
   function render() {

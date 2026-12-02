@@ -106,6 +106,8 @@ final class SchedulePublicationService
             if (! $fixture || (int) $fixture->draw_id !== (int) $row->draw_id) return null;
             $fixture->setRelation('draw', $draws[$row->draw_id]);
             if ($fixture instanceof Fixture && \App\Services\Draw\InterproRoundRobinFormat::noMatchRequired($fixture)) return null;
+            if ($fixture instanceof Fixture && \App\Services\Draw\PositionChallengeService::skipped($fixture)) return null;
+            if ($fixture instanceof Fixture && \App\Services\Draw\PositionChallengeService::blocked($fixture)) return null;
             if ($fixture instanceof TeamFixture) {
                 $fixture->setAttribute('scheduled_at', $row->scheduled_at);
                 $fixture->setAttribute('court_label', $row->court);

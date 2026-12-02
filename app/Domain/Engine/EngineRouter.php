@@ -331,11 +331,17 @@ final class EngineRouter
      */
     public function advanceFixture(Fixture $fixture, int $winner, int $loser, callable $legacyFn): void
     {
+        if (\App\Services\Draw\PositionChallengeService::metadata($fixture->draw)
+            && Fixture::whereIn('id', array_filter([$fixture->parent_fixture_id, $fixture->loser_parent_fixture_id]))->whereIn('stage', ['PC2', 'PC4'])->exists()) {
+            app(\App\Services\Draw\PositionChallengeService::class)->resolve($fixture->draw->fresh());
+            return;
+        }
         abort_if($fixture->stage === 'FM', 409, 'Flexible Monrad uses explicit source progression.');
         if ($this->isLegacy()) {
             PerformanceTracker::track(PerformanceTracker::SCORE_SAVE, $fixture->id, function () use ($fixture, $winner, $loser, $legacyFn) {
                 $legacyFn($fixture, $winner, $loser);
             });
+            app(\App\Services\Draw\PositionChallengeService::class)->resolve($fixture->draw->fresh());
             PlatformAuditLogger::log(PlatformAuditLogger::PROGRESSION_ADVANCED, $fixture,
                 null, ['winner' => $winner, 'loser' => $loser],
                 ['engine_mode' => 'legacy', 'draw_id' => $fixture->draw_id]);
@@ -360,6 +366,7 @@ final class EngineRouter
             );
         });
 
+        app(\App\Services\Draw\PositionChallengeService::class)->resolve($fixture->draw->fresh());
         PlatformAuditLogger::log(PlatformAuditLogger::PROGRESSION_ADVANCED, $fixture,
             null, ['winner' => $winner, 'loser' => $loser],
             ['engine_mode' => $this->mode, 'draw_id' => $fixture->draw_id]);
@@ -376,6 +383,7 @@ final class EngineRouter
         \Illuminate\Support\Facades\DB::transaction(function () use ($fixture, $legacyFn) {
             $draw = Draw::whereKey($fixture->draw_id)->lockForUpdate()->firstOrFail();
             $fixture->setRelation('draw', $draw);
+            \App\Services\Draw\PositionChallengeService::assertScoreMutable($fixture);
             if ($draw->isTwoStageRoundRobin()) \App\Domain\Draws\Guards\DrawGuard::requireMutable($draw, 'roll back progression for');
             \App\Services\Draw\TwoStageRoundRobinService::assertScoreMutable($fixture);
             abort_if($fixture->stage === 'FM', 409, 'Use the Flexible Monrad editor to correct this result.');

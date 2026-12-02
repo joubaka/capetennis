@@ -232,6 +232,12 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   `docs/draw-knowledge/top-two-second-round-robin.md` for the bounded mode.
   See `docs/draw-knowledge/hybrid-round-robin.md`, DK-04, DK-10,
   DK-31 and RK-049; recheck current state and operational authority for live work.
+- Ordinary configured round-robin playoffs can append 2 v 3 and 4 v 5 through
+  `PositionChallengeService` without converting formats or regenerating results.
+  Earlier playoff meetings skip the challenge; group meetings do not. Preserve
+  exact feeder slots, explicit service-level draw locks and withdrawn-player
+  checks. New bookings and publication remain separate. See
+  `docs/draw-knowledge/standard-position-challenges.md` and `PositionChallengeTest`.
 - Detailed RR standings use canonical completed outcomes, precise percentages
   and per-opponent evidence; a saved set alone is not a match win. Blank historical
   scoring settings retain their legacy fallback until an explicit scoped

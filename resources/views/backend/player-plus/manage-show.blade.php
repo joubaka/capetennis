@@ -16,6 +16,7 @@
   <section class="card card-body mb-4" aria-labelledby="access-heading">
     <h2 id="access-heading" class="h5">Change access</h2>
     <p class="alert alert-warning">Deactivating access does not stop automatic billing or refund payments. Paid records remain unchanged. Stop automatic renewal separately under the subscription order below when appropriate.</p>
+    <p class="small">For an access problem, use the access controls below. For future charges, use <a href="#orders-heading">Stop automatic renewal under the order</a>. There is no billing pause or freeze of remaining paid time; restoring access keeps the original expiry.</p>
     <form method="post" action="{{ route('superadmin.player-plus.manage.update', $player) }}">
       @csrf
       <input type="hidden" name="version" value="{{ $player->plusOverride?->version ?? 0 }}"><input type="hidden" name="request_token" value="{{ \Illuminate\Support\Str::uuid() }}">
@@ -31,15 +32,20 @@
   </section>
   <section class="card card-body mb-4" aria-labelledby="orders-heading">
     <h2 id="orders-heading" class="h5">Orders and payment problems</h2>
-    @forelse($orders as $order)<div class="plus-order"><strong>P{{ $order->id }} · {{ $order->status }}</strong><p class="mb-1">{{ $order->plan }} · R{{ \App\Services\Performance\PlayerPlusService::amount($order->price_cents) }} · {{ $order->created_at->format('d M Y H:i') }}</p><p class="mb-1">Original payer: {{ $order->user?->name ?? 'Unavailable' }} · {{ $order->user?->email }}<br>Payment: {{ $order->payfast_paid ? 'Verified' : 'Not verified' }} @if($order->payfast_pf_payment_id) · {{ $order->payfast_pf_payment_id }} @endif</p>
+    @forelse($orders as $order)<div class="plus-order" data-plus-order="{{ $order->id }}"><strong>P{{ $order->id }} · {{ $order->status }}</strong><p class="mb-1">{{ $order->plan }} · R{{ \App\Services\Performance\PlayerPlusService::amount($order->price_cents) }} · {{ $order->created_at->format('d M Y H:i') }}</p><p class="mb-1">Original payer: {{ $order->user?->name ?? 'Unavailable' }} · {{ $order->user?->email }}<br><span data-plus-payment-status>Payment: {{ in_array((int) $order->id, $verifiedOrderIds, true) ? ($order->wallet_debited && !$order->payfast_paid ? 'Verified · Wallet' : 'Verified · PayFast') : 'Not verified' }}</span> @if($order->payfast_pf_payment_id) · {{ $order->payfast_pf_payment_id }} @endif</p>
       @if($order->reconciliation_reason)<p class="text-warning mb-1">{{ $order->reconciliation_reason }}</p><a class="btn btn-outline-primary" href="{{ route('superadmin.player-plus.show', $order) }}">Review receipts and record resolution</a>@endif
       @if($order->status === 'pending')<p class="small mt-2 mb-0">{{ $order->expires_at->isFuture() ? 'Payment window ends '.$order->expires_at->format('d M Y H:i').'. Allow verified payment to finish.' : 'Checkout expired. The payer can start a fresh checkout; delayed payments require reconciliation.' }}</p>@endif
       @php($subscription = $order->subscription_order_id ? $order->subscriptionOrder?->subscription : $order->subscription)
-      @if($subscription)<p class="mt-2 mb-1">Subscription: {{ $subscription->status }} · Next billing: {{ $subscription->next_billing_at?->format('d M Y H:i') ?? 'Not recorded' }}@if($subscription->cancellation_requested_at)<br>Cancellation requested {{ $subscription->cancellation_requested_at->format('d M Y H:i') }}@endif @if($subscription->cancelled_at)<br>Provider cancellation confirmed {{ $subscription->cancelled_at->format('d M Y H:i') }}@endif</p>@endif
-      @if(($order->status === 'pending') || ($subscription && ! $subscription->cancelled_at && ! $order->subscription_order_id))
+      @if($subscription)
+        <p class="mt-2 mb-1">Subscription: {{ $subscription->status }}@if(!$subscription->cancelled_at) · Next billing: {{ $subscription->next_billing_at?->format('d M Y H:i') ?? 'Not recorded' }}@endif @if($subscription->cancellation_requested_at)<br>Cancellation requested {{ $subscription->cancellation_requested_at->format('d M Y H:i') }}@endif @if($subscription->cancelled_at)<br>Provider cancellation confirmed {{ $subscription->cancelled_at->format('d M Y H:i') }}@endif</p>
+        @if($subscription->cancelled_at)<p class="small">Future renewal is stopped. Existing paid access keeps its expiry. The payer can review a new plan after the current paid term expires.</p>
+        @elseif($subscription->cancellation_requested_at)<p class="alert alert-warning">Cancellation is awaiting PayFast confirmation. Charges may continue. Retry cancellation below or resolve it with support before promising that billing has stopped.</p>
+        @else<p class="small">Automatic billing is active, even if access has been deactivated above.</p>@endif
+      @endif
+      @if(($order->status === 'pending') || ($subscription && ! $subscription->cancelled_at))
       <details class="mt-3"><summary class="py-2">Resolve this order</summary><form method="post" action="{{ route('superadmin.player-plus.manage.order-action', [$player, $order]) }}" class="mt-2">@csrf
         @if($subscription && ! $subscription->cancelled_at)
-          <input type="hidden" name="action" value="stop-renewal"><p>This asks PayFast to stop future automatic charges. Existing paid access remains unchanged. If PayFast cannot confirm cancellation, charges may continue; retry after checking the status.</p>
+          <input type="hidden" name="action" value="stop-renewal"><p>This asks PayFast to stop future automatic charges for this subscription, including when opened from a renewal order. Existing paid access remains unchanged. If PayFast cannot confirm cancellation, charges may continue; retry after checking the status.</p>
         @else<input type="hidden" name="action" value="close"><p>Close an unpaid checkout so its payer can retry. Checkouts with payment evidence or a live five-minute payment window cannot be closed.</p>@endif
         <label class="form-label" for="order-reason-{{ $order->id }}">Reason / support reference</label><textarea id="order-reason-{{ $order->id }}" class="form-control mb-3" name="reason" rows="2" minlength="10" maxlength="1500" required></textarea>
         <label class="d-flex gap-2"><input type="checkbox" name="confirm" value="1" required><span>I checked this order, its payer and the requested action.</span></label><button class="btn btn-outline-danger mt-3">{{ $subscription && ! $subscription->cancelled_at ? 'Stop automatic renewal / retry cancellation' : 'Close unpaid checkout' }}</button>

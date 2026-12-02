@@ -16,6 +16,7 @@ final class AutomaticPlayoffPreparationService
         $draw = Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
         abort_if($draw->hasHybridRoundRobin() || $draw->hasTopBottomRoundRobin(), 422, 'Selected second-stage fixtures cannot be replaced through generic playoff configuration.');
         app(OddPlayerPlayoffService::class)->assertRetainedOption($draw, $configuration);
+        app(PositionChallengeService::class)->assertRetained($draw, $configuration);
         $previous = $draw->settings?->playoff_config ?? [];
         $structure = fn (array $config) => collect($config)->map(fn ($entry) => [
             'slug' => strtoupper((string) ($entry['slug'] ?? 'MAIN')),

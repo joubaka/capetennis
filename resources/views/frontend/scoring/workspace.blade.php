@@ -352,25 +352,27 @@
       </details>
     </details>
 
+    @php
+      $queueFilter = request('queue') ?: 'uncompleted';
+      $queueCount = $queueFilter === 'completed' ? $completed : ($queueFilter === 'all' ? $matches->count() + $unscheduledPrerequisites->count() : $matches->count() - $completed + $unscheduledPrerequisites->count());
+    @endphp
     <section aria-labelledby="match-queue-title">
     <div class="scoring-section-heading mb-3 px-1">
       <div>
         <h2 class="h5 mb-1" id="match-queue-title">Match queue</h2>
-        <p class="small text-muted mb-0">Start play, enter results, or review completed matches.</p>
+        <p class="small text-muted mb-0">Uncompleted includes matches waiting to start and playing now, regardless of scheduled time. Completed includes walkovers, retirements and voided matches.</p>
       </div>
       <div class="scoring-queue-summary" aria-live="polite">
-        <strong id="score-visible-count">{{ $matches->filter(fn($match) => $match instanceof \App\Models\Fixture ? !$match->isResolvedForScoring() : $match->fixtureResults->isEmpty())->count() + $unscheduledPrerequisites->count() }}</strong>
-        <span id="score-visible-label">outstanding</span>
+        <strong id="score-visible-count">{{ $queueCount }}</strong>
+        <span id="score-visible-label">{{ $queueFilter === 'all' ? 'matches' : $queueFilter.' matches' }}</span>
         <span> · {{ $ready }} ready to score</span>
       </div>
     </div>
     <div class="scoring-queue-toolbar mb-3">
       <div class="scoring-status-strip" role="group" aria-label="Filter match queue">
-        <button type="button" class="btn btn-outline-primary scoring-filter" data-score-filter="now" aria-pressed="false">Playing now</button>
-        <button type="button" class="btn btn-outline-primary scoring-filter" data-score-filter="upcoming" aria-pressed="false">Upcoming</button>
-        <button type="button" class="btn btn-primary scoring-filter" data-score-filter="outstanding" aria-pressed="true">Outstanding</button>
-        <button type="button" class="btn btn-outline-primary scoring-filter" data-score-filter="completed" aria-pressed="false">Completed</button>
-        <button type="button" class="btn btn-outline-primary scoring-filter" data-score-filter="all" aria-pressed="false">All</button>
+        <a href="{{ request()->fullUrlWithQuery(['queue' => 'uncompleted']) }}" role="button" class="btn {{ $queueFilter === 'uncompleted' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="uncompleted" aria-pressed="{{ $queueFilter === 'uncompleted' ? 'true' : 'false' }}">Uncompleted matches</a>
+        <a href="{{ request()->fullUrlWithQuery(['queue' => 'completed']) }}" role="button" class="btn {{ $queueFilter === 'completed' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="completed" aria-pressed="{{ $queueFilter === 'completed' ? 'true' : 'false' }}">Completed matches</a>
+        <a href="{{ request()->fullUrlWithQuery(['queue' => 'all']) }}" role="button" class="btn {{ $queueFilter === 'all' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="all" aria-pressed="{{ $queueFilter === 'all' ? 'true' : 'false' }}">All matches</a>
       </div>
     </div>
 
@@ -383,7 +385,7 @@
           $isTimed = !$isTeamFixture && $draw->settings?->scoreFormatForStage($match->stage) === 'timed';
           $isWalkover = !$isTeamFixture && $match->isWalkover();
           $isRetired = !$isTeamFixture && $match->isRetired();
-          $hasScore = $isTeamFixture ? $match->fixtureResults->isNotEmpty() : $match->isResolvedForScoring();
+          $hasScore = $match->isResolvedForScoring();
           $isPlaying = !$hasScore && (int) ($match->match_status ?? 0) === \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL;
           $isFlexible = !$isTeamFixture && $draw->usesFlexibleMonrad();
 
@@ -448,7 +450,7 @@
           $matchTiming = $isTimed && $match instanceof \App\Models\Fixture
             ? app(\App\Services\Scheduling\MatchTimingService::class)->forBookedFixture($match) : null;
         @endphp
-        <article class="card match-card {{ $hasScore ? 'is-completed' : ($isPlaying ? 'is-playing' : ($hasPlayers ? '' : 'is-waiting')) }}"
+        <article class="card match-card {{ $hasScore ? 'is-completed' : ($isPlaying ? 'is-playing' : ($hasPlayers ? '' : 'is-waiting')) }} {{ ($queueFilter === 'uncompleted' && $hasScore) || ($queueFilter === 'completed' && !$hasScore) ? 'd-none' : '' }}"
                  data-score-state="{{ $state }}" data-score-timing="{{ $timing }}">
           <div class="card-body">
             <div class="match-card-header">
@@ -477,13 +479,13 @@
                   <div class="match-player{{ $winnerSide ? ($winnerSide === 'away' ? ' is-winner' : ' is-loser') : '' }}">{{ $away }}@if($winnerSide)<span class="visually-hidden"> ({{ $winnerSide === 'away' ? 'Winner' : 'Loser' }})</span>@endif</div>
                 </div>
               </div>
-              <div class="match-score {{ $hasScore ? '' : 'is-empty' }}" @if($isVoided) style="text-decoration:line-through;text-decoration-color:#b91c1c;text-decoration-thickness:2px" @endif>
-                {{ $isWalkover ? 'W/O' : ($hasScore ? $sets->map(fn($set) => $set[0].'–'.$set[1])->implode('  ').($isRetired ? ' RET' : '') : ($isRetired ? 'RET' : 'Not scored')) }}
+              <div class="match-score {{ $sets->isNotEmpty() || $hasScore ? '' : 'is-empty' }}" @if($isVoided) style="text-decoration:line-through;text-decoration-color:#b91c1c;text-decoration-thickness:2px" @endif>
+                {{ $isWalkover ? 'W/O' : ($sets->isNotEmpty() || $hasScore ? $sets->map(fn($set) => $set[0].'–'.$set[1])->implode('  ').($isRetired ? ' RET' : '') : ($isRetired ? 'RET' : 'Not scored')) }}
               </div>
               @if($isVoided)<strong class="text-danger">Void · withdrawn from group</strong>@endif
               @if($canWrite && $hasPlayers)
               <div class="match-actions">
-                @unless($hasScore)
+                @unless($hasScore || $match->fixtureResults->isNotEmpty())
                 <button type="button" class="btn btn-sm {{ $isPlaying ? 'btn-outline-secondary' : 'btn-outline-warning' }} score-action js-toggle-match"
                         data-playing-url="{{ $playingUrl }}" data-participant-revision="{{ $engine === 'team' ? app(\App\Services\TeamParticipantHistoryService::class)->revision($match) : '' }}" data-score-revision="{{ $engine === 'team' ? app(\App\Services\TeamFixtureScoreService::class)->revision($match) : '' }}"
                         data-playing="{{ $isPlaying ? 'false' : 'true' }}"
@@ -509,7 +511,7 @@
         </div></div>
       @endforelse
     </div>
-    <div id="score-filter-empty" class="rounded text-center px-3 py-5 d-none" role="status">
+    <div id="score-filter-empty" class="rounded text-center px-3 py-5 {{ $queueCount ? 'd-none' : '' }}" role="status">
       <i class="ti ti-filter-off fs-2 text-muted" aria-hidden="true"></i>
       <h2 class="h6 mt-2 mb-1">No matches in this view</h2>
       <p class="small text-muted mb-0">Try another queue filter, venue, or draw.</p>
@@ -682,7 +684,7 @@ document.addEventListener('DOMContentLoaded', function () {
   resultType.addEventListener('change', syncResultType);
 
   function currentFilter() {
-    return document.querySelector('[data-score-filter][aria-pressed="true"]')?.dataset.scoreFilter || 'outstanding';
+    return document.querySelector('[data-score-filter][aria-pressed="true"]')?.dataset.scoreFilter || 'uncompleted';
   }
 
   function applyScoreFilter(filter, scrollButton) {
@@ -696,18 +698,15 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     let visible = 0;
     document.querySelectorAll('[data-score-state]').forEach(function (card) {
-      // Upcoming follows match state: a delayed start must not hide an unplayed match.
+      // Completion follows the recorded outcome, never the scheduled time.
       const matches = filter === 'all'
-        || (filter === 'upcoming' && card.dataset.scoreState === 'outstanding')
-        || (filter === 'outstanding' && card.dataset.scoreState !== 'completed')
-        || (filter === 'now' && card.dataset.scoreState === 'playing')
-        || card.dataset.scoreState === filter
-        || (filter !== 'upcoming' && card.dataset.scoreTiming === filter);
+        || (filter === 'uncompleted' && card.dataset.scoreState !== 'completed')
+        || (filter === 'completed' && card.dataset.scoreState === 'completed');
       card.classList.toggle('d-none', !matches);
       if (matches) visible++;
     });
     document.getElementById('score-visible-count').textContent = visible;
-    document.getElementById('score-visible-label').textContent = filter === 'all' ? 'matches' : filter.replace('now', 'playing now');
+    document.getElementById('score-visible-label').textContent = filter === 'all' ? 'matches' : filter + ' matches';
     document.getElementById('score-filter-empty').classList.toggle('d-none', visible !== 0);
     if (scrollButton && selectedButton) selectedButton.scrollIntoView({behavior: 'smooth', block: 'nearest', inline: 'center'});
   }
@@ -795,6 +794,7 @@ document.addEventListener('DOMContentLoaded', function () {
   document.addEventListener('click', function (event) {
     const filterButton = event.target.closest('[data-score-filter]');
     if (filterButton) {
+      event.preventDefault();
       applyScoreFilter(filterButton.dataset.scoreFilter, true);
       return;
     }

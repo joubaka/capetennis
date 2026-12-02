@@ -26,6 +26,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
         if (url.pathname === '/__plus_qa') return route.fulfill({contentType:'text/html', body:pageHtml});
         if (url.pathname.endsWith('/player-overview/context')) {
           state.contexts++;
+          if (state.mode === 'denied-context') return route.fulfill({status:403,json:{message:'Forbidden'}});
           return route.fulfill({json:context});
         }
         if (/\/player-overview\/\d+$/.test(url.pathname)) {
@@ -49,13 +50,22 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       assert.equal(await page.locator('[data-plus-overview-ready] .plus-player-name-hint .plus-player-name-hint').count(), 0);
       await page.evaluate(registration => {
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.id='qa-svg-cue'; svg.setAttribute('width','280'); svg.setAttribute('height','45');
-        svg.innerHTML=`<text x="5" y="20" data-public-draw-registration="${registration}" id="qa-svg-name">Fictional player</text><text x="210" y="20" id="qa-svg-score">6 4</text>`;
+        svg.id='qa-svg-cue'; svg.setAttribute('width','280'); svg.setAttribute('height','110');
+        svg.innerHTML=`<line x1="5" y1="27" x2="245" y2="27" stroke="#172e45"/><text x="5" y="20" data-public-draw-registration="${registration}" id="qa-svg-name">Fictional player</text><text x="210" y="20" id="qa-svg-score">6 4</text>`;
         (document.getElementById('round-robin-app') || document.querySelector('main') || document.body).append(svg);
         const label=svg.querySelector('#qa-svg-name'); window.qaSvgBefore={text:label.textContent, box:label.getBBox().width, score:svg.querySelector('#qa-svg-score').getBBox().x};
+        const foreign = document.createElementNS('http://www.w3.org/2000/svg','foreignObject');
+        foreign.setAttribute('x','5'); foreign.setAttribute('y','40'); foreign.setAttribute('width','150'); foreign.setAttribute('height','50');
+        foreign.innerHTML=`<div xmlns="http://www.w3.org/1999/xhtml" style="font:12px Arial;white-space:nowrap"><span id="qa-foreign-short" data-public-draw-registration="${registration}">Player Name</span><br/><span id="qa-foreign-long" data-public-draw-registration="${registration}">Alexandra Extremelylongfictionalname</span></div>`;
+        svg.append(foreign);
       }, Object.keys(context.registrations)[0]);
       await page.locator('#qa-svg-name[data-plus-overview-ready]').waitFor();
       assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 1, 'Roomy SVG name receives an adjacent visible cue');
+      await page.locator('#qa-foreign-short[data-plus-overview-ready]').waitFor();
+      assert.equal(await page.locator('#qa-foreign-short .plus-player-name-hint').textContent(), 'P+');
+      assert.equal(await page.locator('#qa-foreign-long .plus-player-name-hint').count(), 0, 'Crowded foreignObject omits badge without truncating the name');
+      assert.match(await page.locator('#qa-foreign-long').innerText(), /Alexandra Extremelylongfictionalname/);
+      if (width === 1440) { await page.locator('#qa-svg-cue').scrollIntoViewIfNeeded(); const box=await page.locator('#qa-svg-cue').boundingBox(); await page.screenshot({path:path.join(fixtureRoot,'plus-badge-preview.png'),clip:{...box,height:34}}); }
       assert.equal(await page.evaluate(() => { const label=document.querySelector('#qa-svg-name'); return label.textContent===window.qaSvgBefore.text && label.getBBox().width===window.qaSvgBefore.box && label.getBBox().x+label.getBBox().width<document.querySelector('#qa-svg-score').getBBox().x && label.children.length===0; }), true, 'SVG cue preserves original name width and separate score geometry');
       const trigger = page.locator('[data-plus-overview-ready]:visible').filter({hasText:context.participants[0].name}).first();
       await trigger.click();
@@ -86,12 +96,15 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       if (width === 390 || width === 1440) await dialog.screenshot({path:path.join(fixtureRoot, `card-${width}.png`)});
       await dialog.locator('[data-plus-close]').click();
 
-      await page.locator('#qa-svg-cue [data-plus-svg-cue]').click();
+      await page.locator('#qa-svg-cue [data-plus-svg-cue]').focus();
+      await page.keyboard.press('Enter');
       await dialog.locator('[data-plus-player-card]').waitFor();
       assert.equal(state.cards.at(-1).registration, Object.keys(context.registrations)[0], 'SVG name opens its canonical registration binding');
       await dialog.locator('[data-plus-close]').click();
 
       await page.emulateMedia({media:'print'});
+      assert.equal(await page.locator('[data-plus-draw-overview]').isVisible(), false, 'Print excludes all Plus controls and helper legend');
+      assert.equal(await page.locator('#qa-foreign-short .plus-player-name-hint').isVisible(), false);
       assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').isVisible(), false, 'Print excludes decorative Plus cue');
       assert.equal(await page.locator('#qa-svg-name').isVisible(), true);
       assert.equal(await page.locator('#qa-svg-score').isVisible(), true);
@@ -182,6 +195,12 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await singleSelect.selectOption(''); await page.locator('[data-plus-player-card]').waitFor();
       assert.equal(state.cards.at(-1).preview, '1');
       assert.equal(state.cards.at(-1).selected_player, undefined);
+      await dialog.locator('[data-plus-close]').click();
+      state.mode='denied-context'; const beforeDenied=state.cards.length;
+      await page.reload({waitUntil:'networkidle'});
+      assert.equal(await page.locator('[data-plus-overview-ready]').count(), 0, 'Viewer without eligible context receives no name badges or clickable enhancement');
+      assert.equal(await page.locator('.plus-player-draw-hint').isVisible(), false);
+      assert.equal(state.cards.length,beforeDenied,'Denied viewer causes no card request');
       await page.close();
       console.log(`PASS ${width}px: actual public draw name, populated card, chooser, keyboard/focus, errors, late response, canonical team slots and live identity refresh`);
     }

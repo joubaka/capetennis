@@ -11,6 +11,7 @@ final class DrawRecoveryImpactService
 {
     public function preview(Draw $draw, Fixture $source): array
     {
+        PositionChallengeService::assertScoreMutable($source);
         QualificationDrawService::assertScoreMutable($source);
         InterproRoundRobinFormat::assertScoreMutable($source);
         TwoStageRoundRobinService::assertScoreMutable($source);
@@ -51,6 +52,7 @@ final class DrawRecoveryImpactService
 
     public function assertSafeOrdinaryCorrection(Fixture $fixture): void
     {
+        PositionChallengeService::assertScoreMutable($fixture);
         QualificationDrawService::assertScoreMutable($fixture);
         InterproRoundRobinFormat::assertScoreMutable($fixture);
         TwoStageRoundRobinService::assertScoreMutable($fixture);

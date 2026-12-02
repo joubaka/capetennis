@@ -10,7 +10,7 @@
 @endphp
 @unless(!$isTeamFixture && $match->isRoundRobinVoided())
 <button type="button" class="btn btn-sm btn-primary score-action js-open-score"
-                      data-fixture="{{ $match->id }}" data-draw-id="{{ $draw->id }}" data-has-result="{{ $hasScore ? '1' : '0' }}" data-home="{{ $home }}" data-away="{{ $away }}"
+                      data-fixture="{{ $match->id }}" data-draw-id="{{ $draw->id }}" data-has-result="{{ $hasScore || $sets->isNotEmpty() ? '1' : '0' }}" data-home="{{ $home }}" data-away="{{ $away }}"
                       data-score-revision="{{ $engine === 'team' ? app(\App\Services\TeamFixtureScoreService::class)->revision($match) : ($engine === 'standard' ? app(\App\Services\Draw\IndividualScoreRevision::class)->forFixture($match) : '') }}" data-engine="{{ $engine }}" data-participant-revision="{{ $engine === 'team' ? app(\App\Services\TeamParticipantHistoryService::class)->revision($match) : '' }}"
                       data-store="{{ $isFlexible ? $flexibleUrl : $normalStore }}"
                       data-delete="{{ $isFlexible ? $flexibleUrl : $normalDelete }}"
@@ -30,7 +30,7 @@
                         : 'Enter completed sets' }}"
                       data-require-full-sets="{{ $isFlexible && ($draw->settings?->requiresFullSets() ?? true) ? '1' : '0' }}"
                       data-scores='@json($sets)'>
-                  {{ $hasScore ? 'Correct score' : 'Enter score' }}
+                  {{ $hasScore ? 'Correct score' : ($sets->isNotEmpty() ? 'Continue score' : 'Enter score') }}
                 </button>
 @endunless
 @unless($isTeamFixture)

@@ -37,28 +37,34 @@
       element.setAttribute('role', 'button');
       element.setAttribute('tabindex', '0');
       element.setAttribute('aria-haspopup', 'dialog');
-      element.setAttribute('title', 'Open Player Plus overview');
+      element.setAttribute('title', 'View Plus player details');
+      element.setAttribute('aria-label', `${element.textContent.trim()} · View Plus player details`);
       if (element.namespaceURI !== 'http://www.w3.org/2000/svg') {
         const hint = document.createElement('span');
         hint.className = 'plus-player-name-hint';
         hint.setAttribute('aria-hidden', 'true');
-        hint.innerHTML = '<span class="plus-player-hint-label">Plus details ↗</span><span class="plus-player-hint-icon">⊕</span>';
+        hint.innerHTML = 'P<span>+</span>';
         element.append(hint);
+        const foreign = element.closest('foreignObject');
+        if (foreign) {
+          const bounds = foreign.getBoundingClientRect(), badge = hint.getBoundingClientRect(), name = element.getBoundingClientRect();
+          if (badge.right > bounds.right - 2 || badge.bottom > bounds.bottom || name.width > bounds.width || badge.top > name.top + 6) hint.remove();
+        }
       } else if (!element.dataset.plusSvgCue && ['text', 'tspan', 'a'].includes(element.localName) && !element.hasAttribute('transform')) {
         const svg = element.ownerSVGElement;
         const box = element.getBBox();
-        const cue = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        cue.textContent = '⊕'; cue.dataset.plusSvgCue = '1';
-        cue.setAttribute('x', box.x + box.width + 4); cue.setAttribute('y', box.y + box.height * .85);
-        cue.setAttribute('font-size', '11'); cue.setAttribute('fill', '#a65c1b');
-        cue.setAttribute('aria-label', 'Open Player Plus details'); cue.setAttribute('title', 'Plus details');
+        const cue = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        cue.dataset.plusSvgCue = '1';
+        const x = box.x + box.width + 4, y = box.y + (box.height - 14) / 2;
+        cue.innerHTML = `<title>View Plus player details</title><rect x="${x}" y="${y}" width="22" height="14" rx="4" fill="#122f50"/><text x="${x + 4}" y="${y + 10}" fill="#fff" font-family="Arial,sans-serif" font-size="10" font-weight="700">P<tspan fill="#ffd34e">+</tspan></text>`;
+        cue.setAttribute('aria-label', 'View Plus player details'); cue.setAttribute('title', 'View Plus player details');
         for (const key of ['publicDrawPlayer', 'publicDrawRegistration', 'publicDrawSlot']) if (element.dataset[key]) cue.dataset[key] = element.dataset[key];
         if (!targetIds(cue).length) cue.dataset.publicDrawPlayer = String(targetIds(element)[0]);
         const parent = element.parentNode.localName === 'text' ? element.parentNode.parentNode : element.parentNode;
         parent.append(cue);
         const rect = cue.getBoundingClientRect(), frame = svg.getBoundingClientRect(), ownerRect = element.getBoundingClientRect();
         const overlaps = [...svg.querySelectorAll('text')].some(other => {
-          if (other === cue || other === element || other.contains(element) || element.contains(other)) return false;
+          if (cue.contains(other) || other === element || other.contains(element) || element.contains(other)) return false;
           const bounds = other.getBoundingClientRect();
           return rect.left < bounds.right + 2 && rect.right + 2 > bounds.left && rect.top < bounds.bottom && rect.bottom > bounds.top;
         });

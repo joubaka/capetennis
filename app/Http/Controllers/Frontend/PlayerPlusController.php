@@ -36,6 +36,10 @@ class PlayerPlusController extends Controller
             $query->where('name', 'like', '%'.$search.'%')->orWhere('surname', 'like', '%'.$search.'%');
         });
         $players = $players->orderBy('surname')->orderBy('name')->paginate(20)->withQueryString();
+        if ($request->header('X-Player-Plus-Search') === '1') {
+            return response()->json(['html' => view('frontend.player-plus.player-search-results', compact('players', 'search'))->render(),
+                'total' => $players->total()])->header('Cache-Control', 'private, no-store');
+        }
         $enabled = PlayerPlusService::salesEnabled();
         return response()->view('frontend.player-plus.index', compact('players', 'search', 'enabled') + ['workspace' => app(\App\Services\PlayerWorkspaceContext::class)->fromRequest($request->user(), $request->integer('player') ?: null)])->header('Cache-Control', 'private, no-store');
     }

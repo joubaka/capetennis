@@ -2,6 +2,45 @@
   "version": 1,
   "repairs": [
     {
+      "id": "RK-097",
+      "title": "Standard round-robin playoffs have no adjacent-position challenges",
+      "scope": "Ordinary individual round-robin playoffs with a full active field and configured two- or four-player stages; pairs 2 v 3 and 4 v 5 only.",
+      "symptoms": "The standard playoff workspace has no challenge selection even though Interpro and Flexible Monrad offer their own format-specific challenges.",
+      "cause": "Existing challenge services and controls own different playoff topologies and cannot safely be applied to a standard draw by changing its preset or inserting fixtures directly.",
+      "fix": "Use PositionChallengeService through its authorized Setup action. Append stable PC2/PC4 fixtures with exact terminal winner/loser feeder slots and revision checks. Preserve scores, existing bookings and publication. Skip a repeated physical-player pairing only for a decisive earlier playoff meeting, retaining base positions and a validated source reference without duplicate scores. Release obsolete working bookings while retaining and hiding their immutable published snapshot. Protect completed earlier outcomes, allow partial sources to finish, retain metadata through generic settings and prevent withdrawn players being restored from base history. See docs/draw-knowledge/standard-position-challenges.md.",
+      "verification": "The focused PositionChallengeTest passed locally on 2026-12-02 against isolated mysql ct_testing: 7 tests and 99 assertions. Coverage includes append and retry record counts, authorization, locked Super User rejection, stale revisions, atomic occupied-route rejection, exact pending feeder labels, real and skipped challenges, final positions, partial source completion, canonical withdrawal, GET read-only behavior, scheduler feeder/rest requirements, retained hidden snapshots and configuration retention. Deployment and live activation require separate evidence.",
+      "limits": "Guide only. No format conversion, reset, fixture insertion, deployment, live challenge activation, scheduling, publication or score correction is authorized by this record. Unsupported or withdrawn fields require review.",
+      "assistant_action": "guide_only",
+      "sources": ["app/Services/Draw/PositionChallengeService.php", "app/Http/Controllers/Backend/PositionChallengeController.php", "docs/draw-knowledge/standard-position-challenges.md"],
+      "tests": ["tests/Feature/Draw/PositionChallengeTest.php"]
+    },
+    {
+      "id": "RK-096",
+      "title": "Partial team match disappears from uncompleted scoring queue",
+      "scope": "Venue scoring completion filters and retained legacy team results; no scoring rules or schedule changes.",
+      "symptoms": "A canonical best-of-three rubber with one saved set appears completed and loses Playing now; disabled JavaScript shows completed cards under Uncompleted.",
+      "cause": "The screen and counter used existence of result rows as completion although canonical scoring allows partial sets. Initial card visibility depended entirely on JavaScript.",
+      "fix": "Use TeamFixture::isResolvedForScoring for cards and counts. Canonical tied rubbers use TeamRubberResultService outcome completion; legacy rows retain final-result semantics. Keep partial scores and Continue score, with no on/off-court action while saved sets exist. Validate the queue query and render selected links, cards, prerequisites, counts and empty state on the server; JavaScript enhances the same filters. Preserve venue/event authorization and schedule publication.",
+      "verification": "On 2026-12-02 the isolated affected Plus/scoring suites and repair-library checks passed 105 tests; the final three scoring regressions also passed 29 assertions after adding Continue score and retained editing checks. Two JavaScript completion-filter tests passed. Coverage includes partial-to-complete scoring, retained legacy history and server-rendered filters. Syntax, routes and Blade compilation passed. Production and rendered scoring-browser evidence remain separate.",
+      "limits": "Guide only; no production, publication, score mutation or deployment authority. Do not infer completion from scheduled time or change historical results to repair a filter.",
+      "assistant_action": "guide_only",
+      "sources": ["app/Models/TeamFixture.php", "app/Http/Controllers/Frontend/VenueScoringController.php", "docs/draw-knowledge/odd-player-playoffs.md"],
+      "tests": ["tests/Feature/Draw/VenueScoringWorkspaceTest.php", "tests/Feature/Draw/UnscheduledScoringPrerequisitesTest.php", "tests/Feature/TeamDraw/TeamScoringRulesWorkflowTest.php", "tests/Frontend/scoring-upcoming-filter.test.cjs"]
+    },
+    {
+      "id": "RK-095",
+      "title": "Administrator login loses the requested gated page",
+      "scope": "Shared password, two-factor and already-authenticated login destination resolution for reviewed application navigation pages.",
+      "symptoms": "Opening a gated event settings, draw workspace, schedule, player rating or Plus page while signed out sends an administrator to the work hub after login instead of back to the requested page.",
+      "cause": "PostLoginDestination validates intended, explicit and referring destinations against a route-name allowlist. Missing navigation route names discard otherwise valid same-origin intended URLs and trigger the administrator dashboard fallback.",
+      "fix": "Review the owning route and controller before adding a navigation page to PostLoginDestination's explicit route-name list. Preserve origin/path validation, query strings, authentication continuation and destination session cleanup. Keep endpoint authorization and event/player/payer checks on the destination itself. Do not accept all GET or auth-gated routes: legacy GET endpoints can initiate payment handoff or alter consequential state. Existing navigation page semantics, including derived financial report projections, remain unchanged.",
+      "verification": "2026-12-02 local EventAdminLoginRedirectTest passed 20 tests and 113 assertions, including actual guest-to-admin settings continuation, Super User rating continuation through two-factor login, retained forbidden access, representative reviewed routes, unsafe destinations, legacy state-changing routes and payment-handoff rejection. PHP syntax and git diff whitespace checks passed. Production and browser behavior remain unverified.",
+      "limits": "Guide only. The dashboard remains the administrator fallback when no accepted destination exists. Newly introduced navigation routes require explicit review and inclusion; redirect eligibility never grants destination access. No deployment or production access is authorized by this repair record.",
+      "assistant_action": "guide_only",
+      "sources": ["app/Support/Auth/PostLoginDestination.php", "app/Http/Responses/LoginResponse.php", "app/Http/Responses/TwoFactorLoginResponse.php", "app/Http/Middleware/RedirectIfAuthenticated.php"],
+      "tests": ["tests/Feature/EventAdminLoginRedirectTest.php", "tests/Unit/Assistant/AssistantRepairLibraryTest.php"]
+    },
+    {
       "id": "RK-094",
       "title": "Overnight Player Plus history refresh exceeds its storage limit",
       "scope": "Canonical private twelve-month history artifact used by Player Plus, after a successful current-rating stage but before dependent per-player reconstruction.",

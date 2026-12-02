@@ -144,6 +144,11 @@
                         elseif (count($lFeed) >= 2) $feed2 = 'L' . $lFeed[1];
                     }
 
+                    if ($fx && in_array($fx->stage, ['PC2', 'PC4'], true) && !$isEmpty) {
+                        if ($empty1) { $isBye1 = false; $feed1 = $match['feederLabel1'] ?? ''; $p1 = $feed1 ?: '---'; }
+                        if ($empty2) { $isBye2 = false; $feed2 = $match['feederLabel2'] ?? ''; $p2 = $feed2 ?: '---'; }
+                    }
+
                     $origin1 = $seedMap[$fx?->registration1_id] ?? null;
                     $origin2 = $seedMap[$fx?->registration2_id] ?? null;
 
@@ -266,11 +271,17 @@
                     {{-- Score display --}}
                     @php
                         $scoreStr = $fx?->fixtureResults?->sortBy('set_nr')->map(fn($r) => $r->registration1_score . '-' . $r->registration2_score)->implode('  ');
-                        $canEnterScore = !$empty1 && !$empty2 && !$hasWinner;
+                        $challengeSkipped = $fx && \App\Services\Draw\PositionChallengeService::skipped($fx);
+                        $challengeBlocked = $fx && \App\Services\Draw\PositionChallengeService::blocked($fx);
+                        $canEnterScore = !$empty1 && !$empty2 && !$hasWinner && !$challengeSkipped && !$challengeBlocked;
                         $automaticBye = $hasWinner && $empty1 !== $empty2 && !$scoreStr;
                     @endphp
                     @if($scoreStr && !$isEmpty)
                         <text x="{{ $x + ($w / 2) }}" y="{{ $midY + 4 }}" class="match-score" text-anchor="middle">{{ $scoreStr }}</text>
+                    @elseif($challengeSkipped && !$isEmpty)
+                        <text x="{{ $x + 5 }}" y="{{ $midY + 4 }}" class="automatic-note">Not played · earlier playoff stands</text>
+                    @elseif($challengeBlocked && !$isEmpty)
+                        <text x="{{ $x + 5 }}" y="{{ $midY + 4 }}" class="automatic-note">Withdrawn player · review required</text>
                     @elseif($automaticBye && !$isEmpty)
                         <text x="{{ $x + ($w / 2) }}" y="{{ $midY + 4 }}" class="automatic-note" text-anchor="middle">BYE · ADVANCES</text>
                     @endif

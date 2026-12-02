@@ -45,8 +45,10 @@ class PlayerPlusManagementController extends Controller
         $player->load(['plusMembership.order', 'plusOverride']);
         $active = $access->activePlayers()->whereKey($player->id)->exists();
         $orders = $player->plusOrders()->with(['user', 'subscription', 'subscriptionOrder.subscription'])->latest('id')->paginate(15);
+        $verifiedOrderIds = PlayerPlusOrder::whereKey($orders->getCollection()->modelKeys())
+            ->verifiedSettlement()->pluck('id')->map(fn ($id) => (int) $id)->all();
         $history = $management->history($player)->paginate(10, ['*'], 'history_page');
-        return response()->view('backend.player-plus.manage-show', compact('player', 'active', 'orders', 'history'))->header('Cache-Control', 'private, no-store');
+        return response()->view('backend.player-plus.manage-show', compact('player', 'active', 'orders', 'verifiedOrderIds', 'history'))->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, Player $player, PlayerPlusManagement $management)

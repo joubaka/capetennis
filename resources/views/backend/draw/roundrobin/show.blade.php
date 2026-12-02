@@ -138,6 +138,9 @@
 
     {{-- SETTINGS TAB --}}
     <div class="tab-pane fade" id="settings-pane" role="tabpanel">
+      @if(\App\Services\Draw\PositionChallengeService::supported($draw))
+        @include('backend.draw.roundrobin.position-challenge-settings')
+      @endif
       @unless($draw->isTeamDraw() || \App\Services\Draw\FourthPlacePlayoutService::isChild($draw))
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
           <h2 class="h5 mb-0">Competition setup</h2>
@@ -660,7 +663,7 @@
         <div class="card-body border-bottom bg-light py-2">
           <div class="row g-2">
             <div class="col-12 col-md-5"><input id="rr-ops-search" class="form-control form-control-sm" placeholder="Search player or match number…"></div>
-            <div class="col-6 col-md-3"><select id="rr-ops-status" class="form-select form-select-sm"><option value="all">All statuses</option><option value="upcoming">Upcoming</option><option value="completed">Completed</option></select></div>
+            <div class="col-6 col-md-3"><select id="rr-ops-status" class="form-select form-select-sm" aria-label="Filter matches by completion"><option value="uncompleted">Uncompleted matches</option><option value="completed">Completed matches</option><option value="all">All matches</option></select></div>
             <div class="col-6 col-md-3"><select id="rr-ops-court" class="form-select form-select-sm"><option value="all">All courts</option></select></div>
           </div>
         </div>

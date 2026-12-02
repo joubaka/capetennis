@@ -152,6 +152,57 @@ class PlayerPlusMonthlyTest extends TestCase
         $this->assertSame(2, AuditEvent::where('action', 'like', 'player-plus.subscription-%')->count());
     }
 
+    public function test_cancelled_subscription_can_be_replaced_at_paid_expiry_with_fresh_terms_and_current_price(): void
+    {
+        $root = $this->order();
+        $service = app(PlayerPlusService::class);
+        $service->receive($this->itn($root));
+        $paidEnd = PlayerPlusMembership::sole()->ends_at->copy();
+        $links = DB::table('user_players')->count();
+        Http::fake(['api.payfast.co.za/*' => Http::response(['code' => 200, 'status' => 'success', 'data' => ['response' => true]])]);
+
+        $this->actingAs($root->user)->post(route('player-plus.orders.stop-renewal', $root))->assertRedirect();
+        $this->assertNotNull(PlayerPlusSubscription::sole()->cancelled_at);
+        $this->assertEquals($paidEnd, PlayerPlusMembership::sole()->ends_at);
+        try {
+            $service->start($root->player, $root->user, (string) Str::uuid(), 49900, 'annual_recurring', true);
+            $this->fail('Replacement purchase overlapped existing paid access.');
+        } catch (ValidationException) {}
+        $this->assertDatabaseCount('player_plus_orders', 1);
+        $this->get(route('player-plus.orders.show', $root))->assertOk()
+            ->assertSee('View player membership and available plans')
+            ->assertSee('A new purchase needs fresh consent.');
+
+        $this->travelTo($paidEnd);
+        SiteSetting::set(PlayerPlusService::PRICE_SETTING, '59900');
+        $url = route('player-plus.store', $root->player);
+        $data = ['request_token' => (string) Str::uuid(), 'confirm' => 1,
+            'terms_version' => PlayerPlusController::TERMS_VERSION, 'quoted_price_cents' => 59900,
+            'plan' => 'annual_recurring'];
+        $this->postJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('recurring_consent');
+        $this->assertDatabaseCount('player_plus_orders', 1);
+        $this->post($url, $data + ['recurring_consent' => 1])->assertOk();
+        $replacement = PlayerPlusOrder::where('id', '!=', $root->id)->sole();
+        $this->assertSame('annual_recurring', $replacement->plan);
+        $this->assertSame(59900, $replacement->price_cents);
+        $this->assertSame($root->player_id, $replacement->player_id);
+        $this->assertSame($root->user_id, $replacement->user_id);
+        $this->assertNotNull($replacement->recurring_consented_at);
+        $this->assertNull($replacement->activated_at);
+        $service->receive($this->itn($replacement, 'replacement-annual-first'));
+        $service->receive($this->itn($replacement, 'replacement-annual-first'));
+        $replacement->refresh();
+        $this->assertEquals($paidEnd, $replacement->term_starts_at);
+        $this->assertEquals($paidEnd->copy()->addYearNoOverflow(), $replacement->term_ends_at);
+        $this->assertSame($replacement->id, PlayerPlusMembership::sole()->order_id);
+        $this->assertEquals($paidEnd, $root->fresh()->term_ends_at);
+        $this->assertDatabaseCount('player_plus_orders', 2);
+        $this->assertDatabaseCount('transactions_pf', 2);
+        $this->assertDatabaseCount('player_plus_subscription_charges', 2);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+        $this->assertSame($links, DB::table('user_players')->count());
+    }
+
     public function test_late_initial_and_missed_cycle_payments_are_reconciled_without_free_access(): void
     {
         $root = $this->order(); $service = app(PlayerPlusService::class);

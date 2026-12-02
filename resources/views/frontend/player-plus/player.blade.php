@@ -74,7 +74,7 @@
     <section class="alert alert-danger pp-error-summary" role="alert" aria-labelledby="pp-error-heading"><h2 class="h6" id="pp-error-heading">Please review your checkout details</h2><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></section>
   @endif
     <section class="pp-checkout" aria-label="Player Plus membership and checkout">
-      @unless($linked)<p class="pp-sponsor-note"><strong>You are sponsoring {{ $player->name }}.</strong> Only the player and accounts already linked to them can use their private Player Plus benefits. Payment does not link the player to your account.</p>@endunless
+      @unless($linked)<p class="pp-sponsor-note"><strong>You’re buying Plus for {{ $player->name }}.</strong> Their linked accounts can use the private benefits. You can manage this purchase, but paying does not link this player to your account or give you access to their private information.</p>@endunless
       @if($purchaseBlocked ?? false)
         <p class="alert alert-info">A new purchase for this player is not currently available. The linked account holder or existing payer can review their own access and orders, or contact Cape Tennis support.</p>
       @elseif(($adminAccess ?? null)?->mode === 'suspended')
@@ -93,6 +93,11 @@
         <section class="pp-status" aria-label="Rating availability" data-plus-readiness="{{ $readiness['state'] }}"><h2>{{ $readiness['label'] }}</h2><p>{{ $readiness['description'] }}</p></section>
       @endif
       @if($showCheckout)
+          <aside class="pp-status" aria-label="Before you buy">
+            <h2>Before you buy</h2>
+            <p>Plus covers {{ $player->full_name }} only. Ratings and progress depend on suitable published results, so some information may not be available yet. Buying Plus does not guarantee a rating or selection.</p>
+            <p class="small mb-0"><a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">What’s included, payment terms &amp; help</a></p>
+          </aside>
           <section class="pp-plan-choices" data-plus-plan-choices hidden aria-labelledby="pp-plan-heading">
             <h2 id="pp-plan-heading" tabindex="-1">Choose a plan</h2>
             <p>For {{ $player->full_name }} · One named player</p>
@@ -111,10 +116,10 @@
             <h2 id="pp-annual-heading" tabindex="-1">Review &amp; pay · Annual Player Plus</h2>
             <p>For {{ $player->full_name }}</p>
             <p class="pp-plan-price">R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} <span>due now for one player</span></p>
-            <p class="pp-plan-note"><strong>Renews at R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} every year</strong> through PayFast until you cancel. Stop future renewals from My Plus orders. Paid access continues until the paid period ends.</p>
+            <p class="pp-plan-note"><strong>Renews at R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} every year</strong> through PayFast until you cancel. To stop future payments, open My Plus orders and select Stop automatic renewal. Check that cancellation is confirmed. Access continues until the end of the paid period.</p>
             <button type="button" class="btn btn-outline-primary" data-plus-choose="annual" hidden data-plus-wallet-alternative>Pay once from wallet instead · No automatic renewal</button>
             <fieldset class="pp-consents"><legend>Confirm your purchase</legend>
-              <label class="pp-consent" for="pp-annual-confirm"><input id="pp-annual-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-annual-confirm-error" @enderror><span>I have read the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> and am buying Player Plus for {{ $player->full_name }}. Ratings or pathway assessments may be unavailable. Paying does not link this player to my account or give me private access.</span></label>
+              <label class="pp-consent" for="pp-annual-confirm"><input id="pp-annual-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-annual-confirm-error" @enderror><span>I have read the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> and agree to buy Player Plus for {{ $player->full_name }}.</span></label>
               @error('confirm')<p class="pp-field-error" id="pp-annual-confirm-error">{{ $message }}</p>@enderror
               <label class="pp-consent" for="pp-annual-recurring"><input id="pp-annual-recurring" type="checkbox" name="recurring_consent" value="1" required @error('recurring_consent') aria-invalid="true" aria-describedby="pp-annual-recurring-error" @enderror><span>I authorise R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} now and automatic annual payments of R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} through PayFast until I cancel.</span></label>
               @error('recurring_consent')<p class="pp-field-error" id="pp-annual-recurring-error">{{ $message }}</p>@enderror
@@ -135,7 +140,7 @@
             <p class="pp-plan-note"><strong>One wallet payment for 12 months.</strong> No automatic renewal or future wallet debit. Available wallet funds: <strong>R{{ \App\Services\Performance\PlayerPlusService::amount($walletAvailableCents ?? 0) }}</strong>. Funds reserved for other checkouts are excluded.</p>
             @if(($walletAvailableCents ?? 0) < $priceCents)<p class="alert alert-info">Your available wallet funds do not cover this purchase. Choose the PayFast plan or add wallet funds before paying.</p>@endif
             <fieldset class="pp-consents"><legend>Confirm your wallet purchase</legend>
-              <label class="pp-consent" for="pp-wallet-confirm"><input id="pp-wallet-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-wallet-confirm-error" @enderror><span>I have read the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> and am buying Player Plus for {{ $player->full_name }}. Ratings may be unavailable. Paying does not link this player to my account or give me private access.</span></label>
+              <label class="pp-consent" for="pp-wallet-confirm"><input id="pp-wallet-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-wallet-confirm-error" @enderror><span>I have read the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> and agree to buy Player Plus for {{ $player->full_name }}.</span></label>
               @error('confirm')<p class="pp-field-error" id="pp-wallet-confirm-error">{{ $message }}</p>@enderror
               <label class="pp-consent" for="pp-wallet-consent"><input id="pp-wallet-consent" type="checkbox" name="wallet_consent" value="1" required @error('wallet_consent') aria-invalid="true" aria-describedby="pp-wallet-consent-error" @enderror><span>I authorise a once-off R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} debit from my wallet for 12 months. There is no automatic renewal.</span></label>
               @error('wallet_consent')<p class="pp-field-error" id="pp-wallet-consent-error">{{ $message }}</p>@enderror
@@ -149,13 +154,13 @@
               <h2 id="pp-monthly-heading" tabindex="-1">Review &amp; pay · Monthly Player Plus</h2>
               <p>For {{ $player->full_name }}</p>
               <p class="pp-plan-price">R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} <span>due now for one player</span></p>
-              <p class="pp-plan-note"><strong>Renews at R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} every month</strong> through PayFast until you cancel. Stop future renewals from My Plus orders. Paid access continues until the paid period ends.</p>
+              <p class="pp-plan-note"><strong>Renews at R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} every month</strong> through PayFast until you cancel. To stop future payments, open My Plus orders and select Stop automatic renewal. Check that cancellation is confirmed. Access continues until the end of the paid period.</p>
               <input type="hidden" name="request_token" value="{{ $token }}">
               <input type="hidden" name="terms_version" value="{{ $termsVersion }}">
               <input type="hidden" name="plan" value="monthly">
               <input type="hidden" name="quoted_price_cents" value="{{ $monthlyPriceCents }}">
               <fieldset class="pp-consents"><legend>Confirm your purchase</legend>
-                <label class="pp-consent" for="pp-monthly-confirm"><input id="pp-monthly-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-monthly-confirm-error" @enderror><span>I have read the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> and am buying Player Plus for {{ $player->full_name }}. Ratings or pathway assessments may be unavailable. Paying does not link this player to my account or give me private access.</span></label>
+                <label class="pp-consent" for="pp-monthly-confirm"><input id="pp-monthly-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-monthly-confirm-error" @enderror><span>I have read the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> and agree to buy Player Plus for {{ $player->full_name }}.</span></label>
                 @error('confirm')<p class="pp-field-error" id="pp-monthly-confirm-error">{{ $message }}</p>@enderror
                 <label class="pp-consent" for="pp-monthly-recurring"><input id="pp-monthly-recurring" type="checkbox" name="recurring_consent" value="1" required @error('recurring_consent') aria-invalid="true" aria-describedby="pp-monthly-recurring-error" @enderror><span>I authorise a payment of R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} now and automatic monthly payments of R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} through PayFast until I cancel.</span></label>
                 @error('recurring_consent')<p class="pp-field-error" id="pp-monthly-recurring-error">{{ $message }}</p>@enderror

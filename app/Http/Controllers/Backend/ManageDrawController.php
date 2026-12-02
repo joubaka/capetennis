@@ -166,6 +166,7 @@ class ManageDrawController extends Controller
             abort_if(isset($updateData['playoff_config']) && ($lockedDraw->hasHybridRoundRobin() || $lockedDraw->hasTopBottomRoundRobin()), 422,
                 'Qualification and structure are managed by the selected second-stage format, not generic playoff settings.');
             if (isset($updateData['playoff_config'])) app(\App\Services\Draw\OddPlayerPlayoffService::class)->assertRetainedOption($lockedDraw, $updateData['playoff_config']);
+            if (isset($updateData['playoff_config'])) app(\App\Services\Draw\PositionChallengeService::class)->assertRetained($lockedDraw, $updateData['playoff_config']);
             abort_if($lockedDraw->locked, 403, 'Unlock the draw before changing its settings.');
             abort_if(
                 $lockedDraw->event?->hasRecordedResults(),
@@ -302,6 +303,7 @@ class ManageDrawController extends Controller
       abort_if($lockedDraw->hasHybridRoundRobin() || $lockedDraw->hasTopBottomRoundRobin(), 422,
           'Qualification and structure are managed by the selected second-stage format, not generic playoff settings.');
       app(\App\Services\Draw\OddPlayerPlayoffService::class)->assertRetainedOption($lockedDraw, $validated['playoff_config']);
+      app(\App\Services\Draw\PositionChallengeService::class)->assertRetained($lockedDraw, $validated['playoff_config']);
       abort_if(
         $lockedDraw->locked || $lockedDraw->event?->hasRecordedResults(),
         403,

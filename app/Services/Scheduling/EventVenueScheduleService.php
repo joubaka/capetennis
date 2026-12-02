@@ -1666,6 +1666,8 @@ final class EventVenueScheduleService
                 && ($fixture->winner_registration || (empty($feeders[$fixture->id])
                     && (int) $fixture->bracket_id === 1 && (int) $fixture->round === 1));
             $automatic = $automatic || \App\Services\Draw\InterproRoundRobinFormat::noMatchRequired($fixture);
+            $automatic = $automatic || \App\Services\Draw\PositionChallengeService::skipped($fixture);
+            $automatic = $automatic || \App\Services\Draw\PositionChallengeService::blocked($fixture);
             $labels = $sourceLabels[$fixture->id] ?? [];
             ksort($labels);
             $dependencies = array_values(array_unique($feeders[$fixture->id] ?? []));

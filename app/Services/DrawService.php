@@ -1185,6 +1185,7 @@ class DrawService
       }
       \App\Models\DrawAuditLog::record($draw->id, 'retirement_saved', $fixture->id,
         ['before' => $before, 'sets' => $sets, 'retired_registration_id' => $retiredRegistrationId, 'winner' => $winner]);
+      app(\App\Services\Draw\PositionChallengeService::class)->resolve($draw->fresh());
       app(MatchResultNotificationService::class)->record($fixture);
     });
   }
@@ -1223,12 +1224,14 @@ class DrawService
       }
       \App\Models\DrawAuditLog::record($draw->id, 'walkover_saved', $fixture->id,
         ['before' => $before, 'winner' => $winner]);
+      app(\App\Services\Draw\PositionChallengeService::class)->resolve($draw->fresh());
       app(MatchResultNotificationService::class)->record($fixture);
     });
   }
 
   public function saveBracketScore(Fixture $fixture, array $sets, ?int $decidingPointWinnerId = null): array
   {
+    \App\Services\Draw\PositionChallengeService::assertScoreMutable($fixture);
     \App\Services\Draw\QualificationDrawService::assertScoreMutable($fixture);
     \App\Services\Draw\InterproRoundRobinFormat::assertScoreMutable($fixture);
     abort_if($fixture->stage === 'FM', 409, 'Use the Flexible Monrad editor to score this match.');
@@ -1247,6 +1250,7 @@ class DrawService
         ->lockForUpdate()
         ->findOrFail($fixture->id);
       abort_if($fixture->isRoundRobinVoided(), 409, 'This match is void. Preserve its original result history.');
+      \App\Services\Draw\PositionChallengeService::assertScoreMutable($fixture);
       \App\Services\Draw\InterproRoundRobinFormat::assertScoreMutable($fixture);
 
       if ($fixture->draw?->settings?->scoreFormatForStage($fixture->stage) === \App\Domain\Draws\Services\TennisScoreFormat::TIMED) {
@@ -1346,6 +1350,7 @@ class DrawService
           fn(Draw $draw) => $this->canonicalByes->advance($draw)
         );
       }
+      app(\App\Services\Draw\PositionChallengeService::class)->resolve($fixture->draw->fresh());
       app(MatchResultNotificationService::class)->record($fixture);
     });
     // Rebuild updated OOP
@@ -1414,6 +1419,11 @@ class DrawService
 
   private function autoAdvanceBracket(Fixture $fixture, int $winner, int $loser): void
   {
+    if (\App\Services\Draw\PositionChallengeService::metadata($fixture->draw)
+        && Fixture::whereIn('id', array_filter([$fixture->parent_fixture_id, $fixture->loser_parent_fixture_id]))->whereIn('stage', ['PC2', 'PC4'])->exists()) {
+      app(\App\Services\Draw\PositionChallengeService::class)->resolve($fixture->draw->fresh());
+      return;
+    }
     if (\App\Services\Draw\InterproRoundRobinFormat::selected($fixture->draw)) {
       app(\App\Services\Draw\InterproRoundRobinFormat::class)->resolve($fixture->draw);
       return;
@@ -1632,6 +1642,7 @@ class DrawService
     DB::transaction(function () use ($fixture, $sets) {
       $lockedDraw = \App\Models\Draw::whereKey($fixture->draw_id)->lockForUpdate()->firstOrFail();
       $fixture->setRelation('draw', $lockedDraw);
+      \App\Services\Draw\PositionChallengeService::assertScoreMutable($fixture);
       \App\Services\Draw\QualificationDrawService::assertScoreMutable($fixture);
       \App\Services\Draw\InterproRoundRobinFormat::assertScoreMutable($fixture);
       if ($lockedDraw->isTwoStageRoundRobin()) \App\Domain\Draws\Guards\DrawGuard::requireScoreable($fixture);

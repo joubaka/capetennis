@@ -24,20 +24,17 @@
   <section class="plus-player-choice" aria-labelledby="choose-plus-player">
   <h2 id="choose-plus-player" class="h4" style="scroll-margin-top:6rem">Choose a player</h2>
   <p>Your linked players appear below. You can also sponsor another player without gaining access to their private information.</p>
-  <form method="get" class="d-flex flex-wrap gap-2 mb-3">
+  <form method="get" action="{{ route('player-plus.index') }}" data-plus-player-search class="d-flex flex-wrap gap-2 mb-3">
     @if($workspace['player'] ?? null)<input type="hidden" name="player" value="{{ $workspace['player']->id }}">@endif
     <label class="visually-hidden" for="plus-search">Search by player name</label>
     <input id="plus-search" class="form-control" style="max-width:24rem;min-height:44px" name="search" value="{{ $search }}" placeholder="Search by name (at least 3 characters)" minlength="3" maxlength="100">
     <button class="btn btn-primary" style="min-height:44px">Search players</button>
-    @if($search)<a class="btn btn-outline-secondary" href="{{ route('player-plus.index', ['player' => $workspace['player']->id ?? null]) }}">My linked players</a>@endif
+    <a class="btn btn-outline-secondary" style="min-height:44px" data-plus-linked-players href="{{ route('player-plus.index', ['player' => $workspace['player']->id ?? null]) }}">My linked players</a>
   </form>
   @foreach($errors->all() as $error)<p class="alert alert-danger">{{ $error }}</p>@endforeach
-  <div class="list-group mb-3">
-    @forelse($players as $player)
-      <a class="list-group-item list-group-item-action py-3" href="{{ route('player-plus.player', $player) }}">{{ $player->full_name }} <small class="text-muted">· Profile #{{ $player->id }} @if($player->dateOfBirth) · Born {{ substr($player->dateOfBirth, 0, 4) }} @endif</small></a>
-    @empty<p class="alert alert-info">No players found. Search for the player you would like to cover.</p>@endforelse
-  </div>
-  {{ $players->links() }}
+  <p data-plus-search-status role="status" aria-live="polite" class="small text-muted"></p>
+  <div data-plus-search-results>@include('frontend.player-plus.player-search-results')</div>
   </section>
 </div>
+<script src="{{ asset('js/player-plus-search.js') }}?v={{ filemtime(public_path('js/player-plus-search.js')) }}" defer></script>
 @endsection

@@ -6,6 +6,7 @@
   <x-player-workspace-header :workspace="$workspace ?? null" title="My Player Plus orders" eyebrow="Player Plus · Your memberships" subtitle="Your purchases and payment attempts appear here. Sponsoring a player does not grant access to their private ratings.">
     <x-slot:navigation><nav class="d-flex flex-wrap gap-2" aria-label="Player Plus navigation"><a class="btn btn-outline-primary" href="{{ route('my.tennis', ['player' => $workspace['player']->id ?? null]) }}">My Tennis</a><a class="btn btn-outline-primary" href="{{ route('player-plus.index', ['player' => $workspace['player']->id ?? null]) }}">Player memberships</a></nav></x-slot:navigation>
   </x-player-workspace-header>
+  <p class="small text-muted">To stop future payments, open a subscription order and select <strong>Stop automatic renewal</strong>. Check for PayFast confirmation; paid access keeps its original expiry. Once-off wallet purchases do not renew.</p>
   <div class="list-group pp-order-list">
     @forelse($orders as $order)
       <a class="list-group-item list-group-item-action pp-order-row" href="{{ route('player-plus.orders.show', $order) }}">

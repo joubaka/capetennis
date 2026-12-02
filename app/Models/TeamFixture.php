@@ -57,6 +57,16 @@ class TeamFixture extends Model
     return app(\App\Services\TeamRubberResultService::class)->outcome($this)['winner'];
   }
 
+  /** Legacy score entry records final results; canonical rubbers also permit partial sets. */
+  public function isResolvedForScoring(): bool
+  {
+    if ($this->draw->team_scoring_rules === null || !$this->team_tie_id) {
+      return $this->fixtureResults->isNotEmpty();
+    }
+
+    return app(\App\Services\TeamRubberResultService::class)->outcome($this)['complete'];
+  }
+
   public function scopePublishedTeamTies($query)
   {
     return $query->where(function ($query) {

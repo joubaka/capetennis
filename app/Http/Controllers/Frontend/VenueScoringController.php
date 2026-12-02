@@ -30,6 +30,7 @@ class VenueScoringController extends Controller
         $this->authorize('event.score', $event);
         $request->validate([
             'schedule_source' => ['nullable', 'in:published,working'], 'date' => ['nullable', 'date_format:Y-m-d'],
+            'queue' => ['nullable', 'in:uncompleted,completed,all'],
             'draw_ids' => ['sometimes', 'array', 'min:1', 'max:200'], 'draw_ids.*' => ['integer', 'distinct'],
         ]);
         $publishedSchedule = $request->input('schedule_source') === 'published';
@@ -182,8 +183,7 @@ class VenueScoringController extends Controller
             ? app(\App\Services\Scoring\UnscheduledScoringPrerequisites::class)->forVisibleFixtures($event, $fixtures, $user)
             : collect();
 
-        $completed = $matches->filter(fn ($match) => $match instanceof Fixture
-            ? $match->isResolvedForScoring() : $match->fixtureResults->isNotEmpty())->count();
+        $completed = $matches->filter(fn ($match) => $match->isResolvedForScoring())->count();
         $ready = $matches->filter(fn ($match) => $match instanceof Fixture
             ? ($match->registration1_id && $match->registration2_id)
             : ($match->fixturePlayers->isNotEmpty() || ($match->homeTeam && $match->awayTeam)))->count();

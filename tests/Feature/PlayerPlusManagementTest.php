@@ -226,6 +226,78 @@ class PlayerPlusManagementTest extends TestCase
         $this->assertDatabaseCount('player_plus_memberships', 0);
     }
 
+    public function test_management_payment_label_requires_canonical_wallet_settlement(): void
+    {
+        $payer = User::factory()->create();
+        $player = Player::factory()->create();
+        $wallet = $payer->wallet()->firstOrCreate();
+        app(\App\Domain\Payments\Services\LedgerService::class)->appendWalletCredit($wallet, 1000, 'synthetic_management_credit', $payer->id);
+        $order = app(PlayerPlusService::class)->purchaseWithWallet($player, $payer, (string) Str::uuid(),
+            PlayerPlusService::priceCents(), \App\Http\Controllers\Frontend\PlayerPlusController::TERMS_VERSION);
+        $snapshot = $order->fresh()->getAttributes();
+        $url = route('superadmin.player-plus.manage.show', $player);
+        $this->actingAs($this->admin())->get($url)->assertOk()
+            ->assertSee('Payment: Verified · Wallet')->assertDontSee('Payment: Not verified');
+        $this->assertFalse($order->payfast_paid);
+
+        // Paid flags remain set, but a mismatched debit must never be described as verified.
+        DB::table('wallet_transactions')->where('source_type', PlayerPlusOrder::WALLET_SOURCE)
+            ->where('source_id', $order->id)->update(['amount' => ($order->price_cents - 1) / 100]);
+        $this->get($url)->assertOk()->assertSee('Payment: Not verified')->assertDontSee('Payment: Verified · Wallet');
+        $this->assertSame($snapshot, $order->fresh()->getAttributes());
+        $this->assertDatabaseCount('player_plus_orders', 1);
+        $this->assertDatabaseCount('transactions_pf', 0);
+        $this->assertDatabaseCount('wallet_transactions', 2);
+    }
+
+    public function test_latest_renewal_can_stop_and_retry_subscription_when_root_is_on_another_page(): void
+    {
+        SiteSetting::set(PlayerPlusService::MONTHLY_ENABLED_SETTING, '1');
+        config(['services.payfast.sandbox' => true, 'services.payfast.sandbox_id' => 'synthetic-management',
+            'services.payfast.sandbox_key' => 'synthetic-key', 'services.payfast.passphrase_sandbox' => 'synthetic-passphrase']);
+        $payer = User::factory()->create();
+        $player = Player::factory()->create();
+        $service = app(PlayerPlusService::class);
+        $root = $service->start($player, $payer, (string) Str::uuid(), PlayerPlusService::monthlyPriceCents(), 'monthly', true);
+        $service->handoff($root, $payer);
+        $itn = ['custom_str5' => 'PlayerPlus', 'custom_int2' => $player->id, 'custom_int4' => $payer->id,
+            'custom_int5' => $root->id, 'payment_status' => 'COMPLETE', 'amount_gross' => PlayerPlusService::amount($root->price_cents),
+            'pf_payment_id' => 'management-history-0', 'token' => 'synthetic-management-history'];
+        $service->receive($itn);
+        for ($cycle = 1; $cycle <= 16; $cycle++) {
+            $this->travelTo($root->fresh()->subscription->next_billing_at);
+            $service->receive(array_replace($itn, ['pf_payment_id' => 'management-history-'.$cycle]));
+        }
+        $latest = $player->plusOrders()->latest('id')->firstOrFail();
+        $termEnd = $player->fresh()->plusMembership->ends_at;
+        $admin = $this->admin();
+        $url = route('superadmin.player-plus.manage.order-action', [$player, $latest]);
+        $page = $this->actingAs($admin)->get(route('superadmin.player-plus.manage.show', $player))->assertOk();
+        $this->assertFalse($page->viewData('orders')->contains('id', $root->id));
+        $page->assertSee('data-plus-order="'.$latest->id.'"', false)->assertSee('action="'.$url.'"', false)
+            ->assertSee('name="action" value="stop-renewal"', false)->assertSee('Payment: Verified · PayFast');
+        $gateway = Mockery::mock(\App\Services\Performance\PlayerPlusSubscriptionGateway::class);
+        $gateway->shouldReceive('cancel')->twice()->with('synthetic-management-history')->andReturn(false, true);
+        $this->app->instance(\App\Services\Performance\PlayerPlusSubscriptionGateway::class, $gateway);
+        $data = ['action' => 'stop-renewal', 'confirm' => 1, 'reason' => 'Verified long history cancellation request'];
+        $other = Player::factory()->create();
+        $this->post(route('superadmin.player-plus.manage.order-action', [$other, $latest]), $data)->assertNotFound();
+        $foreign = PlayerPlusOrder::create(['player_id' => $other->id, 'user_id' => $payer->id,
+            'request_token' => (string) Str::uuid(), 'price_cents' => $root->price_cents, 'plan' => 'monthly',
+            'expires_at' => now(), 'subscription_order_id' => $root->id]);
+        $this->post(route('superadmin.player-plus.manage.order-action', [$other, $foreign]), $data)->assertNotFound();
+        $this->post($url, $data)->assertSessionHasErrors();
+        $this->assertSame('cancel_pending', $root->fresh()->subscription->status);
+        $this->get(route('superadmin.player-plus.manage.show', $player))->assertOk()
+            ->assertSee('Retry cancellation below')->assertSee('action="'.$url.'"', false);
+        $this->post($url, $data)->assertRedirect();
+        $this->assertNotNull($root->fresh()->subscription->cancelled_at);
+        $this->assertEquals($termEnd, $player->fresh()->plusMembership->ends_at);
+        $this->assertSame($admin->id, AuditEvent::where('action', 'player-plus.subscription-cancelled')->sole()->actor_id);
+        $this->assertDatabaseCount('transactions_pf', 17);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+    }
+
     public function test_scheduled_expired_and_removed_grants_and_cross_player_replay(): void
     {
         $admin = $this->admin();

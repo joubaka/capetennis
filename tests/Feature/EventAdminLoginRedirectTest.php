@@ -17,6 +17,70 @@ class EventAdminLoginRedirectTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_event_admin_returns_to_the_gated_event_settings_instead_of_dashboard(): void
+    {
+        $user = User::factory()->create();
+        $event = Event::factory()->create();
+        EventAdmin::create(['user_id' => $user->id, 'event_id' => $event->id]);
+        $destination = route('admin.events.settings', $event).'?tab=scoring';
+
+        $this->get($destination)->assertRedirect(route('login'))
+            ->assertSessionHas('url.intended', $destination);
+        $this->get(route('login'))->assertOk();
+        $this->post('/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect('/backend/event/'.$event->id.'/settings?tab=scoring');
+    }
+
+    public function test_super_user_returns_to_gated_player_rating_after_two_factor_login(): void
+    {
+        Role::firstOrCreate(['name' => 'super-user', 'guard_name' => 'web']);
+        $user = $this->twoFactorUser('admin-rating-recovery')->assignRole('super-user');
+        $player = Player::factory()->create();
+        $destination = route('my.tennis.rating', $player).'?pool=standard';
+
+        $this->get($destination)->assertRedirect(route('login'));
+        $this->post('/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('two-factor.login'));
+        $this->post(route('two-factor.login'), ['recovery_code' => 'admin-rating-recovery'])
+            ->assertRedirect('/my-tennis/players/'.$player->id.'/rating?pool=standard');
+        $this->assertAuthenticatedAs($user);
+        $this->assertFalse(session()->has('url.intended'));
+    }
+
+    public function test_login_return_pages_do_not_bypass_event_authorization(): void
+    {
+        $user = User::factory()->create();
+        $event = Event::factory()->create();
+        $destination = route('admin.events.settings', $event);
+
+        $this->get($destination)->assertRedirect(route('login'));
+        $this->post('/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect('/backend/event/'.$event->id.'/settings');
+        $this->get($destination)->assertForbidden();
+    }
+
+    public function test_login_destinations_include_reviewed_gated_pages_but_exclude_payment_handoff(): void
+    {
+        $destinations = app(\App\Support\Auth\PostLoginDestination::class);
+        foreach ([
+            '/backend/event/123/settings',
+            '/backend/event/123/overview',
+            '/backend/draw/roundrobin/123',
+            route('backend.event-venue-schedule.index', 123, false),
+            '/backend/player-performance/players/123',
+            '/my-tennis/players/123/rating',
+            '/my-tennis/players/123/event-ratings',
+            '/player-plus/players/123',
+            '/team-selection/invitations/123',
+        ] as $path) {
+            $this->assertTrue($destinations->isAllowedDestination($path), $path);
+        }
+
+        $this->assertFalse($destinations->isAllowedDestination(route('team.payment.payfast', [123, 456, 789], false)));
+        $this->assertFalse($destinations->isAllowedDestination('/login'));
+        $this->assertFalse($destinations->isAllowedDestination('/missing-login-destination'));
+    }
+
     public function test_player_specific_my_tennis_link_survives_normal_login(): void
     {
         $user = User::factory()->create();

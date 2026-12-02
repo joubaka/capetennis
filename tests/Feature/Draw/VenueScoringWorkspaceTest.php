@@ -1192,6 +1192,68 @@ class VenueScoringWorkspaceTest extends TestCase
             ->assertViewHas('playoffProgression', fn ($states) => $states->isEmpty());
     }
 
+    public function test_partial_team_score_stays_playing_until_the_rubber_is_won(): void
+    {
+        [$event, $draw, $venue] = $this->scheduledFixture('Partial rubber');
+        $draw->update(['team_scoring_rules' => app(\App\Services\TeamEventRulesService::class)->forDraw($draw)]);
+        $tie = \App\Models\TeamTie::create(['draw_id' => $draw->id, 'round_nr' => 1, 'tie_nr' => 1,
+            'home_team_id' => \App\Models\Team::factory()->create()->id,
+            'away_team_id' => \App\Models\Team::factory()->create()->id,
+            'status' => \App\Models\TeamTie::STATUS_PUBLISHED, 'published_at' => now()]);
+        $rubber = TeamFixture::create(['draw_id' => $draw->id, 'team_tie_id' => $tie->id,
+            'match_nr' => 1, 'round_nr' => 1, 'rubber_sequence' => 1, 'rubber_code' => 'singles',
+            'fixture_type' => 1, 'venue_id' => $venue->id, 'scheduled_at' => '2026-09-10 08:00:00']);
+        \App\Models\TeamFixturePlayer::create(['team_fixture_id' => $rubber->id, 'slot_no' => 1,
+            'team1_id' => \App\Models\Player::factory()->create()->id,
+            'team2_id' => \App\Models\Player::factory()->create()->id]);
+        $scores = app(\App\Services\TeamFixtureScoreService::class);
+        $scores->save($rubber->fresh(), ['score_revision' => $scores->revision($rubber->fresh()), 'set1_home' => 6, 'set1_away' => 3]);
+        $this->assertFalse($rubber->fresh()->isResolvedForScoring());
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        $url = route('frontend.scoring.workspace', ['event' => $event, 'venue' => $venue->id]);
+        $page = $this->get($url)->assertOk()->assertSee('Playing now')->assertSee('6–3')->assertSee('Continue score')->assertViewHas('completed', 0);
+        $document = new \DOMDocument();
+        @$document->loadHTML($page->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(1, $xpath->query('//article[@data-score-state="playing" and not(contains(@class,"d-none"))]')->length);
+        $this->assertSame(1, $xpath->query('//article[@data-score-state="playing"]//button[@data-has-result="1"]')->length);
+        $this->assertSame(0, $xpath->query('//article[@data-score-state="playing"]//button[contains(@class,"js-toggle-match")]')->length);
+        $scores->save($rubber->fresh(), ['score_revision' => $scores->revision($rubber->fresh()),
+            'set1_home' => 6, 'set1_away' => 3, 'set2_home' => 6, 'set2_away' => 4]);
+        $this->assertTrue($rubber->fresh()->isResolvedForScoring());
+        $this->get($url)->assertOk()->assertViewHas('completed', 1)->assertDontSee('Playing now</span>', false);
+    }
+
+    public function test_queue_filter_is_rendered_server_side_and_links_work_without_javascript(): void
+    {
+        [$event, $draw, $venue, $fixture] = $this->scheduledFixture('Server filter');
+        FixtureResult::factory()->create(['fixture_id' => $fixture->id]);
+        $this->actingAs($this->scorerFor($event));
+        $url = route('frontend.scoring.workspace', ['event' => $event, 'venue' => $venue->id]);
+        foreach (['uncompleted' => 0, 'completed' => 1, 'all' => 1] as $filter => $count) {
+            $page = $this->get($url.'&queue='.$filter)->assertOk();
+            $document = new \DOMDocument();
+            @$document->loadHTML($page->getContent());
+            $xpath = new \DOMXPath($document);
+            $this->assertSame($count, $xpath->query('//article[@data-score-state="completed" and not(contains(@class,"d-none"))]')->length);
+            $this->assertSame(1, $xpath->query('//a[@data-score-filter="'.$filter.'" and @aria-pressed="true"]')->length);
+            $this->assertSame((string) $count, $xpath->query('//*[@id="score-visible-count"]')->item(0)->textContent);
+        }
+        $this->get($url.'&queue=invalid')->assertSessionHasErrors('queue');
+    }
+
+    public function test_legacy_team_fixture_keeps_final_score_semantics_on_a_rules_configured_draw(): void
+    {
+        [$event, $draw, $venue] = $this->scheduledFixture('Legacy rubber');
+        $draw->update(['team_scoring_rules' => app(\App\Services\TeamEventRulesService::class)->forDraw($draw)]);
+        $rubber = TeamFixture::create(['draw_id' => $draw->id, 'match_nr' => 1, 'round_nr' => 1,
+            'fixture_type' => 1, 'venue_id' => $venue->id, 'match_status' => FixtureState::STATUS_COMPLETED]);
+        // Retained legacy history can predate the draw's current scoring rules.
+        $rubber->fixtureResults()->create(['set_nr' => 1, 'team1_score' => 6, 'team2_score' => 3]);
+        $this->assertSame(FixtureState::STATUS_COMPLETED, $rubber->fresh()->match_status);
+        $this->assertTrue($rubber->fresh()->isResolvedForScoring());
+    }
+
     private function scheduledFixture(
         string $venueName,
         ?Event $event = null,

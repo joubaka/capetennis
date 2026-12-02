@@ -2,6 +2,12 @@
 
 Local implementation; delivery is disabled by default. No live activation or historical backfill is implied.
 
+Purchase and benefits copy describes these implemented channels conditionally on
+Cape Tennis enabling delivery and the user's notification preferences. Do not
+label them as unimplemented or "coming soon", or claim live delivery merely
+because the implementation exists. Keep this wording consistent in the purchase
+details, benefits footer and shared email-updates component.
+
 ## Super User add-on preferences
 
 The Super User **Configure Plus add-ons** link under Site Settings opens the `superadmin.player-plus.addons` route. It lists the implemented morning digest, entered-event updates and earlier draw-only publication channel. Super Users can save an audited per-channel delivery preference through `SettingsMutationService`. `PlayerPlusAddons::DEFINITIONS` is the bounded catalogue for future optional channels. Core rating, progress, comparison and pathway entitlements remain unchanged.

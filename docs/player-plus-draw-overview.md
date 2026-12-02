@@ -84,6 +84,10 @@ markers when live fragments are replaced. Omit these interaction cues in print.
 Separate SVG cues retain their original name element as owner: remove a cue when
 that owner is replaced, even if the old player still exists elsewhere in the
 draw. Add a cue only where its bounds clear the name, scores and SVG frame.
+Use a compact navy **P+** badge with a yellow plus for the name cue, rather than
+repeating the words "Plus details" beside every player. The tooltip explains the
+action. Use the same badge on phones and within HTML labels embedded in SVG
+brackets, preserving complete player names and readable scores.
 
 Owning code: `PublishedDrawPlayerOverview`,
 `PublishedDrawPlayerOverviewController` and
