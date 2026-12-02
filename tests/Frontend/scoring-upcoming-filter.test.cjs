@@ -40,6 +40,11 @@ test('completion filters include delayed, unscheduled and playing matches withou
   // A scheduled match playing now has timing=unscheduled in the legacy timing
   // classification; only the explicit absence of a booking belongs here.
   assert.deepEqual(visible('unscheduled'), ['unscheduled']);
+  const prerequisiteSource = fs.readFileSync(path.resolve(__dirname, '../../resources/views/frontend/scoring/unscheduled-prerequisites.blade.php'), 'utf8');
+  assert.match(prerequisiteSource, /data-score-unscheduled="true"/);
+  assert.equal(source.includes('data-unscheduled-prerequisites'), false);
+  cards[3].dataset.scoreUnscheduled = 'true';
+  assert.deepEqual(visible('unscheduled'), ['unscheduled', 'waiting']);
   assert.deepEqual(visible('completed'), ['completed', 'walkover', 'retired', 'voided']);
   assert.equal(visible('all').length, 9);
   cards.splice(0, 5);

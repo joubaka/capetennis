@@ -9,7 +9,7 @@
           catch (\InvalidArgumentException $exception) { /* An unbooked timed match requires valid draw defaults. */ }
           $prerequisiteTarget = $prerequisite->scoring_prerequisite_anchor;
         @endphp
-        <article class="card match-card {{ ($queueFilter ?? 'uncompleted') === 'completed' ? 'd-none' : '' }}" data-unscheduled-prerequisites data-unscheduled-prerequisite="{{ $prerequisite->id }}" data-score-state="outstanding" data-score-timing="unscheduled">
+        <article class="card match-card {{ ($queueFilter ?? 'uncompleted') === 'completed' ? 'd-none' : '' }}" data-unscheduled-prerequisites data-unscheduled-prerequisite="{{ $prerequisite->id }}" data-score-state="outstanding" data-score-timing="unscheduled" data-score-unscheduled="true">
           <div class="card-body">
           <span class="badge bg-label-warning mb-2">Unscheduled prerequisite</span>
           <div class="small text-muted">{{ $prerequisiteDraw->drawName }} · Match {{ $prerequisite->match_nr ?: $prerequisite->id }} · Feeds {{ $prerequisiteTarget['label'] ?: 'Match '.$prerequisiteTarget['match_nr'] }}</div>

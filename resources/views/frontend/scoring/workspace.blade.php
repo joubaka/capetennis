@@ -717,7 +717,7 @@ document.addEventListener('DOMContentLoaded', function () {
       const matches = filter === 'all'
         || (filter === 'uncompleted' && card.dataset.scoreState !== 'completed')
         || (filter === 'completed' && card.dataset.scoreState === 'completed')
-        || (filter === 'unscheduled' && card.dataset.scoreState !== 'completed' && (card.dataset.scoreUnscheduled === 'true' || card.hasAttribute?.('data-unscheduled-prerequisites')));
+        || (filter === 'unscheduled' && card.dataset.scoreState !== 'completed' && card.dataset.scoreUnscheduled === 'true');
       card.classList.toggle('d-none', !matches);
       if (matches) visible++;
     });
