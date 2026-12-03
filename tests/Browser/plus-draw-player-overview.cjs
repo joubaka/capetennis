@@ -125,8 +125,14 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       assert.match(await trigger.innerText(), /Click here/);
       assert.equal(await trigger.locator('.plus-player-details-plus').innerText(), 'Plus+');
       assert.equal(await svgBadge.locator('.plus-player-details-plus').textContent(), 'Plus+');
-      assert.equal(await trigger.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(18, 50, 83)', 'Premium blue is confined to the details control');
-      assert.equal(await trigger.locator('.plus-player-details-plus').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(239, 196, 100)', 'Plus+ has a visible gold chip');
+      assert.equal(await trigger.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'Compact control has no heavy background');
+      const plusBox = await trigger.locator('.plus-player-details-plus').boundingBox();
+      const clickBox = await trigger.locator('.plus-player-details-label').boundingBox();
+      assert.ok(plusBox.y + plusBox.height <= clickBox.y, 'Small Plus+ label sits above Click here');
+      const svgPlusBox = await svgBadge.locator('.plus-player-details-plus').boundingBox();
+      const svgClickBox = await svgBadge.locator('.plus-player-details-label').boundingBox();
+      assert.ok(svgPlusBox.y < svgClickBox.y, 'SVG Plus+ also sits above Click here');
+      assert.equal(await trigger.locator('.plus-player-details-plus').evaluate(el => getComputedStyle(el).color), 'rgb(133, 96, 0)', 'Plus+ retains gold ink');
       await trigger.click();
       const dialog = page.locator('dialog.plus-player-dialog');
       await dialog.waitFor({state:'visible'});

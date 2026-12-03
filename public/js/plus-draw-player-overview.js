@@ -56,6 +56,17 @@
   const svgNames = new WeakMap();
   const markerSelector = '[data-rating-player], [data-rating-registration], [data-rating-fixture]';
 
+  function positionSvgCopy(control) {
+    const x = Number(control.getAttribute('x') || 0);
+    const y = Number(control.getAttribute('y') || 0);
+    const badgeWidth = [...control.children].filter(node => node.matches(markerSelector)).reduce((width, node) => width + node.getBBox().width, 0);
+    for (const [selector, offset] of [['.plus-player-details-plus', -5], ['.plus-player-details-label', 5]]) {
+      const line = control.querySelector(selector);
+      line.setAttribute('x', String(x + badgeWidth + 4));
+      line.setAttribute('y', String(y + offset));
+    }
+  }
+
   function enhance() {
     if (printMedia?.matches) return;
     document.querySelectorAll('[data-plus-overview-ready], [data-plus-static-rating]').forEach(control => {
@@ -115,16 +126,17 @@
           if (owned.length) control.append(...owned);
           else control.append(marker);
         }
+        const copy = svg ? document.createElementNS('http://www.w3.org/2000/svg', 'tspan') : document.createElement('span');
+        copy.classList.add('plus-player-details-copy');
         const plus = svg ? document.createElementNS('http://www.w3.org/2000/svg', 'tspan') : document.createElement('span');
         plus.classList.add('plus-player-details-plus');
         plus.textContent = 'Plus+';
-        if (svg) plus.setAttribute('dx', '4');
-        control.append(plus);
+        copy.append(plus);
         const label = svg ? document.createElementNS('http://www.w3.org/2000/svg', 'tspan') : document.createElement('span');
         label.classList.add('plus-player-details-label');
         label.textContent = 'Click here';
-        if (svg) label.setAttribute('dx', '4');
-        control.append(label);
+        copy.append(label);
+        control.append(copy);
         if (svg) (owner.closest('text') || owner.querySelector('text') || owner).after(control);
         else if (owner.classList.contains('fm-player-identity')) owner.append(control);
         else element.after(control);
@@ -144,6 +156,7 @@
         control.setAttribute('aria-haspopup', 'dialog');
       }
       if (owner.namespaceURI === 'http://www.w3.org/2000/svg') {
+        positionSvgCopy(control);
         const text = owner.closest('text') || owner.querySelector('text') || owner;
         const name = [...text.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
         if (name) {
@@ -171,6 +184,7 @@
         const box = text.getBBox();
         control.setAttribute('x', String(box.x + box.width + 4));
         control.setAttribute('y', text.getAttribute('y') || String(box.y + box.height));
+        positionSvgCopy(control);
       }
       sourceControls.set(element, control);
       triggerOwners.set(control, element);

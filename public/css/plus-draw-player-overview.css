@@ -32,18 +32,20 @@ svg .plus-player-details-trigger{display:inline;fill:#153d66;font:10px Arial,san
 .fm-player-link:not([href]):hover{text-decoration:none}
 
 /* Premium styling is confined to the overview control, never other CTR badges. */
-.plus-player-details-trigger{gap:4px;padding:2px 5px;border:1px solid #d9ae45;border-radius:7px;background:#123253;color:#ffe09a;white-space:nowrap}
-.plus-player-details-trigger .plus-player-details-label{color:#ffe09a;text-decoration-color:#d9ae45;text-underline-offset:2px}
-.plus-player-details-plus{padding:2px 4px;border-radius:4px;background:#efc464;color:#123253;font:800 9px/1.1 Arial,sans-serif;letter-spacing:.02em;white-space:nowrap}
+.plus-player-details-trigger{gap:3px;padding:0;border:0;background:transparent;color:#123253;white-space:nowrap}
+.plus-player-details-copy{display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1}
+.plus-player-details-trigger .plus-player-details-label{color:#123253;text-decoration-color:#c59b35;text-underline-offset:2px;font-size:9px;line-height:11px}
+.plus-player-details-plus{padding:0;background:transparent;color:#856000;font:800 8px/9px Arial,sans-serif;letter-spacing:.02em;white-space:nowrap}
 .plus-player-details-trigger [data-ctr-badge]{--ctr-draw-ink:#123253!important;background:#123253!important;color:#ffe09a!important}
 .plus-player-details-trigger [data-ctr-badge]>svg,.plus-player-details-trigger [data-ctr-badge]>span{color:#ffe09a!important}
 svg .plus-player-details-trigger{fill:#123253}
-svg .plus-player-details-trigger .plus-player-details-plus{fill:#856000;font-size:9px}
+svg .plus-player-details-copy{display:inline}
+svg .plus-player-details-trigger .plus-player-details-plus{fill:#856000;font-size:8px}
 svg .plus-player-details-trigger .plus-player-details-label{fill:#123253;color:#123253}
 svg .plus-player-details-trigger .player-rating-badge{fill:#123253!important}
 
 .plus-player-static-rating{display:inline-flex;align-items:center;margin-left:4px;vertical-align:middle;cursor:default}
-.plus-player-static-rating .plus-player-details-plus,.plus-player-static-rating .plus-player-details-label{display:none}
+.plus-player-static-rating .plus-player-details-copy{display:none}
 svg .plus-player-static-rating{display:inline;font:10px Arial,sans-serif}
 .fm-player-identity>.plus-player-static-rating{flex:0 0 auto;order:3}
 @media print{.plus-player-static-rating{display:none!important}}
