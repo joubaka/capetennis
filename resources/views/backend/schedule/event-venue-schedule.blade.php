@@ -240,7 +240,7 @@
   $teamPlanning = $draws->where('selected', true)->contains('is_team', true) || ($draws->isEmpty() && $event->isTeam());
   $selectedScheduleDraws = $draws->where('selected', true);
   $teamProgrammeDefault = $teamPlanning && !$planningDate && $selectedScheduleDraws->isNotEmpty()
-    && $selectedScheduleDraws->every(fn($draw) => $draw['is_team'] && $draw['programme_supported'] && $draw['programme_age'] !== null);
+    && $selectedScheduleDraws->every(fn($scheduleDraw) => $scheduleDraw['is_team'] && $scheduleDraw['programme_supported'] && $scheduleDraw['programme_age'] !== null);
 @endphp
 <style>
   .day-batch-mode #individual-schedule-selection, .day-batch-mode #programme-wizard,
@@ -481,10 +481,10 @@
     <div class="section-body">
       <h5>1. Select individual draws</h5>
       <div class="row g-2 mb-3">
-        @foreach($draws->where('is_team', false) as $draw)
+        @foreach($draws->where('is_team', false) as $scheduleDraw)
           <label class="col-12 col-md-6 d-flex gap-2 align-items-center">
-            <input class="form-check-input individual-draw-choice mt-0" type="checkbox" value="{{ $draw['id'] }}" @checked(request()->has('draw_ids') && $draw['selected'] && !$draw['locked']) @disabled($draw['locked'])>
-            <span>{{ $draw['name'] }}{{ $draw['locked'] ? ' (locked)' : '' }}</span>
+            <input class="form-check-input individual-draw-choice mt-0" type="checkbox" value="{{ $scheduleDraw['id'] }}" @checked(request()->has('draw_ids') && $scheduleDraw['selected'] && !$scheduleDraw['locked']) @disabled($scheduleDraw['locked'])>
+            <span>{{ $scheduleDraw['name'] }}{{ $scheduleDraw['locked'] ? ' (locked)' : '' }}</span>
           </label>
         @endforeach
       </div>
@@ -629,25 +629,25 @@
 
   <details class="workspace-section mb-3" id="court-allocation-step" open>
     @php
-      $firstSelectedDrawId = $draws->first(fn($draw) => $draw['selected'] && ! $draw['locked'])['id'] ?? null;
+      $firstSelectedDrawId = $draws->first(fn($scheduleDraw) => $scheduleDraw['selected'] && ! $scheduleDraw['locked'])['id'] ?? null;
     @endphp
     <summary>
       <span class="step-number">1</span>
-      <span class="section-title"><h5>Assign draws / categories to courts</h5><small class="text-muted"><span id="selected-draw-count">{{ $draws->filter(fn($draw) => $draw['selected'] && ! $draw['locked'])->count() }}</span> draws / categories included · open only the one you are editing</small></span>
+      <span class="section-title"><h5>Assign draws / categories to courts</h5><small class="text-muted"><span id="selected-draw-count">{{ $draws->filter(fn($scheduleDraw) => $scheduleDraw['selected'] && ! $scheduleDraw['locked'])->count() }}</span> draws / categories included · open only the one you are editing</small></span>
       <i class="ti ti-chevron-down summary-chevron" aria-hidden="true"></i>
     </summary>
     <div class="section-body">
       <div class="draw-list">
-          @forelse($draws as $draw)
-            <details class="draw-panel draw-accent-{{ $loop->index % 6 }} {{ $draw['locked'] ? 'text-muted' : '' }}" data-draw-panel="{{ $draw['id'] }}" {{ $firstSelectedDrawId === $draw['id'] ? 'open' : '' }}>
+          @forelse($draws as $scheduleDraw)
+            <details class="draw-panel draw-accent-{{ $loop->index % 6 }} {{ $scheduleDraw['locked'] ? 'text-muted' : '' }}" data-draw-panel="{{ $scheduleDraw['id'] }}" {{ $firstSelectedDrawId === $scheduleDraw['id'] ? 'open' : '' }}>
               <summary>
                 <span class="draw-heading">
-                  <span class="draw-name fw-semibold">{{ $draw['name'] }}</span>
-                  <span class="draw-preview" data-draw-summary="{{ $draw['id'] }}" aria-label="Assigned venues and courts">
-                    @php $roundAssignments = collect($scheduleDraft['round_venue_setups'] ?? [])->where('draw_id', $draw['id'])->sortBy('round'); @endphp
-                    @forelse($venues->whereIn('id', $draw['venues']) as $assignedVenue)
+                  <span class="draw-name fw-semibold">{{ $scheduleDraw['name'] }}</span>
+                  <span class="draw-preview" data-draw-summary="{{ $scheduleDraw['id'] }}" aria-label="Assigned venues and courts">
+                    @php $roundAssignments = collect($scheduleDraft['round_venue_setups'] ?? [])->where('draw_id', $scheduleDraw['id'])->sortBy('round'); @endphp
+                    @forelse($venues->whereIn('id', $scheduleDraw['venues']) as $assignedVenue)
                       @php
-                        $previewLabels = $draw['court_allocations'][$assignedVenue['id']] ?? [];
+                        $previewLabels = $scheduleDraw['court_allocations'][$assignedVenue['id']] ?? [];
                         $previewCourtCount = empty($previewLabels) ? $assignedVenue['courts'] : count($previewLabels);
                       @endphp
                       <span class="badge bg-label-primary">{{ $assignedVenue['name'] }} · {{ $previewCourtCount }} {{ Str::plural('court', $previewCourtCount) }}</span>
@@ -664,40 +664,40 @@
                     @endforeach
                   </span>
                 </span>
-                @if($draw['locked'])
-                  <span class="badge bg-label-secondary">{{ $draw['published'] ? 'Published' : 'Locked' }}</span>
+                @if($scheduleDraw['locked'])
+                  <span class="badge bg-label-secondary">{{ $scheduleDraw['published'] ? 'Published' : 'Locked' }}</span>
                 @endif
                 <i class="ti ti-chevron-down summary-chevron" aria-hidden="true"></i>
               </summary>
               <div class="draw-panel-body">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                   <label class="form-check d-flex align-items-center gap-2 mb-0">
-                    <input class="form-check-input draw-choice mt-0" type="checkbox" value="{{ $draw['id'] }}" {{ $draw['locked'] ? 'disabled' : ($draw['selected'] ? 'checked' : '') }}>
+                    <input class="form-check-input draw-choice mt-0" type="checkbox" value="{{ $scheduleDraw['id'] }}" {{ $scheduleDraw['locked'] ? 'disabled' : ($scheduleDraw['selected'] ? 'checked' : '') }}>
                     <span class="fw-semibold">Include in this schedule</span>
                   </label>
                   <div class="d-flex flex-wrap align-items-end gap-2">
-                    <a class="btn btn-sm btn-outline-primary" style="min-height:44px" href="{{ route('backend.event-venue-schedule.calendar', ['event' => $event->id, 'group' => 'draw', 'draw_id' => $draw['id'], 'date' => 'all']) }}" aria-label="View scheduled matches for {{ $draw['name'] }}">View scheduled matches</a>
-                    @if($unapplyRouteAvailable && $draw['applied_match_count'] > 0 && ! $draw['locked'])
-                      <button type="button" class="btn btn-sm btn-outline-danger" data-unapply-draw="{{ $draw['id'] }}" data-draw-name="{{ $draw['name'] }}">
-                        <i class="ti ti-calendar-off me-1" aria-hidden="true"></i>Unapply {{ $draw['applied_match_count'] }} scheduled {{ Str::plural('match', $draw['applied_match_count']) }}
+                    <a class="btn btn-sm btn-outline-primary" style="min-height:44px" href="{{ route('backend.event-venue-schedule.calendar', ['event' => $event->id, 'group' => 'draw', 'draw_id' => $scheduleDraw['id'], 'date' => 'all']) }}" aria-label="View scheduled matches for {{ $scheduleDraw['name'] }}">View scheduled matches</a>
+                    @if($unapplyRouteAvailable && $scheduleDraw['applied_match_count'] > 0 && ! $scheduleDraw['locked'])
+                      <button type="button" class="btn btn-sm btn-outline-danger" data-unapply-draw="{{ $scheduleDraw['id'] }}" data-draw-name="{{ $scheduleDraw['name'] }}">
+                        <i class="ti ti-calendar-off me-1" aria-hidden="true"></i>Unapply {{ $scheduleDraw['applied_match_count'] }} scheduled {{ Str::plural('match', $scheduleDraw['applied_match_count']) }}
                       </button>
                     @endif
                     @can('event.score', $event)
-                      <a class="btn btn-sm btn-outline-success" href="{{ route('frontend.scoring.workspace', ['event' => $event, 'draw' => $draw['id'], 'all_venues' => 1]) }}" title="Open this draw / category for scoring even when its matches are not scheduled">
+                      <a class="btn btn-sm btn-outline-success" href="{{ route('frontend.scoring.workspace', ['event' => $event, 'draw' => $scheduleDraw['id'], 'all_venues' => 1]) }}" title="Open this draw / category for scoring even when its matches are not scheduled">
                         <i class="ti ti-scoreboard me-1" aria-hidden="true"></i>Score this draw / category
                       </a>
                     @endcan
-                    <label class="small text-muted">Start later (optional)<input class="form-control form-control-sm draw-start mt-1" data-draw="{{ $draw['id'] }}" type="datetime-local" value="{{ $scheduleDraft['draw_starts']->get($draw['id'], '') }}" {{ $draw['locked'] ? 'disabled' : '' }}></label>
-                    @if(count($draw['rounds']))
+                    <label class="small text-muted">Start later (optional)<input class="form-control form-control-sm draw-start mt-1" data-draw="{{ $scheduleDraw['id'] }}" type="datetime-local" value="{{ $scheduleDraft['draw_starts']->get($scheduleDraw['id'], '') }}" {{ $scheduleDraw['locked'] ? 'disabled' : '' }}></label>
+                    @if(count($scheduleDraw['rounds']))
                       @php
-                        $chosenRounds = $scheduleDraft['draw_rounds']->get($draw['id'], []);
+                        $chosenRounds = $scheduleDraft['draw_rounds']->get($scheduleDraw['id'], []);
                       @endphp
                       <details class="small mt-2">
                         <summary class="fw-semibold">Rounds to schedule this day</summary>
                         <div class="d-flex flex-wrap gap-2 mt-2">
-                          <label><input type="checkbox" class="form-check-input draw-round-choice" data-draw="{{ $draw['id'] }}" value="all" @checked(!$chosenRounds) @disabled($draw['locked'])> All rounds</label>
-                          @foreach($draw['rounds'] as $round)
-                            <label><input type="checkbox" class="form-check-input draw-round-choice" data-draw="{{ $draw['id'] }}" value="{{ $round }}" @checked(in_array($round, $chosenRounds, true)) @disabled($draw['locked'])> Round {{ $round }}</label>
+                          <label><input type="checkbox" class="form-check-input draw-round-choice" data-draw="{{ $scheduleDraw['id'] }}" value="all" @checked(!$chosenRounds) @disabled($scheduleDraw['locked'])> All rounds</label>
+                          @foreach($scheduleDraw['rounds'] as $round)
+                            <label><input type="checkbox" class="form-check-input draw-round-choice" data-draw="{{ $scheduleDraw['id'] }}" value="{{ $round }}" @checked(in_array($round, $chosenRounds, true)) @disabled($scheduleDraw['locked'])> Round {{ $round }}</label>
                           @endforeach
                         </div>
                         <div class="text-muted mt-1">Choose specific rounds for this day's window. Other rounds keep saved bookings. Earlier qualifying matches must already be scheduled.</div>
@@ -707,14 +707,14 @@
                 </div>
                 <div class="small text-uppercase fw-semibold text-muted mb-1">Permitted venues</div>
                 @php
-                  [$selectedVenues, $availableVenues] = $venues->partition(fn($venue) => in_array($venue['id'], $draw['venues']));
+                  [$selectedVenues, $availableVenues] = $venues->partition(fn($venue) => in_array($venue['id'], $scheduleDraw['venues']));
                   $orderedVenues = $selectedVenues->concat($availableVenues);
                 @endphp
                 <div class="venue-list">
                   @foreach($orderedVenues as $venue)
                     @php
-                      $venueAssigned = in_array($venue['id'], $draw['venues']);
-                      $allocatedLabels = $draw['court_allocations'][$venue['id']] ?? [];
+                      $venueAssigned = in_array($venue['id'], $scheduleDraw['venues']);
+                      $allocatedLabels = $scheduleDraw['court_allocations'][$venue['id']] ?? [];
                       [$selectedCourts, $availableCourts] = collect($venue['court_list'])->partition(
                         fn($court) => $venueAssigned && (empty($allocatedLabels) || in_array($court['label'], $allocatedLabels))
                       );
@@ -722,17 +722,17 @@
                     @endphp
                     <div class="venue-assignment">
                       <div class="d-flex flex-wrap align-items-center gap-2">
-                        <label class="d-flex align-items-center gap-2 mb-0 flex-grow-1"><input class="form-check-input assignment-choice mt-0" data-draw="{{ $draw['id'] }}" data-venue-name="{{ $venue['name'] }}" type="checkbox" value="{{ $venue['id'] }}" {{ $venueAssigned ? 'checked' : '' }} {{ $draw['locked'] ? 'disabled' : '' }}><span class="fw-semibold">{{ $venue['name'] }}</span></label>
-                        <span class="small text-muted" data-court-summary="{{ $draw['id'] }}-{{ $venue['id'] }}">{{ $venueAssigned ? (empty($allocatedLabels) ? 'All '.$venue['courts'] : count($allocatedLabels).' of '.$venue['courts']) : 'Not used' }}</span>
-                        <button class="btn btn-sm btn-text-secondary court-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#courts-{{ $draw['id'] }}-{{ $venue['id'] }}" aria-expanded="false" aria-controls="courts-{{ $draw['id'] }}-{{ $venue['id'] }}">Choose courts</button>
+                        <label class="d-flex align-items-center gap-2 mb-0 flex-grow-1"><input class="form-check-input assignment-choice mt-0" data-draw="{{ $scheduleDraw['id'] }}" data-venue-name="{{ $venue['name'] }}" type="checkbox" value="{{ $venue['id'] }}" {{ $venueAssigned ? 'checked' : '' }} {{ $scheduleDraw['locked'] ? 'disabled' : '' }}><span class="fw-semibold">{{ $venue['name'] }}</span></label>
+                        <span class="small text-muted" data-court-summary="{{ $scheduleDraw['id'] }}-{{ $venue['id'] }}">{{ $venueAssigned ? (empty($allocatedLabels) ? 'All '.$venue['courts'] : count($allocatedLabels).' of '.$venue['courts']) : 'Not used' }}</span>
+                        <button class="btn btn-sm btn-text-secondary court-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#courts-{{ $scheduleDraw['id'] }}-{{ $venue['id'] }}" aria-expanded="false" aria-controls="courts-{{ $scheduleDraw['id'] }}-{{ $venue['id'] }}">Choose courts</button>
                         @if($venueAssigned)
-                        <button class="btn btn-sm btn-outline-danger remove-draw-venue" type="button" data-draw="{{ $draw['id'] }}" data-venue="{{ $venue['id'] }}" data-url="{{ route('backend.event-venue-schedule.draw-venues.remove', [$event, $draw['id'], $venue['id']]) }}" aria-label="Remove {{ $venue['name'] }} from {{ $draw['name'] }}" {{ $draw['locked'] ? 'disabled' : '' }}>Remove</button>
+                        <button class="btn btn-sm btn-outline-danger remove-draw-venue" type="button" data-draw="{{ $scheduleDraw['id'] }}" data-venue="{{ $venue['id'] }}" data-url="{{ route('backend.event-venue-schedule.draw-venues.remove', [$event, $scheduleDraw['id'], $venue['id']]) }}" aria-label="Remove {{ $venue['name'] }} from {{ $scheduleDraw['name'] }}" {{ $scheduleDraw['locked'] ? 'disabled' : '' }}>Remove</button>
                         @endif
                       </div>
-                      <div class="collapse" id="courts-{{ $draw['id'] }}-{{ $venue['id'] }}"><div class="court-choices">
+                      <div class="collapse" id="courts-{{ $scheduleDraw['id'] }}-{{ $venue['id'] }}"><div class="court-choices">
                         @foreach($orderedCourts as $court)
                           @php $courtChecked = $venueAssigned && (empty($allocatedLabels) || in_array($court['label'], $allocatedLabels)); @endphp
-                          <label class="court-choice"><input class="form-check-input court-allocation mt-0" data-draw="{{ $draw['id'] }}" data-venue="{{ $venue['id'] }}" type="checkbox" value="{{ $court['label'] }}" {{ $courtChecked ? 'checked' : '' }} {{ $draw['locked'] ? 'disabled' : '' }}>Court {{ $court['label'] }}@if($court['ball_type']) · {{ ucfirst($court['ball_type']) }}@endif</label>
+                          <label class="court-choice"><input class="form-check-input court-allocation mt-0" data-draw="{{ $scheduleDraw['id'] }}" data-venue="{{ $venue['id'] }}" type="checkbox" value="{{ $court['label'] }}" {{ $courtChecked ? 'checked' : '' }} {{ $scheduleDraw['locked'] ? 'disabled' : '' }}>Court {{ $court['label'] }}@if($court['ball_type']) · {{ ucfirst($court['ball_type']) }}@endif</label>
                         @endforeach
                       </div></div>
                     </div>
@@ -1036,7 +1036,7 @@
   const drawsUrl = @json(route('backend.event-venue-schedule.calendar', ['event' => $event] + ($planningDate ? ['date'=>$planningDate] : []) + ($guideSelection->count() === 1 ? ['draw_id' => $guideSelection->first()->id] : []) + (!empty($planningScope['origin_draw_id']) ? ['origin_draw_id'=>$planningScope['origin_draw_id']] : [])));
   const eventName = @json($event->name);
   const manualMode = @json(request()->boolean('manual'));
-  const drawIds = @json($draws->reject(fn($draw) => $draw['locked'])->pluck('id')->values());
+  const drawIds = @json($draws->reject(fn($scheduleDraw) => $scheduleDraw['locked'])->pluck('id')->values());
   let payload = null;
   let programmePayload = null;
   let dayBatchPayload = null;
@@ -1285,7 +1285,7 @@
       .sort((left, right) => Number(right.checkbox.checked) - Number(left.checkbox.checked) || left.index - right.index)
       .forEach(({item}) => { if (item) container.appendChild(item); });
   };
-  const rankDraws = @json($draws->filter(fn($draw) => $draw['is_team'] && ! $draw['locked'])->values());
+  const rankDraws = @json($draws->filter(fn($scheduleDraw) => $scheduleDraw['is_team'] && ! $scheduleDraw['locked'])->values());
   const rankVenues = @json($venues->map(fn($venue) => ['id' => $venue['id'], 'name' => $venue['name']])->values());
   let allRankRules = @json($scheduleDraft['rank_venue_preferences']);
   let rankScopeIds = [];
@@ -3534,7 +3534,7 @@
     eventId:@json($event->id),
     notify,
     draws:@json($draws->values()), venues:@json($venues->values()), dates:@json($programmeDates),
-    initialDay:@json($planningDate ?? $programmeEntryDate), initialDrawIds:@json($savedDayReplan['draw_ids'] ?? (request()->has('draw_ids') ? $draws->filter(fn($draw) => $draw['selected'] && !$draw['locked'])->pluck('id')->values() : [])),
+    initialDay:@json($planningDate ?? $programmeEntryDate), initialDrawIds:@json($savedDayReplan['draw_ids'] ?? (request()->has('draw_ids') ? $draws->filter(fn($scheduleDraw) => $scheduleDraw['selected'] && !$scheduleDraw['locked'])->pluck('id')->values() : [])),
     replanSaved:@json((bool) ($savedDayReplan ?? false)),
     savedByDay:@json($scheduleDraft['day_batch_settings'] ?? []),
     getConfig:() => ({}),

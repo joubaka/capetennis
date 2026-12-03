@@ -25,6 +25,37 @@ class EventVenueScheduleTest extends TestCase
         Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
     }
 
+    public function test_schedule_page_renders_array_backed_draws_without_changing_saved_bookings(): void
+    {
+        $event = Event::factory()->create();
+        $venue = $this->venue($event, 'Saved courts');
+        $draw = Draw::factory()->create(['event_id' => $event->id, 'drawName' => 'Original draw']);
+        $draw->venues()->attach($venue->id, ['num_courts' => 1]);
+        $fixture = Fixture::factory()->create(['draw_id' => $draw->id, 'round' => 1, 'match_nr' => 1, 'bracket_id' => 1]);
+        $booking = OrderOfPlay::create(['draw_id' => $draw->id, 'fixture_id' => $fixture->id,
+            'venue_id' => $venue->id, 'court' => '1', 'time' => '2026-09-10 08:00:00']);
+        $savedBooking = $booking->fresh()->getAttributes();
+        $draw->update(['drawName' => 'Edited scheduled draw']);
+
+        foreach (['admin', 'super-user'] as $role) {
+            Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
+            $actor = User::factory()->create()->assignRole($role);
+            DB::table('event_admins')->insert(['event_id' => $event->id, 'user_id' => $actor->id]);
+            $response = $this->actingAs($actor)->get(route('backend.event-venue-schedule.index', [
+                'event' => $event->id, 'draw_ids' => [$draw->id],
+            ]))->assertOk()->assertSee('Edited scheduled draw')->assertSee('Plan the schedule');
+            if ($role === 'super-user') {
+                $response->assertSee('CTPlayerRatingConfig', false);
+            } else {
+                $response->assertDontSee('CTPlayerRatingConfig', false);
+            }
+        }
+
+        $this->assertSame($savedBooking, $booking->fresh()->getAttributes());
+        $this->assertSame(1, OrderOfPlay::where('draw_id', $draw->id)->count());
+        $this->assertSame(1, Fixture::where('draw_id', $draw->id)->count());
+    }
+
     public function test_gender_waves_finish_all_boys_before_girls_and_repeat_each_round(): void
     {
         $event = Event::factory()->create();

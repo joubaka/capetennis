@@ -77,6 +77,19 @@ class PlusDrawRatingBadgeTest extends TestCase
         file_put_contents(storage_path('framework/testing/plus-draw-ratings/'.$name), $content);
     }
 
+    public function test_rating_assets_reject_array_context_even_for_entitled_and_super_users(): void
+    {
+        $data = $this->setupDraw();
+        Role::findOrCreate('super-user', 'web');
+        $super = User::factory()->create()->assignRole('super-user');
+        foreach ([$data['mom'], $super] as $actor) {
+            $this->actingAs($actor);
+            $html = view('draw.partials.player-rating-assets', ['draw' => ['id' => $data['draw']->id]])->render();
+            $this->assertStringNotContainsString('CTPlayerRatingConfig', $html);
+            $this->assertStringNotContainsString('player-rating-badges.js', $html);
+        }
+    }
+
     public function test_both_parents_receive_only_own_active_plus_player_and_actual_opponent_in_html_svg_and_mixed_lazy_batches(): void
     {
         $data = $this->setupDraw();

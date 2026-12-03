@@ -1,4 +1,5 @@
-@if(\App\Services\Performance\PlayerRatingBadgeService::visible($draw ?? null))
+{{-- Layout callers may contain a draw summary array; invalid contexts must not grant rating access. --}}
+@if((!isset($draw) || $draw instanceof \App\Models\Draw || $draw instanceof \App\Models\CategoryEvent || $draw instanceof \App\Models\Category) && \App\Services\Performance\PlayerRatingBadgeService::visible($draw ?? null))
 @once('ct-player-rating-assets')
 <style>@media print { .player-rating-badge { display:none !important; } }</style>
 @php

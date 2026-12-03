@@ -35,6 +35,14 @@ but omits unauthorized rating keys and sends no global refresh-state metadata.
 Registration and fixture markers cannot select identities from another draw.
 Authorization memoization lives in the current request only.
 
+Shared layout assets must validate their draw context before calling the typed
+badge service. Scheduling pages contain array-backed draw summaries; a Blade
+loop variable left in layout scope is not a Draw model or authorization evidence.
+Use distinct summary variable names and withhold draw-specific assets when the
+context is invalid, without coercing array IDs or weakening the service's model
+types. See the scheduling-page regression in `EventVenueScheduleTest` and the
+asset-context cases in `PlusDrawRatingBadgeTest`.
+
 The existing player-overview context endpoint uses that same allowlist, including
 its owned-player choices and registration/slot maps. Direct card requests require
 the selected linked Plus player to be an actual anchor in this draw and the target
