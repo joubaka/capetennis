@@ -50,10 +50,10 @@ class MyTennisDashboardIntegrationTest extends TestCase
         $sibling = Player::factory()->create(['userId' => $user->id, 'email' => 'second-player@example.test']);
         $this->actingAs($user);
         $standard = $this->get(route('my.tennis', ['player' => $player->id]))->assertOk()
-            ->assertSee('Date of birth')->assertSee('Edit profile')->assertSee('Preview Plus')
+            ->assertSee('Next match')->assertSee('Edit profile')->assertSee('Preview Plus')
             ->assertDontSee('data-plus-locked-navigation', false)->assertDontSee('data-rating-mini-trend', false)
             ->assertDontSee(route('my.tennis.record', $player), false);
-        foreach (['rating', 'record', 'opponents', 'pathway'] as $feature) {
+        foreach (['rating', 'pathway'] as $feature) {
             $standard->assertSee(route('my.tennis.feature-preview', ['player' => $player, 'feature' => $feature]), false);
         }
         $this->assertTabTargets($standard->getContent());
@@ -80,7 +80,7 @@ class MyTennisDashboardIntegrationTest extends TestCase
             ->assertOk()->assertSee('data-profile-rating-update', false)
             ->assertSee(route('my.tennis.event-history', $player), false)
             ->assertDontSee('aria-label="Player Plus views"', false));
-        $this->get(route('my.tennis', ['player' => $sibling->id]))->assertOk()
+        $this->get(route('my.tennis', ['player' => $sibling->id, 'tab' => 'profile']))->assertOk()
             ->assertSee('second-player@example.test')->assertSee('Preview Plus')
             ->assertDontSee(route('my.tennis.record', $sibling), false);
         $this->export('manage', $this->get(route('my.tennis', ['tab' => 'manage']))->assertOk()
@@ -116,7 +116,7 @@ class MyTennisDashboardIntegrationTest extends TestCase
         $this->get(route('my.tennis', ['player' => $player, 'tab' => 'profile']))->assertOk()->assertSee('Edit profile');
         $progress = route('my.tennis.pathway', $player);
         $this->get(route('my.tennis'))->assertOk()
-            ->assertViewHas('workspaceTab', 'profile')
+            ->assertViewHas('workspaceTab', 'overview')
             ->assertViewHas('selectedPlayer', fn (Player $selected) => $selected->is($player))
             ->assertHeader('Cache-Control', 'no-store, private');
         $response = $this->get($progress)->assertOk()
@@ -125,13 +125,13 @@ class MyTennisDashboardIntegrationTest extends TestCase
         $dom = new \DOMDocument;
         @$dom->loadHTML($response->getContent());
         $xpath = new \DOMXPath($dom);
-        $this->assertSame('Tournament options', trim($xpath->evaluate('string(//*[@id="my-tennis-tabs"]/*[@aria-current="page"])')));
+        $this->assertSame('Tournaments', trim($xpath->evaluate('string(//*[@id="my-tennis-tabs"]/*[@aria-current="page"])')));
         $this->assertSame(1, $xpath->query('//*[@data-player-pathway]//ol[@data-pathway-snapshot and not(ancestor::details)]')->length);
         $this->export('progress-entry', $response);
 
-        $this->get(route('my.tennis', ['tab' => 'activity']))->assertOk()->assertViewHas('workspaceTab', 'activity');
-        $this->get(route('my.tennis', ['player' => $standard]))->assertOk()->assertViewHas('workspaceTab', 'profile');
-        $this->get(route('my.tennis'))->assertOk()->assertViewHas('workspaceTab', 'profile');
+        $this->get(route('my.tennis', ['tab' => 'activity']))->assertOk()->assertViewHas('workspaceTab', 'matches');
+        $this->get(route('my.tennis', ['player' => $standard]))->assertOk()->assertViewHas('workspaceTab', 'overview');
+        $this->get(route('my.tennis'))->assertOk()->assertViewHas('workspaceTab', 'overview');
     }
 
     public function test_ajax_tabs_return_only_the_workspace_and_keep_existing_access_checks(): void
@@ -147,7 +147,7 @@ class MyTennisDashboardIntegrationTest extends TestCase
             'reason' => null, 'series' => [], 'as_of' => '2026-11-03', 'ball_stage' => 'standard',
             'points' => [['index' => 11, 'date' => '2026-11-03', 'score' => 91.1]],
         ]);
-        $this->app->make(PlayerRatingHistoryService::class)->shouldReceive('recordSource')->times(4)->andReturn([
+        $this->app->make(PlayerRatingHistoryService::class)->shouldReceive('recordSource')->times(2)->andReturn([
             'reason' => null, 'as_of' => '2026-11-03', 'built_at' => '2026-11-03', 'evidence' => [
                 ['source_id' => 'match:1', 'kind' => 'match', 'months' => 1, 'event_id' => 1,
                     'event' => 'Example Open', 'date' => '2026-10-01', 'date_basis' => 'event start proxy',
@@ -196,7 +196,8 @@ class MyTennisDashboardIntegrationTest extends TestCase
         ])->assertOk()->assertSessionHas('my_tennis.selected_player', $other->id);
         $profile = $this->get(route('my.tennis'))->assertOk();
         $this->assertSame($other->id, $profile->viewData('selectedPlayer')->id);
-        $this->assertArrayNotHasKey('upcomingMatchPage', $profile->original->getData());
+        $this->assertArrayHasKey('upcomingMatchPage', $profile->original->getData());
+        $this->get(route('my.tennis', ['tab' => 'profile']))->assertOk()->assertViewHas('workspaceTab', 'profile');
         $activity = $this->get(route('my.tennis', ['tab' => 'activity']))->assertOk();
         $this->assertSame($other->id, $activity->viewData('selectedPlayer')->id);
         $this->assertStringContainsString('tab=activity', $activity->viewData('upcomingMatchPage')->url(2));

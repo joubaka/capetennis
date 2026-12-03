@@ -2,7 +2,8 @@
   $activeTab = match ($workspaceTab ?? 'overview') {
       'profile', 'manage', 'overview' => 'overview',
       'activity', 'matches', 'record', 'opponents' => 'matches',
-      'pathway', 'events' => 'pathway',
+      'pathway', 'tournaments' => 'pathway',
+      'events' => 'rating',
       default => $workspaceTab ?? 'overview',
   };
   $tabs = [

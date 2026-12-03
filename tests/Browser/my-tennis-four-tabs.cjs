@@ -26,9 +26,10 @@ function view(url) {
   try {
     for (const width of [320, 390, 768, 1440]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
+      await page.addInitScript(() => { navigator.sendBeacon = () => true; }); // Keep audit telemetry local.
       let audience = 'member';
       const errors = [];
-      page.on('pageerror', error => errors.push(error.message));
+      page.on('pageerror', error => errors.push(error.stack || error.message));
       await page.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url());
         assert.equal(request.method(), 'GET', 'Navigation must not mutate data');
@@ -87,7 +88,7 @@ function view(url) {
         assert.equal(await nav.getByRole('link', { name: /^Matches/ }).getAttribute('data-plus-preview-tab'), null, 'Schedules stay available without Plus');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       }
-      assert.deepEqual(errors, [], 'No browser JavaScript errors');
+      assert.deepEqual(errors, [], `Browser JavaScript errors at ${width}px: ${JSON.stringify(errors)}`);
       console.log(`PASS four tabs, all views, history and non-Plus schedules at ${width}px`);
       await page.close();
     }

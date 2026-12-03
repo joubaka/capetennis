@@ -13,6 +13,7 @@ final class ScheduleAvailability
     private array $slots = [];
     private array $courtSlots = [];
     private array $participantSlots = [];
+    private array $historyVenues = [];
     private array $related = [];
     private ?Event $venueHistoryEvent = null;
     private ?Carbon $venueHistoryStart = null;
@@ -286,6 +287,8 @@ final class ScheduleAvailability
         $changes = [];
         foreach ($this->identities($ids) as $id) {
             if (! is_string($id) || (! str_starts_with($id, 'profile:') && ! str_starts_with($id, 'no-profile:'))) continue;
+            $venues = $this->historyVenues[$id] ?? [];
+            if (! $venues || (count($venues) === 1 && isset($venues[$venue]))) continue;
             $prior = array_filter($this->slots, fn ($slot) => $slot['venue_history_eligible'] && $slot['start']->lte($at) && in_array($id, $slot['registrations'], true) && $slot['venue']);
             usort($prior, fn ($a, $b) => $b['start'] <=> $a['start']);
             if ($prior && $prior[0]['venue'] !== $venue) $changes[] = [
@@ -310,6 +313,7 @@ final class ScheduleAvailability
         $identities = $this->identities($registrations);
         $this->courtSlots[$venue][self::courtKey($court)][$index] = true;
         foreach ($identities as $identity) $this->participantSlots[$identity][$participantGroup ?? ''][$index] = true;
+        if ($venueHistoryEligible && $venue) foreach ($identities as $identity) $this->historyVenues[$identity][$venue] = true;
         $this->slots[] = ['venue' => $venue, 'court' => self::courtKey($court),
             'start' => $start->copy(), 'court_end' => $start->copy()->addMinutes($courtMinutes),
             'participant_end' => $start->copy()->addMinutes($participantMinutes), 'registrations' => $identities,

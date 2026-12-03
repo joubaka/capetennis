@@ -31,6 +31,7 @@ class MyTennisFourTabsTest extends TestCase
 
     private function assertFourTabs($response): void
     {
+        $response->assertSee('data-template="vertical-menu-', false);
         $dom = new \DOMDocument;
         @$dom->loadHTML($response->getContent());
         $xpath = new \DOMXPath($dom);
@@ -52,7 +53,7 @@ class MyTennisFourTabsTest extends TestCase
             \App\Models\CategoryEventRegistration::factory()->create(['registration_id' => $registrations[$side]->id, 'category_event_id' => $category->id, 'payment_status_id' => 1, 'status' => 'confirmed', 'withdrawn_at' => null]);
         }
         $fixture = \App\Models\Fixture::factory()->create(['draw_id' => $draw->id, 'registration1_id' => $registrations[0]->id, 'registration2_id' => $registrations[1]->id, 'scheduled' => 1]);
-        $venue = \App\Models\Venue::factory()->create(['name' => 'Example Tennis Centre with a Longer Venue Name']);
+        $venue = \App\Models\Venue::forceCreate(['name' => 'Example Tennis Centre with a Longer Venue Name']);
         \App\Models\OrderOfPlay::create(['draw_id' => $draw->id, 'fixture_id' => $fixture->id, 'venue_id' => $venue->id, 'time' => now()->addDay(), 'court' => '1']);
         app(\App\Services\Scheduling\SchedulePublicationService::class)->publish($event, ['draw_id' => $draw->id]);
     }
@@ -86,6 +87,9 @@ class MyTennisFourTabsTest extends TestCase
             ->assertOk()->assertDontSee('<!DOCTYPE', false)->assertSee('data-my-tennis-workspace', false);
         $this->get(route('my.tennis', ['player' => $player, 'tab' => 'activity']))->assertOk()->assertViewHas('workspaceTab', 'matches')->assertSee('Entries');
         $this->get(route('my.tennis', ['player' => $player, 'entries_page' => 1]))->assertOk()->assertViewHas('workspaceTab', 'matches');
+        $this->get(route('my.tennis', ['player' => $player, 'tab' => 'overview', 'entries_page' => 2, 'matches_page' => 2]))
+            ->assertOk()->assertViewHas('nextMatch', fn ($match) => $match !== null)
+            ->assertViewHas('entries', fn ($entries) => $entries->currentPage() === 1);
         $this->get(route('my.tennis', ['player' => $player, 'tab' => 'tournaments']))->assertOk()->assertViewIs('frontend.my-tennis.pathway-page');
         $this->assertDatabaseCount('player_plus_orders', 0);
     }

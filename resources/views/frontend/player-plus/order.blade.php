@@ -5,7 +5,9 @@
   $subscription = $subscription ?? null;
   $checkoutOpen = $order->status === 'pending' && $order->expires_at->isFuture();
   $salesPaused = $checkoutOpen && !$order->payfast_handed_off_at && !($retrySalesOpen ?? \App\Services\Performance\PlayerPlusService::salesEnabled());
-  $stateTone = $order->reconciliation_reason || $order->status === 'reconciliation_required' ? 'review' : ($order->activated_at ? 'verified' : ($checkoutOpen ? 'pending' : 'closed'));
+  $verifiedPayment = $order->hasVerifiedSettlement() && $order->term_starts_at && $order->term_ends_at && $order->term_ends_at->greaterThan($order->term_starts_at);
+  $paymentNeedsReview = !$verifiedPayment && ($order->status === 'completed' || $order->pay_status || $order->payfast_paid || $order->wallet_debited || $order->activated_at);
+  $stateTone = $paymentNeedsReview || $order->reconciliation_reason || $order->status === 'reconciliation_required' ? 'review' : ($verifiedPayment ? 'verified' : ($checkoutOpen ? 'pending' : 'closed'));
   $stateLabel = $stateTone === 'review' ? 'Payment needs review' : ($stateTone === 'verified' ? 'Payment verified' : ($checkoutOpen ? ($order->payfast_handed_off_at && !$form ? 'Awaiting confirmation' : ($salesPaused ? 'Purchases paused' : 'Payment pending')) : 'Checkout closed'));
 @endphp
 <div class="container-xxl container-p-y pp-checkout pp-journey ct-player-workspace" data-plus-checkout data-order-state="{{ $stateTone }}">
@@ -51,11 +53,13 @@
         </section>
         <script src="{{ asset('assets/js/player-plus-checkout.js') }}" defer></script>
       @endif
-      @if($order->activated_at)
+      @if($verifiedPayment)
         <p class="alert alert-{{ $order->term_ends_at->isFuture() ? 'success' : 'secondary' }}">Payment verified. Purchased membership term: {{ $order->term_starts_at->timezone('Africa/Johannesburg')->format('j M Y H:i') }} to {{ $order->term_ends_at->timezone('Africa/Johannesburg')->format('j M Y H:i') }} SAST. @if($order->isRecurring())Subscription payments and purchased terms are recorded separately in My Plus orders.@else {{ $order->term_ends_at->isFuture() ? 'No automatic renewal.' : 'This purchased term has expired. No automatic renewal payment was taken.' }}@endif</p>
         @if($order->reconciliation_reason)<p class="alert alert-warning">An additional payment needs Cape Tennis reconciliation. The original membership term is unchanged. Keep order P{{ $order->id }} as your reference.</p>@endif
       @elseif($order->status === 'reconciliation_required' || $order->reconciliation_reason)
         <p class="alert alert-warning">Your payment was received and needs Cape Tennis reconciliation. Membership was not activated. Keep order P{{ $order->id }} as your reference.</p>
+      @elseif($paymentNeedsReview)
+        <p class="alert alert-warning">Payment details need Cape Tennis review. A verified membership term cannot be confirmed from this order. Keep order P{{ $order->id }} as your reference.</p>
       @elseif($order->status === 'pending' && $order->expires_at->isFuture())
         @if($form)
           <p>Continue to PayFast to {{ $order->isRecurring() ? 'authorise a subscription at' : 'make a once-off' }} R{{ \App\Services\Performance\PlayerPlusService::amount($order->price_cents) }}{{ $order->isRecurring() ? ($order->isMonthly() ? ' per month until cancelled' : ' per year until cancelled') : '' }}. Membership starts only after verified payment confirmation.</p>

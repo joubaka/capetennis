@@ -60,4 +60,15 @@ class ScheduleAvailabilityTest extends TestCase
         $this->assertSame(0.0,$calendar->occupiedMinutes(1,'2',$from,$until));
     }
 
+    public function test_history_venue_shortcut_equals_original_scan_for_aliases_time_order_and_clones(): void
+    {
+        $calendar=new ScheduleAvailability;(new \ReflectionProperty($calendar,'related'))->setValue($calendar,[1=>[1,'profile:5'],101=>[101,'profile:5']]);$base=Carbon::parse('2026-12-04 08:00');
+        $check=function(ScheduleAvailability $subject)use($base):void{
+            $slots=(new \ReflectionProperty($subject,'slots'))->getValue($subject);
+            foreach(range(0,11) as $query)foreach([1,2,3] as $venue){$at=$base->copy()->addMinutes($query*40);$expected=[];foreach(['profile:5','no-profile:8'] as $id){$prior=array_filter($slots,fn($slot)=>$slot['venue_history_eligible']&&$slot['start']->lte($at)&&in_array($id,$slot['registrations'],true)&&$slot['venue']);usort($prior,fn($left,$right)=>$right['start']<=>$left['start']);if($prior&&$prior[0]['venue']!==$venue)$expected[]=['participant_id'=>$id,'from_venue_id'=>$prior[0]['venue'],'to_venue_id'=>$venue,'from_booking'=>['scheduled_at'=>$prior[0]['start']->format('Y-m-d H:i:s'),'court'=>$prior[0]['court'],'venue_id'=>$prior[0]['venue'],'fixture'=>$prior[0]['source']??null]];}$this->assertSame($expected,$subject->venueChanges([101,'no-profile:8'],$at,$venue));}
+        };
+        foreach(range(0,29) as $index){$venue=$index<10?1:$index%3+1;$calendar->reserveWithRest($venue,'Court 01',$base->copy()->addMinutes(($index*70)%360),45,90,[1,'no-profile:8'],null,$index%4!==0,['fixture_key'=>'individual:'.$index]);$check($calendar);}
+        $before=$calendar->fingerprint();$clone=clone $calendar;$clone->reserveWithRest(3,'1',$base,60,90,[101],null,true,['fixture_key'=>'individual:clone']);$check($clone);$check($calendar);$this->assertSame($before,$calendar->fingerprint());
+    }
+
 }

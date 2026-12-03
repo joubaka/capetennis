@@ -246,4 +246,71 @@ class PlayerFamilyAccessTest extends TestCase
         $this->delete(route('player-access.cancel', $access))->assertForbidden();
         $this->assertFalse(app(PlayerRelationshipAccess::class)->related($dad, $player));
     }
+
+    public function test_invitation_transport_rechecks_current_authority_and_exact_envelope_and_content(): void
+    {
+        [$mom, $dad, $player] = $this->family();
+        $access = $this->service()->create($mom, $player, 'invite', $dad->email);
+        $log = BulkEmailLog::sole();
+        $log->update(['status' => 'sending']);
+        $mail = app(PlayerFamilyAccessMail::class)->authorizedMailable($log);
+        $message = fn () => (new \Symfony\Component\Mime\Email)
+            ->from(new \Symfony\Component\Mime\Address($mail->fromAddress, $mail->fromName))
+            ->replyTo($mail->replyToAddress)->to($log->recipient_email)->subject($mail->subjectLine)->html($mail->body);
+        $event = fn ($email) => new \Illuminate\Mail\Events\MessageSending($email, ['player_family_access_log_id' => $log->id]);
+        app('events')->dispatch($event($message()));
+        foreach ([fn ($email) => $email->addTo('other@example.test'), fn ($email) => $email->cc('other@example.test'),
+            fn ($email) => $email->html($mail->body.'<p>Unexpected text</p>')] as $alter) {
+            try {
+                app('events')->dispatch($event($alter($message())));
+                $this->fail('Altered family access mail reached transport approval.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+        }
+        PlayerFamilyRelationship::where('user_id', $mom->id)->update(['revoked_at' => now()]);
+        $this->assertNull(app(PlayerFamilyAccessMail::class)->authorizedMailable($log));
+        try {
+            app('events')->dispatch($event($message()));
+            $this->fail('Revoked authority reached transport approval.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_failed_managed_outbox_rolls_back_request_and_its_audit(): void
+    {
+        [$mom, $dad, $player] = $this->family();
+        $audits = DB::table('audit_events')->count();
+        $this->mock(\App\Services\BulkMailDispatcher::class)->shouldReceive('dispatch')->once()->andThrow(new \RuntimeException('Fictional outbox failure'));
+        try {
+            $this->service()->create($mom, $player, 'invite', $dad->email);
+            $this->fail('A request survived failed mailbox confirmation delivery.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Fictional outbox failure', $error->getMessage());
+        }
+        $this->assertDatabaseCount('player_access_requests', 0);
+        $this->assertDatabaseCount('bulk_email_logs', 0);
+        $this->assertSame($audits, DB::table('audit_events')->count());
+    }
+
+    public function test_invitation_binds_existing_account_but_allows_a_fresh_signup_to_the_invited_mailbox(): void
+    {
+        [$mom, $dad, $player] = $this->family();
+        $existing = $this->service()->create($mom, $player, 'invite', $dad->email);
+        $this->assertSame($dad->id, $existing->target_user_id);
+        $originalEmail = $dad->email;
+        $dad->forceFill(['email' => 'dad-new@example.test'])->save();
+        $replacement = User::factory()->create(['email' => $originalEmail]);
+        $this->actingAs($replacement)->post(route('player-access.confirm.store', $existing), ['token' => $this->proof($existing)])->assertForbidden();
+        $this->assertFalse(app(PlayerRelationshipAccess::class)->related($replacement, $player));
+
+        $fresh = $this->service()->create($mom, $player, 'invite', 'new-parent@example.test');
+        $this->assertNull($fresh->target_user_id);
+        $signup = User::factory()->create(['email' => 'new-parent@example.test', 'email_verified_at' => null]);
+        $this->actingAs($signup)->post(route('player-access.confirm.store', $fresh), ['token' => $this->proof($fresh)])->assertRedirect();
+        $this->assertSame($signup->id, $fresh->fresh()->target_user_id);
+        $this->assertTrue($this->service()->canShare($signup, $player));
+    }
 }

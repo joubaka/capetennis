@@ -39,6 +39,12 @@ class MyTennisController extends Controller
                 default => 'overview',
             };
         }
+        // Overview summaries always refer to the first upcoming match and latest entry.
+        // Legacy pagination continues to apply on Matches, never to these summaries.
+        if ($tab === 'overview') {
+            $request->query->remove('matches_page');
+            $request->query->remove('entries_page');
+        }
         $data = $this->myTennis->dashboard(
             $user,
             $playerId,
@@ -46,11 +52,8 @@ class MyTennisController extends Controller
             selectUpcoming: false,
         );
         $data['workspaceTab'] = $tab;
-        // Overview always means the first upcoming match, even on an old paginated URL.
         $data['nextMatch'] = $tab === 'overview' && $data['selectedPlayer']
-            ? (($data['upcomingMatchPage']?->currentPage() ?? 1) > 1
-                ? $this->myTennis->nextScheduledMatchFor($data['selectedPlayer'])->first()
-                : $data['upcomingMatches']->first())
+            ? $data['upcomingMatches']->first()
             : null;
         if ($data['selectedPlayer'] && !$request->prefetch()) {
             $request->session()->put('my_tennis.selected_player', $data['selectedPlayer']->id);

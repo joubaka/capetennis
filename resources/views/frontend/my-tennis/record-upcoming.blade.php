@@ -1,6 +1,6 @@
 <section class="record-sheet" aria-labelledby="upcoming-heading">
   <div class="record-section-heading">
-    <h2 id="upcoming-heading">Upcoming matches</h2>
+    <h2 id="upcoming-heading">Upcoming matches · opponent insights</h2>
     @if(!$record['reason'])<a href="#past-opponents">Past opponents ↓</a>@endif
   </div>
   @php

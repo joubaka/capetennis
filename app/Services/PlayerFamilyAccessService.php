@@ -48,8 +48,9 @@ class PlayerFamilyAccessService
                 ->where('email', $recipient)->where('status', 'pending')->where('expires_at', '>', now())->first();
             if ($existing) return $existing;
             $token = Str::random(64);
+            $targetId = $type === 'request' ? $actor->id : User::whereRaw('LOWER(TRIM(email)) = ?', [$recipient])->value('id');
             $access = PlayerAccessRequest::create(['reference' => (string) Str::uuid(), 'player_id' => $player->id, 'created_by' => $actor->id,
-                'target_user_id' => $type === 'request' ? $actor->id : null, 'email' => $recipient, 'type' => $type,
+                'target_user_id' => $targetId, 'email' => $recipient, 'type' => $type,
                 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(7)]);
             $this->audit($actor, $player, 'player.access-'.$type.'-created', ['access_reference' => $access->reference]);
             app(PlayerFamilyAccessMail::class)->queue($access, $token);

@@ -3,6 +3,8 @@
 @endisset
 @php
 $configData = Helper::appClasses();
+// This shell renders a vertical menu regardless of the global horizontal-layout default.
+$configData['layout'] = 'vertical';
 @endphp
 @extends('layouts/commonMaster' )
 

@@ -53,9 +53,9 @@ class MyTennisOverviewTest extends TestCase
         $history->shouldReceive('forPlayer')->once()->andReturn(['reason' => 'Rating update pending.']);
         $history->shouldNotReceive('recordSource');
         $response = $this->get(route('my.tennis', ['player' => $player->id, 'tab' => 'activity']))->assertOk()
-            ->assertSee('Your tennis activity')->assertSee('Upcoming matches')->assertSee('Match reminders')
+            ->assertSee('Matches &amp; entries', false)->assertSee('Upcoming matches')->assertSee('Match reminders')
             ->assertSee('No upcoming published match times found.')->assertSee('Entries')
-            ->assertSee('Recent published results')->assertSee('Current rankings');
+            ->assertDontSee('Recent published results')->assertDontSee('Your next development target');
         $this->export('activity', $response->getContent());
     }
 
@@ -160,12 +160,12 @@ class MyTennisOverviewTest extends TestCase
         $this->assertSame(1, $record['month_report']['previous']['losses']);
         $this->assertSame(25, $record['played']);
     }
-    public function test_profile_prominently_shows_five_saved_pairs_in_chronological_order_without_calculation(): void
+    public function test_rating_shows_five_saved_pairs_in_chronological_order_without_calculation(): void
     {
         $player = $this->player();
         $history = $this->mock(PlayerRatingHistoryService::class);
         $history->shouldReceive('forPlayer')->once()->andReturn(['reason' => 'Rating update pending.']);
-        $history->shouldReceive('recordSource')->once()->andReturn(['reason' => null, 'as_of' => '2026-11-15', 'evidence' => []]);
+        $history->shouldNotReceive('recordSource');
         $rows = [];
         foreach ([[70, 71.2, 1.2], [62, 60.5, -1.5], [55, 55, 0], [null, null, null], [0, 100, 100]] as $index => [$before, $after, $delta]) {
             $rows[] = ['date' => '2026-11-'.(10 + $index), 'time' => '2026-11-'.(10 + $index).' 09:00:00', 'opponent' => 'Fictional Opponent '.($index + 1),
@@ -178,37 +178,31 @@ class MyTennisOverviewTest extends TestCase
         $service = $this->mock(\App\Services\Performance\PlayerMatchProgress::class);
         $service->shouldNotReceive('build');
         $service->shouldReceive('forPlayer')->once()->withArgs(fn ($user, $actual) => $user->id === $player->userId && $actual->id === $player->id)->andReturn($progress);
-        $this->mock(\App\Services\Performance\PlayerRatingTopTen::class)->shouldNotReceive('build');
-        $response = $this->get(route('my.tennis', ['player' => $player->id, 'tab' => 'profile']))->assertOk()
-            ->assertSee('CTR before &amp; after each match', false)->assertSee('Reconstructed using scheduled match order.')
+        $this->mock(\App\Services\Performance\PlayerRatingTopTen::class)->shouldReceive('build')->andReturn(['reason' => 'Saved comparisons pending.']);
+        $response = $this->get(route('my.tennis', ['player' => $player->id, 'tab' => 'rating']))->assertOk()
+            ->assertSee('Reconstructed CTR before/after match')->assertSee('Reconstructed using scheduled match order.')
             ->assertSee('Scheduled match order could not be established.')->assertSee('Some match details are restricted')
-            ->assertSee('2 evidence details are unavailable, restricted or beyond the display limit')
-            ->assertSee('#ctr-match-progress-heading')->assertHeader('Cache-Control', 'no-store, private');
+            ->assertHeader('Cache-Control', 'no-store, private');
         $html = $response->getContent();
         $dom = new \DOMDocument; @$dom->loadHTML($html); $xp = new \DOMXPath($dom);
-        $this->assertSame(1, $xp->query('//*[@data-profile-match-progress]')->length);
-        $this->assertSame(5, $xp->query('//*[@data-profile-match-row]')->length);
-        $this->assertSame(4, $xp->query('//*[@data-profile-match-pair]')->length);
-        $this->assertSame(['1.2', '-1.5', '0', '100'], array_map(fn ($node) => $node->getAttribute('data-delta'), iterator_to_array($xp->query('//*[@data-profile-match-pair]'))));
-        $this->assertSame(['Fictional Opponent 1', 'Fictional Opponent 2', 'Fictional Opponent 3', 'Fictional Opponent 4', 'Fictional Opponent 5'], array_map(fn ($node) => trim($node->textContent), iterator_to_array($xp->query('//*[@data-profile-match-row]//h3'))));
-        $this->assertLessThan(strpos($html, 'data-player-overview'), strpos($html, 'data-profile-match-progress'));
-        $this->assertStringContainsString('+0.0 CTR', $html);
-        $this->assertStringContainsString('0–100 scale', $html);
-        if (getenv('CT_PROFILE_MATCH_QA_HTML') === '1') file_put_contents(storage_path('framework/testing/profile-match-progress-qa.html'), $html);
+        $this->assertSame(1, $xp->query('//*[@data-match-progress-chart]')->length);
+        $this->assertSame(4, $xp->query('//*[@data-match-progress-segment]')->length);
+        $this->assertSame(['70', '62', '55', '0'], array_map(fn ($node) => $node->getAttribute('data-before'), iterator_to_array($xp->query('//*[@data-match-progress-segment]'))));
+        $this->assertStringContainsString('fixed 0 to 100 scale', $html);
     }
 
-    public function test_profile_reads_only_saved_progress_and_missing_artifact_never_becomes_zero_pairs(): void
+    public function test_rating_reads_only_saved_progress_and_missing_artifact_never_becomes_zero_pairs(): void
     {
         $player = $this->player();
         $history = $this->mock(PlayerRatingHistoryService::class);
         $history->shouldReceive('forPlayer')->once()->andReturn(['reason' => 'Rating update pending.']);
-        $history->shouldReceive('recordSource')->once()->andReturn(['reason' => 'Saved record pending.']);
+        $history->shouldNotReceive('recordSource');
         $this->mock(\App\Services\Performance\PlayerMatchProgressStore::class)->shouldReceive('read')->once()->with((int) $player->id)->andReturnNull();
         $this->instance(\App\Services\Performance\PlayerMatchProgress::class, $this->app->build(\App\Services\Performance\PlayerMatchProgress::class));
-        $this->mock(\App\Services\Performance\PlayerRatingTopTen::class)->shouldNotReceive('build', 'forMatchPlayers');
-        $response = $this->get(route('my.tennis', ['player' => $player->id]))->assertOk()
-            ->assertSee('data-profile-match-pending', false)->assertSee('Before/after reconstruction is awaiting a nightly saved update.')
-            ->assertDontSee('data-profile-match-pair', false)->assertDontSee('data-before="0"', false);
+        $this->mock(\App\Services\Performance\PlayerRatingTopTen::class)->shouldReceive('build')->andReturn(['reason' => 'Saved comparisons pending.']);
+        $response = $this->get(route('my.tennis', ['player' => $player->id, 'tab' => 'rating']))->assertOk()
+            ->assertSee('data-match-progress', false)->assertSee('Before/after reconstruction is awaiting a nightly saved update.')
+            ->assertDontSee('data-match-progress-segment', false)->assertDontSee('data-before="0"', false);
         if (getenv('CT_PROFILE_MATCH_QA_HTML') === '1') file_put_contents(storage_path('framework/testing/profile-match-progress-pending-qa.html'), $response->getContent());
     }
 

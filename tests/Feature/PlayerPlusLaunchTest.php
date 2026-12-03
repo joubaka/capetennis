@@ -229,8 +229,47 @@ class PlayerPlusLaunchTest extends TestCase
     {
         $order = $this->order();
         $order->update(['status' => 'completed', 'pay_status' => true, 'wallet_debited' => true, 'activated_at' => now()]);
+        $stored = $order->fresh()->getAttributes();
+        $this->assertFalse($order->hasVerifiedSettlement());
         $this->actingAs($order->user)->get(route('player-plus.orders.index'))->assertOk()
-            ->assertSee('Payment status needs review')->assertDontSee('Payment completed')->assertDontSee('Completed payments');
+            ->assertViewHas('orders', fn ($orders) => $orders->total() === 0 && $orders->isEmpty())
+            ->assertViewHas('verifiedOrderIds', [])
+            ->assertDontSee(route('player-plus.orders.show', $order), false)
+            ->assertDontSee('Payment completed')->assertDontSee('Completed payments');
+        $detail = $this->get(route('player-plus.orders.show', $order))->assertOk()
+            ->assertSee('data-order-state="review"', false)->assertSee('Payment needs review')
+            ->assertSee('A verified membership term cannot be confirmed from this order.')
+            ->assertDontSee('Payment verified')->assertDontSee('Payment completed');
+        $this->export('unverified-order-review', $detail);
+        $this->assertSame($stored, $order->fresh()->getAttributes());
+        $this->assertDatabaseCount('player_plus_orders', 1);
+        $this->assertDatabaseCount('player_plus_memberships', 0);
+        $this->assertDatabaseCount('transactions_pf', 0);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+    }
+
+    public function test_verified_settlement_with_missing_or_invalid_term_dates_requires_display_review_without_mutating_history(): void
+    {
+        $order = $this->activate($this->order());
+        $this->actingAs($order->user);
+        $this->get(route('player-plus.orders.show', $order))->assertOk()
+            ->assertSee('Payment verified')->assertSee('data-order-state="verified"', false);
+        $validDates = ['term_starts_at' => $order->term_starts_at, 'term_ends_at' => $order->term_ends_at];
+        foreach ([['term_starts_at' => null], ['term_ends_at' => null],
+            ['term_starts_at' => now(), 'term_ends_at' => now()],
+            ['term_starts_at' => now(), 'term_ends_at' => now()->subDay()]] as $missingOrInvalidDates) {
+            $order->update(array_replace($validDates, $missingOrInvalidDates));
+            $stored = $order->fresh()->getAttributes();
+            $this->assertTrue($order->hasVerifiedSettlement());
+            $this->get(route('player-plus.orders.show', $order))->assertOk()
+                ->assertSee('Payment needs review')->assertSee('data-order-state="review"', false)
+                ->assertDontSee('Payment verified');
+            $this->assertSame($stored, $order->fresh()->getAttributes());
+        }
+        $this->assertDatabaseCount('player_plus_orders', 1);
+        $this->assertDatabaseCount('player_plus_memberships', 1);
+        $this->assertDatabaseCount('transactions_pf', 1);
+        $this->assertDatabaseCount('wallet_transactions', 0);
     }
 
     public function test_annual_price_setting_is_super_user_only_and_exact(): void
@@ -391,7 +430,11 @@ class PlayerPlusLaunchTest extends TestCase
         Schema::shouldReceive('hasTable')->andReturnUsing(fn ($table) => ! in_array($table, ['player_plus_memberships', 'player_plus_orders'], true));
         $this->actingAs($user)->get(route('player-plus.index'))->assertOk()->assertSee('purchases are currently paused');
         $this->get(route('player-plus.player', $player))->assertOk()->assertSee('purchases are currently paused');
-        $this->get(route('player-plus.orders.index'))->assertOk()->assertSee('no Player Plus orders');
+        $this->get(route('player-plus.orders.index'))->assertOk()
+            ->assertViewHas('orders', fn ($orders) => $orders->total() === 0 && $orders->isEmpty())
+            ->assertViewHas('adminActivations', fn ($activations) => $activations->total() === 0 && $activations->isEmpty())
+            ->assertViewHas('verifiedOrderIds', [])
+            ->assertSee('You have no successful purchases, current checkouts or admin activations.');
         $this->get(route('player-plus.orders.show', 123))->assertNotFound();
         $this->post(route('player-plus.store', $player), $this->purchaseData())->assertNotFound();
     }

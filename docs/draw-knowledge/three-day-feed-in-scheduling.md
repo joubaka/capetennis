@@ -11,6 +11,8 @@ setup on the Schedule page. The scope is the complete current event draw set,
 independent of row selections, searches or publication filters. Set all three
 days' hours and select real event venue/court labels independently per draw/division,
 including separate boys' and girls' selections. Selected court counts remain visible.
+Each division uses a native expandable section, initially collapsed, whose header
+updates its selected venue/court summary; closing a section never changes settings.
 Different divisions may select the same venue or physical court: the shared calendar
 serializes bookings on that court, rather than multiplying its capacity.
 
@@ -32,7 +34,7 @@ requests must reload the setup. Missing, duplicate and foreign draw pools are re
 
 Full-event generation uses one setup followed by automatic bounded preview batches.
 Each batch continues the canonical global pending-match order, rather than finishing
-one division independently of programme barriers. It pauses after 32 placements or
+one division independently of programme barriers. It pauses after 64 placements or
 10 seconds of search, then returns the genuine allocation count and last division.
 Preparation stays indeterminate; percentages stay below 100 until the final combined
 preview arrives. Completion can include unallocated matches and never implies that
@@ -61,6 +63,13 @@ because node labels otherwise cause repeated per-fixture queries.
 The calendar indexes physical courts and expanded identities, then applies the same
 participant-group, court and rest predicates as the original full scan. Reservations
 update both indexes, including checkpoint replay; cloning keeps indexes independent.
+The participant index excludes already-disjoint groups before merging candidate slots;
+physical-court conflicts always remain included. Fresh daily-limit replay writes bookings
+directly only when both computed-result caches are empty; subsequent reservations retain
+full old/new-date and shared-identity invalidation.
+Venue-history warnings skip scanning only when the eligible history-venue index
+proves no other venue exists for that real identity. Any different venue, including a
+future booking, keeps the original at-time filter and stable latest-booking sort.
 A necessary capacity preflight groups overlapping physical-court pools per programme
 day and compares pending match duration against their court-minute union minus exact
 existing occupancy. It excludes fixed demand already subtracted from availability and
