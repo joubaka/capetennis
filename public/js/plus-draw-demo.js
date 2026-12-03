@@ -20,18 +20,43 @@
   let unavailableSvg = new WeakMap();
   const identitySelector = '[data-public-draw-registration], [data-public-draw-player], a.fm-player-link';
   function inlineChoice(source) {
+    if (source.closest('.fm-winner-endpoint, .fm-winner-name')) return;
     const owner = source.closest('.fm-player-identity') || source;
     const registration = Number(owner.dataset.publicDrawRegistration || source.dataset.publicDrawRegistration || 0);
     const profile = source.matches('a.fm-player-link') ? source.getAttribute('href')?.match(/\/players\/(\d+)\/public-profile(?:\?|$)/) : null;
     const player = Number(source.dataset.publicDrawPlayer || profile?.[1] || 0);
     const match = source.closest('[data-match]')?.dataset.match;
-    return choices.find(choice => choice.inline && (match === undefined || String(choice.key) === match)
+    const fixture = Number(source.closest('[data-fixture-id]')?.dataset.fixtureId || 0);
+    if (match === undefined && !fixture) return;
+    return choices.find(choice => choice.inline && (match !== undefined ? String(choice.key) === match : choice.id === fixture)
       && (registration ? choice.inline.registration_id === registration : player && choice.inline.player_id === player));
+  }
+  function svgLayout(source) {
+    const text = source.closest('text') || source.querySelector('text') || source;
+    if (text.localName !== 'text') return;
+    const box = text.getBBox();
+    const score = [...text.parentElement.children].filter(node => node !== text && !node.matches('[data-plus-demo-inline]') && node.localName === 'text'
+      && /^\s*\d/.test(node.textContent) && node.getBBox().x > box.x).sort((a,b) => a.getBBox().x-b.getBBox().x)[0];
+    const edge = score?.getBBox().x ?? (text.ownerSVGElement.viewBox.baseVal.width || text.ownerSVGElement.width.baseVal.value);
+    const y = text.getAttribute('y') || String(box.y + box.height);
+    return {text, x:String(box.x + box.width + 4), y, edge, signature:[box.x,box.width,y,edge].join(':')};
+  }
+  function positionSvg(control, layout) {
+    if (control.getAttribute('x') !== layout.x) control.setAttribute('x', layout.x);
+    if (control.getAttribute('y') !== layout.y) control.setAttribute('y', layout.y);
+    return control.getBBox().x + control.getBBox().width + 4 <= layout.edge;
   }
   function enhanceInline() {
     document.querySelectorAll('[data-plus-demo-inline]').forEach(control => {
       const source = inlineSources.get(control);
-      if (!source?.isConnected || Number(control.dataset.plusDemoInline) !== inlineChoice(source)?.id) control.remove();
+      if (!source?.isConnected || Number(control.dataset.plusDemoInline) !== inlineChoice(source)?.id) { control.remove(); return; }
+      if (control.namespaceURI === 'http://www.w3.org/2000/svg') {
+        const layout = svgLayout(source);
+        if (!layout || !positionSvg(control, layout)) {
+          if (layout) unavailableSvg.set(source, control.dataset.plusDemoInline + ':' + layout.signature);
+          control.remove();
+        }
+      }
     });
     document.querySelectorAll(identitySelector).forEach(source => {
       const owner = source.closest('.fm-player-identity') || source;
@@ -39,9 +64,8 @@
       const choice = inlineChoice(source);
       if (!choice || owner.querySelector('[data-plus-demo-inline]') || source.nextElementSibling?.matches('[data-plus-demo-inline]')) return;
       const svg = source.namespaceURI === 'http://www.w3.org/2000/svg';
-      if (svg && unavailableSvg.get(source) === choice.id) return;
-      const text = svg ? (source.closest('text') || source.querySelector('text') || source) : null;
-      if (svg && text.localName !== 'text') return;
+      const layout = svg ? svgLayout(source) : null;
+      if (svg && (!layout || unavailableSvg.get(source) === choice.id + ':' + layout.signature)) return;
       const control = svg ? document.createElementNS('http://www.w3.org/2000/svg', 'text') : document.createElement('button');
       control.dataset.plusDemoInline = String(choice.id);
       control.classList.add('plus-demo-inline');
@@ -50,14 +74,8 @@
       control.setAttribute('aria-haspopup', 'dialog');
       if (svg) {
         control.setAttribute('role', 'button'); control.setAttribute('tabindex', '0');
-        const box = text.getBBox();
-        control.setAttribute('x', String(box.x + box.width + 4));
-        control.setAttribute('y', text.getAttribute('y') || String(box.y + box.height));
-        text.after(control);
-        const score = [...text.parentElement.children].filter(node => node !== text && node !== control && node.localName === 'text'
-          && /^\s*\d/.test(node.textContent) && node.getBBox().x > box.x).sort((a,b) => a.getBBox().x-b.getBBox().x)[0];
-        const edge = score?.getBBox().x ?? (text.ownerSVGElement.viewBox.baseVal.width || text.ownerSVGElement.width.baseVal.value);
-        if (control.getBBox().x + control.getBBox().width + 4 > edge) { unavailableSvg.set(source, choice.id); control.remove(); return; }
+        layout.text.after(control);
+        if (!positionSvg(control, layout)) { unavailableSvg.set(source, choice.id + ':' + layout.signature); control.remove(); return; }
       } else {
         control.type = 'button';
         if (owner.classList.contains('fm-player-identity')) owner.append(control);
@@ -130,9 +148,14 @@
   window.addEventListener('resize', () => { unavailableSvg = new WeakMap(); enhanceInline(); });
   let scheduled = false;
   new MutationObserver(mutations => {
-    if (scheduled || !mutations.some(mutation => mutation.type === 'attributes' || [...mutation.addedNodes, ...mutation.removedNodes].some(node => node.nodeType === 1))) return;
+    const sourceTextChanged = mutation => {
+      const element = mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement;
+      return element?.closest('svg') && element.closest(identitySelector) && !element.closest('[data-plus-demo-inline]');
+    };
+    if (scheduled || !mutations.some(mutation => mutation.type === 'attributes' || sourceTextChanged(mutation)
+      || [...mutation.addedNodes, ...mutation.removedNodes].some(node => node.nodeType === 1))) return;
     scheduled = true; requestAnimationFrame(() => { scheduled = false; enhanceInline(); });
-  }).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['data-public-draw-registration','data-public-draw-player','data-match']});
+  }).observe(document.body, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['data-public-draw-registration','data-public-draw-player','data-match','data-fixture-id','x','y']});
   view?.addEventListener('click', () => load(select.value));
   root.querySelector('[data-plus-demo-close]').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => opener?.focus());
