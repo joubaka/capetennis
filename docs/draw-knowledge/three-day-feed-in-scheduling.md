@@ -36,6 +36,9 @@ Full-event generation uses one setup followed by automatic bounded preview batch
 Each batch continues the canonical global pending-match order, rather than finishing
 one division independently of programme barriers. It pauses after 64 placements or
 10 seconds of search, then returns the genuine allocation count and last division.
+The search deadline is checked between completed placements: preparation, replay and
+an in-progress candidate iteration are outside that check, so it is not a hard
+10-second HTTP limit. Measure complete request and final-save times separately.
 Preparation stays indeterminate; percentages stay below 100 until the final combined
 preview arrives. Completion can include unallocated matches and never implies that
 the schedule can be saved.
