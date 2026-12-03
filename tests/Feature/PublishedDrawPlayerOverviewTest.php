@@ -20,7 +20,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         Mail::fake();
         Bus::fake();
         $this->mock(PlayerPlusDerivedCommandRunner::class)->shouldNotReceive('run');
-        $this->mock(PlayerSharedAbilityService::class)->shouldNotReceive('calculateSnapshot', 'historySnapshot', 'validationSnapshot');
+        $this->partialMock(PlayerSharedAbilityService::class)->shouldNotReceive('calculateSnapshot', 'historySnapshot', 'validationSnapshot');
         $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->byDefault()->andReturn(['reason' => 'Unavailable saved ratings.']);
         $this->mock(PlayerRatingHistoryService::class)->shouldReceive('recordSource')->byDefault()->andReturn(['reason' => 'Unavailable saved history.']);
     }
@@ -41,16 +41,22 @@ class PublishedDrawPlayerOverviewTest extends TestCase
             'email' => 'PRIVATE_CONTACT_SENTINEL@example.test', 'cellNr' => 'PRIVATE_PHONE_SENTINEL', 'dateOfBirth' => '2013-02-03']);
         $registration = Registration::factory()->create();
         $registration->players()->attach($target);
-        CategoryEventRegistration::factory()->create(['category_event_id' => $field->id, 'registration_id' => $registration->id]);
+        CategoryEventRegistration::factory()->create(['category_event_id' => $field->id, 'registration_id' => $registration->id, 'payment_status_id' => 1]);
         $other = Player::factory()->create(['name' => 'Other', 'surname' => 'Draw Player']);
         $otherRegistration = Registration::factory()->create();
         $otherRegistration->players()->attach($other);
-        CategoryEventRegistration::factory()->create(['category_event_id' => $field->id, 'registration_id' => $otherRegistration->id]);
+        CategoryEventRegistration::factory()->create(['category_event_id' => $field->id, 'registration_id' => $otherRegistration->id, 'payment_status_id' => 1]);
+        $ownRegistration = Registration::factory()->create();
+        $ownRegistration->players()->attach($own);
+        CategoryEventRegistration::factory()->create(['category_event_id' => $field->id, 'registration_id' => $ownRegistration->id, 'payment_status_id' => 1]);
+        $draw->registrations()->attach([$registration->id, $otherRegistration->id, $ownRegistration->id]);
         $group = DrawGroup::create(['draw_id' => $draw->id, 'name' => 'A']);
-        $group->registrations()->attach([$registration->id => ['seed' => 1], $otherRegistration->id => ['seed' => 2]]);
+        $group->registrations()->attach([$registration->id => ['seed' => 1], $otherRegistration->id => ['seed' => 2], $ownRegistration->id => ['seed' => 3]]);
         Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'RR', 'draw_group_id' => $group->id,
             'registration1_id' => $registration->id, 'registration2_id' => $otherRegistration->id]);
-        return compact('actor', 'own', 'grant', 'event', 'category', 'field', 'draw', 'target', 'registration', 'other', 'otherRegistration', 'group');
+        foreach ([$registration, $otherRegistration] as $opponentRegistration) Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'RR', 'draw_group_id' => $group->id,
+            'registration1_id' => $ownRegistration->id, 'registration2_id' => $opponentRegistration->id]);
+        return compact('actor', 'own', 'ownRegistration', 'grant', 'event', 'category', 'field', 'draw', 'target', 'registration', 'other', 'otherRegistration', 'group');
     }
 
     private function cardUrl(array $context, array $query = []): string
@@ -68,7 +74,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $this->mock(PlayerRatingHistoryService::class)->shouldNotReceive('recordSource');
         $response = $this->actingAs($context['actor'])->withSession(['my_tennis.selected_player' => $context['own']->id])
             ->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
-        $response->assertJsonPath('players.0.id', $context['own']->id)->assertJsonPath('default_player_id', $context['target']->id);
+        $response->assertJsonPath('players.0.id', $context['own']->id)->assertJsonPath('default_player_id', $context['own']->id);
         $this->assertPrivateResponse($response);
 
         $context['actor']->players()->attach($context['other']);
@@ -86,7 +92,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $grant = PlayerPlusAccessOverride::create(['player_id' => $second->id, 'mode' => 'grant', 'starts_at' => now()->subDay(), 'ends_at' => now()->addDay()]);
         $url = route('public.draw.player-overview.context', $context['draw']);
         $this->actingAs($context['actor'])->withSession(['my_tennis.selected_player' => $second->id])->getJson($url)
-            ->assertOk()->assertJsonPath('default_player_id', $second->id);
+            ->assertOk()->assertJsonPath('default_player_id', $context['own']->id)->assertJsonCount(1, 'players');
         $grant->update(['ends_at' => now()]);
         $this->getJson($url)->assertOk()->assertJsonPath('default_player_id', $context['own']->id);
         $grant->update(['mode' => 'suspended', 'ends_at' => now()->addDay()]);
@@ -102,6 +108,9 @@ class PublishedDrawPlayerOverviewTest extends TestCase
     public function test_super_user_defaults_to_linked_non_plus_draw_participant_as_explicit_preview_without_granting_membership(): void
     {
         $context = $this->context();
+        $context['draw']->drawFixtures()->where(fn ($q) => $q->where('registration1_id', $context['ownRegistration']->id)->orWhere('registration2_id', $context['ownRegistration']->id))->delete();
+        $context['group']->registrations()->detach($context['ownRegistration']);
+        $context['draw']->registrations()->detach($context['ownRegistration']);
         Role::findOrCreate('super-user', 'web');
         $context['actor']->assignRole('super-user');
         $context['actor']->players()->attach($context['target']);
@@ -118,7 +127,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $this->assertDatabaseCount('player_plus_orders', 0);
         $this->assertDatabaseCount('wallet_transactions', 0);
         $context['actor']->removeRole('super-user');
-        $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk()->assertJsonCount(1, 'players')->assertJsonPath('default_player_id', $context['own']->id);
+        $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertForbidden();
         $this->getJson($this->cardUrl($context, ['selected_player' => $context['target']->id, 'preview' => true]))->assertForbidden();
     }
 
@@ -188,12 +197,12 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         }
     }
 
-    public function test_linked_active_member_can_inspect_a_published_draw_their_player_has_not_entered(): void
+    public function test_linked_active_member_can_inspect_their_actual_opponent_in_the_same_published_draw(): void
     {
         $context = $this->context();
         $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->andReturn($this->snapshot($context));
         $this->mockHistory($context, [$this->savedMatch($context, 'match:1')]);
-        $this->assertDatabaseMissing('player_registrations', ['player_id' => $context['own']->id]);
+        $this->assertDatabaseHas('player_registrations', ['player_id' => $context['own']->id, 'registration_id' => $context['ownRegistration']->id]);
         $this->actingAs($context['actor']);
         $choices = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
         $choices->assertJsonPath('players.0.id', $context['own']->id)->assertJsonPath('preview_allowed', false);
@@ -247,7 +256,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $response->assertJsonPath('rating_context.label', 'CTR')->assertJsonPath('rating_context.as_of', '2026-12-01')->assertJsonPath('rating_context.stale', true);
         foreach (['PRIVATE_CONTACT_SENTINEL', 'PRIVATE_PHONE_SENTINEL', 'PRIVATE_STRENGTH_SENTINEL', 'PRIVATE_SNAPSHOT_SENTINEL',
             'reference_component', 'recent_results', 'meetings', 'own_rating', '2013-02-03'] as $private) $this->assertStringNotContainsString($private, $response->getContent());
-        $this->assertFalse(collect($response->json('participants'))->contains('id', $context['own']->id));
+        $this->assertTrue(collect($response->json('participants'))->contains('id', $context['own']->id));
         $this->assertPrivateResponse($response);
     }
 
@@ -270,8 +279,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $response = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
         $this->assertNull(collect($response->json('participants'))->firstWhere('id', $context['target']->id)['rating']);
         $this->mock(BallRatingContext::class)->shouldReceive('stage')->andReturn(null);
-        $response = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk()->assertJsonPath('rating_context.pool', null);
-        $this->assertNull(collect($response->json('participants'))->firstWhere('id', $context['target']->id)['rating']);
+        $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertForbidden();
     }
 
     public function test_guests_nonmembers_expired_suspended_unlinked_and_sponsor_only_accounts_are_denied(): void
@@ -334,6 +342,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->andReturn($snapshot);
         $this->actingAs($context['actor']);
         $participants = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk()->json('participants');
+        $participants = array_values(array_filter($participants, fn ($player) => $player['id'] !== $context['own']->id));
         $this->assertEqualsCanonicalizing([$context['target']->id, $context['other']->id], array_column($participants, 'id'));
         $this->assertSame(1, count(array_unique(array_column($participants, 'name'))));
         $first = $this->getJson($this->cardUrl($context))->assertOk()->json('html');
@@ -352,6 +361,9 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $context = $this->context();
         $type = DB::table('eventtypes')->insertGetId(['name' => 'Fictional team card event', 'type' => EventType::TEAM]);
         $context['event']->update(['eventType' => $type]);
+        $this->actingAs($context['actor'])->getJson(route('public.draw.player-overview.context', $context['draw']))->assertForbidden();
+        Role::findOrCreate('super-user', 'web');
+        $context['actor']->assignRole('super-user');
         $context['other']->update(['name' => $context['target']->name, 'surname' => $context['target']->surname]);
         $team = Team::factory()->create(['category_event_id' => $context['field']->id, 'published' => true]);
         foreach ([$context['target'], $context['other']] as $index => $player) {
@@ -435,6 +447,10 @@ class PublishedDrawPlayerOverviewTest extends TestCase
     public function test_group_and_flexible_monrad_identities_use_their_actual_published_draw_membership(): void
     {
         $context = $this->context();
+        Role::findOrCreate('super-user', 'web');
+        $context['actor']->assignRole('super-user');
+        $context['group']->registrations()->detach($context['ownRegistration']);
+        $context['draw']->registrations()->detach($context['ownRegistration']);
         $context['draw']->drawFixtures()->delete();
         $this->actingAs($context['actor']);
         $group = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
@@ -487,9 +503,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $this->assertStringNotContainsString('<strong>63.4</strong>', $html);
         $this->mock(BallRatingContext::class)->shouldReceive('stage')->andReturn(null);
         $this->mock(PlayerRatingHistoryService::class)->shouldNotReceive('recordSource');
-        $html = $this->getJson($this->cardUrl($context))->assertOk()->json('html');
-        $this->assertStringContainsString('Ball level cannot be verified', $html);
-        $this->assertStringNotContainsString('<strong>63.4</strong>', $html);
+        $this->getJson($this->cardUrl($context))->assertForbidden();
     }
 
     public function test_noncomparable_groups_keep_qualified_estimates_without_numeric_comparison(): void

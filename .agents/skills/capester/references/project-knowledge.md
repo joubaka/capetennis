@@ -185,8 +185,9 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
 - Plus draw badges use a separate same-draw allowlist: linked active Plus
   players and their actual assigned opponents on a published individual draw.
   This is not permission to expose all draw CTRs, possible feeder opponents,
-  team rosters or opponent private profiles. Keep HTML/SVG and lazy endpoint
-  responses scoped server-side, with actor/draw request memoization and private
+  team rosters or opponent private profiles. Keep HTML/SVG, player-overview
+  context/card and lazy badge responses scoped server-side, with one numeric
+  badge renderer, actor/draw request memoization and private
   authenticated responses. Team contexts fail closed until explicit lineup
   scope exists. See `docs/player-plus-draw-ratings.md`, `PlusDrawRatingAccess`
   and the focused draw-rating privacy regressions; verify current publication,

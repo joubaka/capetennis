@@ -20,7 +20,7 @@ class PlusDrawRatingAccess
     public function scope(Draw $draw): array
     {
         $actor = auth()->user();
-        $empty = ['players' => [], 'registrations' => [], 'fixtures' => [], 'stage' => null, 'names' => []];
+        $empty = ['players' => [], 'anchors' => [], 'opponents' => [], 'registrations' => [], 'fixtures' => [], 'stage' => null, 'names' => []];
         if (!$actor || request()->attributes->get('public_schedule_preview') || !$this->matchesRequest($draw)) return $empty;
         $key = '_plus_draw_ratings:'.$actor->id.':'.$draw->id;
         if (request()->attributes->has($key)) return request()->attributes->get($key);
@@ -31,7 +31,8 @@ class PlusDrawRatingAccess
     {
         if (request()->routeIs('backend.player-performance.badges')) return request()->integer('draw_id') === (int) $draw->id;
         if (!request()->routeIs('public.flexible-monrad.show', 'public.flexible-monrad.live', 'public.roundrobin.show', 'public.roundrobin.main-bracket',
-            'frontend.fixtures.index', 'frontend.fixtures.show', 'frontend.bracket.fixtures', 'frontend.showDraw')) return false;
+            'frontend.fixtures.index', 'frontend.fixtures.show', 'frontend.bracket.fixtures', 'frontend.showDraw',
+            'public.draw.player-overview.context', 'public.draw.player-overview')) return false;
         $routeDraw = request()->route('draw') ?? request()->route('id');
         return (int) ($routeDraw instanceof Draw ? $routeDraw->id : $routeDraw) === (int) $draw->id;
     }
@@ -45,10 +46,16 @@ class PlusDrawRatingAccess
             || TeamFixture::where('draw_id', $draw->id)->exists()
             || !$draw->categoryEvent || (int) $draw->categoryEvent->event_id !== (int) $draw->event_id
             || $draw->categoryEvent->isCancelled() || !Event::visibleTo(null)->whereKey($draw->event_id)->exists()) return $empty;
+        if (!PlayerPlusService::ready() || !app(PlayerRatingAccess::class)->allowsDiscovery($actor)) return $empty;
         $stage = app(BallRatingContext::class)->stage($draw);
         if ($stage === null) return $empty;
-        if (!PlayerPlusService::ready() || !app(PlayerRatingAccess::class)->allowsDiscovery($actor)) return $empty;
-        $registrations = $draw->registrations()->whereHas('categoryEventRegistrations', fn ($q) => $q->activeAndPaid()
+        $registrationQuery = $draw->registrations();
+        if ($draw->usesFlexibleMonrad()) {
+            $publishedIds = $draw->flexibleMonrad?->graph['players'] ?? null;
+            if (!is_array($publishedIds) || count($publishedIds) > self::REGISTRATION_LIMIT) return $empty;
+            $registrationQuery->whereIn('registrations.id', $publishedIds);
+        }
+        $registrations = $registrationQuery->whereHas('categoryEventRegistrations', fn ($q) => $q->activeAndPaid()
             ->whereNull('withdrawn_at')->where('category_event_id', $draw->category_event_id))
             ->with(['players' => fn ($query) => $query->limit(3)])->limit(self::REGISTRATION_LIMIT + 1)->get();
         if ($registrations->count() > self::REGISTRATION_LIMIT) return $empty;
@@ -78,15 +85,20 @@ class PlusDrawRatingAccess
             ->limit(self::FIXTURE_LIMIT + 1)->get(['id', 'draw_id', 'stage', 'round_robin_voided_registration_id', 'registration1_id', 'registration2_id']);
         if ($fixtures->count() > self::FIXTURE_LIMIT) return $empty;
         $fixtureIds = [];
+        $opponents = array_fill_keys($anchors, []);
         foreach ($fixtures as $fixture) {
             $first = (int) $fixture->registration1_id;
             $second = (int) $fixture->registration2_id;
-            if ($fixture->isRoundRobinVoided() || !$first || !$second || $first === $second || !isset($members[$first], $members[$second])) continue;
+            if ($fixture->isRoundRobinVoided() || !$first || !$second || $first === $second || !isset($members[$first], $members[$second])
+                || array_intersect($members[$first], $members[$second])) continue;
             $fixtureIds[] = (int) $fixture->id;
             if (in_array($first, $ownRegistrations, true)) $allowed = array_merge($allowed, $members[$second]);
             if (in_array($second, $ownRegistrations, true)) $allowed = array_merge($allowed, $members[$first]);
+            foreach (array_intersect($members[$first], $anchors) as $own) $opponents[$own] = array_values(array_unique([...$opponents[$own], ...$members[$second]]));
+            foreach (array_intersect($members[$second], $anchors) as $own) $opponents[$own] = array_values(array_unique([...$opponents[$own], ...$members[$first]]));
         }
-        return ['players' => array_values(array_unique($allowed)), 'registrations' => $members, 'fixtures' => $fixtureIds, 'stage' => $stage,
+        return ['players' => array_values(array_unique($allowed)), 'anchors' => $anchors, 'opponents' => $opponents,
+            'registrations' => $members, 'fixtures' => $fixtureIds, 'stage' => $stage,
             'names' => array_intersect_key($names, array_flip($allowed))];
     }
 }

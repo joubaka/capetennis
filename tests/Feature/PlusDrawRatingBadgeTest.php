@@ -14,7 +14,7 @@ class PlusDrawRatingBadgeTest extends TestCase
 {
     use RefreshDatabase;
 
-    private array $snapshot = ['reason' => null, 'ball_ratings' => []];
+    private array $snapshot = ['reason' => null, 'ball_ratings' => [], 'snapshot_stale' => false, 'built_at' => 'Not yet updated'];
 
     protected function setUp(): void
     {
@@ -67,7 +67,7 @@ class PlusDrawRatingBadgeTest extends TestCase
     {
         return $this->getJson(route('backend.player-performance.badges').'?'.http_build_query(['draw_id' => $data['draw']->id,
             'players' => $ids ?: [$data['child']->id, $data['opponent']->id, $data['sibling']->id, $data['future']->id],
-            'registrations' => [$data['childReg']->id, $data['opponentReg']->id, $data['futureReg']->id], 'fixtures' => [$data['fixture']->id]]));
+            'registrations' => [$data['childReg']->id, $data['opponentReg']->id, $data['siblingReg']->id, $data['futureReg']->id], 'fixtures' => [$data['fixture']->id]]));
     }
 
     private function export(string $name, string $content): void
@@ -88,7 +88,7 @@ class PlusDrawRatingBadgeTest extends TestCase
             $this->assertSame(['ratings'], array_keys($response->json()));
             $this->assertSame(61.2, $ratings['p:'.$data['child']->id][0]['score']);
             $this->assertSame(72.3, $ratings['p:'.$data['opponent']->id][0]['score']);
-            foreach (['p:'.$data['sibling']->id, 'p:'.$data['future']->id, 'r:'.$data['futureReg']->id] as $key) $this->assertArrayNotHasKey($key, $ratings);
+            foreach (['p:'.$data['sibling']->id, 'p:'.$data['future']->id, 'r:'.$data['siblingReg']->id, 'r:'.$data['futureReg']->id] as $key) $this->assertArrayNotHasKey($key, $ratings);
             $this->assertStringStartsWith($data['opponent']->full_name.' · ', $ratings['r:'.$data['opponentReg']->id][0]['title']);
             foreach (['PRIVATE-ARTIFACT-SENTINEL', 'private-comparison-component', 'baseline_source', 'matches', 'snapshot_version'] as $private) $this->assertStringNotContainsString($private, $response->getContent());
             $html = Blade::render('<x-player-name :players="$players" :context="$draw" />', ['players' => collect([$data['child'], $data['opponent'], $data['sibling'], $data['future']]), 'draw' => $data['draw']]);
@@ -100,6 +100,7 @@ class PlusDrawRatingBadgeTest extends TestCase
             $this->assertStringContainsString('61.2', $svg); $this->assertStringNotContainsString('94.5', $svg);
             $this->export('allowed.json', $response->getContent());
             $this->export('identities.html', '<html><body>'.$html.$svg.'</body></html>');
+            $this->get(route('backend.player.profile', $data['opponent']->id))->assertForbidden();
         }
     }
 
@@ -119,6 +120,8 @@ class PlusDrawRatingBadgeTest extends TestCase
         $this->requestBadges($data)->assertOk()->assertJsonMissingPath('ratings.p:'.$data['opponent']->id);
         $data['fixture']->delete();
         $this->requestBadges($data)->assertOk()->assertJsonPath('ratings.p:'.$data['child']->id.'.0.score', 61.2);
+        CategoryEventRegistration::where('registration_id', $data['childReg']->id)->update(['status' => 'withdrawn', 'withdrawn_at' => now()]);
+        $this->requestBadges($data)->assertForbidden();
     }
 
     public function test_no_other_draw_event_field_or_context_can_expand_the_allowed_rating_payload(): void
@@ -183,6 +186,10 @@ class PlusDrawRatingBadgeTest extends TestCase
         $data['draw']->update(['published' => true]);
         $data['event']->update(['published' => false]); $this->requestBadges($data)->assertForbidden();
         $data['event']->update(['published' => true]);
+        DB::table('category_events')->where('id', $data['field']->id)->update(['cancelled_at' => now()]); $this->requestBadges($data)->assertForbidden();
+        DB::table('category_events')->where('id', $data['field']->id)->update(['cancelled_at' => null]);
+        DB::table('eventtypes')->where('id', $data['event']->eventType)->update(['type' => EventType::TEAM]); $this->requestBadges($data)->assertForbidden();
+        DB::table('eventtypes')->where('id', $data['event']->eventType)->update(['type' => EventType::INDIVIDUAL]);
         $data['draw']->update(['team_scoring_rules' => ['singles' => 1]]); $this->requestBadges($data)->assertForbidden();
         $data['draw']->update(['team_scoring_rules' => null, 'category_event_id' => null]); $this->requestBadges($data)->assertForbidden();
         $data['draw']->update(['category_event_id' => $data['field']->id]);
@@ -194,6 +201,9 @@ class PlusDrawRatingBadgeTest extends TestCase
     {
         $data = $this->setupDraw(); $this->actingAs($data['mom']);
         $this->requestBadges($data)->assertOk()->assertJsonPath('ratings.p:'.$data['child']->id.'.0.ball_type', 'standard');
+        $forged = clone $data['draw'];
+        $forged->setRelation('categoryEvent', new CategoryEvent(['event_id' => $data['event']->id]));
+        $this->assertSame('standard', app(PlayerRatingBadgeService::class)->forPlayer($data['child']->id, $forged)['ball_type']);
         unset($this->snapshot['ball_ratings']['standard']['ratings'][$data['opponent']->id]);
         $this->requestBadges($data)->assertOk()->assertJsonMissingPath('ratings.p:'.$data['opponent']->id);
         $this->snapshot['snapshot_stale'] = true;
@@ -204,6 +214,8 @@ class PlusDrawRatingBadgeTest extends TestCase
         $data['field']->category->update(['name' => 'Orange ball']);
         $this->requestBadges($data)->assertOk()->assertJsonPath('ratings.p:'.$data['child']->id.'.0.ball_type', 'orange')
             ->assertJsonPath('ratings.p:'.$data['child']->id.'.0.score', 41.2);
+        $this->mock(\App\Services\Performance\BallRatingContext::class)->shouldReceive('stage')->andReturn(null);
+        $this->requestBadges($data)->assertForbidden();
     }
 
     public function test_public_monrad_html_and_live_state_are_private_and_never_embed_the_draws_entire_rating_map(): void
@@ -228,7 +240,51 @@ class PlusDrawRatingBadgeTest extends TestCase
         $live = $this->getJson(route('public.flexible-monrad.live', $data['draw']))->assertOk()->assertDontSee('PRIVATE-ARTIFACT-SENTINEL');
         $this->assertStringNotContainsString('"score":94.5', $live->getContent());
         $this->export('monrad.html', $response->getContent());
+        $this->export('allowed.json', $this->requestBadges($data)->assertOk()->getContent());
+        $context = $this->getJson(route('public.draw.player-overview.context', $data['draw']))->assertOk();
+        $this->assertEqualsCanonicalizing([$data['child']->id, $data['opponent']->id], array_column($context->json('participants'), 'id'));
+        $this->export('overview-context.json', $context->getContent());
+        $card = $this->getJson(route('public.draw.player-overview', ['draw' => $data['draw'], 'player' => $data['opponent']->id, 'selected_player' => $data['child']->id]))->assertOk();
+        $this->export('overview-card.json', $card->getContent());
+        Role::findOrCreate('super-user', 'web'); $admin->assignRole('super-user');
+        $this->actingAs($admin);
+        $this->export('admin-monrad.html', $this->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()->getContent());
+        $this->export('admin-badges.json', $this->requestBadges($data)->assertOk()->getContent());
+        $this->export('admin-context.json', $this->getJson(route('public.draw.player-overview.context', $data['draw']))->assertOk()->getContent());
+        $this->export('admin-card.json', $this->getJson(route('public.draw.player-overview', ['draw' => $data['draw'], 'player' => $data['opponent']->id, 'preview' => 1]))->assertOk()->getContent());
         auth()->logout();
-        $this->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()->assertDontSee('CTPlayerRatingConfig');
+        $guest = $this->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()->assertDontSee('CTPlayerRatingConfig');
+        $this->export('guest-monrad.html', $guest->getContent());
+    }
+
+    public function test_existing_overview_context_and_direct_card_are_scoped_to_each_selected_draw_anchor_before_history_reads(): void
+    {
+        $data = $this->setupDraw();
+        $outside = $this->setupDraw();
+        $historyCalls = 0;
+        $this->mock(\App\Services\Performance\PlayerRatingHistoryService::class)->shouldReceive('recordSource')->andReturnUsing(function () use (&$historyCalls) {
+            $historyCalls++;
+            return ['reason' => 'Saved history unavailable.'];
+        });
+        $this->mock(\App\Services\Performance\PublishedPlayerRecentResults::class)->shouldReceive('forPlayer')->andReturn([]);
+        $this->actingAs($data['mom']);
+        $context = $this->getJson(route('public.draw.player-overview.context', $data['draw']))->assertOk();
+        $this->assertEqualsCanonicalizing([$data['child']->id, $data['opponent']->id], array_column($context->json('participants'), 'id'));
+        $this->assertSame([$data['child']->id], array_column($context->json('players'), 'id'));
+        $this->assertSame(0, $historyCalls);
+        $url = fn ($target, $selected) => route('public.draw.player-overview', ['draw' => $data['draw'], 'player' => $target->id, 'selected_player' => $selected->id]);
+        $this->getJson($url($data['opponent'], $data['child']))->assertOk();
+        $this->assertSame(1, $historyCalls);
+        $this->getJson($url($data['future'], $data['child']))->assertNotFound();
+        $this->getJson($url($data['opponent'], $data['sibling']))->assertForbidden();
+        $this->getJson($url($data['opponent'], $outside['child']))->assertForbidden();
+        $this->assertSame(1, $historyCalls);
+        PlayerPlusAccessOverride::create(['player_id' => $data['sibling']->id, 'mode' => 'grant', 'starts_at' => now()->subDay(), 'ends_at' => now()->addYear(), 'version' => 1]);
+        $this->export('multi-context.json', $this->getJson(route('public.draw.player-overview.context', $data['draw']))->assertOk()->getContent());
+        $this->export('multi-badges.json', $this->requestBadges($data)->assertOk()->getContent());
+        $this->getJson($url($data['future'], $data['child']))->assertNotFound();
+        $this->export('multi-card.json', $this->getJson($url($data['future'], $data['sibling']))->assertOk()->getContent());
+        $this->actingAs($outside['mom'])->getJson(route('public.draw.player-overview.context', $data['draw']))->assertForbidden();
+        $this->getJson($url($data['opponent'], $outside['child']))->assertForbidden();
     }
 }

@@ -26,6 +26,7 @@ class RegionalRatingAccess
     {
         if (!auth()->check()) return false;
         if (request()->routeIs('backend.player-performance.badges')) {
+            if (!request()->integer('category_event_id')) return false;
             $field = CategoryEvent::find(request()->integer('category_event_id'));
             return $field && $this->playerIds($field) !== [];
         }

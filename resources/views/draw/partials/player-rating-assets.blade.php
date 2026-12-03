@@ -1,4 +1,5 @@
 @if(\App\Services\Performance\PlayerRatingBadgeService::visible($draw ?? null))
+@once('ct-player-rating-assets')
 <style>@media print { .player-rating-badge { display:none !important; } }</style>
 @php
     // Use the same component for server-rendered badges and badges for dynamically loaded rows; only escaped data is substituted in JS.
@@ -21,4 +22,5 @@ window.CTPlayerRatingConfig = {
 };
 </script>
 <script src="{{ asset('assets/js/player-rating-badges.js') }}?v={{ filemtime(public_path('assets/js/player-rating-badges.js')) }}"></script>
+@endonce
 @endif

@@ -13,19 +13,25 @@ class PublishedDrawPlayerOverview
     public function context(User $actor, Draw $draw, ?int $rememberedPlayerId = null): array
     {
         $this->assertPublished($draw);
-        $choices = $this->choices($actor);
-        abort_unless($choices || $actor->hasRole('super-user'), 403, 'An active linked Player Plus membership is required.');
+        $plusScope = $actor->hasRole('super-user') ? null : app(PlusDrawRatingAccess::class)->scope($draw);
+        if ($plusScope !== null) {
+            abort_unless($plusScope['anchors'], 403, 'An active linked Plus player in this draw is required.');
+            $choices = array_map(fn ($id) => ['id' => $id, 'name' => $plusScope['names'][$id], 'preview' => false], $plusScope['anchors']);
+            usort($choices, fn ($first, $second) => strcmp($first['name'], $second['name']) ?: $first['id'] <=> $second['id']);
+        } else $choices = $this->choices($actor);
         $scope = $this->participants($draw);
+        if ($plusScope !== null) $scope = $this->filterPlusParticipants($scope, $plusScope['players']);
         $choiceIds = array_column($choices, 'id');
         $drawChoices = array_values(array_intersect($choiceIds, array_keys($scope['players'])));
         $preferred = $drawChoices ?: $choiceIds;
         $defaultPlayerId = in_array($rememberedPlayerId, $preferred, true) ? $rememberedPlayerId : ($preferred[0] ?? null);
-        $stage = app(BallRatingContext::class)->stage($draw);
+        $stage = $plusScope === null ? app(BallRatingContext::class)->stage($draw) : $plusScope['stage'];
         $snapshot = app(PlayerAbilitySnapshotStore::class)->current();
         $graph = $stage && array_key_exists('reason', $snapshot) && $snapshot['reason'] === null ? ($snapshot['ball_ratings'][$stage] ?? []) : [];
         $participants = array_map(fn ($player) => $player + ['rating' => $this->rating($graph, $player['id'])], array_values($scope['players']));
-        return ['players' => $choices, 'preview_allowed' => $actor->hasRole('super-user'),
+        return ['draw_id' => (int) $draw->id, 'players' => $choices, 'preview_allowed' => $actor->hasRole('super-user'),
             'default_player_id' => $defaultPlayerId,
+            'opponents' => $plusScope['opponents'] ?? null,
             'participants' => $participants, 'registrations' => $scope['registrations'], 'slots' => $scope['slots'],
             'rating_context' => ['pool' => $stage ? BallRatingModel::LABELS[$stage] : null,
                 'label' => match ($stage) { 'red' => 'Red ball rating', 'orange' => 'Orange ball rating', 'standard' => 'CTR', default => 'Rating' },
@@ -35,6 +41,11 @@ class PublishedDrawPlayerOverview
     public function card(User $actor, Draw $draw, int $targetId, ?int $selectedId, bool $preview = false, ?string $expectedSlot = null, ?int $expectedRegistration = null): array
     {
         $this->assertPublished($draw);
+        $plusScope = $actor->hasRole('super-user') ? null : app(PlusDrawRatingAccess::class)->scope($draw);
+        if ($plusScope !== null) {
+            abort_unless($selectedId && in_array($selectedId, $plusScope['anchors'], true), 403, 'Choose your active linked Plus player in this draw.');
+            abort_unless($targetId === $selectedId || in_array($targetId, $plusScope['opponents'][$selectedId] ?? [], true), 404);
+        }
         $selected = null;
         if ($selectedId) {
             abort_unless(PlayerPlusService::ready() || $actor->hasRole('super-user'), 403);
@@ -49,7 +60,7 @@ class PublishedDrawPlayerOverview
         abort_unless(isset($scope['players'][$targetId]), 404);
         abort_if($expectedSlot !== null && ($scope['slots'][$expectedSlot] ?? null) !== $targetId, 404);
         abort_if($expectedRegistration !== null && ! in_array($targetId, $scope['registrations'][$expectedRegistration] ?? [], true), 404);
-        $stage = app(BallRatingContext::class)->stage($draw);
+        $stage = $plusScope === null ? app(BallRatingContext::class)->stage($draw) : $plusScope['stage'];
         $snapshot = app(PlayerAbilitySnapshotStore::class)->current();
         $graph = $stage && array_key_exists('reason', $snapshot) && $snapshot['reason'] === null ? ($snapshot['ball_ratings'][$stage] ?? []) : [];
         $own = $selected ? $this->rating($graph, (int) $selected->id) : null;
@@ -70,6 +81,14 @@ class PublishedDrawPlayerOverview
     {
         abort_unless($draw->published && $draw->event && app(PublicTournamentVisibility::class)->eventIsVisible($draw->event, null), 404);
         abort_if($draw->category_event_id && (int) $draw->categoryEvent?->event_id !== (int) $draw->event_id, 404);
+    }
+
+    private function filterPlusParticipants(array $scope, array $allowed): array
+    {
+        $scope['players'] = array_intersect_key($scope['players'], array_flip($allowed));
+        $scope['registrations'] = array_filter(array_map(fn ($ids) => array_values(array_intersect($ids, $allowed)), $scope['registrations']));
+        $scope['slots'] = array_filter($scope['slots'], fn ($id) => in_array($id, $allowed, true));
+        return $scope;
     }
 
     private function choices(User $actor): array

@@ -15,8 +15,9 @@ class PlayerRatingBadgeService
 
     public static function visible(Draw|CategoryEvent|Category|null $context = null): bool
     {
-        return ((bool) auth()->user()?->hasRole('super-user') || app(RegionalRatingAccess::class)->visible()
-            || ($context instanceof Draw && app(PlusDrawRatingAccess::class)->scope($context)['players'] !== [])) && !request()->routeIs(
+        return ((bool) auth()->user()?->hasRole('super-user')
+            || ($context instanceof Draw && app(PlusDrawRatingAccess::class)->scope($context)['players'] !== [])
+            || app(RegionalRatingAccess::class)->visible()) && !request()->routeIs(
             'event.draw.get.pdf', 'headoffice.printDrawsPdf', 'headoffice.printDrawsData', 'headoffice.drawPack'
         );
     }

@@ -13,10 +13,10 @@
   let context, activeTarget, opener, requestSequence = 0, pending, refreshTimer, binding = {}, manualSelection = false;
   const participants = new Map();
   const attemptedBindings = new Set();
-  const svgCues = new Map();
+
   const printMedia = window.matchMedia?.('print');
   const headers = {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'};
-  const svgBoxKey = element => { const box=element.getBBox(); return [box.x, box.y, box.width, box.height].map(value => value.toFixed(2)).join(':'); };
+
 
   const targetIds = element => {
     if (element.dataset.publicDrawPlayer) return [Number(element.dataset.publicDrawPlayer)].filter(id => participants.has(id));
@@ -51,112 +51,51 @@
       suggested: ids.some(id => participants.get(id)?.rating?.suggested || participants.get(id)?.rating?.local), title: lines.join('\n')};
   }
 
-  function stampCue(hint, cue) {
-    if (hint.dataset.ratingTitle === cue.title) return;
-    hint.dataset.ratingTitle = cue.title;
-    hint.replaceChildren();
-    const stamp = root.querySelector('[data-plus-rating-stamp]')?.content.querySelector('[data-ctr-badge]')?.cloneNode(true);
-    if (!stamp) { hint.textContent = cue.text; return; }
-    stamp.querySelectorAll(':scope > span')[1].textContent = cue.text;
-    if (!/^\d/.test(cue.text)) stamp.querySelectorAll(':scope > span')[2]?.remove();
-    stamp.setAttribute('title', cue.title);
-    stamp.setAttribute('aria-label', cue.title);
-    if (cue.suggested) stamp.dataset.ctrSuggested = 'true';
-    hint.append(stamp);
-    if (cue.suggested) {
-      const qualifier = document.createElement('sup');
-      qualifier.className = 'plus-player-rating-qualification';
-      qualifier.textContent = 'S';
-      qualifier.title = 'Suggested CTR';
-      hint.append(qualifier);
+  function ensureBadge(element) {
+    if (!window.CTPlayerRatings || !context) return;
+    const owner = element.closest('.fm-player-identity') || element;
+    const markerSelector = '[data-rating-player], [data-rating-registration], [data-rating-fixture]';
+    // Profile links live inside the same identity; pending registration markers already own its score.
+    if (owner.matches(markerSelector) || owner.querySelector(markerSelector) || owner.querySelector('[data-ctr-badge]')) return;
+    const ids = targetIds(element);
+    const registration = Number(owner.dataset.publicDrawRegistration || element.dataset.publicDrawRegistration || 0);
+    const next = element.nextElementSibling;
+    if (next && ((ids.includes(Number(next.dataset.ratingPlayer))) || (registration && Number(next.dataset.ratingRegistration) === registration))) return;
+    const identity = registration ? {registrationId: registration} : (ids.length === 1 ? {playerId: ids[0]} : null);
+    if (!identity) return;
+    if (owner.namespaceURI === 'http://www.w3.org/2000/svg') {
+      if (!['text', 'tspan', 'a'].includes(owner.localName)) return;
+      const marker = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+      marker.dataset[identity.playerId ? 'ratingPlayer' : 'ratingRegistration'] = String(identity.playerId || identity.registrationId);
+      marker.dataset.ratingDraw = String(context.draw_id);
+      marker.dataset.ratingSvg = '1';
+      owner.append(marker);
+    } else {
+      owner.insertAdjacentHTML('beforeend', window.CTPlayerRatings.marker(identity, {drawId: context.draw_id}));
     }
+    window.CTPlayerRatings.refresh();
   }
 
   function updateCue(element) {
     const cue = ratingCue(element);
     element.setAttribute('title', cue.title);
     element.setAttribute('aria-label', cue.title);
-    const hint = element.querySelector('.plus-player-name-hint');
-    if (hint) { stampCue(hint, cue); hint.setAttribute('title', cue.title); }
-    const svgCue = element.dataset.plusSvgCue ? element : svgCues.get(element);
-    if (svgCue) {
-      if (svgCue !== element) {
-        const desired = {};
-        for (const key of ['publicDrawPlayer', 'publicDrawRegistration', 'publicDrawSlot']) if (element.dataset[key]) desired[key] = element.dataset[key];
-        if (!Object.keys(desired).length) desired.publicDrawPlayer = String(targetIds(element)[0]);
-        for (const key of ['publicDrawPlayer', 'publicDrawRegistration', 'publicDrawSlot']) {
-          if (desired[key]) { if (svgCue.dataset[key] !== desired[key]) svgCue.dataset[key] = desired[key]; }
-          else if (svgCue.dataset[key]) delete svgCue.dataset[key];
-        }
-      }
-      stampCue(svgCue.querySelector('.plus-player-name-hint'), cue);
-      if (svgCue.querySelector('title').textContent !== cue.title) svgCue.querySelector('title').textContent = cue.title;
-      svgCue.setAttribute('title', cue.title); svgCue.setAttribute('aria-label', cue.title);
-    }
+    ensureBadge(element);
   }
-
   function enhance() {
-    // Print CSS hides cues. Measuring them then would reject their zero-sized
-    // bounds and leave a retained SVG identity without its screen cue.
     if (printMedia?.matches) return;
-    for (const [owner, cue] of svgCues) {
-      if (!owner.isConnected || !cue.isConnected || !targetIds(owner).length) { cue.remove(); svgCues.delete(owner); }
-      else if (cue.dataset.plusOwnerBox !== svgBoxKey(owner)) {
-        cue.remove(); svgCues.delete(owner); delete owner.dataset.plusOverviewReady;
-      }
-    }
     document.querySelectorAll('[data-public-draw-player], [data-public-draw-registration], [data-public-draw-slot], a.fm-player-link').forEach(element => {
       if (!targetIds(element).length) {
         if (element.dataset.plusOverviewReady) {
           delete element.dataset.plusOverviewReady;
           for (const attribute of ['role', 'tabindex', 'aria-haspopup', 'aria-label', 'title']) element.removeAttribute(attribute);
-          element.querySelector('.plus-player-name-hint')?.remove();
         }
         return;
-      }
-      if (element.dataset.plusOverviewReady) {
-        if (element.namespaceURI === 'http://www.w3.org/2000/svg' && !element.dataset.plusSvgCue
-          && !svgCues.has(element) && element.dataset.plusSvgBox && element.dataset.plusSvgBox !== svgBoxKey(element)) delete element.dataset.plusOverviewReady;
-        else { updateCue(element); return; }
       }
       element.dataset.plusOverviewReady = '1';
       element.setAttribute('role', 'button');
       element.setAttribute('tabindex', '0');
       element.setAttribute('aria-haspopup', 'dialog');
-      if (element.namespaceURI !== 'http://www.w3.org/2000/svg') {
-        const hint = document.createElement('span');
-        hint.className = 'plus-player-name-hint';
-        hint.setAttribute('aria-hidden', 'true');
-        stampCue(hint, ratingCue(element));
-        element.append(hint);
-        const foreign = element.closest('foreignObject');
-        if (foreign) {
-          const bounds = foreign.getBoundingClientRect(), badge = hint.getBoundingClientRect(), name = element.getBoundingClientRect();
-          if (badge.right > bounds.right - 2 || badge.bottom > bounds.bottom || name.width > bounds.width || badge.top > name.top + 6) hint.remove();
-        }
-      } else if (!element.dataset.plusSvgCue && ['text', 'tspan', 'a'].includes(element.localName) && !element.hasAttribute('transform')) {
-        const svg = element.ownerSVGElement;
-        const box = element.getBBox();
-        element.dataset.plusSvgBox = svgBoxKey(element);
-        const cue = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        cue.dataset.plusSvgCue = '1';
-        cue.dataset.plusOwnerBox = svgBoxKey(element);
-        const x = box.x + box.width + 4, y = box.y + (box.height - 26) / 2;
-        cue.innerHTML = `<title></title><foreignObject x="${x}" y="${y}" width="26" height="26"><span xmlns="http://www.w3.org/1999/xhtml" class="plus-player-name-hint" style="margin:0" aria-hidden="true"></span></foreignObject>`;
-        for (const key of ['publicDrawPlayer', 'publicDrawRegistration', 'publicDrawSlot']) if (element.dataset[key]) cue.dataset[key] = element.dataset[key];
-        if (!targetIds(cue).length) cue.dataset.publicDrawPlayer = String(targetIds(element)[0]);
-        const parent = element.parentNode.localName === 'text' ? element.parentNode.parentNode : element.parentNode;
-        parent.append(cue);
-        stampCue(cue.querySelector('.plus-player-name-hint'), ratingCue(element));
-        const rect = cue.getBoundingClientRect(), frame = svg.getBoundingClientRect(), ownerRect = element.getBoundingClientRect();
-        const overlaps = [...svg.querySelectorAll('text')].some(other => {
-          if (cue.contains(other) || other === element || other.contains(element) || element.contains(other)) return false;
-          const bounds = other.getBoundingClientRect();
-          return rect.left < bounds.right + 2 && rect.right + 2 > bounds.left && rect.top < bounds.bottom && rect.bottom > bounds.top;
-        });
-        if (overlaps || rect.right > frame.right || rect.left < frame.left || rect.left < ownerRect.right + 1) cue.remove();
-        else { svgCues.set(element, cue); cue.dataset.plusOverviewReady = '1'; cue.setAttribute('role', 'button'); cue.setAttribute('tabindex', '0'); cue.setAttribute('aria-haspopup', 'dialog'); }
-      }
       updateCue(element);
     });
   }
@@ -165,8 +104,23 @@
     if (!printMedia.matches && context) enhance();
   });
 
+  function compatible(anchor, target) {
+    return !context?.opponents || Number(anchor) === Number(target) || (context.opponents[anchor] || []).map(Number).includes(Number(target));
+  }
+
+  function selectCompatibleAnchor(preferSelf = false) {
+    if (!context?.opponents) return;
+    const self = context.players.find(player => Number(player.id) === activeTarget);
+    if (preferSelf && self) ownSelect.value = String(self.id);
+    else if (!compatible(ownSelect.value, activeTarget)) {
+      const choice = context.players.find(player => compatible(player.id, activeTarget));
+      if (choice) ownSelect.value = String(choice.id);
+    }
+  }
+
   async function loadCard() {
     if (!activeTarget) return;
+    selectCompatibleAnchor();
     const sequence = ++requestSequence;
     pending?.abort(); pending = new AbortController();
     body.replaceChildren(); status.textContent = 'Loading player overview…';
@@ -200,6 +154,7 @@
     targetSelect.replaceChildren(...ids.map(id => new Option(participants.get(id).name, id)));
     root.querySelector('[data-plus-target-choice]').hidden = ids.length < 2;
     activeTarget = ids[0];
+    selectCompatibleAnchor(true);
     if (!dialog.open) dialog.showModal();
     loadCard();
   }
@@ -213,7 +168,16 @@
     const trigger = event.target.closest('[data-plus-overview-ready]');
     if (trigger && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); open(trigger); }
   });
-  ownSelect.addEventListener('change', () => { manualSelection = true; loadCard(); });
+  ownSelect.addEventListener('change', () => {
+    manualSelection = true;
+    if (!compatible(ownSelect.value, activeTarget)) {
+      activeTarget = Number(ownSelect.value);
+      binding = {};
+      targetSelect.replaceChildren(new Option(participants.get(activeTarget)?.name || 'Your player', activeTarget));
+      root.querySelector('[data-plus-target-choice]').hidden = true;
+    }
+    loadCard();
+  });
   targetSelect.addEventListener('change', () => { activeTarget = Number(targetSelect.value); loadCard(); });
   root.querySelector('[data-plus-close]').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { if (dialog.open) return; ++requestSequence; pending?.abort(); body.replaceChildren(); status.textContent = ''; opener?.focus(); });

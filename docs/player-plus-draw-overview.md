@@ -5,13 +5,16 @@
 The player overview is an on-demand card for a name already shown on a published
 draw. It is not a player directory, another player's private profile, or permission
 to browse their rating history. An ordinary account needs a currently linked
-player with active Plus access. That player supplies the comparison context and
-does not have to be entered in the draw being viewed.
+player with active Plus access and current eligible participation in this exact
+published individual draw. Only that player and their definite assigned
+opponents qualify. An unrelated linked Plus player outside the draw does not
+establish access. `PlusDrawRatingAccess` is the common authority for badges,
+context and cards; see `docs/player-plus-draw-ratings.md`.
 
 Choose the default comparison from the account's eligible linked players who
 appear in this exact draw. When several qualify, prefer the remembered My Tennis
-player within that group. If none appears in the draw, use the remembered My
-Tennis player only when still eligible, then the first eligible linked player.
+player within that group. If none appears in the draw, ordinary Plus access is
+unavailable; never fall back to another linked player outside the draw.
 Keep the comparison selector visible and preserve an explicit choice while the
 draw page remains open, including through live context refreshes. A remembered
 session ID never establishes ownership or Plus eligibility.
@@ -44,11 +47,12 @@ is an unavailable state, not permission to calculate ratings during a page read.
 
 The card shows at most five latest recorded singles meetings, with the total
 within the available saved record and its update date. This is not a claim of a
-complete lifetime head-to-head record. A team lineup name needs a canonical player
-identity before it can open a card; never identify a player by name matching.
-Team name bindings use the exact fixture, side and lineup slot. A live lineup
-replacement must revalidate that binding before displaying a card, even if the
-previous player still appears elsewhere in the draw.
+complete lifetime head-to-head record. Ordinary Plus team contexts fail closed
+until a separate assigned-lineup scope exists. Existing Super User team previews
+still need canonical player identities and exact fixture, side and lineup-slot
+bindings, never name matching. A live lineup replacement must revalidate that
+binding before displaying a card, even if the previous player remains elsewhere
+in the draw.
 
 The opponent's recent-results section is a separate, bounded public projection:
 at most three public results in the draw's ball pool, with opponent, score,
@@ -70,8 +74,11 @@ is in `tests/Feature/PublishedPlayerRecentResultsTest.php`.
 ## Browser behaviour and evidence
 
 The authenticated, throttled, private no-store context response supplies bounded
-saved rating summaries for the exact published participants after checking the
-viewer's existing linked Plus or Super User preview access. Read the saved
+saved rating summaries only for permitted same-draw anchors and actual opponents
+after checking the viewer's links, entitlement, publication and participation.
+Player choices and registration/slot mappings are pruned too. The card checks
+the selected anchor and its exact allowed target before reading ratings or
+history. Super User preview retains its separate authority. Read the saved
 snapshot once per context request; never calculate ratings, read histories or
 load recent results for these badges. The full card and its result/history
 projections remain on demand. The public draw must remain usable for guests and non-Plus
@@ -82,27 +89,21 @@ return, phone layouts and understandable loading/error/empty states.
 Keep the viewer's Plus discovery cue separate from the target's membership:
 **Plus details** means this authorised viewer can open the overview, not that the
 named player has a Plus subscription. Enhance only verified identity bindings;
-unknown/imported names remain unchanged. Compact SVG cues must preserve the
-bracket's player and score geometry, remain keyboard-operable and avoid duplicate
-markers when live fragments are replaced. Omit these interaction cues in print.
-Separate SVG cues retain their original name element as owner: remove a cue when
-that owner is replaced, even if the old player still exists elsewhere in the
-draw. Add a cue only where its bounds clear the name, scores and SVG frame.
-Use a compact navy circular badge containing the saved rating rounded to a whole
-number. Its native hover title and accessible label retain the full one-decimal
-score out of 100, exact pool, evidence confidence, suggested/within-group and
-historical qualifications, saved date and pending-update state. A missing exact
-pool rating shows **—**, with an unavailable explanation; never substitute a
-different ball level. A multi-player registration shows **…**, with a separate
-named summary for each player rather than an averaged or first-player rating.
-Clicking the name or circle still opens the existing Plus card. Hover and focus
-make no requests. Use the same circle on phones and within HTML labels embedded
-in SVG brackets, preserving complete player names and readable scores.
+unknown/imported names remain unchanged. The shared rating component and lazy
+badge renderer own numeric badges. The overview enhances names for its dialog
+and ensures a missing canonical marker without adding a second numeric stamp or
+independent SVG cue. Recognize pending markers as well as completed badges,
+including enclosing identities and adjacent SVG markers. Repeated enhancement,
+lazy responses and live fragment replacement must retain one badge per rated
+player and no badge for unauthorized identities.
 
-Existing event-driven context refreshes update the saved numbers, qualifications
-and canonical bindings without adding polling or duplicating cues. Reused SVG
-name elements must update the sibling circle's registration/player/slot binding
-alongside its title, so a fresh number cannot open the former player's card.
+Compact badges display the integer part of the saved score; hover titles retain
+decimal precision, exact pool, confidence and suggested/within-group, historical
+and stale qualifications. Missing ratings remain unavailable, with no other-pool
+fallback. Multi-player registrations show only individually authorized players'
+badges and named qualifications, never a pair aggregate. Name/dialog keyboard
+behaviour and readable scores remain independent of numeric badge rendering.
+Preserve canonical player/registration/slot bindings through live refreshes.
 
 Owning code: `PublishedDrawPlayerOverview`,
 `PublishedDrawPlayerOverviewController` and

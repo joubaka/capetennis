@@ -1,4 +1,5 @@
 @once
+@include('draw.partials.player-rating-assets')
 <div data-plus-draw-overview data-context-url="{{ route('public.draw.player-overview.context', $draw) }}" data-card-url="{{ route('public.draw.player-overview', ['draw' => $draw, 'player' => '__PLAYER__']) }}" hidden>
   <template data-plus-rating-stamp><x-ctr-badge size="inline" :score="98.7" :stage="app(\App\Services\Performance\BallRatingContext::class)->stage($draw)" /></template>
   <p class="plus-player-draw-hint">Hover a rating for details. Select a player for <strong>Plus details</strong>.</p>

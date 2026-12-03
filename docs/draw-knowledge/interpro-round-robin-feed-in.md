@@ -53,6 +53,14 @@ number legible; larger profile stamps retain their full decorative design.
 Compact stamps display the integer part only (73.8 becomes 73; 100 stays 100),
 while hover titles, accessible labels and Plus details retain the full saved
 decimal score. This is display truncation, not rounding or recalculation.
+
+The shared rating component and lazy badge renderer own numeric CTR stamps.
+`PublishedDrawPlayerOverview` enhances names for its dialog and ensures a missing
+canonical marker; it must not append an independent numeric stamp or SVG cue.
+Recognize pending markers as well as completed badges through live rerenders.
+Both the badge endpoint and overview context/card must apply the same ordinary
+Plus draw scope. See `docs/player-plus-draw-ratings.md` for the linked-player and
+actual-opponent allowlist and the dual-script regression evidence.
 Explicit `compact=true` component consumers and private AJAX inline stamps follow
 the same rule; profile/detail components retain decimals by default, regardless
 of CSS size. Suggested estimates retain a visible S and full accessible
