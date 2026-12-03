@@ -254,7 +254,7 @@ function mountMyTennisControls() {
   if (!searchInput || !linkButton || !feedback || !config) return;
 
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
-  const { searchUrl, linkUrl, unlinkUrl, bulkUnlinkUrl, playersUrl, profileUrl, linkedIds: ids } = JSON.parse(config.textContent);
+  const { searchUrl, linkUrl, unlinkUrl, bulkUnlinkUrl, playersUrl, profileUrl, familyAccessUrl, linkedIds: ids } = JSON.parse(config.textContent);
   const linkedIds = new Set(ids);
 
   const showFeedback = (message, type = 'info') => {
@@ -302,6 +302,12 @@ function mountMyTennisControls() {
 
   const linkPlayer = async (player, button) => {
     const adminProfileLink = button.hasAttribute('data-admin-profile-link');
+    if (!adminProfileLink) {
+      const url = new URL(familyAccessUrl, window.location.origin);
+      url.searchParams.set('player', player.id);
+      window.location.assign(url.href);
+      return;
+    }
     button.disabled = true;
     workspace.dispatchEvent(new CustomEvent('my-tennis:invalidate', {bubbles: true}));
     try {

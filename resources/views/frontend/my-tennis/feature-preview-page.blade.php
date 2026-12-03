@@ -7,6 +7,9 @@
     'ratingPreviewPlayer' => $ratingPlayer,
     'workspaceTab' => $previewFeature === 'events' ? 'rating' : $previewFeature,
   ])
+  @if(in_array($previewFeature, ['record', 'opponents'], true))
+    @include('frontend.my-tennis.matches-navigation', ['matchSection' => $previewFeature, 'canViewRating' => false])
+  @endif
   <script defer src="{{ asset('assets/js/my-tennis-player-switch.js') }}?v={{ filemtime(public_path('assets/js/my-tennis-player-switch.js')) }}"></script>
   <div class="card p-3 p-sm-4" data-player-plus-preview-page>
     <style>

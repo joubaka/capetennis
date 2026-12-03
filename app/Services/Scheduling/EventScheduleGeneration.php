@@ -11,7 +11,7 @@ final class EventScheduleGeneration
 {
     private const LIFETIME = 1800;
 
-    public function __construct(private EventVenueScheduleService $planner, private int $maximum = 32) {}
+    public function __construct(private EventVenueScheduleService $planner, private int $maximum = 64) {}
 
     public function start(Event $event, int $actor, array $options): array
     {

@@ -105,6 +105,11 @@ final class DailyMatchLimit
         $date = substr($date, 0, 10);
         $old = $this->bookings[$key] ?? null;
         if ($old === $date) return;
+        // Checkpoint replay starts with no computed answers to invalidate.
+        if (! $this->errorCache && ! $this->graphCounts) {
+            $this->bookings[$key] = $date;
+            return;
+        }
         $graph = $this->graphFor($key);
         foreach (array_unique(array_filter([$old, $date])) as $changedDate) {
             if ($graph !== null) unset($this->graphCounts[$graph][$changedDate]);

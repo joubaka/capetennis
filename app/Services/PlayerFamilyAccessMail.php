@@ -56,9 +56,10 @@ class PlayerFamilyAccessMail
             if ($access->type !== 'request' || !$access->email_confirmed_at || !$reviewer
                 || $log->recipient_email !== $service->email($reviewer) || !$service->canShare($reviewer, $access->player)) return null;
             $subject = 'Player access request awaiting review';
-            $body = '<p>'.e($access->creator->name).' requested family access to '.e($access->player->full_name).'.</p>'
+            $body = '<p>'.e($access->creator->name).' ('.e($access->email).') requested family access to '.e($access->player->full_name).'. Approval grants access to this account.</p>'
                 .'<p>Only approve a person whose relationship you know.</p><p><a href="'.e(route('player-access.index')).'">Review player access</a></p>';
         } else return null;
-        return new BulkEventMail($subject, $body, 'Cape Tennis', config('mail.from.address'), config('mail.from.address'));
+        return (new BulkEventMail($subject, $body, 'Cape Tennis', config('mail.from.address'), config('mail.from.address')))
+            ->with('player_family_access_log_id', $log->id);
     }
 }

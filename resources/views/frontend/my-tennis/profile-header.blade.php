@@ -31,6 +31,9 @@
       ])
     @endif
     <div class="ct-my-tennis-utilities">
+      @if($headerPlayer && $headerRelated)
+        <a data-my-tennis-link href="{{ route('my.tennis', $headerQuery + ['tab' => 'profile']) }}" class="ct-my-tennis-secondary-link" @if(($workspaceTab ?? null) === 'profile') aria-current="page" @endif>Edit profile</a>
+      @endif
       <a data-my-tennis-link href="{{ route('my.tennis', $headerQuery + ['tab' => 'manage']) }}" class="ct-my-tennis-secondary-link" @if(($workspaceTab ?? null) === 'manage') aria-current="page" @endif>Manage players</a>
       @if($headerPlayer && $headerCanViewRating)
         <a href="{{ route('player-plus.player', $headerPlayer) }}" class="ct-my-tennis-secondary-link">Plus membership</a>

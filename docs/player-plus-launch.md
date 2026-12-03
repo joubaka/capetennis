@@ -29,7 +29,7 @@ from once-off annual wallet payment, and hides prices while sales are paused.
 Purchase consent and payment terms retain their existing meaning and version.
 Coming-soon previews link to the public offer from nested feature cards as well
 as the hero and footer. Verify that state with an explicit My Tennis `tab=rating`
-request; the default Profile tab does not exercise the full rating preview.
+request; the default Overview tab does not exercise the full rating preview.
 
 Local copy and responsive checks do not establish production launch readiness.
 Before enabling live sales, independently verify the exact deployed offer,
@@ -97,7 +97,7 @@ The Rating panel displays positions and the age-group Top 10, so it uses
 `PlayerRatingTopTen::build()` to project the saved comparable public population.
 `context()` returns access/filter metadata only and must not be rendered as an
 empty leaderboard. Keep that lightweight path for consumers that do not display
-comparisons; Profile and Activity must not load the full leaderboard. Actual match
+comparisons; Overview, profile details and Matches must not load the full leaderboard. Actual match
 comparison data retains its existing public/entitlement projection. Page reads
 never fit ratings or request a derived-data refresh.
 
@@ -164,12 +164,10 @@ remains until success. On failure or cancellation it resumes read controls,
 including an interrupted rating filter; late responses from aborted reads cannot
 replace the retained content. Early pause does not abort or replay POST actions.
 
-A Profile page containing a transient last-five pending placeholder is not
-stored as a successfully visited tab for the normal 60-second cache lifetime.
-Returning to it therefore checks the server again. This does not create a graph
-or replace it with monthly history: Profile and Rating still share the same
-saved last-five reader, while Rating's monthly-history chart is separate data.
-Missing, stale or inaccessible match artifacts remain unavailable.
+The full match before/after graph now belongs to Rating; Overview and profile
+details do not load a duplicate graph. The navigation cache still refuses
+transient pending placeholders. Missing, stale or inaccessible match artifacts
+remain unavailable and are never substituted with monthly history.
 
 Verify `PlayerRatingReadScopeTest`, the focused My Tennis frontend tests and
 the read-navigation browser regression. These tests establish bounded duplicate
@@ -178,8 +176,16 @@ particular player's saved artifact is available.
 
 ## Player overview and monthly report
 
-The default Profile tab keeps player details and editing available beneath the
-performance overview. For a selected related player with rating access, it reads
+My Tennis uses four primary tabs: Overview, Matches, Rating and Tournaments.
+Overview is the default landing; profile details, editing and the TeamSheet
+connection remain accessible through the Edit profile header action and legacy
+`tab=profile` links. Matches groups Upcoming & entries, Results and Opponents.
+Schedules and entries remain standard features, while private results/analysis
+retain their existing access checks. Legacy Activity URLs retain schedules and
+entry pagination. Rating keeps full CTR graphs and past-event ratings; Tournaments
+keeps the level map, guidance and suitable published opportunities.
+
+For a selected related player with rating access, Overview reads
 the existing saved playing record once: current SAST calendar-year totals, recent
 form and a current-calendar-month report. The monthly summary uses all eligible
 saved rows, independently of the paginated results register; the previous
@@ -193,7 +199,7 @@ coverage rather than zero activity. Unavailable records remain unavailable.
 Keep disconnected, historical-connection and finishing-only rating qualifications
 beside the score. Overview requests never fit ratings or request a refresh.
 
-Non-Plus profiles and feature previews show readable, explicitly fictional
+Non-Plus overview and feature previews show readable, explicitly fictional
 examples without reading private rating or match sources. Membership links retain
 the existing configured offer/availability flow; examples never establish that a
 particular player has sufficient evidence. Purchasing remains separate from

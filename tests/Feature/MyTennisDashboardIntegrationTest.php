@@ -85,7 +85,7 @@ class MyTennisDashboardIntegrationTest extends TestCase
             ->assertDontSee(route('my.tennis.record', $sibling), false);
         $this->export('manage', $this->get(route('my.tennis', ['tab' => 'manage']))->assertOk()
             ->assertSee('Manage player profiles')->assertSee('data-player-row="'.$sibling->id.'"', false)
-            ->assertSee('Restore existing access')->assertDontSee('data-admin-profile-link disabled', false));
+            ->assertSee('Request access')->assertSee('Family access')->assertDontSee('data-admin-profile-link disabled', false));
         $this->get(route('my.tennis', ['player' => Player::factory()->create()->id]))->assertOk()->assertDontSee('Edit profile');
     }
 

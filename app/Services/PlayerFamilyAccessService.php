@@ -72,6 +72,7 @@ class PlayerFamilyAccessService
             $this->assertRecipient($actor, $access, $token);
             if ($access->status === 'accepted' && (int) $access->target_user_id === (int) $actor->id) return;
             $this->assertPending($access);
+            if ($access->type === 'request' && $access->email_confirmed_at) return;
             if ($access->type === 'invite') {
                 $sender = User::find($access->created_by);
                 abort_unless($sender && $this->canShare($sender, $player), 409, 'The sender can no longer share this player. Request staff review.');
@@ -79,7 +80,7 @@ class PlayerFamilyAccessService
             $access->update(['target_user_id' => $actor->id, 'email_confirmed_at' => now()]);
             $this->audit($actor, $player, 'player.access-email-confirmed', ['access_reference' => $access->reference]);
             if ($access->type === 'invite') {
-                $this->grant($actor, $player, $actor, $this->minor($player) ? 'guardian' : 'family', 'guardian_invitation');
+                $this->grant($sender, $player, $actor, $this->delegatedKind($sender, $player), 'guardian_invitation');
                 $access->update(['status' => 'accepted', 'decided_by' => $actor->id, 'decided_at' => now()]);
             } else {
                 app(PlayerFamilyAccessMail::class)->queueReview($access);
@@ -99,7 +100,7 @@ class PlayerFamilyAccessService
             abort_unless($access->email_confirmed_at && $this->email($target) === $access->email, 409, 'The requester must confirm their current email address first.');
             if ($staff) $this->assertReason($reason);
             if ($approve) {
-                $kind = $staff ? $kind : ($this->minor($player) ? 'guardian' : 'family');
+                $kind = $staff ? $kind : $this->delegatedKind($actor, $player);
                 $this->assertKind($player, $kind);
                 $this->grant($actor, $player, $target, $kind, $staff ? 'staff_review' : 'guardian_approval');
             }
@@ -125,13 +126,28 @@ class PlayerFamilyAccessService
     {
         $target->players()->syncWithoutDetaching([$player->id]);
         $existing = PlayerFamilyRelationship::where('player_id', $player->id)->where('user_id', $target->id)->first();
+        $until = in_array($kind, ['guardian', 'self'], true) && $this->minor($player)
+            ? \Carbon\CarbonImmutable::parse($player->dateOfBirth)->addYears(18)->startOfDay() : null;
+        if ($basis !== 'staff_review' && $until) {
+            $source = PlayerFamilyRelationship::where('player_id', $player->id)->where('user_id', $actor->id)->whereNull('revoked_at')->first();
+            foreach ([$source?->guardian_until, $existing?->guardian_until] as $cutoff) {
+                if ($cutoff && $cutoff->lessThan($until)) $until = $cutoff;
+            }
+        }
         // A family invitation must not downgrade an already verified self relationship.
-        if (!$existing || $existing->revoked_at || $existing->kind !== 'self') {
+        if ($basis === 'staff_review' || !$existing || $existing->revoked_at || $existing->kind !== 'self') {
             PlayerFamilyRelationship::updateOrCreate(['player_id' => $player->id, 'user_id' => $target->id],
                 ['kind' => $kind, 'verified_by' => $actor->id, 'basis' => $basis, 'revoked_at' => null,
-                    'guardian_until' => $kind === 'guardian' ? \Carbon\CarbonImmutable::parse($player->dateOfBirth)->addYears(18)->startOfDay() : null]);
+                    'guardian_until' => $until]);
         }
         $this->audit($actor, $player, 'player.family-access-granted', ['target_user_id' => $target->id, 'kind' => $kind, 'basis' => $basis]);
+    }
+
+    private function delegatedKind(User $actor, Player $player): string
+    {
+        // A mutable DOB cannot turn an adult self-approved profile into delegating guardian authority.
+        $kind = PlayerFamilyRelationship::where('player_id', $player->id)->where('user_id', $actor->id)->whereNull('revoked_at')->value('kind');
+        return $kind === 'guardian' && $this->minor($player) ? 'guardian' : 'family';
     }
 
     /** Called inside the canonical unlink transaction, after locking this player. */

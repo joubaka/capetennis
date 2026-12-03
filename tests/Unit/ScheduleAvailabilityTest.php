@@ -38,7 +38,7 @@ class ScheduleAvailabilityTest extends TestCase
         $compare=function(ScheduleAvailability $subject,int $seed)use($base):void{
             $slots=(new \ReflectionProperty($subject,'slots'))->getValue($subject);
             $groups=new \ReflectionMethod(ScheduleAvailability::class,'disjointParticipantGroups');
-            foreach(range(0,19) as $query){$venue=($query+$seed)%3+1;$court=(string)(($query*3+$seed)%4+1);$ids=$query%2?[101,9]:[2,3];$group=$query%3?'flexible-draw-1':null;$start=$base->copy()->addMinutes(($query*13+$seed)%300);$duration=35;$rest=80;
+            foreach(range(0,19) as $query){$venue=($query+$seed)%3+1;$court=(string)(($query*3+$seed)%4+1);$ids=$query%2?[101,9]:[2,3];$group=[null,'flexible-draw-1','interpro-draw-2','rr-position:1:7:1,2','rr-position:1:7:3,4','rr-position:1:7:2,3','rr-position:2:7:1,2'][$query%7];$start=$base->copy()->addMinutes(($query*13+$seed)%300);$duration=35;$rest=80;
                 $expanded=array_values(array_unique(array_merge(...array_map(fn($id)=>$id===101?[101,'profile:5']:[$id],$ids))));
                 $legacy=array_filter($slots,fn($slot)=>($slot['venue']===$venue && $slot['court']===$court)||!$groups->invoke(null,$group,$slot['participant_group'])&&array_intersect($expanded,$slot['registrations']));
                 usort($legacy,fn($left,$right)=>$left['start']<=>$right['start']);$at=$start->copy();
@@ -46,7 +46,7 @@ class ScheduleAvailabilityTest extends TestCase
                 $this->assertSame($at->toDateTimeString(),$subject->nextAvailableForMatch($start,$duration,$rest,$venue,$court,$ids,$group)->toDateTimeString());
             }
         };
-        foreach(range(0,39) as $index){$calendar->reserveWithRest($index%3+1,$index%2?'Court 01':(string)($index%4+1),$base->copy()->addMinutes(($index*19)%420),45,90,$index%2?[1,9]:[2,3],$index%3?'flexible-draw-1':null);$compare($calendar,$index);}
+        foreach(range(0,39) as $index){$calendar->reserveWithRest($index%3+1,$index%2?'Court 01':(string)($index%4+1),$base->copy()->addMinutes(($index*19)%420),45,90,$index%2?[1,9]:[2,3],[null,'flexible-draw-1','interpro-draw-2','rr-position:1:7:1,2','rr-position:1:7:3,4','rr-position:1:7:2,3','rr-position:2:7:1,2'][$index%7]);$compare($calendar,$index);}
         $original=$calendar->fingerprint();$clone=clone $calendar;$clone->reserveWithRest(1,'1',$base,600,600,[101]);$compare($clone,43);$compare($calendar,43);$this->assertSame($original,$calendar->fingerprint());
     }
 

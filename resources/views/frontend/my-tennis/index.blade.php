@@ -160,7 +160,7 @@
     }
   </style>
   @php
-    $workspaceTab = $workspaceTab ?? 'profile';
+    $workspaceTab = $workspaceTab ?? 'overview';
   @endphp
   @include('frontend.my-tennis.profile-header')
 
@@ -175,10 +175,9 @@
   @endif
 
   @if($workspaceTab === 'profile')
-    @if(($canViewRating ?? false) && $selectedPlayer && isset($profileMatchProgress))
-      @include('frontend.my-tennis.profile-match-progress')
-    @endif
     @include('frontend.my-tennis.profile-details')
+  @elseif($workspaceTab === 'overview')
+    @include('frontend.my-tennis.overview')
   @elseif($workspaceTab === 'rating' && ($ratingPlayer ?? null))
   <section id="my-tennis-rating" aria-label="Player rating" @if($canViewRating ?? false) data-rating-url="{{ route('my.tennis.rating', ['player' => $ratingPlayer->id] + request()->only(['month', 'scope', 'scale', 'page', 'rating_section', 'rating_age', 'rating_gender', 'rating_level', 'rating_page', 'rating_per_page'])) }}" data-rating-workspace-url="{{ route('my.tennis', ['player' => $ratingPlayer->id, 'tab' => 'rating']) }}" @endif>
     @if($canViewRating ?? false)
@@ -187,9 +186,10 @@
       @include('frontend.my-tennis.rating-preview')
     @endif
   </section>
-  @elseif($workspaceTab === 'activity')
+  @elseif($workspaceTab === 'matches')
+  @include('frontend.my-tennis.matches-navigation', ['matchSection' => 'upcoming'])
   <div id="my-tennis-overview" class="my-tennis-activity">
-  <div class="my-tennis-activity-intro"><div><span class="my-tennis-activity-eyebrow">On and off the court</span><h2>Your tennis activity</h2><p>Your next matches, tournament entries and latest achievements.</p></div><span class="my-tennis-activity-mark" aria-hidden="true"><i class="ti ti-ball-tennis"></i></span></div>
+  <div class="my-tennis-activity-intro"><div><span class="my-tennis-activity-eyebrow">On and off the court</span><h2>Matches &amp; entries</h2><p>Your published match times and tournament entries.</p></div><span class="my-tennis-activity-mark" aria-hidden="true"><i class="ti ti-ball-tennis"></i></span></div>
   @if(!$selectedPlayer)
     <div class="card border-0 shadow-sm mb-4">
       <div class="card-body py-5 text-center">
@@ -285,35 +285,6 @@
           @if($entries instanceof \Illuminate\Contracts\Pagination\Paginator)<div class="mt-3">{{ $entries->fragment('my-tennis-history')->links() }}</div>@endif
         </div></div>
       </div>
-      <div class="col-12 col-lg-6">
-        <div class="card h-100 border-0 shadow-sm my-tennis-activity-card my-tennis-results"><div class="card-body"><div class="my-tennis-card-heading"><span class="my-tennis-section-icon" aria-hidden="true"><i class="ti ti-trophy"></i></span><h2 class="h5 mb-0">Recent published results</h2></div>
-          @include('frontend.my-tennis.recent-results', ['recentResults' => $history['recentResults'] ?? collect()])
-        </div></div>
-      </div>
-      <div class="col-12 col-lg-6">
-        <div class="card h-100 border-0 shadow-sm my-tennis-activity-card my-tennis-rankings"><div class="card-body"><div class="my-tennis-card-heading"><span class="my-tennis-section-icon" aria-hidden="true"><i class="ti ti-chart-bar"></i></span><h2 class="h5 mb-0">Current rankings</h2></div>
-          @forelse($history['seriesRankings'] as $ranking)<div class="border-bottom py-2"><div class="fw-semibold">{{ $ranking->series?->name ?? 'Series' }}</div><div class="small text-muted">{{ $ranking->category?->name ?? 'Category' }} · #{{ $ranking->rank_position }} · {{ $ranking->total_points }} points</div></div>@empty<p class="text-muted mb-0">No published series ranking yet.</p>@endforelse
-        </div></div>
-      </div>
-      @if(($canViewRating ?? false) && ($overviewPathway ?? null))
-        <div class="col-12">
-          <aside class="card card-body my-tennis-development" aria-labelledby="overview-development-heading" data-overview-development-comment>
-            <div class="my-tennis-development-heading"><span class="my-tennis-development-icon" aria-hidden="true"><i class="ti ti-target-arrow"></i></span><div><h2 id="overview-development-heading">Your next development target</h2></div></div>
-            @if($overviewPathway['assessed'] && $overviewPathway['target'])
-              <p class="mb-2">
-                {{ $overviewPathway['ready'] ? 'Benchmark achieved:' : 'Aim for' }} <strong>{{ $overviewPathway['ctr_label'] }} {{ number_format($overviewPathway['target']['ctr'], 1) }}</strong>
-                @if($overviewPathway['benchmark_division'])
-                  for the Wilson {{ $overviewPathway['benchmark_division'] }} benchmark,
-                @endif
-                with at least {{ $overviewPathway['target']['events'] }} published {{ $overviewPathway['current_stage_label'] }} events.
-              </p>
-            @endif
-            <ul class="small ps-3 mb-2">@foreach($overviewPathway['next_steps'] as $step)<li>{{ $step }}</li>@endforeach</ul>
-            <p class="small text-muted mb-2">Each tournament has its own entry rules.</p>
-            <a class="btn my-tennis-plus-link align-self-start" data-my-tennis-link href="{{ route('my.tennis.pathway', $selectedPlayer) }}">See tournament options <span aria-hidden="true">→</span></a>
-          </aside>
-        </div>
-      @endif
     </div>
   </div>
   @endif
@@ -326,6 +297,7 @@
     'bulkUnlinkUrl' => route('backend.user.players.bulk-destroy', $accountUser, false),
     'playersUrl' => route('my.tennis.players', [], false),
     'profileUrl' => route('my.tennis', [], false),
+    'familyAccessUrl' => route('player-access.index', [], false),
     'linkedIds' => array_map('intval', $linkedPlayerIds),
   ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) !!}</script>
   <div id="my-tennis-manage">
@@ -338,7 +310,8 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
           <button id="my-tennis-bulk-unlink" class="btn btn-outline-danger" type="button" hidden disabled><i class="ti ti-user-minus me-1" aria-hidden="true"></i>Unlink selected</button>
-          <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#link-player-panel" aria-expanded="false" aria-controls="link-player-panel"><i class="ti ti-user-plus me-1" aria-hidden="true"></i>Player access</button>
+          <a class="btn btn-outline-primary" href="{{ route('player-access.index') }}">Family access</a>
+          <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#link-player-panel" aria-expanded="false" aria-controls="link-player-panel"><i class="ti ti-user-plus me-1" aria-hidden="true"></i>Link a player</button>
         </div>
       </div>
       <div class="mb-3" id="my-tennis-link-feedback" role="status" aria-live="polite"></div>
@@ -347,7 +320,7 @@
           @if($accountUser->hasRole('super-user'))
             <p class="alert alert-info">Link a player to your own account and open their Profile. Adding the link sends no notifications and is recorded in the audit log. While linked, your account may receive future player communications. You can unlink the player here when you’re done.</p>
           @else
-            <div class="alert alert-info d-flex gap-2 align-items-start mb-3"><i class="ti ti-users fs-4" aria-hidden="true"></i><div><strong>Shared player access</strong><br><span class="small">Existing family links remain available. To add an existing player or another guardian, contact Cape Tennis support for relationship review. Finding or paying for a player does not grant private access.</span></div></div>
+            <div class="alert alert-info d-flex gap-2 align-items-start mb-3"><i class="ti ti-users fs-4" aria-hidden="true"></i><div><strong>Shared player access</strong><br><span class="small">Find a player and request family access. An approved guardian or Cape Tennis support reviews your relationship. Linking is free, and active Plus access is shared for that player. Billing stays with the payer.</span></div></div>
           @endif
           <label for="my-tennis-player-search" class="form-label">Find the player profile</label>
           <select id="my-tennis-player-search" class="form-select" aria-describedby="my-tennis-player-search-help my-tennis-player-search-status"><option></option></select>
@@ -356,8 +329,8 @@
           @if($accountUser->hasRole('super-user'))
             <button id="my-tennis-player-link-button" class="btn btn-primary" type="button" data-super-admin-only data-admin-profile-link disabled>Link and open profile</button>
           @else
-            <button id="my-tennis-player-link-button" class="btn btn-primary" type="button" disabled>Restore existing access</button>
-            <p class="form-text mb-0 mt-2">This can restore an existing relationship. New relationships require staff review.</p>
+            <button id="my-tennis-player-link-button" class="btn btn-primary" type="button" disabled>Request access</button>
+            <p class="form-text mb-0 mt-2">You will review the request before submitting. Selecting or paying for a player does not grant private access.</p>
           @endif
         </div>
       </div>
@@ -380,7 +353,7 @@
             </details>
           </div>
         @empty
-          <p class="text-muted mb-0">No linked players yet. Contact support to review access to an existing player, or create your own new profile from My Profile.</p>
+          <p class="text-muted mb-0">No linked players yet. Use Link a player to request access to an existing profile, or create your own new profile from My Profile.</p>
         @endforelse
       </div>
       @if($linkedPlayerPage->hasMorePages())

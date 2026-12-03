@@ -116,6 +116,7 @@ final class EventVenueScheduleService
         $draws = $event->draws()->with([
             'venues' => fn ($query) => $query->withPivot('num_courts'),
             'drawFixtures.orderOfPlay', 'drawFixtures.fixtureResults', 'flexibleMonrad',
+            'drawFixtures.registration1.players', 'drawFixtures.registration2.players',
             'groups' => fn ($query) => $query->withCount('groupRegistrations'), 'settings',
         ])->when($selectedDraws, fn ($query) => $query->whereIn('id', $selectedDraws))->get();
 

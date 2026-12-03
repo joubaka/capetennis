@@ -55,6 +55,7 @@
     }
   </style>
   @include('frontend.my-tennis.profile-header', ['workspaceTab' => $recordSection, 'ratingPlayer' => $recordPlayer])
+  @include('frontend.my-tennis.matches-navigation', ['matchSection' => $recordSection])
   @if($recordSection === 'record')
     @include('frontend.my-tennis.record-overview')
     @isset($liveResults)

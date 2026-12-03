@@ -114,8 +114,8 @@
       @include('frontend.my-tennis.rating-snapshot', ['compactUnavailable' => true])
     </x-slot:summary>
     <x-slot:navigation>
-    <a href="{{ route('my.tennis', ['player' => $ratingPlayer->id]) }}">Back to My Tennis profile</a>
-    @include('frontend.my-tennis.player-navigation', ['navigationPlayer' => $ratingPlayer, 'embeddedDashboard' => true, 'compactNavigation' => true])
+    <a href="{{ route('my.tennis', ['player' => $ratingPlayer->id, 'tab' => 'overview']) }}">Back to My Tennis overview</a>
+    <a href="{{ route('my.tennis.event-history', $ratingPlayer) }}">Past-event ratings</a>
     </x-slot:navigation>
   </x-player-workspace-header>
   @endif

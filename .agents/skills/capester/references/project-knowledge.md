@@ -108,11 +108,11 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   a current-score permission lookup must never replace historical reconstruction
   values. See
   `docs/performance/match-ctr-timeline.md`.
-- The authorized selected Plus Profile prominently shows the saved last-five
-  match before/after CTR graph directly below its shared header, before season
-  reports. Reuse `PlayerMatchProgress::forPlayer()`; keep the full explanations
-  on Rating and retain scheduled-order, fixed-scale and missing-artifact states.
-  This extra Profile projection never authorizes a build or refresh on GET.
+- The full saved match before/after CTR graph belongs on Rating, using
+  `PlayerMatchProgress::forPlayer()` with scheduled-order, fixed-scale and
+  missing-artifact states. Overview keeps compact summaries and profile details
+  remain separate; do not restore a duplicate full graph on either page.
+  Displaying the graph never authorizes a build or refresh on GET.
   Version 6 graphs validate bounded raw historical-input context on read;
   future-event signups need not invalidate historical evidence. Historical
   changes fail closed; version 5 retains exact global validation without retrofit.
@@ -161,10 +161,14 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
 - Sponsoring registration or buying Plus does not establish player ownership,
   create a family relationship or authorize private history. Trace account/player
   link creation, legacy links, revocation and every private-access caller.
-- Historical access audits identified unsafe assumptions around existing links.
-  Verified-manager invitations and legacy-link review were proposals, not a
-  completed verification system. Do not trust all legacy links as verified or
-  globally replace link checks without an explicitly scoped implementation.
+- Family access separates ordinary legacy links from verified sharing authority.
+  Existing links retain access without automatic delegation. Staff bootstrap,
+  mailbox-bound invitations and confirmed requests use `PlayerFamilyAccessService`;
+  delegated guardians inherit the original verified adulthood cutoff, while
+  player-self sharing grants nondelegating family access. Unlink must revoke both
+  link representations, sharing metadata and pending items. See
+  `docs/player-family-access.md` and `PlayerFamilyAccessTest`; verify current
+  schema and runtime before claiming deployment or email delivery.
 - When changing linking, check existing families, second guardians, unrelated
   sponsors, new/duplicate profiles, team claims, Trials declines, My Tennis,
   unlinking, notification contacts and support tools. Preserve paid entitlements,
@@ -292,13 +296,16 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   results disclosure must retain open state and summary focus during polling.
   Verify `PlayerPlusRecordTest` and `tests/Browser/results-overview.cjs` before
   changing this presentation; it never recalculates ratings or results.
-- The plain My Tennis landing opens Profile, including for players with rating
-  access. Explicit player and tab links retain their destinations. The full
-  Tournament options level map is always visible. Revalidate remembered players against
-  the current account relationship before displaying personal details.
-  Activity and profile editing are standard features; Plus tabs and private
-  ratings follow the selected player's entitlement.
-- Profile's performance overview uses the selected related player's existing
+- My Tennis has four primary tabs: Overview, Matches, Rating and Tournaments.
+  The plain landing opens Overview; profile details and TeamSheet remain under
+  the Edit profile header action. Matches contains Upcoming & entries, Results
+  and Opponents; legacy Activity links retain their schedules/entries destination.
+  Keep schedules, entries and profile editing available without Plus; private
+  analysis retains its original entitlement gates. Preserve old links and
+  pagination and revalidate remembered players against current relationships.
+  The full Tournaments level map remains available in its existing authorized
+  view. Verify `MyTennisFourTabsTest` and `tests/Browser/my-tennis-four-tabs.cjs`.
+- Overview's performance summary uses the selected related player's existing
   rating-access gate and saved playing record. Monthly reports use the SAST
   calendar month and show the source cutoff; missing coverage is not zero
   activity. Previous-month totals include a preceding calendar year when needed

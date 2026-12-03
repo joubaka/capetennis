@@ -51,6 +51,22 @@ repeating the full allocation search. Manual preview edits discard the cached-sa
 Daily workload caches are request-local: immutable feasible entrants are cached per
 fixture, baseline counts per graph/day, and errors by affected real-player versions.
 Reservations invalidate both old and new dates, including shared profiles across draws.
+Scalar match projections are shared among programme, round, node, daily-limit and
+calendar preparation, and reused across batches only after a fresh bounded raw
+fingerprint of graph, fixtures, results, settings, entry/replacement eligibility and
+profile membership. Authorization is never cached; external graph evidence and the
+shared court calendar remain fresh. Registration/profile display data is eager-loaded
+because node labels otherwise cause repeated per-fixture queries.
+
+The calendar indexes physical courts and expanded identities, then applies the same
+participant-group, court and rest predicates as the original full scan. Reservations
+update both indexes, including checkpoint replay; cloning keeps indexes independent.
+A necessary capacity preflight groups overlapping physical-court pools per programme
+day and compares pending match duration against their court-minute union minus exact
+existing occupancy. It excludes fixed demand already subtracted from availability and
+does not add rest/gap to demand. Insufficient capacity fails early; passing this lower
+bound never proves feasibility or relaxes routes, rest or daily limits.
+
 Never remove daily limits to improve performance. See DailyMatchLimitTest's uncached
 reference comparisons and the explicit synthetic benchmark in
 `tests/Performance/EventSchedulePerformanceTest.php`. Benchmark playoff pairs must

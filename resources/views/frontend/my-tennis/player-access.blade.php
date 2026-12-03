@@ -51,7 +51,7 @@
   <div class="card mb-4"><div class="card-body"><h2 class="h5">{{ $staff ? 'Staff relationship review' : 'Requests for your approval' }}</h2>
     <p class="small text-muted">Only approve a relationship you have verified. If there is any uncertainty or a dispute, contact Cape Tennis support. Removing another person's access requires staff review; each person can unlink their own account in My Tennis.</p>
     @forelse($reviews as $access)
-      <div class="border-bottom py-3"><strong>{{ $access->player?->full_name ?? 'Player unavailable' }}</strong><p>{{ $access->creator?->name ?? 'Account unavailable' }} requested family access.</p>
+      <div class="border-bottom py-3"><strong>{{ $access->player?->full_name ?? 'Player unavailable' }}</strong><p style="overflow-wrap:anywhere">{{ $access->creator?->name ?? 'Account unavailable' }} ({{ $access->email }}) requested family access. Approval grants access to this account.</p>
         @if($staff)<p class="small text-muted">Player #{{ $access->player_id }} · Account #{{ $access->target_user_id }} · {{ $access->email }}</p>@endif
         <form method="post" action="{{ route('player-access.decide', $access) }}">@csrf
           @if($staff)

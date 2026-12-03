@@ -31,20 +31,27 @@ class MyTennisController extends Controller
             }
         }
         $tab = $request->query('tab');
-        if (!in_array($tab, ['profile', 'activity', 'manage', 'rating'], true)) {
+        if ($tab === 'activity') $tab = 'matches'; // Retain schedule and entry bookmarks.
+        if (!in_array($tab, ['overview', 'matches', 'profile', 'manage', 'rating', 'tournaments'], true)) {
             $tab = match (true) {
-                $request->hasAny(['matches_page', 'entries_page']) => 'activity',
+                $request->hasAny(['matches_page', 'entries_page']) => 'matches',
                 $request->hasAny(['feature', 'preview_non_plus']) => 'rating',
-                default => 'profile',
+                default => 'overview',
             };
         }
         $data = $this->myTennis->dashboard(
             $user,
             $playerId,
-            includeActivity: $tab === 'activity',
+            includeActivity: in_array($tab, ['overview', 'matches'], true),
             selectUpcoming: false,
         );
         $data['workspaceTab'] = $tab;
+        // Overview always means the first upcoming match, even on an old paginated URL.
+        $data['nextMatch'] = $tab === 'overview' && $data['selectedPlayer']
+            ? (($data['upcomingMatchPage']?->currentPage() ?? 1) > 1
+                ? $this->myTennis->nextScheduledMatchFor($data['selectedPlayer'])->first()
+                : $data['upcomingMatches']->first())
+            : null;
         if ($data['selectedPlayer'] && !$request->prefetch()) {
             $request->session()->put('my_tennis.selected_player', $data['selectedPlayer']->id);
         }
@@ -57,24 +64,23 @@ class MyTennisController extends Controller
         $data['canPreviewNonPlus'] = $request->user()->hasRole('super-user');
         $data['previewNonPlus'] = $data['canPreviewNonPlus'] && $request->boolean('preview_non_plus');
         $data['canViewRating'] = !$data['previewNonPlus'] && $ratingPlayer && app(\App\Services\Performance\PlayerRatingAccess::class)->allows($request->user(), $ratingPlayer);
+        if ($tab === 'tournaments' && $ratingPlayer) {
+            return $data['canViewRating'] ? $this->pathway($request, $ratingPlayer) : $this->featurePreview($request, $ratingPlayer, 'pathway');
+        }
         $data['overviewPathway'] = null;
         $data['ratingSnapshot'] = null;
         if ($ratingPlayer && $data['canViewRating']) {
             $filters = $tab === 'rating' ? $this->ratingFilters($request) : [];
             $history = app(\App\Services\Performance\PlayerRatingHistoryService::class)
-                ->forPlayer($ratingPlayer, $filters, summaryOnly: !in_array($tab, ['activity', 'rating'], true));
+                ->forPlayer($ratingPlayer, $filters, summaryOnly: $tab !== 'rating');
             $data['ratingSnapshot'] = \App\Services\Performance\PlayerRatingHistoryDisplay::snapshot($history);
             if ($tab === 'rating') {
                 $data += $this->ratingViewData($request, $ratingPlayer, $history, $filters);
             }
-            if ($data['selectedPlayer'] && $tab === 'activity') {
-                $data['overviewPathway'] = app(\App\Services\Performance\PlayerPathwayService::class)->summary($data['selectedPlayer'], $history);
-            }
         }
         $data['overviewRecord'] = null;
         $data['profileMatchProgress'] = null;
-        if ($tab === 'profile' && $data['selectedPlayer'] && $data['canViewRating']) {
-            $data['profileMatchProgress'] = app(\App\Services\Performance\PlayerMatchProgress::class)->forPlayer($user, $data['selectedPlayer']);
+        if ($tab === 'overview' && $data['selectedPlayer'] && $data['canViewRating']) {
             $data['overviewRecord'] = app(\App\Services\Performance\PlayerPlusRecordService::class)->forPlayer(
                 $data['selectedPlayer'], ['year' => now('Africa/Johannesburg')->format('Y'), 'record_month' => now('Africa/Johannesburg')->format('Y-m')],
                 $user->hasRole('super-user'),

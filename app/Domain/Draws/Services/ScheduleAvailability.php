@@ -309,7 +309,7 @@ final class ScheduleAvailability
         $index = count($this->slots);
         $identities = $this->identities($registrations);
         $this->courtSlots[$venue][self::courtKey($court)][$index] = true;
-        foreach ($identities as $identity) $this->participantSlots[$identity][$index] = true;
+        foreach ($identities as $identity) $this->participantSlots[$identity][$participantGroup ?? ''][$index] = true;
         $this->slots[] = ['venue' => $venue, 'court' => self::courtKey($court),
             'start' => $start->copy(), 'court_end' => $start->copy()->addMinutes($courtMinutes),
             'participant_end' => $start->copy()->addMinutes($participantMinutes), 'registrations' => $identities,
@@ -350,7 +350,9 @@ final class ScheduleAvailability
         $ids = $this->identities($registrations);
         $court = self::courtKey($court);
         $keys = $this->courtSlots[$venue][$court] ?? [];
-        foreach ($ids as $id) $keys += $this->participantSlots[$id] ?? [];
+        foreach ($ids as $id) foreach ($this->participantSlots[$id] ?? [] as $group => $groupKeys) {
+            if (! self::disjointParticipantGroups($participantGroup, (string)$group)) $keys += $groupKeys;
+        }
         $slots = array_filter(array_intersect_key($this->slots, $keys), fn ($s) => ($s['venue'] === $venue && $s['court'] === $court)
             || ! self::disjointParticipantGroups($participantGroup, $s['participant_group'])
                 && array_intersect($ids, $s['registrations']));
