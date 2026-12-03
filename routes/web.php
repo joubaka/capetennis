@@ -198,6 +198,8 @@ Route::middleware(['auth', 'role:super-user', 'throttle:60,1'])->prefix('superad
 });
 
 Route::middleware(['auth', 'role:super-user', 'throttle:30,1'])->prefix('superadmin/player-plus')->name('superadmin.player-plus.')->group(function () {
+  Route::get('/test-checkout/players/{player}', [\App\Http\Controllers\Backend\PlayerPlusTestCheckoutController::class, 'show'])->name('test-checkout.show');
+  Route::post('/test-checkout/players/{player}', [\App\Http\Controllers\Backend\PlayerPlusTestCheckoutController::class, 'store'])->middleware(['agreement', 'profile.updated', 'throttle:5,1'])->name('test-checkout.store');
   Route::get('/manage', [\App\Http\Controllers\Backend\PlayerPlusManagementController::class, 'index'])->name('manage.index');
   Route::get('/manage/players/{player}', [\App\Http\Controllers\Backend\PlayerPlusManagementController::class, 'show'])->name('manage.show');
   Route::post('/manage/players/{player}', [\App\Http\Controllers\Backend\PlayerPlusManagementController::class, 'update'])->name('manage.update');

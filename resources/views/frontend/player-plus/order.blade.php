@@ -4,7 +4,7 @@
 @php
   $subscription = $subscription ?? null;
   $checkoutOpen = $order->status === 'pending' && $order->expires_at->isFuture();
-  $salesPaused = $checkoutOpen && !$order->payfast_handed_off_at && !($retrySalesOpen ?? \App\Services\Performance\PlayerPlusService::salesEnabled());
+  $salesPaused = $checkoutOpen && !$order->payfast_handed_off_at && !($testCheckoutAllowed ?? false) && !($retrySalesOpen ?? \App\Services\Performance\PlayerPlusService::salesEnabled());
   $verifiedPayment = $order->hasVerifiedSettlement() && $order->term_starts_at && $order->term_ends_at && $order->term_ends_at->greaterThan($order->term_starts_at);
   $paymentNeedsReview = !$verifiedPayment && ($order->status === 'completed' || $order->pay_status || $order->payfast_paid || $order->wallet_debited || $order->activated_at);
   $stateTone = $paymentNeedsReview || $order->reconciliation_reason || $order->status === 'reconciliation_required' ? 'review' : ($verifiedPayment ? 'verified' : ($checkoutOpen ? 'pending' : 'closed'));
@@ -35,6 +35,7 @@
     <x-slot:navigation><nav class="d-flex flex-wrap gap-2" aria-label="Checkout navigation"><a class="btn btn-outline-primary" href="{{ route('player-plus.orders.index', ['player' => $workspace['player']->id ?? null]) }}">← Your orders</a><a class="btn btn-outline-primary" href="{{ route('player-plus.index', ['player' => $workspace['player']->id ?? null]) }}">Player Plus checkout</a></nav></x-slot:navigation>
   </x-player-workspace-header>
   @if(session('success'))<p class="alert alert-success">{{ session('success') }}</p>@endif
+  @if($order->super_user_test)<p class="alert alert-info">Super User payment test · R20.00 once off for 12 months. No automatic renewal. Standard Player Plus prices are unchanged.</p>@endif
   @foreach($errors->all() as $error)<p class="alert alert-danger">{{ $error }}</p>@endforeach
   @if(session('plus_checkout_review'))<p class="alert alert-info" role="status">{{ session('plus_checkout_review') }}</p>@endif
   <section class="pp-payment-card mb-3" aria-labelledby="pp-payment-heading">

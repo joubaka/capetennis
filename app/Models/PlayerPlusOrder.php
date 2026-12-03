@@ -65,7 +65,7 @@ class PlayerPlusOrder extends Model
     protected $guarded = [];
 
     protected $casts = [
-        'pay_status' => 'boolean', 'payfast_paid' => 'boolean', 'wallet_debited' => 'boolean',
+        'pay_status' => 'boolean', 'payfast_paid' => 'boolean', 'wallet_debited' => 'boolean', 'super_user_test' => 'boolean',
         'price_cents' => 'integer', 'expires_at' => 'immutable_datetime',
         'payfast_handed_off_at' => 'immutable_datetime', 'activated_at' => 'immutable_datetime',
         'term_starts_at' => 'immutable_datetime', 'term_ends_at' => 'immutable_datetime',
@@ -92,7 +92,7 @@ class PlayerPlusOrder extends Model
     protected static function booted(): void
     {
         static::updating(function (self $order): void {
-            if ($order->isDirty(['price_cents', 'plan', 'subscription_order_id', 'recurring_consented_at'])) throw new \LogicException('Player Plus checkout price, plan and consent are immutable.');
+            if ($order->isDirty(['price_cents', 'plan', 'subscription_order_id', 'recurring_consented_at', 'super_user_test'])) throw new \LogicException('Player Plus checkout price, plan, consent and test provenance are immutable.');
         });
     }
 

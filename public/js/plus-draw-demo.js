@@ -44,7 +44,33 @@
   function positionSvg(control, layout) {
     if (control.getAttribute('x') !== layout.x) control.setAttribute('x', layout.x);
     if (control.getAttribute('y') !== layout.y) control.setAttribute('y', layout.y);
-    return control.getBBox().x + control.getBBox().width + 4 <= layout.edge;
+    const transform = 'translate(' + layout.x + ' ' + layout.y + ')';
+    if (control.getAttribute('transform') !== transform) control.setAttribute('transform', transform);
+    return Number(layout.x) + control.getBBox().width + 4 <= layout.edge;
+  }
+  function previewCue(control, svg) {
+    if (svg) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const circle = document.createElementNS(ns, 'circle');
+      circle.setAttribute('cx', '13'); circle.setAttribute('cy', '-4'); circle.setAttribute('r', '12');
+      circle.classList.add('plus-demo-inline-circle'); circle.setAttribute('aria-hidden', 'true');
+      control.append(circle);
+      for (const [value, className, x, y] of [['CTR', 'plus-demo-inline-brand', 13, -9], ['?', 'plus-demo-inline-question', 13, 4],
+        ['Plus+', 'plus-demo-inline-plus', 30, -8], ['Click here', 'plus-demo-inline-label', 30, 3]]) {
+        const label = document.createElementNS(ns, 'text'); label.textContent = value; label.classList.add(className);
+        label.setAttribute('x', String(x)); label.setAttribute('y', String(y)); label.setAttribute('aria-hidden', 'true');
+        control.append(label);
+      }
+      return;
+    }
+    const badge = document.createElement('span'); badge.className = 'plus-demo-inline-badge'; badge.setAttribute('aria-hidden', 'true');
+    const brand = document.createElement('span'); brand.className = 'plus-demo-inline-brand'; brand.textContent = 'CTR';
+    const question = document.createElement('span'); question.className = 'plus-demo-inline-question'; question.textContent = '?';
+    badge.append(brand, question);
+    const copy = document.createElement('span'); copy.className = 'plus-demo-inline-copy';
+    const plus = document.createElement('span'); plus.className = 'plus-demo-inline-plus'; plus.textContent = 'Plus+';
+    const label = document.createElement('span'); label.className = 'plus-demo-inline-label'; label.textContent = 'Click here';
+    copy.append(plus, label); control.append(badge, copy);
   }
   function enhanceInline() {
     document.querySelectorAll('[data-plus-demo-inline]').forEach(control => {
@@ -66,10 +92,10 @@
       const svg = source.namespaceURI === 'http://www.w3.org/2000/svg';
       const layout = svg ? svgLayout(source) : null;
       if (svg && (!layout || unavailableSvg.get(source) === choice.id + ':' + layout.signature)) return;
-      const control = svg ? document.createElementNS('http://www.w3.org/2000/svg', 'text') : document.createElement('button');
+      const control = svg ? document.createElementNS('http://www.w3.org/2000/svg', 'g') : document.createElement('button');
       control.dataset.plusDemoInline = String(choice.id);
       control.classList.add('plus-demo-inline');
-      control.textContent = 'Click here';
+      previewCue(control, svg);
       control.setAttribute('aria-label', 'Preview the matchup with ' + choice.names.join(' and '));
       control.setAttribute('aria-haspopup', 'dialog');
       if (svg) {
@@ -141,7 +167,7 @@
     event.preventDefault(); event.stopPropagation(); openInline(control);
   });
   document.addEventListener('keydown', event => {
-    const control = event.target.closest('text[data-plus-demo-inline]');
+    const control = event.target.closest('g[data-plus-demo-inline]');
     if (control && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openInline(control); }
   });
   enhanceInline();
