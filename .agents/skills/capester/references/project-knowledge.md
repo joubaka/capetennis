@@ -192,14 +192,17 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   scope exists. See `docs/player-plus-draw-ratings.md`, `PlusDrawRatingAccess`
   and the focused draw-rating privacy regressions; verify current publication,
   participation, pool and entitlement sources before changes.
-- Public draw marketing may offer one fictional matchup demo before registration,
-  followed by registration/sign-in and Plus discovery prompts. This is a
-  browser-local sample limit, not a per-person entitlement or permission to read
-  real player ratings. Keep the sample clearly fictional, separate from private
-  rating endpoints, restricted to published individual draw contexts, and honest
-  about current sales availability. See `docs/player-plus-draw-ratings.md` and
-  `PublishedDrawPlusDemo`; normal linked-player and assigned-opponent gates still
-  control all real data.
+- User decision: the pre-registration draw preview shows the actual saved ratings
+  of one definite published singles matchup, replacing the earlier fictional
+  sample. A separate server-limited session preview may return only those two
+  public identities and qualified same-pool rating summaries, never private
+  history or field-wide ratings. Missing ratings do not consume it; subsequent
+  attempts lead to registration/sign-in or Plus discovery. Anonymous session
+  limits do not identify a person across cleared cookies or other browsers.
+  Preserve publication, eligible participation, team/doubles/PDF exclusions and
+  current sales wording. See `AGENTS.md`, `docs/player-plus-draw-ratings.md` and
+  `PublishedDrawPlusDemo`; ongoing access retains the normal linked-player and
+  entitlement gates.
 - Use configured offer prices and availability consistently across marketing,
   signup, previews and checkout. Showing monthly/annual options does not authorize
   enabling sales. Preserve stored prices and agreed renewal terms on old orders;

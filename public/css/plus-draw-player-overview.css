@@ -19,3 +19,14 @@
 /* Shared content rows keep ratings aligned when either player label wraps. */
 .plus-player-ratings{grid-template-rows:auto auto auto;row-gap:0}
 .plus-player-rating-tile{display:grid;grid-template-rows:subgrid;grid-row:span 3}
+
+.plus-player-details-trigger{display:inline-flex;align-items:center;gap:4px;margin-left:4px;vertical-align:middle;cursor:pointer;text-decoration:none;max-width:100%}
+.plus-player-details-label{font:600 10px/1.2 Arial,sans-serif;color:#153d66;text-decoration:underline;white-space:nowrap}
+svg text .plus-player-details-trigger{display:inline;fill:#153d66}
+.fm-player-link:not([href]){color:inherit;cursor:default;text-decoration:none}
+
+svg .plus-player-details-trigger{display:inline;fill:#153d66;font:10px Arial,sans-serif}
+@media print{.plus-player-details-trigger{display:none!important}}
+
+.fm-player-identity>.plus-player-details-trigger{flex:0 0 auto;order:3}
+.fm-player-link:not([href]):hover{text-decoration:none}

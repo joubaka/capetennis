@@ -61,12 +61,19 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
         foreign.setAttribute('x','5'); foreign.setAttribute('y','40'); foreign.setAttribute('width','150'); foreign.setAttribute('height','50');
         foreign.innerHTML=`<div xmlns="http://www.w3.org/1999/xhtml" style="font:12px Arial;white-space:nowrap"><span id="qa-foreign-short" data-public-draw-registration="${registration}">Player Name</span><br/><span id="qa-foreign-long" data-public-draw-registration="${registration}">Alexandra Extremelylongfictionalname</span></div>`;
         svg.append(foreign);
+        const canonical=document.createElementNS('http://www.w3.org/2000/svg','text');
+        canonical.id='qa-canonical-svg'; canonical.setAttribute('x','5'); canonical.setAttribute('y','90');
+        canonical.setAttribute('textLength','176'); canonical.setAttribute('lengthAdjust','spacingAndGlyphs');
+        canonical.dataset.publicDrawRegistration=registration;
+        canonical.innerHTML='<title>Alexandra Extremelylongfictionalname</title>Alexandra Extremelylongfictionalname<tspan data-rating-player="1" data-rating-svg="1" data-rating-done="1"><tspan class="player-rating-badge">[63]</tspan></tspan>';
+        svg.append(canonical);
+        const score=document.createElementNS('http://www.w3.org/2000/svg','text'); score.id='qa-canonical-score'; score.setAttribute('x','210'); score.setAttribute('y','90'); score.textContent='6 4'; svg.append(score);
       }, Object.keys(context.registrations)[0]);
-      await page.locator('#qa-svg-name[data-plus-overview-ready]').waitFor();
+      await page.locator('#qa-svg-name + [data-plus-overview-ready]').waitFor();
       assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 0, 'Overview no longer owns floating numeric SVG cues');
-      await page.locator('#qa-foreign-short[data-plus-overview-ready]').waitFor();
-      const badge = page.locator('#qa-foreign-short');
-      const svgBadge = page.locator('#qa-svg-name');
+      await page.locator('#qa-foreign-short + [data-plus-overview-ready]').waitFor();
+      const badge = page.locator('#qa-foreign-short + [data-plus-overview-ready]');
+      const svgBadge = page.locator('#qa-svg-name + [data-plus-overview-ready]');
       assert.match(await badge.getAttribute('title'), /CTR 63\.4\/100/);
       assert.match(await badge.getAttribute('title'), /Medium confidence/);
       assert.match(await badge.getAttribute('title'), /2026-12-01/);
@@ -74,8 +81,16 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       assert.equal(state.cards.length, 0, 'Hover/focus uses the saved summary without another card request');
       assert.match(await svgBadge.getAttribute('title'), /CTR 63\.4\/100/);
       assert.match(await page.locator('#qa-foreign-long').innerText(), /Alexandra Extremelylongfictionalname/);
-      assert.equal(await page.evaluate(() => { const label=document.querySelector('#qa-svg-name'); return label.textContent===window.qaSvgBefore.text && label.getBBox().width===window.qaSvgBefore.box && label.getBBox().x+label.getBBox().width<document.querySelector('#qa-svg-score').getBBox().x; }), true, 'Dialog enhancement preserves original name and score geometry');
-      const trigger = page.locator('[data-plus-overview-ready]:visible').filter({hasText:context.participants[0].name}).first();
+      assert.equal(await page.evaluate(() => { const label=document.querySelector('#qa-svg-name'); return label.firstChild.textContent===window.qaSvgBefore.text && label.getBBox().x+label.getBBox().width<document.querySelector('#qa-svg-score').getBBox().x && document.querySelector('#qa-svg-score').getBBox().x===window.qaSvgBefore.score; }), true, 'Dialog enhancement preserves original name and score geometry');
+      assert.equal(await svgBadge.evaluate(el => el.getBBox().x + el.getBBox().width < document.querySelector('#qa-svg-score').getBBox().x), true, 'SVG badge and Click here clear the score');
+      await page.locator('#qa-canonical-svg + [data-plus-overview-ready]').waitFor();
+      assert.equal(await page.locator('#qa-canonical-svg + [data-plus-overview-ready]').evaluate(el => el.getBBox().x + el.getBBox().width < document.querySelector('#qa-canonical-score').getBBox().x), true, 'Title-first canonical SVG with textLength reserves control space');
+      assert.equal(await page.locator('#qa-canonical-svg title').textContent(), 'Alexandra Extremelylongfictionalname');
+      const trigger = badge;
+      assert.equal(await page.locator('#qa-foreign-short').getAttribute('role'), null);
+      await page.locator('#qa-foreign-short').click();
+      assert.equal(state.cards.length, 0, 'Player name is inert');
+      assert.match(await trigger.innerText(), /Click here/);
       await trigger.click();
       const dialog = page.locator('dialog.plus-player-dialog');
       await dialog.waitFor({state:'visible'});
@@ -109,7 +124,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       if (width === 390 || width === 1440) await dialog.screenshot({path:path.join(fixtureRoot, `card-${width}.png`)});
       await dialog.locator('[data-plus-close]').click();
 
-      await page.locator('#qa-svg-name').focus();
+      await svgBadge.focus();
       await page.keyboard.press('Enter');
       await dialog.locator('[data-plus-player-card]').waitFor();
       assert.equal(state.cards.at(-1).registration, Object.keys(context.registrations)[0], 'SVG name opens its canonical registration binding');
@@ -119,7 +134,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       const otherRegistration = Object.keys(context.registrations)[1];
       await page.locator('#qa-svg-name').evaluate((el, registration) => el.dataset.publicDrawRegistration=registration, otherRegistration);
       await page.waitForFunction(registration => document.querySelector('#qa-svg-name')?.dataset.publicDrawRegistration === registration, otherRegistration);
-      await page.waitForFunction(() => document.querySelector('#qa-svg-name').getAttribute('title').includes('unavailable in this ball level'));
+      await page.waitForFunction(() => document.querySelector('#qa-svg-name + [data-plus-overview-ready]').getAttribute('title').includes('unavailable in this ball level'));
       assert.match(await svgBadge.getAttribute('title'), /unavailable in this ball level/);
       await svgBadge.click(); await dialog.locator('[data-plus-player-card]').waitFor();
       assert.equal(state.cards.at(-1).registration, otherRegistration, 'Reused SVG owner opens the new exact registration');
@@ -132,17 +147,32 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       context.participants[0].rating = {...context.participants[0].rating, score:64.6, suggested:true, local:true, historical:true};
       context.rating_context.stale = true;
       await page.evaluate(() => { const span=document.createElement('span'); span.dataset.publicDrawSlot='900:home:0'; (document.getElementById('round-robin-app') || document.body).append(span); });
-      await page.waitForFunction(() => document.querySelector('#qa-svg-name').getAttribute('title').includes('64.6/100'));
+      await page.waitForFunction(() => document.querySelector('#qa-svg-name + [data-plus-overview-ready]')?.getAttribute('title').includes('64.6/100'));
       for (const detail of ['64.6/100', 'Suggested', 'Within-group estimate only', 'Historical connection', 'Update pending']) assert.ok((await svgBadge.getAttribute('title')).includes(detail));
       assert.equal(state.cards.length, cardsBeforeRefresh, 'Live summary refresh never loads a full card');
       // A doubles binding gives separate summaries rather than an invented team or averaged rating.
       context.registrations['90003'] = context.participants.slice(0,2).map(player => player.id);
       await page.evaluate(() => { const span=document.createElement('span'); span.dataset.publicDrawRegistration='90003'; span.id='qa-doubles'; span.textContent='Fictional doubles'; (document.getElementById('round-robin-app') || document.body).append(span); });
-      await page.locator('#qa-doubles[data-plus-overview-ready]').waitFor();
+      await page.locator('#qa-doubles + [data-plus-overview-ready]').waitFor();
       assert.equal(await page.locator('#qa-doubles .plus-player-name-hint').count(), 0, 'No invented pair-average stamp');
-      const doublesTitle = await page.locator('#qa-doubles').getAttribute('title');
+      const doublesTitle = await page.locator('#qa-doubles + [data-plus-overview-ready]').getAttribute('title');
       for (const player of context.participants.slice(0,2)) assert.ok(doublesTitle.includes(player.name));
       assert.match(doublesTitle, /64\.6\/100/); assert.match(doublesTitle, /unavailable/);
+
+      // Shared bracket identities retain one registration control for all profile names.
+      await page.evaluate(registration => {
+        const owner=document.createElement('span'); owner.className='fm-player-identity'; owner.id='qa-shared-identity'; owner.dataset.publicDrawRegistration=registration;
+        owner.innerHTML='<span class="fm-player-name-text"><a class="fm-player-link" href="/players/1/public-profile">First name</a> / <a class="fm-player-link" href="/players/2/public-profile">Second name</a></span>';
+        (document.getElementById('round-robin-app') || document.querySelector('main') || document.body).append(owner);
+      }, '90003');
+      await page.locator('#qa-shared-identity [data-plus-overview-ready]').waitFor();
+      await page.waitForTimeout(100);
+      assert.equal(await page.locator('#qa-shared-identity [data-plus-overview-ready]').count(), 1);
+      await page.locator('#qa-shared-identity [data-plus-overview-ready]').click();
+      await dialog.locator('[data-plus-player-card]').waitFor();
+      assert.equal(state.cards.at(-1).registration, '90003');
+      assert.equal(await dialog.locator('#plus-player-target option').count(), 2);
+      await dialog.locator('[data-plus-close]').click();
 
       // An href-only SVG identity keeps a stable fallback binding during unrelated enhancements.
       await page.evaluate(player => {
@@ -150,21 +180,24 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
         svg.innerHTML=`<a class="fm-player-link" href="/players/${player}/public-profile"><text x="5" y="22">Linked player</text></a>`;
         (document.getElementById('round-robin-app') || document.body).append(svg);
       }, context.participants[0].id);
-      await page.locator('#qa-href-cue a.fm-player-link[data-plus-overview-ready]').waitFor();
-      const hrefBefore = await page.locator('#qa-href-cue a.fm-player-link').getAttribute('href');
+      await page.locator('#qa-href-cue [data-plus-overview-ready]').waitFor();
+      const hrefBefore = null;
+      assert.equal(await page.locator('#qa-href-cue a.fm-player-link').getAttribute('href'), null, 'Player name no longer links to a profile');
       await page.evaluate(() => { const span=document.createElement('span'); span.textContent='Unrelated refresh'; document.body.append(span); span.remove(); });
       assert.equal(await page.locator('#qa-href-cue a.fm-player-link').getAttribute('href'), hrefBefore, 'Dialog enhancement preserves the canonical public profile link');
       await page.locator('#qa-svg-name').evaluate(el => el.textContent='Longer fictional player');
       await page.waitForTimeout(40);
-      assert.equal(await page.locator('#qa-svg-name').textContent(), 'Longer fictional player');
+      assert.equal(await page.locator('#qa-svg-name').getAttribute('aria-label'), 'Longer fictional player');
+      assert.equal(await svgBadge.evaluate(el => el.getBBox().x + el.getBBox().width < document.querySelector('#qa-svg-score').getBBox().x), true, 'Long SVG name retains a separate readable control lane');
       await page.emulateMedia({media:'print'});
       assert.equal(await page.locator('[data-plus-draw-overview]').isVisible(), false, 'Print excludes Plus controls');
+      assert.equal(await badge.isVisible(), false, 'Print hides badge and Click here controls outside the dialog');
       assert.equal(await page.locator('#qa-svg-name').isVisible(), true);
       assert.equal(await page.locator('#qa-svg-score').isVisible(), true);
       await page.locator('#qa-svg-name').evaluate(el => el.textContent='Updated player');
       await page.emulateMedia({media:'screen'});
-      await page.locator('#qa-svg-name[data-plus-overview-ready]').waitFor();
-      assert.equal(await page.locator('#qa-svg-name').textContent(), 'Updated player', 'Returning from print preserves a live name correction');
+      await page.locator('#qa-svg-name + [data-plus-overview-ready]').waitFor();
+      assert.equal(await page.locator('#qa-svg-name').getAttribute('aria-label'), 'Updated player', 'Returning from print preserves a live name correction');
       state.mode = 'recent';
       await trigger.click();
       await dialog.locator('[data-plus-player-card]').waitFor();
@@ -208,9 +241,9 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
         const imported = document.createElement('span'); imported.dataset.publicDrawSlot = '900:away:0'; imported.textContent = name; imported.id = 'qa-imported-slot';
         (document.getElementById('round-robin-app') || document.querySelector('main') || document.body).append(known, imported);
       }, context.participants[0].name);
-      await page.locator('#qa-known-slot[data-plus-overview-ready]').waitFor();
+      await page.locator('#qa-known-slot + [data-plus-overview-ready]').waitFor();
       assert.equal(await page.locator('#qa-imported-slot').getAttribute('data-plus-overview-ready'), null);
-      await page.locator('#qa-known-slot').click();
+      await page.locator('#qa-known-slot + [data-plus-overview-ready]').click();
       await dialog.locator('[data-plus-player-card]').waitFor();
       assert.equal(state.cards.at(-1).slot, '900:home:0', 'Card request carries canonical expected slot, never a name lookup');
       await dialog.locator('[data-plus-close]').click();
@@ -220,7 +253,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       context.registrations['90002'] = [90002];
       Object.values(context.opponents).forEach(ids => ids.push(90002));
       await page.evaluate(() => { const span = document.createElement('span'); span.dataset.publicDrawRegistration='90002'; span.textContent='New fictional draw participant'; span.id='qa-new-participant'; (document.getElementById('round-robin-app') || document.querySelector('main') || document.body).append(span); });
-      await page.locator('#qa-new-participant[data-plus-overview-ready]').waitFor();
+      await page.locator('#qa-new-participant + [data-plus-overview-ready]').waitFor();
       assert.ok(state.contexts >= 2);
       assert.equal(await page.locator('#qa-svg-name').count(), 1, 'Live enhancement preserves one interactive SVG owner');
       assert.equal(await dialog.locator('[data-plus-selected]').inputValue(), '90001', 'Manual choice survives context refresh even when the server default differs');
@@ -235,14 +268,14 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       }, '90002');
       await page.waitForFunction(() => !window.qaOldSvgCue.isConnected && document.querySelector('#qa-svg-name'));
       assert.equal(await page.locator('#qa-svg-name').count(), 1, 'Replacing the name retains one interactive owner');
-      await page.locator('#qa-svg-name').click();
+      await page.locator('#qa-svg-name + [data-plus-overview-ready]').click();
       await dialog.locator('[data-plus-player-card]').waitFor();
       assert.equal(state.cards.at(-1).registration, '90002', 'Replacement owner opens the new canonical identity while the old player remains in the draw');
       await dialog.locator('[data-plus-close]').click();
 
       context.players = [{...context.players[0], preview:true}]; context.preview_allowed = true; context.opponents = null; context.default_player_id = context.players[0].id;
       await page.reload({waitUntil:'networkidle'});
-      const single = page.locator('[data-plus-overview-ready]:visible').filter({hasText:context.participants[0].name}).first();
+      const single = page.locator('[data-plus-overview-ready]:visible').first();
       await single.click(); await page.locator('[data-plus-player-card]').waitFor();
       const singleSelect = page.locator('[data-plus-selected]');
       assert.equal(await singleSelect.isVisible(), true, 'Comparison selector remains visible with one linked player');

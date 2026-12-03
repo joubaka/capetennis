@@ -270,7 +270,7 @@ class PlusDrawRatingBadgeTest extends TestCase
         $this->export('guest-monrad.html', $guest->getContent());
     }
 
-    public function test_guest_draw_offers_only_a_fictional_demo_without_real_rating_or_private_endpoints(): void
+    public function test_guest_draw_offers_an_explicit_matchup_preview_without_preloading_real_ratings(): void
     {
         $data = $this->setupDraw();
         Role::findOrCreate('admin', 'web');
@@ -286,7 +286,7 @@ class PlusDrawRatingBadgeTest extends TestCase
         $monrad->save($data['draw'], $draft, 0); $monrad->generate($data['draw'], 1); $monrad->publish($data['draw'], 2, true);
         auth()->logout();
         $response = $this->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()
-            ->assertSee('Try one free matchup demo')->assertSee('Fictional demo')->assertSee('57.2')->assertSee('63.4')
+            ->assertSee('Try one free matchup preview')->assertSee('View this matchup')->assertDontSee('57.2')->assertDontSee('63.4')
             ->assertSee('Create free account')->assertSee('Registration alone does not unlock them.')
             ->assertDontSee('CTPlayerRatingConfig')->assertDontSee('data-plus-draw-overview')->assertDontSee('PRIVATE-ARTIFACT-SENTINEL')
             ->assertDontSee('/player-overview/context')->assertDontSee('61.2')->assertDontSee('72.3');
@@ -294,7 +294,7 @@ class PlusDrawRatingBadgeTest extends TestCase
         $this->getJson(route('public.draw.player-overview', ['draw' => $data['draw'], 'player' => $data['opponent']->id]))->assertUnauthorized();
         $this->export('guest-demo.html', $response->getContent());
         $this->actingAs($data['mom'])->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()
-            ->assertSee('data-plus-draw-overview')->assertSee('Tap a player’s name for Plus details:')->assertDontSee('data-plus-demo-open');
+            ->assertSee('data-plus-draw-overview')->assertSee('Plus details')->assertDontSee('data-plus-demo-open');
         $outsider = User::factory()->create();
         $this->actingAs($outsider)->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()
             ->assertSee('data-plus-demo-open')->assertDontSee('data-plus-draw-overview')->assertDontSee('Create free account');

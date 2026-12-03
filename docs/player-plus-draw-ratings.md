@@ -1,6 +1,6 @@
 # Plus ratings on published individual draws
 
-An authenticated viewer with an active Plus entitlement for a currently linked
+For ongoing access, an authenticated viewer with an active Plus entitlement for a currently linked
 player can see that player's saved CTR and the CTR of definite assigned opponents
 in the same published individual draw. Both approved family accounts use the
 same player entitlement. Paying without a player relationship does not qualify.
@@ -84,27 +84,38 @@ Local tests and fictional rendered fixtures do not establish deployment or live
 draw behavior. Publication, linkage and entitlement are rechecked on each new
 request; no grants or publication decisions are persisted by this feature.
 
-## Public once-off matchup demo
+## Public once-off real matchup preview
 
-Published individual draws may show a visible **Try one free matchup demo**
-prompt before registration. This is a fixed fictional Green/Yellow example,
-explicitly unrelated to the clicked player or the viewer's child. It requests no
-real ratings, card context, player history or private data and creates no Plus
-entitlement. Existing linked, entitled viewers continue to use the real scoped
-overview instead. Profile links keep their normal destination.
+Published individual singles draws may offer one actual assigned-matchup preview
+before registration. The visible prompt opens an exact matchup selector with
+public player names. No score is preloaded. A CSRF-protected POST resolves that
+fixture against the exact public draw, active paid entries, singles identities
+and current published Monrad graph where applicable. A successful response
+contains only the two names and saved rating summaries in the same ball pool,
+including suggested/local/confidence/date/update-pending qualifications. It
+contains no history, contacts, whole-field scores or private graph metadata.
+Missing or invalid scores, unresolved fixtures and rejected requests do not
+consume the preview. No cross-pool substitution is permitted.
 
-The first demo opening consumes a browser-local marker; the next opening shows
-registration/sign-in and Plus discovery links. Local storage and a same-site
-cookie preserve this across reloads; if both are blocked, an in-memory marker
-still applies on the current page. Anonymous visitors cannot be reliably counted
-per person: another browser, cleared storage or blocked persistence can reset the
-fictional demo. This is a marketing interaction limit, never a data-access gate.
-No device identifier is collected. Account creation alone does not unlock real
-ratings, and paused sales remain labelled coming soon.
+`PublishedDrawPlusDemo` records success in the session and atomically claims a
+dedicated persistent file-cache marker before returning scores. The atomic add
+is authoritative even when the application's default cache is process-local or
+another request saves stale session data. The marker lasts at least 30 days; the
+session flag also remains used for the session lifetime. A persistent endpoint
+limiter allows 60 requests per IP per minute. Enforcement requires one host or
+shared file-cache storage across application hosts. Route session blocking is secondary,
+not a substitute for the atomic marker. Subsequent requests across fixtures or
+draws return only the registration/Plus gate. Existing fictional-demo local
+storage/cookies have no authority over this actual preview.
 
-`PublishedDrawPlusDemo` restricts the prompt to public, published individual
-draws with a matching uncancelled division, excluding team, schedule-preview and
-PDF contexts. CSS also excludes it from printing. The separate
-`plus-draw-demo.js` handles the fictional sample; authorization of the actual
-overview and badge endpoints remains unchanged. See the guest-demo cases in
-`PlusDrawRatingBadgeTest` and `tests/Browser/plus-draw-demo.cjs`.
+This anonymous limit is per browser session, not per person. Clearing or replacing
+the session, expiry, or cache reset can allow another preview; no device identity
+is collected. Registration alone does not unlock ongoing real ratings. Paused
+sales stay labelled coming soon. Existing linked entitled viewers keep their
+normal scoped overview. The guest preview leaves existing player links unchanged.
+
+The preview excludes unpublished/private events and draws, cancelled or mismatched
+divisions, team/doubles contexts, schedule previews and native PDFs; CSS excludes
+it from printing. Bracket names, lines and schedule lanes remain unchanged.
+See `PublishedDrawPlusDemoTest`, the guest-markup cases in
+`PlusDrawRatingBadgeTest`, and `tests/Browser/plus-draw-demo.cjs`.
