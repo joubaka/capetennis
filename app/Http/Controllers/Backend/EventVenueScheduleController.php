@@ -1648,6 +1648,9 @@ final class EventVenueScheduleController extends Controller
             'rank_venue_preferences.*.max_rank' => ['required', 'integer', 'min:1', 'max:100'],
             'rank_venue_preferences.*.venue_id' => ['required', 'integer'],
             'cross_band_policy' => ['sometimes', 'in:highest_ranked,manual'],
+        ], [
+            'event_age_courts.prohibited' => 'Reload the scheduling page and choose courts separately for every draw/division.',
+            'event_draw_courts.required_if' => 'Choose courts for every draw/division in the event.',
         ]);
     }
 }

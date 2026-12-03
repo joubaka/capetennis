@@ -15,6 +15,7 @@ final class StandardBracketPresentation
         $sections = [];
         $allRows = [];
         $fixtureKeys = [];
+        $retainedPlacements = null;
         foreach ($data['brackets'] as $index => $bracket) {
             $rows = array_merge(...array_values($bracket['rounds']));
             $rows = array_merge($rows, $bracket['positionPlayoffs'] ?? []);
@@ -87,6 +88,8 @@ final class StandardBracketPresentation
                     $sources[] = $source ?? ['type' => 'group', 'label' => $label];
                 }
                 $sets = $fixture?->fixtureResults->sortBy('set_nr')->values() ?? collect();
+                $skipped = $fixture && PositionChallengeService::skipped($fixture);
+                if ($skipped) $retainedPlacements ??= app(DrawFinalPlacementService::class)->forDraw($draw)->keyBy('position');
                 $round = $row['displayRound'] ?? (1 + (int) round(($row['x'] - 60) / 200));
                 $matches[$key] = [
                     'number' => $fixture?->match_nr ?? $row['virtualMatchNr'] ?? '',
@@ -103,8 +106,10 @@ final class StandardBracketPresentation
                         'lucky_loser' => (bool) ($registration->competition_replacement['show_lucky_loser'] ?? false),
                     ] : null)->all(),
                     'winner' => $fixture ? app(IndividualMatchOutcomeService::class)->winner($fixture) : null,
+                    // A skipped challenge retains a position, never a newly played winner.
+                    'retained_position_registration_id' => $skipped ? ($retainedPlacements->get((int) $fixture->position)['registration_id'] ?? null) : null,
                     'sets' => $sets->map(fn ($set) => [$set->registration1_score, $set->registration2_score])->all(),
-                    'note' => $fixture && PositionChallengeService::skipped($fixture) ? 'Not played · earlier playoff stands'
+                    'note' => $skipped ? 'Not played · earlier playoff stands'
                         : ($fixture && PositionChallengeService::blocked($fixture) ? 'Withdrawn player · review required'
                         : ($fixture?->isWalkover() ? 'W/O' : ($fixture?->isRetired() ? 'RET' :
                         ($fixture?->winner_registration && (bool) $fixture->registration1_id !== (bool) $fixture->registration2_id ? 'Bye · opponent advances' : '')))),

@@ -3,7 +3,7 @@
 namespace Tests\Feature\Draw;
 
 use App\Models\{CategoryEvent, CategoryEventRegistration, Draw, Event, EventType, Fixture, OrderOfPlay, Player, Registration, User, Venue};
-use App\Services\Draw\{DrawFinalPlacementService, IndividualScoreRevision, PositionChallengeService};
+use App\Services\Draw\{DrawFinalPlacementService, IndividualScoreRevision, PositionChallengeService, StandardBracketPresentation};
 use App\Services\{DrawService, DynamicBracketEngine};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Bus, DB, Http, Mail, Notification, Queue};
@@ -149,7 +149,23 @@ class PositionChallengeTest extends TestCase
         $this->assertSame($count, DB::table('fixture_results')->count());
         $positions = app(DrawFinalPlacementService::class)->forDraw($draw->fresh())->keyBy('position');
         $this->assertSame($regs[0]->id, $positions[2]['registration_id']); $this->assertSame($regs[4]->id, $positions[3]['registration_id']);
-        $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->assertSee('Not played \u00b7 earlier playoff stands', false);
+        $snapshot = DB::table('fixtures')->where('draw_id', $draw->id)->get()->toJson();
+        $response = $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->assertSee('Not played \u00b7 earlier playoff stands', false);
+        preg_match('/data-interpro-payload>(.*?)<\/script>/s', $response->getContent(), $payload);
+        $challenge = collect(json_decode($payload[1], true)['matches'])->firstWhere('stage', 'PC2');
+        $this->assertSame($positions[2]['registration_id'], $challenge['retained_position_registration_id']);
+        $this->assertNull($challenge['winner']);
+        $this->assertSame([], $challenge['sets']);
+        $this->assertFalse($challenge['can_score']);
+        $response->assertSeeInOrder(['Final positions', $positions[1]['name'], $positions[2]['name'], $positions[3]['name']]);
+        $data = app(DynamicBracketEngine::class, ['draw' => $draw->fresh()])->build();
+        $blank = app(StandardBracketPresentation::class)->project($draw->fresh(), $data, true);
+        foreach ($blank['matches'] as $match) {
+            $this->assertNull($match['retained_position_registration_id']);
+            $this->assertSame([null, null], $match['players']);
+        }
+        $this->assertSame($snapshot, DB::table('fixtures')->where('draw_id', $draw->id)->get()->toJson());
+        $this->assertSame($count, DB::table('fixture_results')->count());
         $this->score($pc2)->assertConflict();
         $config = $draw->fresh()->settings->playoff_config;
         $config[0][PositionChallengeService::KEY][2]['skipped_source_id'] = $draw->drawFixtures()->where('stage', 'RR')->value('id');
@@ -157,6 +173,8 @@ class PositionChallengeTest extends TestCase
         $this->assertFalse(PositionChallengeService::skipped($pc2->fresh()));
         $this->score($pc2)->assertConflict();
         $this->assertSame('awaiting', app(DrawFinalPlacementService::class)->forDraw($draw->fresh())->keyBy('position')[2]['status']);
+        $invalid = app(StandardBracketPresentation::class)->project($draw->fresh(), app(DynamicBracketEngine::class, ['draw' => $draw->fresh()])->build());
+        $this->assertNull(collect($invalid['matches'])->firstWhere('stage', 'PC2')['retained_position_registration_id']);
     }
 
     public function test_terminal_winner_correction_refreshes_only_its_pending_challenge_and_rechecks_prior_playoff(): void

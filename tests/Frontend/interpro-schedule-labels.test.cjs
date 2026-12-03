@@ -29,3 +29,17 @@ test('shared schedule preserves an existing Court prefix and its full accessible
   assert.equal(node.children[0].children[1].textContent,'Court 10');
   assert.equal(node['aria-label'],'Full original date, venue and court');
 });
+test('skipped challenge endpoint uses retained position independently of its unplayed winner',()=>{
+  let Component, options;
+  const document={createElement(){return {dataset:{},append(){},setAttribute(){}};}};
+  const engine={renderScene(board,sections,matches,value){options=value;},createIdentity(player,className){return {player,className};}};
+  const window={customElements:{get(){},define(name,value){Component=value;}},TennisBracketLayout:engine};
+  vm.runInNewContext(source,{window,document,HTMLElement:class {}});
+  new Component().board({key:'standard',title:'Playoffs',sections:[]},{},engine);
+  const players=[{id:11,name:'Fictional Runner Up'},{id:12,name:'Fictional Third Place'}];
+  const match={players,winner:null,sets:[],retained_position_registration_id:11};
+  assert.equal(options.endpointIdentity(match).player,players[0]);
+  assert.equal(match.winner,null);
+  assert.deepEqual(match.sets,[]);
+  for(const retained of [null,99]) assert.equal(options.endpointIdentity({...match,retained_position_registration_id:retained}),null);
+});

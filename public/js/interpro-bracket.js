@@ -60,6 +60,10 @@
           card.append(button);
         },
         endpointLabel: match => match.stage === 'CHALLENGE' && match.round > 5 ? 'Challenge winner' : null,
+        endpointIdentity: match => {
+          const retained = match.players.find(player => player && Number(player.id) === Number(match.retained_position_registration_id));
+          return retained ? playerIdentity(retained, 'fm-player-identity-winner') : null;
+        },
       });
       scroll.append(board);
       return scroll;

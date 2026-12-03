@@ -96,7 +96,7 @@ final class EventVenueScheduleService
         if (array_key_exists('draw_ids', $options) && ! $selectedDraws) {
             throw new \InvalidArgumentException('Select at least one age group or draw.');
         }
-        if (array_key_exists('venue_ids', $options) && ! $selectedVenues) {
+        if (! $eventThreeDay && array_key_exists('venue_ids', $options) && ! $selectedVenues) {
             throw new \InvalidArgumentException('Select at least one venue.');
         }
 

@@ -9,12 +9,12 @@ private preview; saving and publishing remain separate actions.
 The modern Draws hub's **Schedule all draws** entry opens the compact full-event
 setup on the Schedule page. The scope is the complete current event draw set,
 independent of row selections, searches or publication filters. Set all three
-days' hours and select real event venue/court labels per age group; boys and
-girls of the same age share that pool. Selected court counts remain visible.
-Different ages may select the same venue or physical court: the shared calendar
+days' hours and select real event venue/court labels independently per draw/division,
+including separate boys' and girls' selections. Selected court counts remain visible.
+Different divisions may select the same venue or physical court: the shared calendar
 serializes bookings on that court, rather than multiplying its capacity.
 
-The server requires every current draw, every age pool and every configured
+The server requires every current draw, exactly one court pool per draw/division and every configured
 match. Unsupported, ungenerated or locked draws block this preset explicitly;
 new draws added after preview invalidate the full-event save. Round court pools
 are expanded and normalized through `RoundVenueSetup` in memory during preview,
@@ -23,6 +23,12 @@ stale-state checks. Existing saved and played bookings are not automatically
 moved. There is no venue-only or partial-day save in this mode. Failure must
 leave both bookings and court preferences unchanged. See `EventThreeDayProgramme`,
 `EventThreeDayProgrammeTest` and `tests/Frontend/event-three-day-schedule.test.cjs`.
+
+Saved per-draw settings prefill each division independently; explicit empty settings
+remain empty. Otherwise current per-draw round/court allocations take precedence
+over legacy age pools, which are a fallback only. Generating does not migrate saved
+preferences; successful complete saves store independent draw pools. Old age-only
+requests must reload the setup. Missing, duplicate and foreign draw pools are rejected.
 
 For a full 32-player draw, use nine logical slots, three per day:
 

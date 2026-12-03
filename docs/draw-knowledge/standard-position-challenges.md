@@ -20,6 +20,13 @@ duplicate scores or played-match evidence. Release the working booking when a
 pending challenge becomes skipped; retain its immutable published snapshot but
 omit that obsolete booking from the public projection.
 
+For a validated skipped challenge, the bracket endpoint names the player in
+the retained upper final position from `DrawFinalPlacementService`, matching
+the finishing list. Keep this endpoint identity separate from the unplayed
+fixture's null winner and empty scores; blank previews and invalid skip
+references must not expose a retained identity. The shared browser adapter
+uses `retained_position_registration_id` only to select an existing match player.
+
 New challenges have no booking. Schedule them after both actual feeder paths
 and player rest, then review and publish their times separately. Pending bracket
 slots follow the stored source order: loser of the upper-position final first,

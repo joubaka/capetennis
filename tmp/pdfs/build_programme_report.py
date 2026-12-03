@@ -42,11 +42,16 @@ t=Table(rows,colWidths=[241,241],hAlign='LEFT')
 t.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,-1),PALE),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),14),('RIGHTPADDING',(0,0),(-1,-1),14),('TOPPADDING',(0,0),(-1,-1),12),('BOTTOMPADDING',(0,0),(-1,-1),13),('LINEBELOW',(0,0),(-1,0),3,colors.white),('LINEAFTER',(0,0),(0,-1),3,colors.white)]))
 story.append(t);story.append(Spacer(1,10))
 p('Live-system snapshot: 3 December 2026. Accounts and player profiles are separate measures, not a combined participation total. The calendar includes two future events. Matches count recorded played scores, excluding unplayed fixtures and automatic advances; results held only in attachments are outside this count.','small')
-h('One journey, from entry to progress')
-p('The programme connects registration, payments, draws, scheduling, scoring, communication and player histories. Information can follow the event and the player, reducing repeated administration and helping everyone understand what comes next.')
-p('Individual competition, team events, trials, selection processes and camp administration can retain their own requirements while using a common operational foundation.')
-h('Appropriate opportunities at every stage')
-p('Players have different experience, confidence and ambitions. Cape Tennis supports suitable competitive opportunities while keeping Red, Orange and Green/Yellow ball contexts distinct. The aim is worthwhile participation and a clearer understanding of possible next steps.')
+h('A track record across six seasons')
+p('Published event records date back to February 2021, spanning six calendar seasons through 2026. The live system preserves a substantial history of repeat participation and team administration:')
+history=[]
+for value,label in [('17,216','Historical event/division entries'),('745','Team rosters with players'),('247','Published events dated to the snapshot')]:
+    history.append([Paragraph(value,styles['stat']),Paragraph(label,styles['label'])])
+ht=Table([history],colWidths=[161,160,161],hAlign='LEFT')
+ht.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,-1),PALE),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),12),('RIGHTPADDING',(0,0),(-1,-1),10),('TOPPADDING',(0,0),(-1,-1),12),('BOTTOMPADDING',(0,0),(-1,-1),12),('LINEAFTER',(0,0),(1,0),3,colors.white)]))
+story.append(ht);story.append(Spacer(1,9))
+p('Entries count distinct registration/division pairs for events dated from 2021 to the snapshot, including archived and withdrawn history; pending checkouts and administrative-error cancellations are excluded. They are not unique players or a paid-entry total. Rosters are team records with assigned players, not unique clubs or schools. Published event records establish calendar history, not independently verified completion.','small')
+p('This record demonstrates sustained operational use across multiple seasons. Registration, payments, draws, scheduling, communication and player histories are connected within one programme, supporting continuity between events.')
 
 start(2,'Delivering well-organised competition','Practical tools for the full event journey, from registration to published results.')
 h('Registration that reflects real circumstances')
@@ -106,7 +111,7 @@ doc.build(story,onFirstPage=decorate,onLaterPages=decorate)
 r=PdfReader(str(OUT))
 assert len(r.pages)==4, f'Expected 4 pages, got {len(r.pages)}'
 text='\n'.join(page.extract_text() for page in r.pages)
-for value in ['3,944','4,007','4,062','41']: assert value in text
+for value in ['3,944','4,007','4,062','41','17,216','745','247','February 2021']: assert value in text
 for value in ['1,210','2,852','TSA','collaboration']: assert value not in text
 print(str(OUT))
 print('Verified 4 pages; figures and requested exclusions checked.')

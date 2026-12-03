@@ -42,13 +42,11 @@ class EventThreeDayProgrammeTest extends TestCase
             $draws->push($draw->fresh());
         }
         $days = array_map(fn ($date) => ['start'=>$date.' 08:00:00','end'=>$date.' 18:00:00'], ['2026-12-04','2026-12-05','2026-12-06']);
-        $options = ['event_three_day'=>true,'draw_ids'=>$draws->pluck('id')->all(),'start'=>$days[0]['start'],'end'=>$days[2]['end'],
+        $options = ['allow_partial'=>false,'limit_daily_matches'=>true,'gender_waves'=>'combined','rank_venue_preferences'=>[],'venue_ids'=>[],'draw_rounds'=>[],'draw_starts'=>[],'venue_starts'=>[],'replan_venue_ids'=>[],'reschedule_existing'=>false,'event_three_day'=>true,'draw_ids'=>$draws->pluck('id')->all(),'start'=>$days[0]['start'],'end'=>$days[2]['end'],
             'duration'=>30,'wave_minutes'=>30,'court_gap'=>0,'player_rest'=>15,
             'programme'=>['preset'=>'three_day_feed_in','days'=>$days,'rounds'=>[['draw_id'=>$draws[0]->id,'round'=>1,'day'=>1,'sequence'=>1]]],
-            'event_age_courts'=>[
-                ['age'=>11,'court_allocations'=>[['venue_id'=>$venue->id,'court_labels'=>['1','2','3','4','5']]]],
-                ['age'=>12,'court_allocations'=>[['venue_id'=>$venue->id,'court_labels'=>['4','5','6','7','8']]]],
-            ]];
+            'event_draw_courts'=>$draws->values()->map(fn ($draw,$index) => ['draw_id'=>$draw->id,'court_allocations'=>[['venue_id'=>$venue->id,'court_labels'=>[['1','2','3','4','5'],['2','3','4','5','6'],['4','5','6','7','8'],['1','4','6','7','8']][$index]]]])->all(),
+        ];
         return [$event,$draws,$venue,$options];
     }
 
@@ -77,8 +75,8 @@ class EventThreeDayProgrammeTest extends TestCase
                 if ($end !== null) $this->assertGreaterThanOrEqual($end,$start);
                 $end = $start + 30*60;
                 if ($row['court']==='4' && str_starts_with($row['scheduled_at'],'2026-12-04')) $this->assertGreaterThanOrEqual(strtotime('2026-12-04 09:00:00'),$start);
-                $age = $draws->firstWhere('id',$row['draw_id'])->drawName;
-                $this->assertContains((string) $row['court'],str_contains($age,'11') ? ['1','2','3','4','5'] : ['4','5','6','7','8']);
+                $pool = collect($options['event_draw_courts'])->firstWhere('draw_id',$row['draw_id']);
+                $this->assertContains((string) $row['court'],$pool['court_allocations'][0]['court_labels']);
             }
         }
         $this->assertDatabaseCount('order_of_plays',2);
@@ -87,22 +85,23 @@ class EventThreeDayProgrammeTest extends TestCase
         $this->assertSame($fixedBefore,$fixed->fresh()->getAttributes());
         $this->assertSame($total,OrderOfPlay::whereIn('draw_id',$draws->pluck('id'))->count());
         $stored = json_decode(DB::table('event_venue_schedule_drafts')->where('event_id',$event->id)->value('options'),true);
-        $this->assertCount(2,$stored['event_three_day_age_courts']);
+        $this->assertSame($options['event_draw_courts'],$stored['event_three_day_draw_courts']);
         $this->assertEqualsCanonicalizing($draws->pluck('id')->all(),collect($stored['round_venue_setups'])->pluck('draw_id')->unique()->values()->all());
         foreach ($draws as $draw) { $this->assertFalse((bool) $draw->fresh()->published); $this->assertFalse((bool) $draw->fresh()->oop_published); }
         $this->assertDatabaseCount('published_schedule_assignments',0);
     }
 
-    public function test_all_draw_scope_age_courts_capacity_and_stale_changes_cannot_save_partially(): void
+    public function test_all_draw_scope_division_courts_capacity_and_stale_changes_cannot_save_partially(): void
     {
         [$event,$draws,$venue,$options] = $this->scenario();
         $service = app(EventVenueScheduleService::class);
         foreach ([
             ['draw_ids'=>[$draws[0]->id]],
             ['draw_ids'=>[...$options['draw_ids'],Draw::factory()->create()->id]],
-            ['event_age_courts'=>[$options['event_age_courts'][0]]],
-            ['event_age_courts'=>[['age'=>11,'court_allocations'=>[['venue_id'=>$venue->id,'court_labels'=>['99']]]],$options['event_age_courts'][1]]],
-            ['event_age_courts'=>[['age'=>99,'court_allocations'=>$options['event_age_courts'][0]['court_allocations']],$options['event_age_courts'][1]]],
+            ['event_draw_courts'=>array_slice($options['event_draw_courts'],1)],
+            ['event_draw_courts'=>[$options['event_draw_courts'][0],...array_slice($options['event_draw_courts'],0,3)]],
+            ['event_draw_courts'=>[...array_slice($options['event_draw_courts'],0,3),['draw_id'=>999999,'court_allocations'=>$options['event_draw_courts'][0]['court_allocations']]]],
+            ['event_age_courts'=>[['age'=>11,'court_allocations'=>[]]]],
         ] as $replacement) {
             try { $service->preview($event,array_replace($options,$replacement)); $this->fail('Invalid all-event scope accepted'); }
             catch (\InvalidArgumentException) { $this->assertDatabaseCount('order_of_plays',0); }
@@ -128,11 +127,12 @@ class EventThreeDayProgrammeTest extends TestCase
         $url = route('backend.event-venue-schedule.preview',$event);
         $this->actingAs($admin)->postJson($url,$options)->assertForbidden();
         DB::table('event_admins')->insert(['event_id'=>$event->id,'user_id'=>$admin->id]);
-        $this->postJson($url,$options)->assertOk()->assertJsonPath('input.event_three_day',true)->assertJsonCount(2,'input.event_age_courts');
-        $this->postJson($url,array_diff_key($options,['event_age_courts'=>true]))->assertUnprocessable();
+        $this->postJson($url,$options)->assertOk()->assertJsonPath('input.event_three_day',true)->assertJsonCount(4,'input.event_draw_courts');
+        $this->postJson($url,array_replace(array_diff_key($options,['event_draw_courts'=>true]),['event_three_day'=>false]))->assertUnprocessable()->assertJsonPath('message','Select at least one venue.');
+        $this->postJson($url,array_diff_key($options,['event_draw_courts'=>true]))->assertUnprocessable();
         $this->postJson($url,array_replace($options,['draw_ids'=>[$draws[0]->id]]))->assertUnprocessable();
         $page = $this->get(route('backend.event-venue-schedule.index',['event'=>$event->id,'three_day_event'=>1]))->assertOk()
-            ->assertSee('id="event-three-day-setup"',false)->assertSee('Schedule all 4 event draws')->assertSee('data-event-age="11"',false)->assertSee('data-event-age="12"',false);
+            ->assertSee('id="event-three-day-setup"',false)->assertSee('Schedule all 4 event draws')->assertSee('data-event-division="'.$draws[0]->id.'"',false)->assertSee('data-event-division="'.$draws[1]->id.'"',false);
         $this->assertDatabaseCount('order_of_plays',0);
         $directory=storage_path('framework/testing/event-three-day');if(!is_dir($directory))mkdir($directory,0777,true);
         file_put_contents($directory.'/setup.html',$page->getContent());
