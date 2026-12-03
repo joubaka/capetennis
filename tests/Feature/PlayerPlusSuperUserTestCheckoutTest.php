@@ -24,8 +24,8 @@ class PlayerPlusSuperUserTestCheckoutTest extends TestCase
     {
         parent::setUp(); Mail::fake(); Bus::fake(); Http::preventStrayRequests();
         Role::findOrCreate('super-user', 'web');
-        $this->payer = User::factory()->create()->assignRole('super-user');
-        $this->player = Player::factory()->create(['userId' => 0]);
+        $this->payer = User::factory()->create(['email' => 'super-user-checkout@example.test'])->assignRole('super-user');
+        $this->player = Player::factory()->create(['name' => 'Fictional', 'surname' => 'Test Player', 'userId' => 0]);
         SiteSetting::set(PlayerRatingAccess::SETTING, '0');
         SiteSetting::set(PlayerPlusService::PRICE_SETTING, '69900');
         config(['services.payfast.sandbox' => true, 'services.payfast.sandbox_id' => 'synthetic-merchant',
@@ -52,8 +52,12 @@ class PlayerPlusSuperUserTestCheckoutTest extends TestCase
 
     public function test_review_is_read_only_and_creation_is_fixed_audited_idempotent_and_payer_owned(): void
     {
-        $this->actingAs($this->payer)->get(route('superadmin.player-plus.test-checkout.show', $this->player))
+        $review = $this->actingAs($this->payer)->get(route('superadmin.player-plus.test-checkout.show', $this->player))
             ->assertOk()->assertSee('R20.00')->assertSee('No automatic renewal')->assertSee($this->payer->email);
+        if (getenv('CT_PLUS_TEST_CHECKOUT_QA_HTML') === '1') {
+            \Illuminate\Support\Facades\File::ensureDirectoryExists(storage_path('framework/testing'));
+            \Illuminate\Support\Facades\File::put(storage_path('framework/testing/plus-test-checkout-review.html'), $review->getContent());
+        }
         $this->assertDatabaseCount('player_plus_orders', 0);
         $data = $this->data();
         $response = $this->post(route('superadmin.player-plus.test-checkout.store', $this->player), $data);
@@ -78,6 +82,7 @@ class PlayerPlusSuperUserTestCheckoutTest extends TestCase
 
     public function test_non_super_users_and_submitted_price_plan_payer_or_payment_options_are_rejected(): void
     {
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         $this->actingAs(User::factory()->create())->get(route('superadmin.player-plus.test-checkout.show', $this->player))->assertForbidden();
         $this->post(route('superadmin.player-plus.test-checkout.store', $this->player), $this->data())->assertForbidden();
         $this->actingAs($this->payer);
@@ -150,6 +155,21 @@ class PlayerPlusSuperUserTestCheckoutTest extends TestCase
             catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) { $this->assertSame(409, $exception->getStatusCode()); }
         }
         $this->assertDatabaseCount('player_plus_orders', 1); $this->assertDatabaseCount('player_plus_memberships', 0);
+    }
+
+    public function test_missing_audit_blocks_handoff_and_verified_payment_is_retained_for_reconciliation(): void
+    {
+        $service = app(PlayerPlusService::class); $order = $this->start();
+        AuditEvent::where('action', 'player-plus.super-user-test-created')->where('subject_id', (string) $order->id)->delete();
+        $this->actingAs($this->payer)->post(route('player-plus.orders.pay', $order))->assertForbidden();
+        $this->assertNull($order->fresh()->payfast_handed_off_at);
+        $paidOrder = $service->startSuperUserTest(Player::factory()->create(), $this->payer, (string) Str::uuid(), PlayerPlusController::TERMS_VERSION);
+        $service->handoff($paidOrder, $this->payer);
+        AuditEvent::where('action', 'player-plus.super-user-test-created')->where('subject_id', (string) $paidOrder->id)->delete();
+        $service->receive($this->itn($paidOrder));
+        $this->assertSame('reconciliation_required', $paidOrder->fresh()->status);
+        $this->assertDatabaseCount('transactions_pf', 1); $this->assertDatabaseCount('player_plus_memberships', 0);
+        $this->assertDatabaseCount('wallet_transactions', 0);
     }
 
     public function test_role_revocation_blocks_handoff_and_late_verified_payment_reconciles_without_membership(): void
