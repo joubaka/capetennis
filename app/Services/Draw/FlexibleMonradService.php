@@ -331,9 +331,9 @@ final class FlexibleMonradService
         });
     }
 
-    public function reopen(Draw $draw, int $revision): FlexibleMonradDraw
+    public function reopen(Draw $draw, int $revision, ?string $scheduleConfirmation = null): FlexibleMonradDraw
     {
-        return DB::transaction(function () use ($draw, $revision) {
+        return DB::transaction(function () use ($draw, $revision, $scheduleConfirmation) {
             $draw = Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
             $this->editable($draw);
             $record = FlexibleMonradDraw::where('draw_id', $draw->id)->firstOrFail();
@@ -341,12 +341,28 @@ final class FlexibleMonradService
             $fixtures = $draw->drawFixtures()->where('stage', 'FM');
             abort_if((clone $fixtures)->withRecordedResult()->exists(), 409, 'This draw has results. Starting positions cannot be reopened.');
             $ids = $fixtures->pluck('id');
-            abort_if(DB::table('order_of_plays')->whereIn('fixture_id', $ids)->exists()
-                || DB::table('schedules')->where('draw_id', $draw->id)->exists(), 409,
-                'Remove the existing schedule before reopening starting positions.');
+            $orders = DB::table('order_of_plays')->where(fn ($query) => $query->where('draw_id', $draw->id)->orWhereIn('fixture_id', $ids))
+                ->orderBy('id')->lockForUpdate()->get();
+            $schedules = DB::table('schedules')->where(fn ($query) => $query->where('draw_id', $draw->id)->orWhereIn('fixture_id', $ids))
+                ->orderBy('id')->lockForUpdate()->get();
+            $published = DB::table('published_schedule_assignments')->where('event_id', $draw->event_id)->where('draw_id', $draw->id)
+                ->orderBy('id')->lockForUpdate()->get();
+            $token = hash_hmac('sha256', json_encode([$draw->id, auth()->id(), $revision, $orders, $schedules, $published]), (string) config('app.key'));
+            if (($orders->isNotEmpty() || $schedules->isNotEmpty() || $published->isNotEmpty() || $scheduleConfirmation !== null)
+                && ($scheduleConfirmation === null || !hash_equals($token, $scheduleConfirmation))) {
+                throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
+                    'message' => 'All scheduled matches for this draw will be deleted. Generated fixtures will also be removed. Edit the starting positions, generate fixtures again, then reschedule this draw. Other draws are unchanged.',
+                    'schedule_confirmation' => $token,
+                ], 409));
+            }
+            DB::table('order_of_plays')->whereIn('id', $orders->pluck('id'))->delete();
+            DB::table('schedules')->whereIn('id', $schedules->pluck('id'))->delete();
+            DB::table('published_schedule_assignments')->whereIn('id', $published->pluck('id'))->delete();
+            $draw->update(['oop_created' => false, 'oop_published' => false]);
             $fixtures->delete();
             $record->fill(['graph' => null, 'fixture_map' => null, 'revision' => $revision + 1])->save();
-            DrawAuditLog::record($draw->id, 'monrad_draft_reopened', null, ['revision' => $record->revision]);
+            DrawAuditLog::record($draw->id, 'monrad_draft_reopened', null, ['revision' => $record->revision,
+                'schedule_snapshot' => $orders->all(), 'legacy_schedule_snapshot' => $schedules->all(), 'published_schedule_snapshot' => $published->all()]);
             return $record;
         });
     }
@@ -607,8 +623,10 @@ final class FlexibleMonradService
             'generated' => (bool) $record?->graph, 'published' => (bool) $draw->published, 'locked' => (bool) $draw->locked,
             'reopen_blocker' => $draw->drawFixtures()->where('stage', 'FM')->withRecordedResult()->exists()
                 ? 'Results have been recorded. Starting positions cannot be reopened.'
-                : (($draw->drawFixtures()->where('stage', 'FM')->whereHas('orderOfPlay')->exists() || DB::table('schedules')->where('draw_id', $draw->id)->exists())
-                    ? 'Saved match times prevent reopening. Review Schedule and remove the affected bookings first.' : null),
+                : null,
+            'reopen_has_schedule' => DB::table('order_of_plays')->where('draw_id', $draw->id)->exists()
+                || DB::table('schedules')->where('draw_id', $draw->id)->exists()
+                || DB::table('published_schedule_assignments')->where('draw_id', $draw->id)->exists(),
             'players' => $players, 'swappable_registration_ids' => $swappable, 'matches' => (object) $matches, 'positions' => $progression['positions'],
             'has_withdrawals' => (bool) $withdrawn,
             'withdrawals_pending' => (bool) array_diff($withdrawn, $record?->graph['withdrawn'] ?? [])];

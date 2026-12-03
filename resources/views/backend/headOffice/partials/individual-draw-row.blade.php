@@ -109,6 +109,11 @@
               aria-expanded="false" aria-label="Actions for {{ $draw->drawName }}">Actions</button>
       <ul class="dropdown-menu dropdown-menu-end">
     <li><a class="dropdown-item" href="{{ $drawUrl }}">Manage draw</a></li>
+    @if($isFlexible)
+      @can('update', $draw)
+        <li><a class="dropdown-item" href="{{ $drawUrl }}#edit-starting-positions">Edit draw</a></li>
+      @endcan
+    @endif
     <li><a class="dropdown-item" href="{{ route('backend.event-venue-schedule.index', ['event' => $draw->event_id, 'draw_ids' => [$draw->id]]) }}">@include('backend.headOffice.partials.draw-icon', ['icon' => 'calendar']) <span>Schedule</span></a></li>
     @if($draw->hasRoundRobinProgression())
       @can('progress', $draw)

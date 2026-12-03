@@ -21,6 +21,16 @@ inside a collapsed, click/keyboard-operated Advanced disclosure, retaining
 existing permissions, confirmations and locked-state checks. The browser-only
 seed display preference never changes public seed visibility or tournament state.
 
+For an unpublished, unlocked Flexible Monrad draw, **Edit draw** opens the
+starting-position editor even after scheduling. Reopening a generated draw is an
+explicit POST action: when bookings exist, confirm that all scheduled matches and
+generated fixtures for this draw will be deleted before editing, regenerating and
+rescheduling. The confirmation binds the current actor, draw, revision and saved
+private/public booking footprint; a changed footprint requires fresh confirmation.
+Cancellation preserves the draw, and recorded results still block reopening.
+The transaction retains schedule snapshots in the draw audit and leaves other
+draws untouched. Published draws must first use the existing unpublish action.
+
 The individual draw readiness milestones remain **Setup → Players → Matches → Schedule → Review & publish → Results**. The workspace groups those operations into five destinations: **Setup | Players | Matches & results | Schedule | Publish**. These are navigation over existing operations, not permission to change tournament state. Existing team workflows remain supported.
 
 - Keep one primary workspace menu. Round robin, match list, standings and playoffs are views within Matches & results; score entry and progression retain their existing operations.

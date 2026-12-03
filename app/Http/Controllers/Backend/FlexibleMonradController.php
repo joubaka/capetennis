@@ -164,7 +164,8 @@ class FlexibleMonradController extends Controller
     {
         $this->authorize('update', $draw);
         $data = $request->validate(['revision' => 'required|integer|min:0']);
-        $this->monrad->reopen($draw, $data['revision']);
+        $confirmation = $request->validate(['schedule_confirmation' => 'nullable|string|size:64']);
+        $this->monrad->reopen($draw, $data['revision'], $confirmation['schedule_confirmation'] ?? null);
         return response()->json($this->monrad->state($draw->fresh()));
     }
 
@@ -219,7 +220,7 @@ class FlexibleMonradController extends Controller
                 $state['draft']['seeds'] = array_intersect_key($state['draft']['seeds'], array_fill_keys($ids, true));
             }
             $state['players'] = $state['players']->whereIn('id', $ids)->values();
-            unset($state['revision'], $state['reopen_blocker']);
+            unset($state['revision'], $state['reopen_blocker'], $state['reopen_has_schedule']);
             $fixtures = $draw->drawFixtures()->with('orderOfPlay.venue')->get();
             $workingSchedules = auth()->user()?->hasRole('super-user')
                 ? $fixtures->mapWithKeys(function ($fixture) use ($draw) {

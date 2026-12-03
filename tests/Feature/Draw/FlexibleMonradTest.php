@@ -240,7 +240,8 @@ class FlexibleMonradTest extends TestCase
         \App\Models\OrderOfPlay::where('draw_id', $draw->id)->first()->update(['time'=>'2026-11-14 10:00:00']);
         $this->assertSame('review', $presenter->forDraw($draw->fresh())['next']);
         $this->assertFalse($presenter->forDraw($draw->fresh())['steps']['review']['complete']);
-        $this->assertNotNull($service->state($draw->fresh())['reopen_blocker']);
+        $this->assertNull($service->state($draw->fresh())['reopen_blocker']);
+        $this->assertTrue($service->state($draw->fresh())['reopen_has_schedule']);
     }
 
     public function test_all_standalone_formats_keep_saved_byes_and_player_progress_without_generation(): void
@@ -1047,6 +1048,76 @@ class FlexibleMonradTest extends TestCase
         $service->score($draw, $record->fixture_map['main_a'], [[6, 2]], 4, false);
         $this->postJson(route('flexible-monrad.reopen', $draw), ['revision' => 5])->assertConflict();
         $this->assertSame(4, $draw->drawFixtures()->count());
+    }
+
+    public function test_scheduled_draw_reopen_requires_current_confirmation_and_preserves_other_draws(): void
+    {
+        [$draw, $draft] = $this->setupDraw();
+        $service = app(FlexibleMonradService::class);
+        $service->save($draw, $draft, 0);
+        $record = $service->generate($draw, 1);
+        $fixtureId = $record->fixture_map['main_a'];
+        $venue = \App\Models\Venue::forceCreate(['name' => 'Rebuild courts']);
+        $slot = \App\Models\OrderOfPlay::create(['fixture_id' => $fixtureId, 'draw_id' => $draw->id,
+            'venue_id' => $venue->id, 'court' => '1', 'time' => '2026-11-14 09:00:00']);
+        $otherDraw = Draw::factory()->create(['event_id' => Event::factory()->create()->id]);
+        $other = Fixture::factory()->create(['draw_id' => $otherDraw->id]);
+        $otherSlot = \App\Models\OrderOfPlay::create(['fixture_id' => $other->id, 'draw_id' => $other->draw_id,
+            'venue_id' => $venue->id, 'court' => '2', 'time' => '2026-11-14 09:00:00']);
+        foreach ([$slot, $otherSlot] as $booking) {
+            DB::table('schedules')->insert(['fixture_id' => $booking->fixture_id, 'draw_id' => $booking->draw_id,
+                'venue_id' => $venue->id, 'time' => $booking->time]);
+            DB::table('published_schedule_assignments')->insert(['event_id' => Fixture::findOrFail($booking->fixture_id)->draw->event_id,
+                'draw_id' => $booking->draw_id, 'fixture_kind' => 'individual', 'fixture_id' => $booking->fixture_id,
+                'venue_id' => $venue->id, 'court' => $booking->court, 'scheduled_at' => $booking->time, 'published_at' => now()]);
+        }
+        $url = route('flexible-monrad.reopen', $draw);
+        $preview = $this->postJson($url, ['revision' => 2])->assertConflict();
+        $this->assertSame(4, $draw->drawFixtures()->count());
+        $this->assertDatabaseHas('order_of_plays', ['id' => $slot->id]);
+        $token = $preview->json('schedule_confirmation');
+        $slot->update(['court' => '3']);
+        $current = $this->postJson($url, ['revision' => 2, 'schedule_confirmation' => $token])->assertConflict();
+        $this->assertNotSame($token, $current->json('schedule_confirmation'));
+        $this->assertDatabaseHas('order_of_plays', ['id' => $slot->id]);
+        $this->postJson($url, ['revision' => 2, 'schedule_confirmation' => $current->json('schedule_confirmation')])
+            ->assertOk()->assertJsonPath('generated', false)->assertJsonPath('revision', 3);
+        $this->assertSame(0, $draw->drawFixtures()->count());
+        $this->assertDatabaseMissing('order_of_plays', ['id' => $slot->id]);
+        $this->assertDatabaseHas('order_of_plays', ['id' => $otherSlot->id]);
+        foreach (['schedules', 'published_schedule_assignments'] as $table) {
+            $this->assertDatabaseMissing($table, ['fixture_id' => $fixtureId]);
+            $this->assertDatabaseHas($table, ['fixture_id' => $other->id]);
+        }
+        $this->assertDatabaseHas('fixtures', ['id' => $other->id]);
+        $this->postJson($url, ['revision' => 2, 'schedule_confirmation' => $current->json('schedule_confirmation')])->assertConflict();
+        $service->generate($draw->fresh(), 3);
+        $this->assertSame(4, $draw->drawFixtures()->count());
+    }
+
+    public function test_scheduled_reopen_confirmation_cannot_bypass_actor_or_new_result_guards(): void
+    {
+        [$draw, $draft] = $this->setupDraw();
+        $admin = auth()->user();
+        $service = app(FlexibleMonradService::class);
+        $service->save($draw, $draft, 0);
+        $record = $service->generate($draw, 1);
+        $fixture = Fixture::findOrFail($record->fixture_map['main_a']);
+        $venue = \App\Models\Venue::forceCreate(['name' => 'Confirmed edit courts']);
+        $slot = \App\Models\OrderOfPlay::create(['fixture_id' => $fixture->id, 'draw_id' => $draw->id,
+            'venue_id' => $venue->id, 'court' => '1', 'time' => '2026-11-14 09:00:00']);
+        $url = route('flexible-monrad.reopen', $draw);
+        $token = $this->postJson($url, ['revision' => 2])->assertConflict()->json('schedule_confirmation');
+        $outsider = User::factory()->create()->assignRole('admin');
+        $this->actingAs($outsider)->postJson($url, ['revision' => 2, 'schedule_confirmation' => $token])->assertForbidden();
+        DB::table('event_admins')->insert(['event_id' => $draw->event_id, 'user_id' => $outsider->id]);
+        $this->postJson($url, ['revision' => 2, 'schedule_confirmation' => $token])->assertConflict();
+        $this->actingAs($admin);
+        $fixture->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 1, 'registration2_score' => 0]);
+        $this->postJson($url, ['revision' => 2, 'schedule_confirmation' => $token])->assertConflict();
+        $this->assertDatabaseHas('order_of_plays', ['id' => $slot->id]);
+        $this->assertSame(4, $draw->drawFixtures()->count());
+        $this->assertSame(1, $fixture->fixtureResults()->count());
     }
 
     public function test_mixed_round_generation_uses_correct_direct_slots_and_public_view_hides_unassigned_players(): void

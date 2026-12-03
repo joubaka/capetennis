@@ -26,7 +26,7 @@
   <details class="mt-2"><summary>Edit this draw</summary><div class="mt-2">
     <p class="small mb-2">Open a step to review or edit it. Going back does not reset saved work. Player swaps, changing format, rebuilding matches and moving times are separate operations.</p>
     @foreach($workflow['blockers'] as $blocker)<p class="small mb-1">{{ $blocker }}</p>@endforeach
-    <p class="small mb-0">Rebuilding removes generated matches. Saved times and results can prevent reopening starting positions. Review the impact before confirming a reset; notes and permitted schedule edits use their own controls.</p>
+    <p class="small mb-0">Rebuilding removes generated matches. Editing a scheduled Monrad draw asks for confirmation before deleting its scheduled matches. Recorded results prevent reopening starting positions. Notes and permitted schedule edits use their own controls.</p>
   </div></details>
   @endif
   @endif

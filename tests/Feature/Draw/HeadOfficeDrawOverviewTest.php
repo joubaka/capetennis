@@ -107,6 +107,8 @@ class HeadOfficeDrawOverviewTest extends TestCase
         $html = view('backend.headOffice.partials.individual-draw-row', ['draw' => $this->draw(true)])->render();
 
         $this->assertStringContainsString(route('backend.draw.roundrobin.show', 42), $html);
+        $this->assertStringContainsString(route('backend.draw.roundrobin.show', 42).'#edit-starting-positions', $html);
+        $this->assertStringContainsString('>Edit draw</a>', $html);
         $this->assertStringContainsString(route('backend.event-venue-schedule.index', ['event' => 233, 'draw_ids' => [42]]), $html);
         $this->assertStringContainsString(route('backend.draw.roundrobin.show', 42).'#print', $html);
         $this->assertStringContainsString(route('flexible-monrad.publish', 42), $html);
@@ -124,7 +126,7 @@ class HeadOfficeDrawOverviewTest extends TestCase
         $document = new \DOMDocument;
         @$document->loadHTML($html);
         $xpath = new \DOMXPath($document);
-        $this->assertSame(5, $xpath->query('//ul[contains(@class,"dropdown-menu")]/li/*[self::a or self::button]')->length);
+        $this->assertSame(6, $xpath->query('//ul[contains(@class,"dropdown-menu")]/li/*[self::a or self::button]')->length);
         $this->assertSame(1, $xpath->query('//details[contains(@class,"draw-advanced-actions") and not(@open)]')->length);
         $this->assertSame(1, $xpath->query('//details//button[contains(@class,"btn-delete-draw")]')->length);
         $this->assertStringContainsString('data-bs-auto-close="outside"', $html);

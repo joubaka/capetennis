@@ -1376,15 +1376,27 @@
     });
   });
   $('fm-reopen').addEventListener('click', () => {
-    if (state.reopen_blocker || !confirm('Reopen starting positions? This removes the current generated matches so you can rebuild them. Player starting positions are kept. Saved times and recorded results block this operation.')) return;
+    if (state.reopen_blocker || (!state.reopen_has_schedule && !confirm('Edit this draw? Generated fixtures will be removed so you can rebuild them. Starting positions are kept. Recorded results block this operation.'))) return;
     run(async () => {
       if (config.demo) {
         state.generated = false;
         state.matches = {};
         state.positions = [];
         demoGraph = null;
-      } else state = await request(config.urls.reopen, { revision: state.revision });
-      message('Starting positions reopened. Generate fixtures again when ready.');
+      } else {
+        const body = { revision: state.revision };
+        try { state = await request(config.urls.reopen, body); }
+        catch (error) {
+          if (!error.details?.schedule_confirmation) throw error;
+          if (!confirm(error.details.message + '\n\nContinue editing this draw?')) return;
+          state = await request(config.urls.reopen, { ...body, schedule_confirmation: error.details.schedule_confirmation });
+        }
+        draft = clone(state.draft);
+        history = [];
+        dirty = !!state.setup_withdrawals_removed;
+      }
+      location.hash = 'groups';
+      message('Starting positions reopened. Generate fixtures again when ready, then schedule this draw again.');
     });
   });
   $('fm-score-save').addEventListener('click', () => submitScore(false));
@@ -1413,4 +1425,8 @@
     message('Withdrawn players returned to the player list. Save the draft to keep the updated starting positions.');
   }
   render();
+  if (location.hash === '#edit-starting-positions' && !config.readOnly && config.canEdit) {
+    location.hash = 'groups';
+    if (state.generated && !$('fm-reopen').disabled && !$('fm-reopen').hidden) $('fm-reopen').click();
+  }
 })();
