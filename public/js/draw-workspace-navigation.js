@@ -31,7 +31,7 @@
     document.querySelectorAll('[data-individual-draw-tools][open]').forEach(menu => {
       if (!menu.contains(event.target) || (event.target.closest('a, button') && !event.target.closest('.draw-ranking-reference'))) menu.open = false;
     });
-    if (!event.target.closest('[data-workspace-switch], [data-workspace-section-link]')) return;
+    if (!event.target.closest('[data-workspace-switch], [data-workspace-section-link], [data-workspace-back-to-draws]')) return;
     if (document.getElementById('fm-app')?.dataset.dirty === 'true' || window.RRGroups?.isDirty() || window.RRGroups?.isBusy()) {
       event.preventDefault();
       window.alert('Save or discard your player edits before leaving this step.');

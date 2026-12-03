@@ -49,6 +49,8 @@ class DrawPublicationToolbarTest extends TestCase
         $this->assertStringContainsString('Draw: unpublished', $html);
         $this->assertStringContainsString('Schedule: unpublished', $html);
         $this->assertStringContainsString('aria-label="Choose draw"', $html);
+        $this->assertStringContainsString('href="'.route('headOffice.show', $event->id).'" data-workspace-back-to-draws', $html);
+        $this->assertStringContainsString('Back to draws</a>', $html);
         $this->assertStringNotContainsString('Previous draw', $html);
         $this->assertStringNotContainsString('Next draw', $html);
         $this->assertStringNotContainsString('Step 4 of 5', $html);

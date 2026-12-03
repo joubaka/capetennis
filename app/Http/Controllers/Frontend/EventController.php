@@ -348,6 +348,13 @@ class EventController extends Controller
       ? $allEventDraws
       : $allEventDraws->where('published', true))
       ->values();
+    // Cavaliers may announce draw titles before releasing any draw content.
+    // Keep public placeholders separate from the authorized private models.
+    $unpublishedDrawPlaceholders = \App\Support\EventTypePresentation::template($event) === 'cavaliers_trials'
+      ? $allEventDraws->where('published', false)->reject(fn ($draw) => $user?->hasAnyRole(['admin', 'super-user'])
+          && (bool) $canViewDrawById->get($draw->id, false))
+          ->map(fn ($draw) => ['name' => (string) $draw->drawName, 'status' => 'Not published'])->values()
+      : collect();
 
     $drawPublicationSummary = [
       'total' => $allEventDraws->count(),
@@ -541,6 +548,7 @@ return view('frontend.event.show', compact(
       'drawPublicationSummary',
       'scheduleRows',
       'canPreviewUnpublishedDraws',
+      'unpublishedDrawPlaceholders',
       'canManageRegionalTeamSelection',
       'isEventWideAdministrator',
       'canScoreEvent',

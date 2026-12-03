@@ -18,10 +18,11 @@ function page({draws = [], schedules = [], proxies = [], links = [], drawBadges 
     '[data-workspace-publish-draw-proxy]': proxies, '[data-workspace-switch]': links,
     '[data-workspace-draw-status]': drawBadges, '[data-workspace-schedule-status]': scheduleBadges};
   const context = {URLSearchParams, location: {search: '', hash}, document: {
+    documentElement: {dataset: {}}, addEventListener() {},
     querySelectorAll: selector => map[selector] || [],
     querySelector: selector => selector === 'meta[name="csrf-token"]' ? {content: 'csrf'} : null,
     getElementById: id => id === 'fm-publish' ? editor : null,
-  }, window: {confirm: () => true}, fetch, navigator: {}, console};
+  }, window: {confirm: () => true, addEventListener() {}}, fetch, navigator: {}, console};
   vm.runInNewContext(source, context);
   return context;
 }

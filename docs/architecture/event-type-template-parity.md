@@ -69,6 +69,18 @@ confirmed saved decline. Undo decline remains a private staged edit. Saving a dr
 otherwise preserves the last public list. Manual publishing requires reviewing
 the differences against the current nominations and applies the saved order.
 Unpublishing hides the list and retains its nominations.
+The public category-list wrapper is shared by ordinary individual and Cavaliers
+event pages through `event.category-list`. Cavaliers nomination divisions become
+native, initially collapsed disclosure lists when registration is closed
+(event publication, canonical registration window and global registration switch);
+open registration retains the expanded static list and existing actions. This
+display predicate is independent of the admission helper's exact-event scope.
+The entered-player sidebar uses the same collapsible category wrapper as the
+ordinary individual page. Only wrappers change: original entry filters, counts,
+ordering, publication and provenance gates remain owned by their existing flows.
+See `PublicCavaliersNominationProvenanceTest` for open/closed categories,
+heading-count privacy, ordering and unchanged saved records.
+
 The registration-facing public Cavaliers nomination list displays unregistered
 nominees first, followed by registered nominees highlighted in green. Within each
 group, names sort by first name, then surname (case-insensitive), with nomination

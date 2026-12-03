@@ -73,8 +73,11 @@ class PublicCavaliersNominationProvenanceTest extends TestCase
         $hiddenDivision->update(['nominations_published' => false]);
         $url = route('events.show', $event);
         $headings = function ($page): array {
-            preg_match_all('/<h3>(.*?)<\/h3>/s', $page->getContent(), $matches);
-            return array_map(fn ($heading) => trim(preg_replace('/\s+/', ' ', strip_tags($heading))), $matches[1]);
+            $document = new \DOMDocument;
+            @$document->loadHTML($page->getContent());
+            $xpath = new \DOMXPath($document);
+            return array_map(fn ($heading) => trim(preg_replace('/\s+/', ' ', $heading->textContent)),
+                iterator_to_array($xpath->query('//*[@data-nomination-category]/summary/span[1] | //*[@data-nomination-category]/h3')));
         };
         $assertHeadings = function (bool $canCount) use ($url, $headings): void {
             $page = $this->get($url)->assertOk()->assertSee('Visible Example')->assertDontSee('Unpublished Example');
@@ -105,6 +108,52 @@ class PublicCavaliersNominationProvenanceTest extends TestCase
         $super->assignRole(Role::findOrCreate('super-user', 'web'));
         $this->actingAs($super);
         $assertHeadings(true);
+    }
+
+    public function test_closed_nomination_and_entered_player_categories_reuse_collapsed_lists_without_changing_entries(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-01 10:00:00'));
+        [$event, $division] = $this->events();
+        $event->update(['start_date' => '2026-12-04', 'end_date' => '2026-12-06', 'deadline' => 0, 'signUp' => true]);
+        [$entered] = $this->nominee($event, $division, 'Entered');
+        $this->nominee($event, $division, 'Awaiting');
+        $registration = \App\Models\Registration::create([]);
+        $registration->players()->attach($entered);
+        \App\Models\CategoryEventRegistration::factory()->create(['registration_id' => $registration->id,
+            'category_event_id' => $division->id, 'payment_status_id' => 1, 'status' => 'active']);
+        $entriesBefore = \App\Models\CategoryEventRegistration::orderBy('id')->get()->map->getAttributes()->all();
+        $nomineesBefore = EventNomination::orderBy('id')->get()->map->getAttributes()->all();
+        $xpathFor = function ($response) {
+            $document = new \DOMDocument;
+            @$document->loadHTML($response->getContent());
+            return new \DOMXPath($document);
+        };
+        $open = $this->get(route('events.show', $event))->assertOk()->assertViewHas('cavaliersRegistrationOpen', true);
+        $xpath = $xpathFor($open);
+        $this->assertSame(1, $xpath->query('//section[@data-nomination-category]')->length);
+        $this->assertSame(0, $xpath->query('//details[@data-nomination-category]')->length);
+        $this->assertSame(1, $xpath->query('//details[@data-entered-player-category and not(@open)]')->length);
+        $open->assertSee('Register</a>', false)->assertSee('Awaiting Example')->assertSee('Entered Example');
+        $event->update(['signUp' => false]);
+        $closed = $this->get(route('events.show', $event))->assertOk()->assertViewHas('cavaliersRegistrationOpen', false);
+        $xpath = $xpathFor($closed);
+        $this->assertSame(1, $xpath->query('//details[@data-nomination-category and not(@open)]')->length);
+        $this->assertSame(1, $xpath->query('//details[@data-entered-player-category and not(@open)]')->length);
+        $this->assertStringContainsString('U11 Girls (1)', preg_replace('/\s+/', ' ', $xpath->query('//details[@data-entered-player-category]/summary')->item(0)->textContent));
+        $closed->assertDontSee('Register</a>', false)->assertDontSee('Decline</a>', false);
+        $this->assertSame($entriesBefore, \App\Models\CategoryEventRegistration::orderBy('id')->get()->map->getAttributes()->all());
+        $this->assertSame($nomineesBefore, EventNomination::orderBy('id')->get()->map->getAttributes()->all());
+        $directory = storage_path('framework/testing/cavaliers-category-lists');
+        if (!is_dir($directory)) mkdir($directory, 0777, true);
+        file_put_contents($directory.'/open.html', $open->getContent());
+        file_put_contents($directory.'/closed.html', $closed->getContent());
+        // Display closure follows the event, not the admission helper's exact-event scope.
+        $other = Event::factory()->create(['eventType' => 5, 'published' => true, 'signUp' => true,
+            'start_date' => '2026-12-04', 'end_date' => '2026-12-06', 'deadline' => 0]);
+        $otherDivision = $this->division($other, 'Other open Cavaliers division');
+        $this->nominee($other, $otherDivision, 'Other');
+        $otherPage = $this->get(route('events.show', $other))->assertOk()->assertViewHas('cavaliersRegistrationOpen', false);
+        $this->assertSame(1, $xpathFor($otherPage)->query('//section[@data-nomination-category]')->length);
     }
 
     private function events(): array

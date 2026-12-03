@@ -5,6 +5,11 @@ For the visitor-facing event, draw, schedule and fixture journey, see
 
 ## User journey
 
+The shared draw workspace header provides a visible **Back to draws** link to
+the current event's modern Draws hub (`headOffice.show`). It shares the existing
+unsaved/busy player-edit navigation guard without copying the current workspace
+hash onto the event-list URL.
+
 On the individual event draw list, each row has one **Actions** menu. **Manage
 draw** opens its existing workspace, replacing the separate Open draw and
 Continue setup buttons. Keep the usual menu short: Manage draw, Schedule,

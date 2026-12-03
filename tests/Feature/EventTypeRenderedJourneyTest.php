@@ -154,7 +154,7 @@ class EventTypeRenderedJourneyTest extends TestCase
         return ['individual base' => [EventType::INDIVIDUAL], 'team base' => [EventType::TEAM]];
     }
 
-    public function test_cavaliers_unpublished_draw_badges_open_the_normal_public_preview_only_for_super_users(): void
+    public function test_cavaliers_draw_cards_show_public_titles_and_scope_draft_previews_to_authorized_staff(): void
     {
         $event = $this->event(5, 'Cavaliers Trials', 'individual', EventType::INDIVIDUAL);
         $category = CategoryEvent::factory()->create(['event_id' => $event->id]);
@@ -179,26 +179,47 @@ class EventTypeRenderedJourneyTest extends TestCase
         $savedMonrad = $monrad->fresh()->flexibleMonrad->toArray();
         $foreignEvent = $this->event(1, 'Individual', 'individual', EventType::INDIVIDUAL);
         $foreignDraw = Draw::factory()->create(['event_id' => $foreignEvent->id, 'drawName' => 'Foreign unpublished badge', 'published' => false]);
+        $published = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $category->id,
+            'drawName' => 'Published saved draw name', 'published' => true]);
+        $publishedFlexible = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $category->id,
+            'drawName' => 'Published saved Flexible name', 'published' => true]);
+        $publishedFlexible->settings()->create(['workflow' => 'monrad', 'draw_format_id' =>
+            \App\Models\DrawFormats::firstOrCreate(['name' => 'Flexible Monrad'])->id]);
         $admin = User::factory()->create()->assignRole(Role::findOrCreate('admin', 'web'));
         EventAdmin::create(['event_id' => $event->id, 'user_id' => $admin->id]);
         $unrelated = User::factory()->create()->assignRole('admin');
         EventAdmin::create(['event_id' => $foreignEvent->id, 'user_id' => $unrelated->id]);
         $before = $this->rowCounts();
-        foreach ([null, User::factory()->create(), $unrelated, $admin] as $actor) {
+        foreach ([null, User::factory()->create(), $unrelated] as $actor) {
             auth()->forgetGuards();
             if ($actor) $this->actingAs($actor);
             $response = $this->get(route('events.show', $event))->assertOk()
-                ->assertDontSee('data-unpublished-draw-open', false)->assertDontSee($foreignDraw->drawName);
+                ->assertDontSee('data-unpublished-draw-open', false)->assertDontSee($foreignDraw->drawName)
+                ->assertSee($published->drawName)->assertSee('href="'.route('public.roundrobin.show', $published).'"', false)
+                ->assertSee($publishedFlexible->drawName)->assertSee('href="'.route('public.flexible-monrad.show', $publishedFlexible).'"', false);
+            $this->assertSame(['name', 'status'], array_keys($response->viewData('unpublishedDrawPlaceholders')->first()));
+            $this->assertSame(['Not published'], $response->viewData('unpublishedDrawPlaceholders')->pluck('status')->unique()->all());
+            $this->assertEqualsCanonicalizing($draws->pluck('drawName')->all(), $response->viewData('unpublishedDrawPlaceholders')->pluck('name')->all());
             foreach ($draws as $draw) {
-                $actor?->id === $admin->id ? $response->assertSee($draw->drawName.' - Not published') : $response->assertDontSee($draw->drawName);
-                if ($actor?->id !== $admin->id) $this->get(route('public.roundrobin.show', $draw))->assertForbidden();
+                $response->assertSee($draw->drawName)->assertSee('Not published')
+                    ->assertDontSee('href="'.route('public.roundrobin.show', $draw).'"', false)
+                    ->assertDontSee('href="'.route('public.flexible-monrad.show', $draw).'"', false)
+                    ->assertDontSee('href="'.route('backend.draw.roundrobin.show', $draw).'"', false);
+                $this->get(route('public.roundrobin.show', $draw))->assertForbidden();
+                $this->get(route('public.flexible-monrad.show', $draw))->assertForbidden();
             }
+            $this->export($response, 'cavaliers-draft-cards-'.($actor ? 'ordinary' : 'guest'));
         }
         $this->actingAs($unrelated)->get(route('backend.draw.roundrobin.show', $draws[0]))->assertForbidden();
-        $response = $this->actingAs($super)->get(route('events.show', $event))->assertOk()
-            ->assertSee('data-unpublished-draw-open', false)->assertDontSee($foreignDraw->drawName);
+        foreach ([$admin, $super] as $actor) {
+          $response = $this->actingAs($actor)->get(route('events.show', $event))->assertOk()
+              ->assertSee('data-unpublished-draw-open', false)->assertDontSee($foreignDraw->drawName);
+          $this->assertTrue($response->viewData('unpublishedDrawPlaceholders')->isEmpty());
+          $response->assertDontSee('class="badge bg-danger ct-super-admin-control"', false);
+          $this->export($response, 'cavaliers-draft-cards-'.($actor->id === $admin->id ? 'admin' : 'super'));
         foreach ($draws as $draw) {
-            $response->assertSee('href="'.route('public.roundrobin.show', $draw).'" class="badge bg-danger ct-super-admin-control" data-unpublished-draw-open', false);
+            $response->assertSee('href="'.route($draw->usesFlexibleMonrad() ? 'public.flexible-monrad.show' : 'public.roundrobin.show', $draw).'" class="btn btn-sm btn-outline-secondary" data-unpublished-draw-open', false)
+                ->assertSee('href="'.route('backend.draw.roundrobin.show', $draw).'"', false);
             $preview = $this->get(route('public.roundrobin.show', $draw));
             if ($draw->usesFlexibleMonrad()) {
                 $preview->assertRedirect(route('public.flexible-monrad.show', $draw));
@@ -210,6 +231,7 @@ class EventTypeRenderedJourneyTest extends TestCase
                 $preview->assertOk()->assertViewIs('frontend.roundrobin.show');
             }
             $this->assertFalse((bool) $draw->fresh()->published);
+        }
         }
         $this->assertSame($before, $this->rowCounts());
         $this->assertDatabaseCount('flexible_monrad_draws', 1);

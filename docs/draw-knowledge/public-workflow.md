@@ -48,14 +48,21 @@ and `head-office-day-publication.test.cjs` protect the day controls and refresh.
 
 ## Navigation
 
-On the Cavaliers public event page, Super User links on unpublished draw badges
-open the canonical `public.roundrobin.show` viewer route, not the backend
-workspace. Generated Flexible Monrad draws then use their normal read-only
-public preview. Keep the existing role/event authorization and unpublished
-labels; the link does not publish a draw or expose it to guests. Ungenerated
-Monrad drafts retain the separate existing workspace fallback because their
-public viewer requires a generated graph. Covered by
-`EventTypeRenderedJourneyTest::test_cavaliers_unpublished_draw_badges_open_the_normal_public_preview_only_for_super_users`.
+On the Cavaliers public event page, unpublished draws use readable neutral rows,
+not red badges. Guests and other readers may see the saved draw title and
+**Not published** status only, through a separate sanitized placeholder
+projection; no draw ID, URL, participants, seeds, fixtures or schedule is added
+to that projection. Admins and Super Users see Preview draw and Manage only
+when the existing per-draw view policy also permits them in the exact event.
+Those shared controls have no Super User-only marker. Preview and published
+links select `public.flexible-monrad.show` for Flexible Monrad and
+`public.roundrobin.show` otherwise, retaining the saved draw name. Generated
+draft previews stay read-only; the separate existing ungenerated Monrad
+workspace fallback remains. Managing uses the canonical authorized workspace;
+no link publishes or mutates the draw. The same card markup responds across
+desktop and mobile. This title-only public announcement is specific to
+Cavaliers, not a broader unpublished-draw disclosure rule. Covered by
+`EventTypeRenderedJourneyTest::test_cavaliers_draw_cards_show_public_titles_and_scope_draft_previews_to_authorized_staff`.
 
 Individual event draws precede event information and documents. Team and Trials
 mobile draw lists precede event information too. Existing responsive draw IDs stay

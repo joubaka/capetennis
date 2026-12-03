@@ -66,15 +66,8 @@
               ->filter(fn($r) => !str_contains(strtolower($r->status ?? ''), 'withdrawn'));
           @endphp
           @if($activeRegistrations->isNotEmpty())
-          <details class="event-category border rounded p-2 mb-3"
+          <x-event.category-list :title="$eventCategory->category->name" :count="$activeRegistrations->count()"
                    data-search="{{ strtolower($eventCategory->category->name.' '.$activeRegistrations->map(fn($r) => optional(optional($r->registration)->players->first())->full_name)->filter()->implode(' ')) }}">
-            <summary class="d-flex align-items-center justify-content-between gap-2" style="cursor:pointer">
-            <span class="badge bg-label-primary">
-              {{ $eventCategory->category->name }}
-              ({{ $activeRegistrations->count() }})
-            </span>
-            <span class="small text-muted">View players</span>
-            </summary>
 
             <ul class="list-group list-group-flush mt-2">
               @foreach($activeRegistrations as $cereg)
@@ -105,7 +98,7 @@
                 </li>
               @endforeach
             </ul>
-          </details>
+          </x-event.category-list>
           @endif
         @endforeach
       </div>

@@ -2,6 +2,8 @@
   $canViewNominationCounts = auth()->check()
       && (auth()->user()->hasRole('super-user') || auth()->user()->is_event_admin($event->id));
   $publishedDayLabels = app(\App\Services\Scheduling\SchedulePublicationService::class)->publicDrawDayLabels($event);
+  $collapseNominationCategories = !$event->published || !$event->registrationIsOpen()
+      || \App\Models\SiteSetting::get('registration_open', '1') !== '1';
   $publicNominationKey = static fn ($nomination) => [
       mb_strtolower(trim($nomination->player?->name ?? $nomination->nominee_name ?? '')),
       mb_strtolower(trim($nomination->player?->surname ?? $nomination->nominee_surname ?? '')),
@@ -31,7 +33,7 @@
                 @include('frontend.event.partials.event-announcements')
                 @include('frontend.event.partials.event-information')
 
-                <div class="card p-4 mt-4 ">
+                <div class="card p-4 mt-4" data-cavaliers-nominations>
                     <h5 class="pb-1 mb-4">Nominations</h5>
                     <p class="small text-muted">Unregistered players first, then registered players. Each group is alphabetical by first name.</p>
                     <div class="row">
@@ -47,14 +49,9 @@
                                 ]);
                         @endphp
                         <div class="col-md-6 col-sm-12">
-                            <div class="card shadow-none bg-transparent border border-primary m-1 p-2">
-                                <div class="card-header">
-                                    <h3>{{$eventCategory->category->name}}
-                                        @if($eventCategory->nominations_published == 1 && $canViewNominationCounts)
-                                        ({{$nominations->count()}})
-                                        @endif
-                                    </h3>
-                                </div>
+                            <x-event.category-list :title="$eventCategory->category->name"
+                                :count="$eventCategory->nominations_published == 1 && $canViewNominationCounts ? $nominations->count() : null"
+                                :collapsible="$collapseNominationCategories" label="View nominations" data-nomination-category>
                                 <ul class="list-group list-group-flush">
                                     @if($eventCategory->nominations_published == 1)
                                     @foreach($nominations as $nomination)
@@ -83,7 +80,7 @@
                                     @endif
                                 </ul>
 
-                            </div>
+                            </x-event.category-list>
 
 
                         </div>
@@ -175,47 +172,17 @@
             </div>
         </div>
         @endif
-        <div id="event-draws-match-times" class="card mb-4" tabindex="-1" data-event-draw-section aria-label="Published draws">
-            <div class="card-header"> <small class="card-text text-uppercase">Draws</small></div>
-            <div class="card-body">
-           
-                @foreach($eventDraws as $draw)
-                <div class="col m-2">
-                    @if($draw->published == 1)
-                    <a href="{{route('frontend.showDraw',$draw->id)}}" class="btn btn-sm btn-success">
-                      {{$draw->drawName}}
-                      <span style="white-space: normal; line-height: 1.4;" class="badge {{ $publishedDayLabels->has($draw->id) ? 'bg-label-light' : 'bg-label-secondary' }} ms-1">
-                        {{ $publishedDayLabels->has($draw->id) ? 'Times available · '.$publishedDayLabels->get($draw->id) : 'Times to follow' }}
-                      </span>
-                    </a>
-                    @can('view', $draw)
-                    <a href="{{route('frontend.bracket.fixtures',$draw->id)}}" class="btn btn-sm btn-primary">Fixtures</a>
-                    @endcan
-                    @else
-                    @if(auth()->user()?->hasRole('super-user') && (int) $draw->event_id === (int) $event->id && auth()->user()->can('view', $draw))
-                    <a href="{{ route('public.roundrobin.show', $draw) }}" class="badge bg-danger ct-super-admin-control" data-unpublished-draw-open title="Preview unpublished draw as a normal user">{{$draw->drawName}} - Not published</a>
-                    @else
-                    <div class="badge bg-danger">{{$draw->drawName}} - Not published</div>
-                    @endif
-
-                    @endif
-                </div>
-                @endforeach
-
-
-            </div>
-        </div>
+        @include('frontend.event.partials.cavaliers-draws')
         <div class="card mb-4">
             <div class="card-body">
-                <small class="card-text text-uppercase">Players</small><br>
+                <small class="card-text text-uppercase">Players</small>
+                <p class="small text-muted mt-2">Open a category to view its players.</p>
 
                 @foreach($event->eventCategories as $eventcategories)
-                <div class="card p-2 mb-2">
-
                     @php
                       $paidRegs = $eventcategories->categoryEventRegistrations->where('payment_status_id', 1)->where('status', '!=', 'withdrawn');
                     @endphp
-                    <h3 class="badge bg-label-primary">{{$eventcategories->category->name}} ({{$paidRegs->count()}}) </h3>
+                <x-event.category-list :title="$eventcategories->category->name" :count="$paidRegs->count()" data-entered-player-category>
                     <div class="list-group list-group-flush">
 
                         <div class="demo-inline-spacing ">
@@ -242,7 +209,7 @@
 
 
 
-                </div>
+                </x-event.category-list>
                 @endforeach
             </div>
         </div>
