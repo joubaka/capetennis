@@ -94,14 +94,11 @@
   </div>
   <div class="draw-overview-actions">
     <div class="dropdown">
-      <button type="button" class="btn draws-button draw-more-button dropdown-toggle" data-bs-toggle="dropdown"
+      <button type="button" class="btn draws-button draw-more-button dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside"
               aria-expanded="false" aria-label="Actions for {{ $draw->drawName }}">Actions</button>
       <ul class="dropdown-menu dropdown-menu-end">
     <li><a class="dropdown-item" href="{{ $drawUrl }}">Manage draw</a></li>
     <li><a class="dropdown-item" href="{{ route('backend.event-venue-schedule.index', ['event' => $draw->event_id, 'draw_ids' => [$draw->id]]) }}">@include('backend.headOffice.partials.draw-icon', ['icon' => 'calendar']) <span>Schedule</span></a></li>
-    @can('event.manage', $draw->event)
-      <li><a class="dropdown-item" href="{{ route('backend.event-venue-schedule.calendar', ['event' => $draw->event_id, 'draw_id' => $draw->id, 'date' => 'all']) }}">Schedule by day</a></li>
-    @endcan
     @if($draw->hasRoundRobinProgression())
       @can('progress', $draw)
         <li><button type="button" class="dropdown-item progress-draw"
@@ -145,27 +142,28 @@
         @endif
       @endif
     @endcan
-        @can('event.manage', $draw->event)
-          <li><a data-draw-guide-open class="dropdown-item" href="{{ route('draw.guide.show', [$draw->event_id, $draw]) }}">Setup guide</a></li>
-        @endcan
-        <li><a class="dropdown-item" href="{{ $drawUrl }}#settings"><i class="ti ti-settings me-2" aria-hidden="true"></i>Draw settings</a></li>
-        <li><a class="dropdown-item" href="{{ $drawUrl }}#groups">Players</a></li>
-        <li><a class="dropdown-item" href="{{ $drawUrl }}#print">Print this draw</a></li>
+        <li><a class="dropdown-item" href="{{ $drawUrl }}#print">Print draw</a></li>
         @if($isFlexible)
           @can('view', $draw)
             <li><button type="button" class="dropdown-item" data-draw-seed-display="{{ $draw->id }}" data-draw-name="{{ $draw->drawName }}">Show/hide seeds</button></li>
           @endcan
         @endif
         @if($draw->published || $draw->oop_published)<li><a class="dropdown-item" href="{{ $draw->usesFlexibleMonrad() ? route('public.flexible-monrad.show', $draw) : route('public.roundrobin.show', $draw) }}" target="_blank" rel="noopener">{{ $draw->published ? 'Open public draw' : 'Preview times on front page' }}</a></li>@endif
-        @can('super-user')
+        @if(Gate::allows('super-user') || (!$draw->locked && !$draw->published && Gate::allows('delete', $draw)))
           <li><hr class="dropdown-divider"></li>
-          <li><a class="dropdown-item" href="{{ route('engine.draw.show', $draw->id) }}"><i class="ti ti-tool me-2" aria-hidden="true"></i>Engine diagnostics</a></li>
-        @endcan
-        @if(!$draw->locked && !$draw->published)
-          @can('delete', $draw)
-            <li><hr class="dropdown-divider"></li>
-            <li><button type="button" class="dropdown-item text-danger btn-delete-draw" data-url="{{ route('draws.destroy', $draw->id) }}" data-draw-name="{{ $draw->drawName }}"><i class="ti ti-trash me-2" aria-hidden="true"></i>Delete draw</button></li>
-          @endcan
+          <li><details class="draw-advanced-actions">
+            <summary>Advanced</summary>
+            <div>
+              @can('super-user')
+                <a class="dropdown-item" href="{{ route('engine.draw.show', $draw->id) }}"><i class="ti ti-tool me-2" aria-hidden="true"></i>Engine diagnostics</a>
+              @endcan
+              @if(!$draw->locked && !$draw->published)
+                @can('delete', $draw)
+                  <button type="button" class="dropdown-item text-danger btn-delete-draw" data-url="{{ route('draws.destroy', $draw->id) }}" data-draw-name="{{ $draw->drawName }}"><i class="ti ti-trash me-2" aria-hidden="true"></i>Delete draw</button>
+                @endcan
+              @endif
+            </div>
+          </details></li>
         @endif
       </ul>
     </div>

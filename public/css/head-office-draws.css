@@ -102,6 +102,9 @@
 .draws-workspace .dropdown-menu { border: 1px solid var(--draws-border); padding: 6px; border-radius: 10px; box-shadow: 0 10px 35px #172e451a; }
 .draw-overview-actions .dropdown-menu { max-width: min(320px, calc(100vw - 32px)); max-height: 70vh; overflow-y: auto; }
 .draw-overview-actions .dropdown-item { white-space: normal; }
+.draw-advanced-actions > summary { cursor: pointer; padding: 9px 12px; color: #66788a; font-size: 13px; border-radius: 5px; }
+.draw-advanced-actions > summary:hover { background: #eff4f7; }
+.draw-advanced-actions > div { padding-left: 10px; }
 .draws-workspace .dropdown-item { border-radius: 5px; padding: 9px 12px; color: #435a70; font-size: 13px; }
 .draws-workspace .dropdown-item:hover { background: #eff4f7; }
 .draws-workspace .dropdown-item > .ti { display: none; }

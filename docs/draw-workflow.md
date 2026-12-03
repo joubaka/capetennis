@@ -7,11 +7,14 @@ For the visitor-facing event, draw, schedule and fixture journey, see
 
 On the individual event draw list, each row has one **Actions** menu. **Manage
 draw** opens its existing workspace, replacing the separate Open draw and
-Continue setup buttons. Scheduling, publication, progression, the setup guide
-and other utilities stay in that menu with their existing permissions,
-confirmations and locked-state checks. Flexible Monrad rows also offer the
-browser-only **Show/hide seeds** display preference; this never changes public
-seed visibility or tournament state.
+Continue setup buttons. Keep the usual menu short: Manage draw, Schedule,
+Publish/Unpublish, Print draw and, for Flexible Monrad, Show/hide seeds.
+State-dependent progression and match-time publication remain when applicable.
+Settings and Players are reached through Manage draw; the Schedule page's
+Review saved days link supplies the day calendar. Diagnostics and deletion sit
+inside a collapsed, click/keyboard-operated Advanced disclosure, retaining
+existing permissions, confirmations and locked-state checks. The browser-only
+seed display preference never changes public seed visibility or tournament state.
 
 The individual draw readiness milestones remain **Setup → Players → Matches → Schedule → Review & publish → Results**. The workspace groups those operations into five destinations: **Setup | Players | Matches & results | Schedule | Publish**. These are navigation over existing operations, not permission to change tournament state. Existing team workflows remain supported.
 

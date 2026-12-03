@@ -73,7 +73,7 @@ class DrawSetupGuideTest extends TestCase
         if (getenv('DRAW_GUIDE_SNAPSHOT_DIR')) file_put_contents(getenv('DRAW_GUIDE_SNAPSHOT_DIR').'/individual-overview.html', $html);
         $this->assertStringContainsString('Categories and player counts', $html);
         $this->assertStringContainsString('>Manage draw</a>', $html);
-        $this->assertStringContainsString('>Setup guide</a>', $html);
+        $this->assertStringNotContainsString('>Setup guide</a>', $html);
         $this->assertStringContainsString('id="venue-print-venue"', $html);
         $this->assertStringNotContainsString('data-draw-details', $html);
         $this->assertStringNotContainsString('id="createDrawForm" data-guided-create', $html);

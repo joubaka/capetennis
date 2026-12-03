@@ -93,6 +93,14 @@ class HeadOfficeDrawOverviewTest extends TestCase
         $this->assertStringNotContainsString('Continue setup</a>', $html);
         $this->assertStringNotContainsString('>Open draw ', $html);
         $this->assertStringContainsString('aria-label="Actions for U/10 Boys"', $html);
+        $document = new \DOMDocument;
+        @$document->loadHTML($html);
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(5, $xpath->query('//ul[contains(@class,"dropdown-menu")]/li/*[self::a or self::button]')->length);
+        $this->assertSame(1, $xpath->query('//details[contains(@class,"draw-advanced-actions") and not(@open)]')->length);
+        $this->assertSame(1, $xpath->query('//details//button[contains(@class,"btn-delete-draw")]')->length);
+        $this->assertStringContainsString('data-bs-auto-close="outside"', $html);
+        foreach (['Setup guide</a>', '>Players</a>', '>Draw settings</a>', '>Schedule by day</a>'] as $redundant) $this->assertStringNotContainsString($redundant, $html);
     }
 
     public function test_seed_display_action_is_local_to_flexible_draws_and_available_when_locked(): void
@@ -252,7 +260,7 @@ class HeadOfficeDrawOverviewTest extends TestCase
         $this->assertStringContainsString('Schedule all draws & matches', $html);
         $this->assertStringContainsString('Print options', $html);
         $this->assertStringContainsString('data-bs-target="#drawSettingsModal"', $html);
-        $this->assertStringContainsString('Draw settings', $html);
+        $this->assertStringContainsString('>Manage draw</a>', $html);
         $this->assertStringContainsString('data-format="Custom Monrad"', $html);
         $this->assertStringContainsString('id="draw-select-42"', $html);
         $this->assertStringContainsString('aria-label="Actions for U/10 Boys"', $html);
