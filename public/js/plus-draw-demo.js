@@ -16,6 +16,54 @@
   let choices;
   try { choices = JSON.parse(root.querySelector('[data-plus-demo-choices]').textContent); } catch (_) { return; }
   let used = root.dataset.used === '1', busy = false, opener;
+  const inlineSources = new WeakMap();
+  const identitySelector = '[data-public-draw-registration], [data-public-draw-player], a.fm-player-link';
+  function inlineChoice(source) {
+    const owner = source.closest('.fm-player-identity') || source;
+    const registration = Number(owner.dataset.publicDrawRegistration || source.dataset.publicDrawRegistration || 0);
+    const profile = source.matches('a.fm-player-link') ? source.getAttribute('href')?.match(/\/players\/(\d+)\/public-profile(?:\?|$)/) : null;
+    const player = Number(source.dataset.publicDrawPlayer || profile?.[1] || 0);
+    const match = source.closest('[data-match]')?.dataset.match;
+    return choices.find(choice => choice.inline && (match === undefined || String(choice.key) === match)
+      && (registration ? choice.inline.registration_id === registration : player && choice.inline.player_id === player));
+  }
+  function enhanceInline() {
+    document.querySelectorAll('[data-plus-demo-inline]').forEach(control => {
+      const source = inlineSources.get(control);
+      if (!source?.isConnected || Number(control.dataset.plusDemoInline) !== inlineChoice(source)?.id) control.remove();
+    });
+    document.querySelectorAll(identitySelector).forEach(source => {
+      const owner = source.closest('.fm-player-identity') || source;
+      if (owner !== source && owner.dataset.publicDrawRegistration) return;
+      const choice = inlineChoice(source);
+      if (!choice || owner.querySelector('[data-plus-demo-inline]') || source.nextElementSibling?.matches('[data-plus-demo-inline]')) return;
+      const svg = source.namespaceURI === 'http://www.w3.org/2000/svg';
+      const text = svg ? (source.closest('text') || source.querySelector('text') || source) : null;
+      if (svg && text.localName !== 'text') return;
+      const control = svg ? document.createElementNS('http://www.w3.org/2000/svg', 'text') : document.createElement('button');
+      control.dataset.plusDemoInline = String(choice.id);
+      control.classList.add('plus-demo-inline');
+      control.textContent = 'Click here';
+      control.setAttribute('aria-label', 'Preview the matchup with ' + choice.names.join(' and '));
+      control.setAttribute('aria-haspopup', 'dialog');
+      if (svg) {
+        control.setAttribute('role', 'button'); control.setAttribute('tabindex', '0');
+        const box = text.getBBox();
+        control.setAttribute('x', String(box.x + box.width + 4));
+        control.setAttribute('y', text.getAttribute('y') || String(box.y + box.height));
+        text.after(control);
+        const score = [...text.parentElement.children].filter(node => node !== text && node !== control && node.localName === 'text'
+          && /^\s*\d/.test(node.textContent) && node.getBBox().x > box.x).sort((a,b) => a.getBBox().x-b.getBBox().x)[0];
+        const edge = score?.getBBox().x ?? text.ownerSVGElement.viewBox.baseVal.width || text.ownerSVGElement.width.baseVal.value;
+        if (control.getBBox().x + control.getBBox().width + 4 > edge) { control.remove(); return; }
+      } else {
+        control.type = 'button';
+        if (owner.classList.contains('fm-player-identity')) owner.append(control);
+        else source.after(control);
+      }
+      inlineSources.set(control, source);
+    });
+  }
   function prompt() {
     button.textContent = 'Plus+ · Click here';
     button.setAttribute('aria-label', used ? 'Explore Player Plus benefits' : 'Preview one matchup and explore Player Plus benefits');
@@ -61,6 +109,27 @@
     finally { busy = false; if (view) view.disabled = false; }
   }
   button.hidden = false; prompt(); button.addEventListener('click', () => open(button));
+  function openInline(control) {
+    const source = inlineSources.get(control), choice = source && inlineChoice(source);
+    if (!choice || choice.id !== Number(control.dataset.plusDemoInline)) return;
+    open(control);
+    if (!used) { select.value = String(choice.id); load(choice.id); }
+  }
+  document.addEventListener('click', event => {
+    const control = event.target.closest('[data-plus-demo-inline]');
+    if (!control || !inlineSources.has(control)) return;
+    event.preventDefault(); event.stopPropagation(); openInline(control);
+  });
+  document.addEventListener('keydown', event => {
+    const control = event.target.closest('text[data-plus-demo-inline]');
+    if (control && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openInline(control); }
+  });
+  enhanceInline();
+  let scheduled = false;
+  new MutationObserver(mutations => {
+    if (scheduled || !mutations.some(mutation => mutation.type === 'attributes' || [...mutation.addedNodes, ...mutation.removedNodes].some(node => node.nodeType === 1))) return;
+    scheduled = true; requestAnimationFrame(() => { scheduled = false; enhanceInline(); });
+  }).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['data-public-draw-registration','data-public-draw-player','data-match']});
   view?.addEventListener('click', () => load(select.value));
   root.querySelector('[data-plus-demo-close]').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => opener?.focus());

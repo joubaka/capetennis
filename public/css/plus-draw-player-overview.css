@@ -39,7 +39,7 @@ svg .plus-player-details-trigger{display:inline;fill:#153d66;font:10px Arial,san
 .plus-player-details-trigger [data-ctr-badge]{--ctr-draw-ink:#123253!important;background:#123253!important;color:#ffe09a!important}
 .plus-player-details-trigger [data-ctr-badge]>svg,.plus-player-details-trigger [data-ctr-badge]>span{color:#ffe09a!important}
 svg .plus-player-details-trigger{fill:#123253}
-svg .plus-player-details-copy{display:inline}
+svg text.plus-player-details-trigger .plus-player-details-copy{display:inline}
 svg .plus-player-details-trigger .plus-player-details-plus{fill:#856000;font-size:8px}
 svg .plus-player-details-trigger .plus-player-details-label{fill:#123253;color:#123253}
 svg .plus-player-details-trigger .player-rating-badge{fill:#123253!important}

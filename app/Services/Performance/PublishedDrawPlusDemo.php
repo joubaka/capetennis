@@ -43,15 +43,25 @@ class PublishedDrawPlusDemo
         if ($fixtures->count() > 4096) return [];
         $members = $this->members($draw);
         $map = $draw->usesFlexibleMonrad() ? ($draw->flexibleMonrad?->fixture_map ?? []) : [];
+        $linkedIds = auth()->check() ? app(PlayerPlusEntitlement::class)->linkedPlayers(auth()->user())
+            ->limit(513)->pluck('players.id')->map(fn ($id) => (int) $id)->all() : [];
+        if (count($linkedIds) > 512) $linkedIds = [];
         $choices = [];
         foreach ($fixtures as $fixture) {
             $pair = $this->pair($fixture, $members);
             if (!$pair) continue;
             $key = array_search((int) $fixture->id, array_map('intval', $map), true);
             if ($draw->usesFlexibleMonrad() && $key === false) continue;
-            $choices[] = ['id' => (int) $fixture->id, 'number' => $fixture->match_nr,
+            $choice = ['id' => (int) $fixture->id, 'number' => $fixture->match_nr,
                 'key' => $key === false ? null : (string) $key,
                 'names' => array_column($pair, 'name')];
+            $own = array_map(fn ($player) => in_array($player['id'], $linkedIds, true), $pair);
+            if ($own[0] !== $own[1]) {
+                $opponent = $own[0] ? 1 : 0;
+                $choice['inline'] = ['player_id' => $pair[$opponent]['id'],
+                    'registration_id' => (int) ($opponent ? $fixture->registration2_id : $fixture->registration1_id)];
+            }
+            $choices[] = $choice;
         }
         return $choices;
     }
