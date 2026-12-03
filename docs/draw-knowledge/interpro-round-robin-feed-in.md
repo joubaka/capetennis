@@ -72,11 +72,11 @@ Explicitly suppress locked-draw actions even when a Super User Gate-before hook
 grants a policy capability. Backend payloads are private/no-store and vary by
 Cookie/Authorization. Popup printing embeds the same renderer for every format
 and refuses a failed canonical response instead of inventing another bracket.
-Public SVG player cues suspend geometry enhancement in print media and rerun it
-when screen media returns. Print CSS hides those cues; measuring their zero-size
-boxes during a name/context refresh can otherwise remove a cue permanently.
-Keep the retained-name print/screen regression in
-`tests/Browser/plus-draw-player-overview.cjs` when changing this lifecycle.
+Print CSS hides canonical CTR badges while preserving the underlying player
+names and scores. Returning to screen or replacing a live scene must retain one
+canonical badge owner, without reconstructing independent floating SVG cues.
+Keep the shared-renderer and combined-script print/screen checks aligned with
+this ownership rule when changing the lifecycle.
 
 Regressions: `StandardBracketPresentationTest`,
 `CanonicalBracketPresentationTest`, `InterproSchedulePreviewTest`, the focused

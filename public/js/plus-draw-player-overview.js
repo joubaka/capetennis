@@ -54,24 +54,31 @@
   function ensureBadge(element) {
     if (!window.CTPlayerRatings || !context) return;
     const owner = element.closest('.fm-player-identity') || element;
+    const ids = targetIds(element);
+    const registration = Number(owner.dataset.publicDrawRegistration || element.dataset.publicDrawRegistration || 0);
+    const identity = registration ? {registrationId: registration} : (ids.length === 1 ? {playerId: ids[0]} : null);
+    if (!identity) return;
+    const bindingKey = registration ? 'r:' + registration : 'p:' + ids[0];
+    const previous = owner.querySelector('[data-plus-owned-rating-marker]');
+    if (previous && previous.dataset.plusRatingBinding !== bindingKey) previous.remove();
     const markerSelector = '[data-rating-player], [data-rating-registration], [data-rating-fixture]';
     // Profile links live inside the same identity; pending registration markers already own its score.
     if (owner.matches(markerSelector) || owner.querySelector(markerSelector) || owner.querySelector('[data-ctr-badge]')) return;
-    const ids = targetIds(element);
-    const registration = Number(owner.dataset.publicDrawRegistration || element.dataset.publicDrawRegistration || 0);
     const next = element.nextElementSibling;
     if (next && ((ids.includes(Number(next.dataset.ratingPlayer))) || (registration && Number(next.dataset.ratingRegistration) === registration))) return;
-    const identity = registration ? {registrationId: registration} : (ids.length === 1 ? {playerId: ids[0]} : null);
-    if (!identity) return;
     if (owner.namespaceURI === 'http://www.w3.org/2000/svg') {
       if (!['text', 'tspan', 'a'].includes(owner.localName)) return;
       const marker = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
       marker.dataset[identity.playerId ? 'ratingPlayer' : 'ratingRegistration'] = String(identity.playerId || identity.registrationId);
       marker.dataset.ratingDraw = String(context.draw_id);
       marker.dataset.ratingSvg = '1';
+      marker.dataset.plusOwnedRatingMarker = '1';
+      marker.dataset.plusRatingBinding = bindingKey;
       owner.append(marker);
     } else {
       owner.insertAdjacentHTML('beforeend', window.CTPlayerRatings.marker(identity, {drawId: context.draw_id}));
+      owner.lastElementChild.dataset.plusOwnedRatingMarker = '1';
+      owner.lastElementChild.dataset.plusRatingBinding = bindingKey;
     }
     window.CTPlayerRatings.refresh();
   }
