@@ -36,6 +36,20 @@
     return result;
     } finally {await reader.cancel().catch(()=>{});reader.releaseLock();}
   }
+  async function generateBatches(start, next, update) {
+    let state=await start();
+    const token=state.generation_token,total=state.total;
+    if(!/^[a-f0-9]{64}$/.test(token || '') || !Number.isInteger(total) || total<0)throw Error('The server returned an invalid generation checkpoint.');
+    for(let count=0;count<=2000;count++){
+      if(state.generation_token!==token || state.total!==total)throw Error('The event preview changed. Generate it again.');
+      if(state.complete){if(!state.preview)throw Error('The complete preview was not returned.');update({type:'result',data:state.preview});return {preview:state.preview,token};}
+      update({type:'progress',completed:state.completed,total:state.total,current_draw:state.current_draw});
+      const previous=state;
+      state=await next({generation_token:token,step:previous.next_step});
+      if(state.next_step!==previous.next_step+1 || state.completed<previous.completed)throw Error('The preview checkpoint is out of date. Generate it again.');
+    }
+    throw Error('The preview exceeded its batch limit. Review the event setup.');
+  }
   function mount({document:doc, draws, onOpen, onChange, onPreview, initiallyOpen = false}) {
     const panel = doc.getElementById('event-three-day-setup');
     if (!panel) return;
@@ -75,7 +89,7 @@
       catch(error){status.textContent=error.message;return;}
       if(button.disabled)return;
       const modalElement=doc.getElementById('event-generation-progress'),modal=modalElement && root.bootstrap?.Modal.getOrCreateInstance(modalElement);
-      const update=frame=>{if(!modalElement)return;const finished=frame.type==='result',known=finished || frame.type==='progress' && frame.total>0;const percent=finished ? 100 : known ? Math.min(99,Math.floor(frame.completed/frame.total*100)) : null;modalElement.querySelector('[data-generation-stage]').textContent=finished ? `Preview complete · 100% · ${frame.data.unscheduled.length} unallocated` : known ? `${frame.completed} of ${frame.total} matches allocated · ${percent}%` : 'Preparing draws and checking existing bookings…';const bar=modalElement.querySelector('[role=progressbar]');bar.style.width=known ? `${percent}%` : '100%';bar.classList.toggle('progress-bar-animated',!known);if(known)bar.setAttribute('aria-valuenow',percent);else bar.removeAttribute('aria-valuenow');};
+      const update=frame=>{if(!modalElement)return;const finished=frame.type==='result',known=finished || frame.type==='progress' && frame.total>0;const percent=finished ? 100 : known ? Math.min(99,Math.floor(frame.completed/frame.total*100)) : null;modalElement.querySelector('[data-generation-stage]').textContent=finished ? `Preview complete · 100% · ${frame.data.unscheduled.length} unallocated` : known ? `${frame.completed} of ${frame.total} matches allocated · ${percent}%${frame.current_draw ? ' · '+frame.current_draw : ''}` : 'Preparing draws and checking existing bookings…';const bar=modalElement.querySelector('[role=progressbar]');bar.style.width=known ? `${percent}%` : '100%';bar.classList.toggle('progress-bar-animated',!known);if(known)bar.setAttribute('aria-valuenow',percent);else bar.removeAttribute('aria-valuenow');};
       update({type:'preparing'});modal?.show();
       const label=button.innerHTML; button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML='<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Scheduling all event draws…';
       status.textContent='Checking the complete event, shared courts, feeder order and daily player limits…';
@@ -86,5 +100,5 @@
     counts(); if(initiallyOpen)open();
     return {open, readDraws};
   }
-  root.EventThreeDaySchedule = {payload,mount,readProgress,requestError};
+  root.EventThreeDaySchedule = {payload,mount,readProgress,requestError,generateBatches};
 })(typeof window === 'undefined' ? globalThis : window);

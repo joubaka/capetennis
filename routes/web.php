@@ -1467,6 +1467,8 @@ Route::delete(
   Route::get('events/{event}/venue-schedule/calendar/public-preview', [EventVenueScheduleController::class, 'publicPreview'])->name('backend.event-venue-schedule.calendar.preview');
   Route::get('events/{event}/venue-schedule', [EventVenueScheduleController::class, 'index'])
     ->name('backend.event-venue-schedule.index');
+  Route::post('events/{event}/venue-schedule/generation/start', [EventVenueScheduleController::class, 'startGeneration'])->name('backend.event-venue-schedule.generation.start');
+  Route::post('events/{event}/venue-schedule/generation/step', [EventVenueScheduleController::class, 'continueGeneration'])->name('backend.event-venue-schedule.generation.step');
   Route::post('events/{event}/venue-schedule/preview', [EventVenueScheduleController::class, 'preview'])
     ->name('backend.event-venue-schedule.preview');
   Route::post('events/{event}/venue-schedule/prepare-playoffs', [EventVenueScheduleController::class, 'preparePlayoffs'])

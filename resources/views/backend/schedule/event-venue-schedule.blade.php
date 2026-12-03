@@ -1022,6 +1022,8 @@
   const eventThreeDayCalendarUrl = @json(route('backend.event-venue-schedule.calendar', ['event' => $event->id, 'date' => 'all']));
   let eventThreeDayVersion = 0;
   const previewUrl = @json(route('backend.event-venue-schedule.preview', $event));
+  const generationStartUrl = @json(route('backend.event-venue-schedule.generation.start', $event));
+  const generationStepUrl = @json(route('backend.event-venue-schedule.generation.step', $event));
   const applyUrl = @json(route('backend.event-venue-schedule.apply', $event));
   const unapplyUrl = @json($unapplyRouteAvailable ? route('backend.event-venue-schedule.unapply', $event) : null);
   const manualAssignmentUrl = @json(route('backend.event-venue-schedule.manual-assignment', $event));
@@ -1466,6 +1468,7 @@
     return options;
   };
   const post = async (url, body, progress = null) => {
+    if(url === previewUrl && body.generation_token){delete body.generation_token;if(payload)delete payload.generation_token;if(programmePayload)delete programmePayload.generation_token;}
     const generation = url === previewUrl ? ++previewGeneration : null;
     const stale = () => generation !== null && generation !== previewGeneration;
     try {
@@ -3632,8 +3635,11 @@
       const version=++programmeRefreshVersion;
       document.getElementById('schedule-daily-limit').checked=true;
       document.getElementById('programme-daily-limit').checked=true;
-      const result=await post(previewUrl,payload,progress);
+      const generated=await window.EventThreeDaySchedule.generateBatches(
+        () => post(generationStartUrl,config), body => post(generationStepUrl,body), progress);
+      const result=generated.preview;
       if(version!==programmeRefreshVersion)return;
+      payload={...config,generation_token:generated.token};programmePayload={...payload};
       render(result);showWorkflowStep(3);
       document.getElementById('schedule-review-step').scrollIntoView({behavior:'smooth',block:'start'});
       return result;

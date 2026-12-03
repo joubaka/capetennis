@@ -1238,6 +1238,23 @@ final class EventVenueScheduleController extends Controller
         return response()->json(['message' => (($data['setup_only'] ?? false) ? 'Venues, courts and position bands saved.' : 'Court allocations and timing saved.').($rankWarnings ? ' '.implode(' ', $rankWarnings) : ''), 'warnings' => $rankWarnings, 'unscheduled' => $unscheduled]);
     }
 
+    public function startGeneration(Request $request, Event $event, \App\Services\Scheduling\EventScheduleGeneration $generation)
+    {
+        $this->authorize('event.manage', $event);
+        try { return response()->json($generation->start($event, (int)$request->user()->id, $this->validatedOptions($request))); }
+        catch (\DomainException $exception) { return response()->json(['message'=>$exception->getMessage()],409); }
+        catch (\InvalidArgumentException $exception) { return response()->json(['message'=>$exception->getMessage()],422); }
+    }
+
+    public function continueGeneration(Request $request, Event $event, \App\Services\Scheduling\EventScheduleGeneration $generation)
+    {
+        $this->authorize('event.manage', $event);
+        $data = $request->validate(['generation_token'=>['required','regex:/^[a-f0-9]{64}$/D'],'step'=>['required','integer','min:0','max:2000']]);
+        try { return response()->json($generation->step($event,(int)$request->user()->id,$data['generation_token'],(int)$data['step'])); }
+        catch (\DomainException $exception) { return response()->json(['message'=>$exception->getMessage()],409); }
+        catch (\InvalidArgumentException $exception) { return response()->json(['message'=>$exception->getMessage()],422); }
+    }
+
     public function preview(Request $request, Event $event, EventVenueScheduleService $scheduler,
         RoundRobinPlayoffScheduleService $playoffs)
     {
@@ -1300,11 +1317,17 @@ final class EventVenueScheduleController extends Controller
         $this->authorize('event.manage', $event);
         $request->validate(['revision' => ['required', 'string', 'size:64']]);
         try {
+            if ($request->has('generation_token')) {
+                $data = $request->validate(['generation_token'=>['required','regex:/^[a-f0-9]{64}$/D'],'revision'=>['required','string','size:64']]);
+                return response()->json(app(\App\Services\Scheduling\EventScheduleGeneration::class)->apply($event,(int)$request->user()->id,$data['generation_token'],$data['revision']));
+            }
             $options = $this->validatedOptions($request);
             if ($request->has('draft_age_setups')) throw new \InvalidArgumentException('Unsaved age setup previews cannot save match times. Save setup and generate a new preview first.');
             if (empty($options['programme']) && empty($options['day_batch'])) $playoffs->prepareEvent($event, $options['draw_ids'] ?? []);
 
             return response()->json($scheduler->apply($event->fresh(), $options, (string) $request->string('revision')));
+        } catch (\DomainException $exception) {
+            return response()->json(['message'=>$exception->getMessage()],409);
         } catch (\InvalidArgumentException $exception) {
             return response()->json(['message' => $exception->getMessage()], 422);
         }

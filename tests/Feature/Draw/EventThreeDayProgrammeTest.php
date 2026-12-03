@@ -165,4 +165,58 @@ class EventThreeDayProgrammeTest extends TestCase
         $this->assertDatabaseMissing('event_venue_schedule_drafts',['event_id'=>$event->id]);
     }
 
+    public function test_resumable_generation_matches_single_preview_and_saves_once_privately(): void
+    {
+        [$event,$draws,,$options]=$this->scenario();
+        Role::findOrCreate('admin','web');$admin=User::factory()->create()->assignRole('admin');
+        DB::table('event_admins')->insert(['event_id'=>$event->id,'user_id'=>$admin->id]);$this->actingAs($admin);
+        $planner=app(EventVenueScheduleService::class);
+        $expected=$planner->preview($event,$options);
+        $generation=new \App\Services\Scheduling\EventScheduleGeneration($planner,2);
+        $state=$generation->start($event,$admin->id,$options);$steps=0;
+        do {
+            $step=$state['next_step'];$token=$state['generation_token'];
+            $state=$generation->step($event,$admin->id,$token,$step);$steps++;
+            $this->assertSame($state,$generation->step($event,$admin->id,$token,$step));
+            $this->assertDatabaseCount('order_of_plays',0);
+            $this->assertDatabaseMissing('event_venue_schedule_drafts',['event_id'=>$event->id]);
+        } while(!$state['complete'] && $steps<100);
+        $this->assertGreaterThan(1,$steps);
+        $this->assertTrue($state['complete']);
+        $this->assertSame($expected,$state['preview']);
+        $context=\Illuminate\Support\Facades\Cache::get('schedule-generation:'.$token);
+        array_walk_recursive($context,function($value){$this->assertFalse(is_object($value));});
+        $result=$generation->apply($event,$admin->id,$token,$expected['revision']);
+        $this->assertSame(count($expected['matches']),$result['count']);
+        $this->assertSame($result,$generation->apply($event,$admin->id,$token,$expected['revision']));
+        $this->assertDatabaseCount('order_of_plays',count($expected['matches']));
+        $this->assertDatabaseCount('published_schedule_assignments',0);
+        foreach($draws as $draw){$this->assertFalse((bool)$draw->fresh()->published);$this->assertFalse((bool)$draw->fresh()->oop_published);}
+    }
+
+    public function test_resumable_http_generation_rejects_wrong_scope_expiry_locks_and_stale_courts(): void
+    {
+        [$event,$draws,$venue,$options]=$this->scenario();
+        Role::findOrCreate('admin','web');$admin=User::factory()->create()->assignRole('admin');$other=User::factory()->create()->assignRole('admin');
+        $start=route('backend.event-venue-schedule.generation.start',$event);$step=route('backend.event-venue-schedule.generation.step',$event);
+        $this->actingAs($admin)->postJson($start,$options)->assertForbidden();
+        foreach([$admin,$other] as $user)DB::table('event_admins')->insert(['event_id'=>$event->id,'user_id'=>$user->id]);
+        $state=$this->postJson($start,$options)->assertOk()->json();$body=['generation_token'=>$state['generation_token'],'step'=>0];
+        $this->postJson(route('backend.event-venue-schedule.apply',$event),['generation_token'=>$state['generation_token'],'revision'=>str_repeat('a',64)])->assertConflict();
+        $this->postJson($step,$body+['fixture_rows'=>[['court'=>'foreign']]])->assertOk();
+        $this->actingAs($other)->postJson($step,$body)->assertConflict();$this->actingAs($admin);
+        $this->postJson($step,array_replace($body,['step'=>99]))->assertConflict();
+        $state=$this->postJson($start,$options)->assertOk()->json();$body=['generation_token'=>$state['generation_token'],'step'=>0];
+        $lock=\Illuminate\Support\Facades\Cache::lock('schedule-generation-lock:'.$state['generation_token'],90);$this->assertTrue($lock->get());
+        $this->postJson($step,$body)->assertConflict();$lock->release();
+        $key='schedule-generation:'.$state['generation_token'];$context=\Illuminate\Support\Facades\Cache::get($key);$context['expires_at']=time()-1;\Illuminate\Support\Facades\Cache::put($key,$context,60);
+        $this->postJson($step,$body)->assertConflict();
+        $state=$this->postJson($start,$options)->assertOk()->json();$body=['generation_token'=>$state['generation_token'],'step'=>0];
+        $foreignFixture=Fixture::factory()->create(['draw_id'=>Draw::factory()->create(['event_id'=>Event::factory()->create()->id])->id]);
+        OrderOfPlay::create(['draw_id'=>$foreignFixture->draw_id,'fixture_id'=>$foreignFixture->id,'venue_id'=>$venue->id,'court'=>'1','time'=>'2026-12-04 08:00:00','duration_minutes'=>75]);
+        $this->postJson($step,$body)->assertConflict();
+        $this->assertDatabaseCount('order_of_plays',1);
+        $this->assertDatabaseMissing('event_venue_schedule_drafts',['event_id'=>$event->id]);
+    }
+
 }

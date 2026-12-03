@@ -27,7 +27,14 @@ final class EventVenueScheduleService
         return $this->buildPreview($event, $options, false, $progress);
     }
 
-    private function buildPreview(Event $event, array $options, bool $revisionOnly = false, ?callable $progress = null): array
+    /** Internal continuation data comes only from EventScheduleGeneration's actor-bound cache. */
+    public function previewChunk(Event $event, array $options, ?array $checkpoint = null, int $maximum = 32, float $seconds = 10): array
+    {
+        if (empty($options['event_three_day']) || ! empty($options['preview_moves']) || ! empty($options['preview_frozen_keys'])) throw new \InvalidArgumentException('Generate the complete event with a fresh setup.');
+        return $this->buildPreview($event, $options, chunk: ['checkpoint'=>$checkpoint,'maximum'=>max(0,min(64,$maximum)),'seconds'=>max(0.01,min(20,$seconds))]);
+    }
+
+    private function buildPreview(Event $event, array $options, bool $revisionOnly = false, ?callable $progress = null, ?array $chunk = null): array
     {
         if (array_key_exists('draft_age_setups', $options) && (empty($options['programme']) || empty($options['draft_age_setups']))) {
             throw new \InvalidArgumentException('Unsaved age setups require a complete programme preview.');
@@ -742,8 +749,33 @@ final class EventVenueScheduleService
         }
 
         $progressTotal = count($pending);
-        $progress && $progress(0, $progressTotal);
-        while ($pending) {
+        if ($chunk && ($checkpoint = $chunk['checkpoint'])) {
+            if (! hash_equals($revision, $checkpoint['revision'])) throw new \DomainException('The draws, players or courts changed. Generate a fresh event preview.');
+            foreach ($checkpoint['matches'] as $row) {
+                $id = (int) $row['fixture_id'];
+                $node = $pending[$id] ?? null;
+                if (! $node || $row['fixture_key'] !== 'individual:'.$id || (int) $row['draw_id'] !== $node['draw_id']
+                    || ! in_array((string) $row['court'], array_map('strval',$node['venue_courts'][$row['venue_id']] ?? []), true)) throw new \DomainException('The stored preview is no longer valid. Generate it again.');
+                $at = Carbon::parse($row['scheduled_at']);
+                $calendar->reserveWithRest($row['venue_id'], $row['court'], $at, $node['duration'] + $node['court_gap'],
+                    $node['duration'] + $playerRest, $node['participants'], $node['participant_group'], true, $this->nodeSource($node));
+                $dailyLimit?->reserve($row['fixture_key'], $at->toDateString());
+                $started[$id] = $at->copy();
+                $finished[$id] = $at->copy()->addMinutes($node['duration'] + $playerRest);
+                $genderSlots[$id] = ['venue_id'=>(int)$row['venue_id'],'time'=>$at->copy(),'duration'=>$node['duration'],'court_gap'=>$node['court_gap']];
+                $scheduledPerDraw[$node['draw_id']] = ($scheduledPerDraw[$node['draw_id']] ?? 0) + 1;
+                $plan[] = $row;
+                unset($pending[$id]);
+            }
+            $warnings = $checkpoint['warnings'];
+            $venueChangeWarnings = $checkpoint['venue_change_warnings'];
+            $blocked = $checkpoint['blocked'];
+        }
+        $chunkStarted = microtime(true);
+        $chunkCount = 0;
+        $paused = $chunk && $chunk['maximum'] === 0;
+        $progress && $progress(count($plan), $progressTotal);
+        while ($pending && ! $paused) {
             $best = null;
             // Workload depends on the fixture/date and current bookings, not on the candidate court.
             // Discard these results after each reservation so every next choice is checked afresh.
@@ -981,7 +1013,10 @@ final class EventVenueScheduleService
             unset($pending[$id], $blocked[$id]);
             $progress && $progress($progressTotal - count($pending), $progressTotal);
             if ($activeTie && ! collect($pending)->contains(fn ($remaining) => $remaining['tie_allocation_key'] === $activeTie)) $activeTie = null;
+            if ($chunk && $pending && (++$chunkCount >= $chunk['maximum'] || microtime(true) - $chunkStarted >= $chunk['seconds'])) $paused = true;
         }
+        if ($paused) return ['checkpoint'=>['revision'=>$revision,'matches'=>$plan,'warnings'=>$warnings,'venue_change_warnings'=>$venueChangeWarnings,'blocked'=>$blocked],
+            'completed'=>count($plan),'total'=>$progressTotal,'current_draw'=>$plan ? $plan[array_key_last($plan)]['draw_name'] : null];
 
         foreach ($genderSlots as $id => $slot) {
             $node = $nodes[$id];
@@ -1142,7 +1177,7 @@ final class EventVenueScheduleService
         ];
     }
 
-    public function apply(Event $event, array $options, string $expectedRevision): array
+    public function apply(Event $event, array $options, string $expectedRevision, ?array $generatedPreview = null): array
     {
         if (array_key_exists('draft_age_setups', $options)) throw new \InvalidArgumentException('Unsaved age setup previews cannot save match times. Save age setup and generate a new preview first.');
         if (! empty($options['full_day_scope'])) $options['allow_partial'] = false;
@@ -1156,7 +1191,7 @@ final class EventVenueScheduleService
 
         // Build assignments before taking write locks. Reject changes made while planning.
         $startingState = $this->revision($event, []);
-        $preview = $this->preview($event->fresh(), $options);
+        $preview = $generatedPreview ?? $this->preview($event->fresh(), $options);
         if (! hash_equals($preview['revision'], $expectedRevision)) {
             throw new \InvalidArgumentException('The draws or venue schedule changed. Generate a fresh preview before applying.');
         }
