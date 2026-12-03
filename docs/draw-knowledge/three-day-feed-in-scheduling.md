@@ -30,16 +30,37 @@ over legacy age pools, which are a fallback only. Generating does not migrate sa
 preferences; successful complete saves store independent draw pools. Old age-only
 requests must reload the setup. Missing, duplicate and foreign draw pools are rejected.
 
-Full-event generation displays an accessible progress modal. The same authorized
-preview POST keeps JSON request negotiation and opts into NDJSON response streaming
-with `X-Schedule-Progress: stream`: preparation has no invented percentage,
-then the planner reports actual newly allocated matches against its pending-match
-count. Allocation progress stays below 100% until the complete preview result arrives;
-100% means preview generation finished, even when some matches remain unallocated.
-Saving and publication remain separate. The client rejects truncated/error streams
-and keeps normal JSON requests unchanged. Proxy/server buffering may delay frames;
-live incremental delivery requires deployment verification and no configuration is
-changed by this feature.
+Full-event generation uses one setup followed by automatic bounded preview batches.
+Each batch continues the canonical global pending-match order, rather than finishing
+one division independently of programme barriers. It pauses after 32 placements or
+10 seconds of search, then returns the genuine allocation count and last division.
+Preparation stays indeterminate; percentages stay below 100 until the final combined
+preview arrives. Completion can include unallocated matches and never implies that
+the schedule can be saved.
+
+Checkpoints contain scalar canonical rows, options and diagnostics only, behind a
+random actor/event-bound token with a 30-minute lifetime. Each step rechecks current
+graphs, settings, player identities and external court bookings before replaying all
+prior unsaved court/rest reservations, daily workload, dependencies and fairness.
+Expected-step checks, a lease and cached retry response prevent duplicate advances.
+Expired, foreign, busy or stale checkpoints fail closed. Nothing is booked or published
+by generation. Final save reuses the complete server-owned preview and still performs
+the canonical locked revision, court, rest, daily-limit and atomic-save checks, without
+repeating the full allocation search. Manual preview edits discard the cached-save token.
+
+Daily workload caches are request-local: immutable feasible entrants are cached per
+fixture, baseline counts per graph/day, and errors by affected real-player versions.
+Reservations invalidate both old and new dates, including shared profiles across draws.
+Never remove daily limits to improve performance. See DailyMatchLimitTest's uncached
+reference comparisons and the explicit synthetic benchmark in
+`tests/Performance/EventSchedulePerformanceTest.php`. Benchmark playoff pairs must
+be set through draw settings `playoff_config`; draft-only flags are not authoritative.
+
+Normal JSON previews remain available. Optional same-request NDJSON progress retains
+JSON request negotiation with `X-Schedule-Progress: stream`; deployment proxy buffering
+can delay frames. The full-event button uses bounded JSON batches, so it does not rely
+on streaming or a long single request. Hosting HTTP failures retain safe status details,
+and valid canonical JSON previews remain compatible with the stream reader.
 
 For a full 32-player draw, use nine logical slots, three per day:
 

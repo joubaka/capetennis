@@ -24,14 +24,20 @@ final class EventVenueScheduleService
 
     public function preview(Event $event, array $options, ?callable $progress = null): array
     {
-        return $this->buildPreview($event, $options, false, $progress);
+        return ScheduleGraphSnapshot::run([], fn()=> $this->buildPreview($event, $options, false, $progress));
     }
 
     /** Internal continuation data comes only from EventScheduleGeneration's actor-bound cache. */
     public function previewChunk(Event $event, array $options, ?array $checkpoint = null, int $maximum = 32, float $seconds = 10): array
     {
         if (empty($options['event_three_day']) || ! empty($options['preview_moves']) || ! empty($options['preview_frozen_keys'])) throw new \InvalidArgumentException('Generate the complete event with a fresh setup.');
-        return $this->buildPreview($event, $options, chunk: ['checkpoint'=>$checkpoint,'maximum'=>max(0,min(64,$maximum)),'seconds'=>max(0.01,min(20,$seconds))]);
+        $evidence=ScheduleGraphSnapshot::evidence($event);
+        if($checkpoint && !hash_equals($checkpoint['projection_revision']??'', $evidence['revision']))throw new \DomainException('The draw or entry evidence changed. Generate a fresh event preview.');
+        return ScheduleGraphSnapshot::run($checkpoint['projection_matches']??[], function(ScheduleGraphSnapshot $snapshot)use($event,$options,$checkpoint,$maximum,$seconds,$evidence){
+            $result=$this->buildPreview($event,$options,chunk:['checkpoint'=>$checkpoint,'maximum'=>max(0,min(64,$maximum)),'seconds'=>max(0.01,min(20,$seconds))]);
+            if(isset($result['checkpoint'])){$result['checkpoint']['projection_revision']=$evidence['revision'];$result['checkpoint']['projection_matches']=$snapshot->export($evidence['draw_ids']);}
+            return $result;
+        });
     }
 
     private function buildPreview(Event $event, array $options, bool $revisionOnly = false, ?callable $progress = null, ?array $chunk = null): array
@@ -749,6 +755,24 @@ final class EventVenueScheduleService
         }
 
         $progressTotal = count($pending);
+        if($chunk && $chunk['maximum']===0){
+            // Necessary capacity only: duration, not rest/gap or speculative player routes.
+            foreach($programme['days'] as $dayIndex=>$day){
+                $groups=[];
+                foreach($pending as $node){
+                    if(($node['programme_day']??null)!==$dayIndex+1)continue;
+                    $courts=[];foreach($node['venue_courts'] as $venue=>$labels)foreach($labels as $label)$courts[$venue.'|'.ScheduleAvailability::courtKey((string)$label)]=[(int)$venue,(string)$label];
+                    $group=['courts'=>$courts,'minutes'=>$node['duration']];
+                    foreach($groups as $index=>$existing)if(array_intersect_key($group['courts'],$existing['courts'])){$group['courts']+=$existing['courts'];$group['minutes']+=$existing['minutes'];unset($groups[$index]);}
+                    // A union can bridge two formerly separate pools.
+                    do{$merged=false;foreach($groups as $index=>$existing)if(array_intersect_key($group['courts'],$existing['courts'])){$group['courts']+=$existing['courts'];$group['minutes']+=$existing['minutes'];unset($groups[$index]);$merged=true;}}while($merged);
+                    $groups[]=$group;
+                }
+                $from=Carbon::parse($day['start']);$until=Carbon::parse($day['end']);
+                foreach($groups as $group){$available=0;foreach($group['courts'] as [$venue,$court])$available+=max(0,($until->timestamp-$from->timestamp)/60-$calendar->occupiedMinutes($venue,$court,$from,$until));
+                    if($group['minutes']>$available)throw new \InvalidArgumentException('Day '.($dayIndex+1).' cannot fit all matches: the shared court pool needs '.$group['minutes'].' court-minutes but only '.(int)floor($available).' are available. Add courts or extend the playing hours; rest and daily limits still apply.');}
+            }
+        }
         if ($chunk && ($checkpoint = $chunk['checkpoint'])) {
             if (! hash_equals($revision, $checkpoint['revision'])) throw new \DomainException('The draws, players or courts changed. Generate a fresh event preview.');
             foreach ($checkpoint['matches'] as $row) {
@@ -1178,6 +1202,11 @@ final class EventVenueScheduleService
     }
 
     public function apply(Event $event, array $options, string $expectedRevision, ?array $generatedPreview = null): array
+    {
+        return ScheduleGraphSnapshot::run([], fn()=> $this->applyPrepared($event,$options,$expectedRevision,$generatedPreview));
+    }
+
+    private function applyPrepared(Event $event, array $options, string $expectedRevision, ?array $generatedPreview): array
     {
         if (array_key_exists('draft_age_setups', $options)) throw new \InvalidArgumentException('Unsaved age setup previews cannot save match times. Save age setup and generate a new preview first.');
         if (! empty($options['full_day_scope'])) $options['allow_partial'] = false;
@@ -1667,7 +1696,7 @@ final class EventVenueScheduleService
     private function nodesForDraw(Draw $draw, Carbon $start, int $waveMinutes, bool $programme = false): array
     {
         if (! $draw->isTeamDraw() && $draw->usesFlexibleMonrad()) {
-            $matches = (array) app(FlexibleMonradService::class)->state($draw)['matches'];
+            $matches = app(\App\Services\Scheduling\ScheduleGraphSnapshot::class)->matches($draw);
             $participants = ScheduleAvailability::participants($matches);
             $keyToId = collect($matches)->mapWithKeys(fn ($match, $key) => [$key => $match['id']])->all();
             $matchNumbers = collect($matches)->mapWithKeys(fn ($match, $key) => [$key => $match['number']])->all();
@@ -1944,7 +1973,7 @@ final class EventVenueScheduleService
     {
         if (! $draw->usesFlexibleMonrad() || ! $draw->flexibleMonrad?->graph) return [];
         $rounds = $this->programmeFixtureRounds($draw);
-        $matches = (array) app(FlexibleMonradService::class)->state($draw)['matches'];
+        $matches = app(\App\Services\Scheduling\ScheduleGraphSnapshot::class)->matches($draw);
         $graph = $draw->flexibleMonrad->graph;
         $finishes = [];
         foreach ($graph['base_positions'] ?? $graph['positions'] ?? [] as $position => $source) {

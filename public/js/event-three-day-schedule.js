@@ -64,7 +64,14 @@
     });
     const counts = () => divisionPanels.forEach(divisionPanel => {
       const chosen = [...divisionPanel.querySelectorAll('[data-event-court]:checked')];
-      divisionPanel.querySelector('[data-event-court-count]').textContent = `${chosen.length} court${chosen.length === 1 ? '' : 's'} selected${chosen.length ? ' · '+chosen.map(input => 'Court '+input.value).join(', ') : ''}`;
+      const venues = new Map();
+      chosen.forEach(input => {
+        const key = input.dataset.venue;
+        if (!venues.has(key)) venues.set(key, {name: input.dataset.venueName || 'Venue '+key, courts: []});
+        venues.get(key).courts.push(input.value);
+      });
+      const summary = [...venues.values()].map(venue => `${venue.name}: Court${venue.courts.length === 1 ? '' : 's'} ${venue.courts.join(', ')}`).join(' · ');
+      divisionPanel.querySelector('[data-event-court-count]').textContent = `${chosen.length} court${chosen.length === 1 ? '' : 's'} selected${summary ? ' · '+summary : ''}`;
       divisionPanel.querySelectorAll('[data-event-court-all]').forEach(all => {
         const courts = [...all.closest('[data-event-venue-courts]').querySelectorAll('[data-event-court]')];
         const selected = courts.filter(court => court.checked).length;

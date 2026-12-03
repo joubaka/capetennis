@@ -197,6 +197,8 @@ class SendBulkEmailJob implements ShouldQueue
         $payload = $log->payload ?? [];
 
         switch ($log->mail_type) {
+            case 'player_family_access':
+                return app(\App\Services\PlayerFamilyAccessMail::class)->authorizedMailable($log);
             case 'private_registration_invitation':
                 return app(\App\Services\PrivateRegistrationInvitationService::class)->authorizedMailable($log);
             case 'team_withdrawal_notification':

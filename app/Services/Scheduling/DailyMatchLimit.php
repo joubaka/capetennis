@@ -45,7 +45,7 @@ final class DailyMatchLimit
                 continue;
             }
             if (! $draw->usesFlexibleMonrad() || ! $draw->flexibleMonrad?->graph) continue;
-            $matches = (array) app(FlexibleMonradService::class)->state($draw)['matches'];
+            $matches = app(\App\Services\Scheduling\ScheduleGraphSnapshot::class)->matches($draw);
             $limit->graphs[$draw->id] = $matches;
             $registrationIds = $registrationIds->merge($draw->flexibleMonrad->graph['players'] ?? []);
         }

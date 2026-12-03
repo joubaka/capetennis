@@ -109,7 +109,7 @@ class PlayerPlusLaunchTest extends TestCase
         $this->assertDatabaseCount('player_plus_orders', 3);
     }
 
-    public function test_expiry_rejects_payment_evidence_and_orders_page_clearly_groups_payer_history(): void
+    public function test_orders_page_shows_only_successful_and_current_payer_orders_without_changing_history(): void
     {
         $payer = User::factory()->create();
         $linkedPlayer = Player::factory()->create(['userId' => $payer->id]);
@@ -117,20 +117,58 @@ class PlayerPlusLaunchTest extends TestCase
         $expired = $this->order(null, $payer);
         $blocked = $this->order(null, $payer);
         $blocked->update(['reconciliation_reason' => 'Payment needs review']);
+        $storedExpired = $this->order(null, $payer);
+        $storedExpired->update(['status' => 'expired']);
+        $cancelled = $this->order(null, $payer);
+        $cancelled->update(['status' => 'cancelled']);
+        $this->activate($this->order(), 'foreign-order-receipt');
         $foreign = $this->order();
         $this->travel(6)->minutes();
+        $this->order();
         $pending = $this->order(null, $payer);
         $this->assertFalse(app(PlayerPlusService::class)->expireUnpaid($blocked));
         $response = $this->actingAs($payer)->get(route('player-plus.orders.index'))->assertOk()
-            ->assertSee('Completed payments')->assertSee('Payment completed')->assertSee('Pending payments')
-            ->assertSee('Checkout and payment history')->assertSee('Checkout expired')
+            ->assertSee('Completed payments')->assertSee('Payment completed')->assertSee('Current checkouts')
+            ->assertDontSee('Checkout and payment history')->assertDontSee('Checkout expired')
+            ->assertViewHas('orders', fn ($orders) => $orders->total() === 2
+                && $orders->pluck('id')->sort()->values()->all() === collect([$completed->id, $pending->id])->sort()->values()->all())
             ->assertSee('no automatic renewal')->assertDontSee('P'.$foreign->id.' ·');
-        $this->assertSame('expired', $expired->fresh()->status);
+        $this->assertSame('pending', $expired->fresh()->status);
         $this->assertSame('pending', $blocked->fresh()->status);
         $this->assertSame('pending', $foreign->fresh()->status);
         $this->assertSame('completed', $completed->fresh()->status);
         $this->assertSame('pending', $pending->fresh()->status);
+        $this->assertSame('expired', $storedExpired->fresh()->status);
+        $this->assertSame('cancelled', $cancelled->fresh()->status);
         $this->export('orders', $response);
+    }
+
+    public function test_orders_show_admin_activation_dates_only_for_linked_players_without_creating_payments(): void
+    {
+        $user = User::factory()->create();
+        $owned = Player::factory()->create(['userId' => $user->id]);
+        $linked = Player::factory()->create();
+        $user->players()->attach($linked->id);
+        $foreign = Player::factory()->create();
+        $expired = Player::factory()->create(['userId' => $user->id]);
+        $suspended = Player::factory()->create(['userId' => $user->id]);
+        $scheduled = Player::factory()->create(['userId' => $user->id]);
+        \App\Models\PlayerPlusAccessOverride::create(['player_id' => $scheduled->id, 'mode' => 'grant',
+            'starts_at' => now()->addDay(), 'ends_at' => now()->addYear(), 'version' => 1]);
+        $this->order($foreign, $user); // Sponsorship must not reveal another player's admin grant.
+        foreach ([$owned, $linked, $foreign, $expired, $suspended] as $player) {
+            \App\Models\PlayerPlusAccessOverride::create(['player_id' => $player->id,
+                'mode' => $player->is($suspended) ? 'suspended' : 'grant',
+                'starts_at' => now()->subDay(), 'ends_at' => $player->is($expired) ? now()->subMinute() : now()->addYear(), 'version' => 1]);
+        }
+        $this->actingAs($user)->get(route('player-plus.orders.index'))->assertOk()
+            ->assertSee('Activated by admin')->assertSee('Scheduled by admin')->assertSee('Expires '.now()->addYear()->format('j M Y, H:i'))
+            ->assertSee('No payment recorded for this activation')->assertDontSee('You have no successful purchases')
+            ->assertViewHas('adminActivations', fn ($items) => $items->total() === 3
+                && $items->pluck('player_id')->sort()->values()->all() === collect([$owned->id, $linked->id, $scheduled->id])->sort()->values()->all());
+        $this->assertDatabaseCount('player_plus_access_overrides', 6);
+        $this->assertDatabaseCount('player_plus_orders', 1);
+        $this->assertDatabaseCount('player_plus_memberships', 0);
     }
 
     public function test_expiry_preserves_each_form_of_payment_and_membership_evidence(): void

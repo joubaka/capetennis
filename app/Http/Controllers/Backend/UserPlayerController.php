@@ -47,6 +47,7 @@ class UserPlayerController extends Controller
       if ($legacyLinked) {
         $player->forceFill(['userId' => 0])->save();
       }
+      app(\App\Services\PlayerFamilyAccessService::class)->revokeMetadata(auth()->user(), $user, $player);
       return true;
     });
 
@@ -73,7 +74,7 @@ class UserPlayerController extends Controller
     $playerIds = array_map('intval', $data['player_ids']);
     $removed = 0;
 
-    DB::transaction(function () use ($user, $playerIds, &$removed): void {
+    DB::transaction(function () use ($request, $user, $playerIds, &$removed): void {
       $players = Player::query()->whereKey($playerIds)->lockForUpdate()->get();
       foreach ($players as $player) {
         $pivotLinked = $user->players()->whereKey($player->id)->exists();
@@ -88,6 +89,7 @@ class UserPlayerController extends Controller
         if ($legacyLinked) {
           $player->forceFill(['userId' => 0])->save();
         }
+        app(\App\Services\PlayerFamilyAccessService::class)->revokeMetadata($request->user(), $user, $player);
         $removed++;
       }
     });

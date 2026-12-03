@@ -20,7 +20,7 @@ class EventThreeDayDivisionSetupTest extends TestCase
     {
         $document = new \DOMDocument();
         @$document->loadHTML($html);
-        $nodes = (new \DOMXPath($document))->query('//fieldset[@data-event-division="'.$draw.'"]//input[@data-event-court and @checked]');
+        $nodes = (new \DOMXPath($document))->query('//details[@data-event-division="'.$draw.'"]//input[@data-event-court and @checked]');
         return array_map(fn ($node) => $node->getAttribute('value'), iterator_to_array($nodes));
     }
 

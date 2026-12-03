@@ -28,7 +28,7 @@ test('incomplete or unsupported draws and missing division courts cannot be sile
 function selectionHarness() {
   const listeners={},status={},button={},panels=[];let invalidations=0;
   const makeVenue=(id,labels,checked=[])=>{
-    const group={courts:labels.map((value,index)=>({value,dataset:{venue:String(id)},checked:checked.includes(index),matches:()=>false}))};
+    const group={courts:labels.map((value,index)=>({value,dataset:{venue:String(id),venueName:id===1?'Main venue':'Second venue'},checked:checked.includes(index),matches:()=>false}))};
     group.querySelectorAll=()=>group.courts;
     group.all={checked:false,indeterminate:false,disabled:false,closest:()=>group,matches:selector=>selector==='[data-event-court-all]'};
     return group;
@@ -65,6 +65,7 @@ test('All courts selects and clears only its own division and venue, updating co
   assert.equal(first.venues[1].courts[0].checked,true);
   assert.deepEqual(second.venues[0].courts.map(court=>court.checked),[true,false]);
   assert.match(first.count.textContent,/3 courts selected/);
+  assert.match(first.count.textContent,/Main venue: Courts North A, North B · Second venue: Court Centre/);
   assert.equal(app.invalidations(),1);
   assert.match(app.status.textContent,/Generate a fresh complete event preview/);
   const values=JSON.parse(JSON.stringify(app.api.readDraws()));
@@ -73,6 +74,8 @@ test('All courts selects and clears only its own division and venue, updating co
   assert.deepEqual(first.venues[0].courts.map(court=>court.checked),[false,false]);
   assert.equal(first.venues[1].courts[0].checked,true);
   assert.match(first.count.textContent,/1 court selected/);
+  assert.match(first.count.textContent,/Second venue: Court Centre/);
+  assert.doesNotMatch(first.count.textContent,/Main venue/);
   assert.equal(app.invalidations(),2);
 });
 
@@ -121,4 +124,19 @@ test('HTML hosting failures retain safe HTTP status diagnostics without displayi
     const response={ok:false,status,headers:{get:()=> 'text/html'},json:async()=>{throw Error('sensitive server output');}};
     await assert.rejects(context.EventThreeDaySchedule.readProgress(response,()=>{}),error=>!error.message.includes('sensitive') && (error.message.includes(String(status)) || /session|permission/.test(error.message)));
   }
+});
+
+test('sequential batches keep one setup and actor token, update genuine totals then return combined preview',async()=>{
+  const token='b'.repeat(64),preview={matches:[{},{}],unscheduled:[{}]},calls=[],updates=[];
+  const first={generation_token:token,next_step:0,complete:false,completed:0,total:3};
+  const next=async body=>{calls.push(body);return body.step===0?{...first,next_step:1,completed:2,current_draw:'Under 11 Girls'}:{...first,next_step:2,complete:true,completed:2,preview};};
+  const result=await context.EventThreeDaySchedule.generateBatches(async()=>first,next,frame=>updates.push(frame));
+  assert.equal(result.preview,preview);assert.equal(result.token,token);
+  assert.deepEqual(calls.map(body=>body.step),[0,1]);assert.ok(calls.every(body=>body.generation_token===token && Object.keys(body).length===2));
+  assert.equal(updates[1].completed,2);assert.equal(updates[1].current_draw,'Under 11 Girls');assert.equal(updates[2].type,'result');
+});
+test('batch errors, changed tokens, totals or stale steps cannot return a partial preview',async()=>{
+  const state={generation_token:'c'.repeat(64),next_step:0,complete:false,completed:0,total:3};
+  for(const replacement of [{next_step:0},{generation_token:'d'.repeat(64),next_step:1},{total:4,next_step:1}])await assert.rejects(context.EventThreeDaySchedule.generateBatches(async()=>state,async()=>({...state,...replacement}),()=>{}));
+  await assert.rejects(context.EventThreeDaySchedule.generateBatches(async()=>state,async()=>{throw Error('Court availability changed');},()=>{}),/Court availability changed/);
 });

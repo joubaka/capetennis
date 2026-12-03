@@ -3,13 +3,32 @@
 @section('content')
 <div class="container-xxl container-p-y pp-journey ct-player-workspace" style="max-width:900px">
   @include('frontend.player-plus.styles')
-  <x-player-workspace-header :workspace="$workspace ?? null" title="My Player Plus orders" eyebrow="Player Plus · Your memberships" subtitle="Your purchases and payment attempts appear here. Sponsoring a player does not grant access to their private ratings.">
+  <x-player-workspace-header :workspace="$workspace ?? null" title="My Player Plus orders" eyebrow="Player Plus · Your memberships" subtitle="Your successful purchases, current checkouts and admin activations appear here. Sponsoring a player does not grant access to their private ratings.">
     <x-slot:navigation><nav class="d-flex flex-wrap gap-2" aria-label="Player Plus navigation"><a class="btn btn-outline-primary" href="{{ route('my.tennis', ['player' => $workspace['player']->id ?? null]) }}">My Tennis</a><a class="btn btn-outline-primary" href="{{ route('player-plus.index', ['player' => $workspace['player']->id ?? null]) }}">Player memberships</a></nav></x-slot:navigation>
   </x-player-workspace-header>
   <p class="small text-muted">To stop future payments, open a subscription order and select <strong>Stop automatic renewal</strong>. Check for PayFast confirmation; paid access keeps its original expiry. Once-off wallet purchases do not renew.</p>
-  <p class="small text-muted">Unpaid checkouts expire after their payment window. Expired attempts stay in your history; they do not activate membership. Orders on this page are grouped below; use the page links for older orders.</p>
+  @if($adminActivations->count())
+    <h2 class="h5 mt-4">Admin activations</h2>
+    <div class="list-group pp-order-list">
+      @foreach($adminActivations as $activation)
+        <a class="list-group-item list-group-item-action pp-order-row" href="{{ route('player-plus.player', $activation->player_id) }}">
+          <span class="pp-order-icon"><i class="ti ti-user-check" aria-hidden="true"></i></span>
+          <div class="pp-order-copy">
+            <strong>{{ $activation->player->full_name }}</strong>
+            <span class="d-block">{{ $activation->starts_at->isFuture() ? 'Scheduled by admin' : 'Activated by admin' }}</span>
+            <span class="d-block">{{ $activation->starts_at->isFuture() ? 'Starts' : 'Started' }} {{ $activation->starts_at->timezone('Africa/Johannesburg')->format('j M Y, H:i') }}</span>
+            <span class="d-block">Expires {{ $activation->ends_at->timezone('Africa/Johannesburg')->format('j M Y, H:i') }}</span>
+            <span class="d-block">No payment recorded for this activation. Existing subscriptions keep their renewal settings.</span>
+            <span class="d-block text-primary">View membership</span>
+          </div>
+          <i class="ti ti-chevron-right" aria-hidden="true"></i>
+        </a>
+      @endforeach
+    </div>
+  @endif
+  {{ $adminActivations->links() }}
   @php
-    $orderGroups = $orders->getCollection()->groupBy(fn ($order) => in_array($order->id, $verifiedOrderIds) ? 'Completed payments' : ($order->status === 'pending' && $order->expires_at->isFuture() ? 'Pending payments' : 'Checkout and payment history'))->sortKeysUsing(fn ($a, $b) => array_search($a, ['Completed payments', 'Pending payments', 'Checkout and payment history']) <=> array_search($b, ['Completed payments', 'Pending payments', 'Checkout and payment history']));
+    $orderGroups = $orders->getCollection()->groupBy(fn ($order) => in_array($order->id, $verifiedOrderIds) ? 'Completed payments' : 'Current checkouts')->sortKeysUsing(fn ($a, $b) => array_search($a, ['Completed payments', 'Current checkouts']) <=> array_search($b, ['Completed payments', 'Current checkouts']));
   @endphp
   @forelse($orderGroups as $heading => $groupOrders)
   <h2 class="h5 mt-4">{{ $heading }}</h2>
@@ -32,7 +51,6 @@
           @elseif($subscription->cancellation_requested_at)<span class="d-block">Cancellation awaiting PayFast confirmation · charges may continue. Open to retry stopping automatic renewal.</span>
           @else<span class="d-block">Automatically renews{{ $subscription->next_billing_at ? ' · next billing '.$subscription->next_billing_at->timezone('Africa/Johannesburg')->format('j M Y') : '' }}. Open to stop automatic renewal.</span>@endif
         @elseif($verified && !$order->isRecurring())<span class="d-block">Once-off membership · no automatic renewal.</span>@endif
-        @if($order->status === 'expired')<span class="d-block">Checkout expired · open for details.</span>@endif
         <span class="d-block text-primary">{{ $subscriptionMatches && !$subscription->cancelled_at ? 'View membership / cancel renewal' : 'View order details' }}</span>
         @if($order->reconciliation_reason)<span class="d-block">Payment review recorded. Open this order for support details.</span>@endif
         </div>
@@ -40,7 +58,9 @@
       </a>
     @endforeach
   </div>
-  @empty<p class="alert alert-info">You have no Player Plus orders yet.</p>@endforelse
+  @empty
+    @if(!$adminActivations->total())<p class="alert alert-info">You have no successful purchases, current checkouts or admin activations.</p>@endif
+  @endforelse
   <div class="mt-3">{{ $orders->links() }}</div>
 </div>
 @endsection

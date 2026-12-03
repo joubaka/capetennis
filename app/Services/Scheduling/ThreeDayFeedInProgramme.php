@@ -20,7 +20,7 @@ final class ThreeDayFeedInProgramme
                 || ! in_array($draft['size'] ?? null, [16, 32], true)) {
                 throw new \InvalidArgumentException('The three-day preset requires generated 16- or 32-line individual feed-in draws.');
             }
-            $matches = (array) app(FlexibleMonradService::class)->state($draw)['matches'];
+            $matches = app(\App\Services\Scheduling\ScheduleGraphSnapshot::class)->matches($draw);
             if (! $matches || count($matches) !== count($draw->flexibleMonrad->graph['nodes'] ?? [])) throw new \InvalidArgumentException('Generate every fixture in the draw before creating its three-day schedule.');
             $slots = $this->slots($matches, (int) $draft['size']);
             // Include automatic fixtures' phases too; only playable fixtures receive court bookings.

@@ -219,4 +219,21 @@ class EventThreeDayProgrammeTest extends TestCase
         $this->assertDatabaseMissing('event_venue_schedule_drafts',['event_id'=>$event->id]);
     }
 
+    public function test_checkpoint_replay_preserves_shared_real_player_workload_and_detects_alias_changes(): void
+    {
+        [$event,$draws,,$options]=$this->scenario();
+        Role::findOrCreate('admin','web');$admin=User::factory()->create()->assignRole('admin');DB::table('event_admins')->insert(['event_id'=>$event->id,'user_id'=>$admin->id]);$this->actingAs($admin);
+        $first=Registration::findOrFail($draws[0]->fresh()->flexibleMonrad->graph['players'][0]);$second=Registration::findOrFail($draws[1]->fresh()->flexibleMonrad->graph['players'][0]);$second->players()->sync([$first->players()->firstOrFail()->id]);
+        $planner=app(EventVenueScheduleService::class);$expected=$planner->preview($event,$options);$generation=new \App\Services\Scheduling\EventScheduleGeneration($planner,2);$state=$generation->start($event,$admin->id,$options);$steps=0;
+        while(!$state['complete']&&$steps++<100)$state=$generation->step($event,$admin->id,$state['generation_token'],$state['next_step']);
+        $this->assertSame($expected,$state['preview']);
+        $bookings=collect($expected['matches'])->mapWithKeys(fn($row)=>[$row['fixture_key']=>substr($row['scheduled_at'],0,10)])->all();$identities=[];
+        foreach(DB::table('player_registrations')->get() as $membership)$identities[$membership->registration_id][]='profile:'.$membership->player_id;
+        foreach(['2026-12-04','2026-12-05','2026-12-06'] as $date){$totals=[];foreach($draws as $draw)foreach(\App\Services\Scheduling\DailyMatchLimit::pathCounts((array)app(FlexibleMonradService::class)->state($draw)['matches'],$bookings,$date,$identities) as $player=>$count)$totals[$player]=($totals[$player]??0)+$count;$this->assertLessThanOrEqual(3,$totals?max($totals):0);}
+        $state=$generation->start($event,$admin->id,$options);
+        Registration::factory()->create(['competition_replacement'=>['draw_id'=>$draws[0]->id,'source_registration_id'=>$first->id,'category_event_id'=>$draws[0]->category_event_id,'entry_mode'=>'private']]);
+        try{$generation->step($event,$admin->id,$state['generation_token'],0);$this->fail('Changed replacement evidence accepted');}catch(\DomainException $exception){$this->assertStringContainsString('evidence changed',$exception->getMessage());}
+        $this->assertDatabaseCount('order_of_plays',0);$this->assertDatabaseMissing('event_venue_schedule_drafts',['event_id'=>$event->id]);
+    }
+
 }

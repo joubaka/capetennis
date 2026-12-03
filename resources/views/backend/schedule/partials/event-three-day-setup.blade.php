@@ -38,22 +38,27 @@
           $initialPools = $savedPools !== null ? collect($savedPools)->mapWithKeys(fn ($pool) => [(int) $pool['venue_id'] => $pool['court_labels']])->all()
               : ($roundPools->isNotEmpty() || !empty($currentPools) ? $currentPools : collect($legacyPools)->mapWithKeys(fn ($pool) => [(int) $pool['venue_id'] => $pool['court_labels']])->all());
         @endphp
-        <fieldset class="border rounded p-3 mb-3" data-event-division="{{ $drawId }}">
-          <legend class="float-none w-auto px-2 h6">{{ $divisionDraw['name'] }}</legend>
-          <p class="small fw-semibold" data-event-court-count role="status"></p>
+        <details class="border rounded mb-3" data-event-division="{{ $drawId }}">
+          <summary class="p-3" style="cursor:pointer">
+            <strong>{{ $divisionDraw['name'] }}</strong>
+            <span class="d-block small text-muted mt-1" data-event-court-count role="status"></span>
+          </summary>
+          <fieldset class="border-0 px-3 pb-3 m-0">
+          <legend class="visually-hidden">Courts for {{ $divisionDraw['name'] }}</legend>
           @forelse($venues as $venue)
             <div class="border-top pt-2 mt-2" data-event-venue-courts><strong class="small">{{ $venue['name'] }} · {{ $venue['courts'] }} physical courts</strong>
               <label class="small d-flex align-items-center gap-2 mt-2"><input id="event-draw-{{ $drawId }}-venue-{{ $venue['id'] }}-all" type="checkbox" class="form-check-input m-0" data-event-court-all aria-label="All courts at {{ $venue['name'] }} for {{ $divisionDraw['name'] }}">All courts</label>
               <div class="d-flex flex-wrap gap-3 mt-2">
                 @foreach($venue['court_list'] as $court)
-                  <label class="small"><input id="event-draw-{{ $drawId }}-venue-{{ $venue['id'] }}-court-{{ $loop->index }}" type="checkbox" class="form-check-input me-1" data-event-court data-venue="{{ $venue['id'] }}" value="{{ $court['label'] }}" @checked(in_array((string) $court['label'], array_map('strval', $initialPools[$venue['id']] ?? []), true))>Court {{ $court['label'] }}</label>
+                  <label class="small"><input id="event-draw-{{ $drawId }}-venue-{{ $venue['id'] }}-court-{{ $loop->index }}" type="checkbox" class="form-check-input me-1" data-event-court data-venue="{{ $venue['id'] }}" data-venue-name="{{ $venue['name'] }}" value="{{ $court['label'] }}" @checked(in_array((string) $court['label'], array_map('strval', $initialPools[$venue['id']] ?? []), true))>Court {{ $court['label'] }}</label>
                 @endforeach
               </div>
             </div>
           @empty
             <p class="text-warning small">Add an event venue and its courts, then reload this setup.</p>
           @endforelse
-        </fieldset>
+          </fieldset>
+        </details>
       @endforeach
       <h3 class="h6">3. Match timing</h3>
       <div class="row g-3 mb-3">

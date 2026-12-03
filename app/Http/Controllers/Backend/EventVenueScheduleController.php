@@ -1241,7 +1241,7 @@ final class EventVenueScheduleController extends Controller
     public function startGeneration(Request $request, Event $event, \App\Services\Scheduling\EventScheduleGeneration $generation)
     {
         $this->authorize('event.manage', $event);
-        try { return response()->json($generation->start($event, (int)$request->user()->id, $this->validatedOptions($request))); }
+        try { return response()->json($generation->start($event, (int)$request->user()->id, $this->validatedOptions($request)),200,['Cache-Control'=>'private, no-store']); }
         catch (\DomainException $exception) { return response()->json(['message'=>$exception->getMessage()],409); }
         catch (\InvalidArgumentException $exception) { return response()->json(['message'=>$exception->getMessage()],422); }
     }
@@ -1250,7 +1250,7 @@ final class EventVenueScheduleController extends Controller
     {
         $this->authorize('event.manage', $event);
         $data = $request->validate(['generation_token'=>['required','regex:/^[a-f0-9]{64}$/D'],'step'=>['required','integer','min:0','max:2000']]);
-        try { return response()->json($generation->step($event,(int)$request->user()->id,$data['generation_token'],(int)$data['step'])); }
+        try { return response()->json($generation->step($event,(int)$request->user()->id,$data['generation_token'],(int)$data['step']),200,['Cache-Control'=>'private, no-store']); }
         catch (\DomainException $exception) { return response()->json(['message'=>$exception->getMessage()],409); }
         catch (\InvalidArgumentException $exception) { return response()->json(['message'=>$exception->getMessage()],422); }
     }
@@ -1319,7 +1319,7 @@ final class EventVenueScheduleController extends Controller
         try {
             if ($request->has('generation_token')) {
                 $data = $request->validate(['generation_token'=>['required','regex:/^[a-f0-9]{64}$/D'],'revision'=>['required','string','size:64']]);
-                return response()->json(app(\App\Services\Scheduling\EventScheduleGeneration::class)->apply($event,(int)$request->user()->id,$data['generation_token'],$data['revision']));
+                return response()->json(app(\App\Services\Scheduling\EventScheduleGeneration::class)->apply($event,(int)$request->user()->id,$data['generation_token'],$data['revision']),200,['Cache-Control'=>'private, no-store']);
             }
             $options = $this->validatedOptions($request);
             if ($request->has('draft_age_setups')) throw new \InvalidArgumentException('Unsaved age setup previews cannot save match times. Save setup and generate a new preview first.');

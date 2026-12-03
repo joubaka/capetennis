@@ -136,6 +136,17 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
 
 ## Player Plus, identity and offers
 
+- The payer's Player Plus orders list shows verified successful purchases and
+  unexpired pending checkouts only, filtered before pagination. Expired and other
+  unsuccessful attempts remain stored for audit and authorized direct detail
+  access; hiding them must not mutate payment history. Verify
+  `PlayerPlusController::orders` and `PlayerPlusLaunchTest`. Show unexpired admin
+  grants separately for currently linked players only, with start and expiry
+  dates and an admin activation label; these are access records, never invented
+  payments. Sponsorship alone does not expose another player's admin grant.
+  Admin grants leave existing subscription billing unchanged; activation copy
+  must not imply that existing automatic renewal has stopped.
+
 - Product decision: automatic Plus updates for an entered event cover relevant
   public draw/schedule, announcement and event-information changes after ten
   unchanged minutes. A further meaningful change restarts the wait; no-op saves

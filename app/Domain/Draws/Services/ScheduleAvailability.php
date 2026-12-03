@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 final class ScheduleAvailability
 {
     private array $slots = [];
+    private array $courtSlots = [];
+    private array $participantSlots = [];
     private array $related = [];
     private ?Event $venueHistoryEvent = null;
     private ?Carbon $venueHistoryStart = null;
@@ -50,7 +52,7 @@ final class ScheduleAvailability
         $possible = [];
         $participantGroups = [];
         foreach ($monrads as $record) {
-            $matches = (array) app(FlexibleMonradService::class)->state(Draw::findOrFail($record->draw_id))['matches'];
+            $matches = app(\App\Services\Scheduling\ScheduleGraphSnapshot::class)->matches(Draw::findOrFail($record->draw_id));
             foreach (self::participants($matches) as $key => $ids) {
                 $fixtureId = $matches[$key]['id'];
                 $possible[$fixtureId] = $ids;
@@ -304,9 +306,13 @@ final class ScheduleAvailability
     public function reserveWithRest(int $venue, string $court, Carbon $start, int $courtMinutes,
         int $participantMinutes, array $registrations, ?string $participantGroup = null, bool $venueHistoryEligible = true, ?array $source = null): void
     {
+        $index = count($this->slots);
+        $identities = $this->identities($registrations);
+        $this->courtSlots[$venue][self::courtKey($court)][$index] = true;
+        foreach ($identities as $identity) $this->participantSlots[$identity][$index] = true;
         $this->slots[] = ['venue' => $venue, 'court' => self::courtKey($court),
             'start' => $start->copy(), 'court_end' => $start->copy()->addMinutes($courtMinutes),
-            'participant_end' => $start->copy()->addMinutes($participantMinutes), 'registrations' => $this->identities($registrations),
+            'participant_end' => $start->copy()->addMinutes($participantMinutes), 'registrations' => $identities,
             'participant_group' => $participantGroup, 'venue_history_eligible' => $venueHistoryEligible,
             'source' => $venueHistoryEligible ? $source : null];
     }
@@ -325,12 +331,27 @@ final class ScheduleAvailability
         return $this->nextAvailableForMatch($start, $duration, $duration, $venue, $court, $registrations);
     }
 
+    /** Exact union of existing physical-court occupancy, clipped to a playing window. */
+    public function occupiedMinutes(int $venue, string $court, Carbon $start, Carbon $end): float
+    {
+        $intervals=[];
+        foreach($this->courtSlots[$venue][self::courtKey($court)] ?? [] as $index=>$_){
+            $slot=$this->slots[$index];$from=max($start->timestamp,$slot['start']->timestamp);$until=min($end->timestamp,$slot['court_end']->timestamp);
+            if($until>$from)$intervals[]=[$from,$until];
+        }
+        usort($intervals,fn($left,$right)=>$left[0]<=>$right[0]);$seconds=0;$until=0;
+        foreach($intervals as [$from,$to]){$seconds+=max(0,$to-max($from,$until));$until=max($until,$to);}
+        return $seconds/60;
+    }
+
     public function nextAvailableForMatch(Carbon $start, int $courtMinutes, int $participantMinutes,
         int $venue, string $court, array $registrations, ?string $participantGroup = null): Carbon
     {
         $ids = $this->identities($registrations);
         $court = self::courtKey($court);
-        $slots = array_filter($this->slots, fn ($s) => ($s['venue'] === $venue && $s['court'] === $court)
+        $keys = $this->courtSlots[$venue][$court] ?? [];
+        foreach ($ids as $id) $keys += $this->participantSlots[$id] ?? [];
+        $slots = array_filter(array_intersect_key($this->slots, $keys), fn ($s) => ($s['venue'] === $venue && $s['court'] === $court)
             || ! self::disjointParticipantGroups($participantGroup, $s['participant_group'])
                 && array_intersect($ids, $s['registrations']));
         usort($slots, fn ($a, $b) => $a['start'] <=> $b['start']);

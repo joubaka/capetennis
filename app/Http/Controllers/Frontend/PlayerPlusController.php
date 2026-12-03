@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
-use App\Models\{Player, PlayerPlusMembership, PlayerPlusOrder};
-use App\Services\Performance\{PlayerPlusEntitlement, PlayerPlusReadiness, PlayerPlusService, PlayerRatingAccess};
+use App\Models\{Player, PlayerPlusAccessOverride, PlayerPlusMembership, PlayerPlusOrder};
+use App\Services\Performance\{PlayerPlusEntitlement, PlayerPlusManagement, PlayerPlusReadiness, PlayerPlusService, PlayerRatingAccess};
 use App\Support\Audit\AuditWriter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -24,17 +24,21 @@ class PlayerPlusController extends Controller
     public function orders(Request $request)
     {
         $orders = PlayerPlusService::ready()
-            ? PlayerPlusOrder::where('user_id', $request->user()->id)->with(PlayerPlusService::monthlyReady() ? ['player', 'subscription.order', 'subscriptionOrder.subscription.order'] : ['player'])->latest('id')->paginate(20)->withQueryString()
+            ? PlayerPlusOrder::where('user_id', $request->user()->id)
+                ->where(function ($query) {
+                    $query->where(fn ($paid) => $paid->verifiedSettlement())
+                        ->orWhere(fn ($current) => $current->where('status', 'pending')->where('expires_at', '>', now()));
+                })
+                ->with(PlayerPlusService::monthlyReady() ? ['player', 'subscription.order', 'subscriptionOrder.subscription.order'] : ['player'])->latest('id')->paginate(20)->withQueryString()
             : new LengthAwarePaginator([], 0, 20, 1, ['path' => route('player-plus.orders.index')]);
         $verifiedOrderIds = PlayerPlusService::ready()
             ? PlayerPlusOrder::whereIn('id', $orders->pluck('id'))->verifiedSettlement()->pluck('id')->all() : [];
-        if (PlayerPlusService::ready()) {
-            foreach ($orders as $order) {
-                if ($order->status === 'pending' && $order->expires_at?->lte(now())
-                    && app(PlayerPlusService::class)->expireUnpaid($order)) $order->refresh();
-            }
-        }
-        return response()->view('frontend.player-plus.orders', compact('orders', 'verifiedOrderIds') + ['workspace' => app(\App\Services\PlayerWorkspaceContext::class)->fromRequest($request->user(), $request->integer('player') ?: null)])->header('Cache-Control', 'private, no-store');
+        $adminActivations = PlayerPlusManagement::ready()
+            ? PlayerPlusAccessOverride::whereIn('player_id', app(PlayerPlusEntitlement::class)->linkedPlayers($request->user())->select('players.id'))
+                ->where('mode', 'grant')->where('ends_at', '>', now())->with('player')
+                ->latest('id')->paginate(20, ['*'], 'activations_page')->withQueryString()
+            : new LengthAwarePaginator([], 0, 20, 1, ['path' => route('player-plus.orders.index'), 'pageName' => 'activations_page']);
+        return response()->view('frontend.player-plus.orders', compact('orders', 'verifiedOrderIds', 'adminActivations') + ['workspace' => app(\App\Services\PlayerWorkspaceContext::class)->fromRequest($request->user(), $request->integer('player') ?: null)])->header('Cache-Control', 'private, no-store');
     }
     public function index(Request $request, PlayerPlusEntitlement $entitlements)
     {
