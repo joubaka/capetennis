@@ -53,6 +53,64 @@ class VenueScoringWorkspaceTest extends TestCase
         $this->assertDatabaseCount('fixture_results', 0);
     }
 
+    public function test_carried_result_is_completed_without_duplicate_scores_and_invalid_references_require_review(): void
+    {
+        [$event, $draw, , $source] = $this->scheduledFixture('Earlier playoff');
+        $source->orderOfPlay()->delete();
+        $source->update(['stage' => 'MAIN', 'match_nr' => 2002, 'winner_registration' => $source->registration1_id, 'match_status' => 1]);
+        $source->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 6, 'registration2_score' => 4]);
+        $target = Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'CHALLENGE', 'match_nr' => 5002,
+            'registration1_id' => $source->registration2_id, 'registration2_id' => $source->registration1_id,
+            'winner_registration' => null, 'match_status' => 0]);
+        $pending = Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'CHALLENGE', 'match_nr' => 5004,
+            'registration1_id' => Registration::factory()->create()->id, 'registration2_id' => Registration::factory()->create()->id,
+            'winner_registration' => null, 'match_status' => 0]);
+        $config = \App\Services\Draw\InterproRoundRobinFormat::configuration();
+        $config['challenge_playoffs'] = true;
+        $config['challenge_pairs'] = [2, 4];
+        $config['challenge_first_result_stands'] = true;
+        $config[0]['trials_confirmed'] = true;
+        $draw->settings()->updateOrCreate([], ['workflow' => 'round_robin_playoffs',
+            'preset_key' => \App\Services\Draw\InterproRoundRobinFormat::PRESET, 'playoff_config' => $config,
+            'num_sets' => 1, 'score_format' => 'one_full_set']);
+        // Generate the reference and fingerprint through the canonical read-only projection.
+        $projected = \App\Services\Draw\InterproRoundRobinFormat::projectChallenges($draw->fresh(), $draw->drawFixtures()->with('fixtureResults')->get());
+        $config = $projected->firstWhere('id', $target->id)->draw->settings->playoff_config;
+        $draw->settings()->update(['playoff_config' => $config]);
+        $this->assertSame($source->id, \App\Services\Draw\InterproRoundRobinFormat::source($target->fresh())?->id);
+        $this->actingAs($this->scorerFor($event));
+        $snapshot = fn () => collect(['fixtures', 'fixture_results', 'order_of_plays', 'published_schedule_assignments'])
+            ->mapWithKeys(fn ($table) => [$table => DB::table($table)->orderBy('id')->get()->toJson()])->all();
+        $before = $snapshot();
+        $url = route('frontend.scoring.workspace', ['event' => $event, 'queue' => 'unscheduled', 'all_venues' => 1]);
+        $page = $this->get($url)->assertOk()->assertSee('4-6 · First result stands (match 2002)');
+        if (getenv('CARRIED_SCORING_SNAPSHOT') === '1') {
+            file_put_contents(storage_path('framework/testing/carried-scoring-review.html'), $page->getContent());
+        }
+        $this->assertTrue($page->viewData('matches')->firstWhere('id', $target->id)->scoring_resolved);
+        $this->assertSame(1, $page->viewData('ready'));
+        $this->assertSame(2, $page->viewData('completed'));
+        $html = $page->getContent();
+        preg_match('/<article[^>]*data-score-fixture="'.$target->id.'"[^>]*>.*?<\/article>/s', $html, $card);
+        $this->assertNotEmpty($card);
+        $this->assertStringNotContainsString('js-open-score', $card[0]);
+        $this->assertStringNotContainsString('js-toggle-match', $card[0]);
+        $this->get(route('frontend.scoring.workspace', ['event' => $event, 'queue' => 'completed', 'all_venues' => 1]))
+            ->assertOk()->assertSee('First result stands (match 2002)');
+        $this->assertSame($before, $snapshot());
+        $this->assertSame(0, $target->fixtureResults()->count());
+
+        foreach ([['source' => $source->id], ['source' => $source->id, 'fingerprint' => str_repeat('0', 64)]] as $badReference) {
+            $config[0]['trials_carries'][$target->id] = $badReference;
+            $draw->settings()->update(['playoff_config' => $config]);
+            $page = $this->get($url)->assertOk()->assertSee('Original result unavailable or changed · review required');
+            $actual = $page->viewData('matches')->firstWhere('id', $target->id);
+            $this->assertTrue($actual->scoring_blocked);
+            $this->assertFalse($actual->scoring_resolved);
+            $this->assertSame(1, $page->viewData('ready'));
+        }
+    }
+
     public function test_unscheduled_queue_ignores_date_lists_individual_and_team_matches_and_keeps_completed_results_accessible(): void
     {
         [$event, $draw, $venue, $fixture] = $this->scheduledFixture('Unscheduled results');

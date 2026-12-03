@@ -64,7 +64,7 @@ class UnscheduledScoringPrerequisitesTest extends TestCase
             ->assertSee('data-unscheduled-prerequisite="'.$preliminary->id.'"',false)->assertSee('Positions 5–7 final');
         $this->assertSame([$preliminary->id],$page->viewData('unscheduledPrerequisites')->pluck('id')->all());
         $this->assertSame([$completed->id,$parent->id],$page->viewData('matches')->sortBy('match_nr')->pluck('id')->all());
-        $this->assertSame(1,$page->viewData('completed')); $this->assertSame(1,$page->viewData('ready'));
+        $this->assertSame(1,$page->viewData('completed')); $this->assertSame(0,$page->viewData('ready'));
         $this->assertCount(0,$page->viewData('nextMatches'));
         $this->assertSame($before,$this->snapshot());
         $document=new \DOMDocument(); $previous=libxml_use_internal_errors(true); $document->loadHTML($page->getContent(),LIBXML_NONET);

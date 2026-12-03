@@ -16,7 +16,9 @@
           <div class="small text-muted">No court or time assigned.</div>
           <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
           <p class="fw-semibold my-2">{{ $prerequisiteHome }} vs {{ $prerequisiteAway }}</p>
-          @if(!$prerequisiteTiming)
+          @if($prerequisite->scoring_blocked)
+            <p class="small text-warning mb-0">{{ $prerequisite->scoring_outcome_label }}</p>
+          @elseif(!$prerequisiteTiming)
             <p class="small text-warning mb-0">Review timed settings before entering this unscheduled match.
               <a href="{{ route('backend.draw.roundrobin.show', $prerequisiteDraw) }}#settings">Open draw settings</a></p>
           @elseif($prerequisite->registration1_id && $prerequisite->registration2_id)

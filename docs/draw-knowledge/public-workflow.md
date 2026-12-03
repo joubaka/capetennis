@@ -90,6 +90,16 @@ ownership or access to the target's private history.
 
 ### Entering unscheduled results
 
+Scoring queues distinguish a new match from a carried or automatic outcome.
+`ScoringMatchPresentation` uses validated Interpro earlier-result references,
+canonical skipped-challenge metadata and automatic advances without copying
+scores or changing fixtures on GET. These outcomes appear under Completed with
+their original-result/no-match label and have no score or on-court actions.
+Invalid references remain unresolved with review guidance and cannot be scored.
+Ready and next-on-court counts exclude resolved and blocked matches; unknown
+participants remain waiting. The carried-result regression in
+`VenueScoringWorkspaceTest` checks orientation, controls and unchanged records.
+
 Authorized event-wide scorers can open **Unscheduled matches** from Events → Draws
 or the scoring queue. This working-schedule view lists existing individual,
 Flexible Monrad and team fixtures without a start time and reuses their canonical

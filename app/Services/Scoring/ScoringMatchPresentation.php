@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Services\Scoring;
+
+use App\Models\Fixture;
+use App\Services\Draw\InterproRoundRobinFormat;
+use App\Services\Draw\PositionChallengeService;
+use App\Services\IndividualMatchOutcomeService;
+use Illuminate\Support\Collection;
+
+/** Read-only operational state; never manufacture played result evidence. */
+final class ScoringMatchPresentation
+{
+    public function prepare(Collection $matches): void
+    {
+        foreach ($matches as $match) {
+            $noMatch = false;
+            $blocked = false;
+            $label = null;
+            if ($match instanceof Fixture) {
+                $references = $match->draw->settings?->playoff_config[0]['trials_carries'] ?? [];
+                $malformedReference = InterproRoundRobinFormat::selected($match->draw)
+                    && !$this->validReferenceChain($references, (int) $match->id);
+                if ($malformedReference) {
+                    $blocked = true;
+                    $label = 'Original result unavailable or changed · review required';
+                } elseif (InterproRoundRobinFormat::noMatchRequired($match)) {
+                    $label = InterproRoundRobinFormat::score($match);
+                    $source = InterproRoundRobinFormat::source($match);
+                    $outcomes = app(IndividualMatchOutcomeService::class);
+                    $noMatch = ($source && ($outcomes->winner($source) !== null || $outcomes->isDraw($source)))
+                        || InterproRoundRobinFormat::automaticWinner($match) !== null
+                        || str_starts_with((string) $label, 'Challenge skipped ·');
+                    $blocked = !$noMatch;
+                    if ($blocked) $label = 'Original result unavailable or changed · review required';
+                } elseif (PositionChallengeService::skipped($match)) {
+                    $noMatch = true;
+                    $label = 'Challenge skipped · already played · base positions retained';
+                } elseif ($match->draw->usesFlexibleMonrad() && (int) $match->match_status === 5) {
+                    // Canonical FM synchronization persists skipped/disabled challenges
+                    // as status 5 without creating a new played result.
+                    $record = $match->draw->flexibleMonrad;
+                    $key = array_search((int) $match->id, array_map('intval', $record?->fixture_map ?? []), true);
+                    $noMatch = $record && (int) $record->draw_id === (int) $match->draw_id && $key !== false
+                        && in_array($record->graph['automatic'][$key] ?? null, ['challenge_skipped', 'challenge_disabled'], true);
+                    $blocked = !$noMatch;
+                    $label = $noMatch ? 'No match required · challenge skipped' : 'Challenge state unavailable · review required';
+                } elseif (in_array($match->stage, ['PC2', 'PC4'], true)
+                    && (!empty(PositionChallengeService::metadata($match->draw)[(int) substr($match->stage, 2)]['skipped_source_id'])
+                        || PositionChallengeService::blocked($match))) {
+                    $blocked = true;
+                    $label = 'Challenge source unavailable or unresolved · review required';
+                }
+            }
+            $match->setAttribute('scoring_no_match_required', $noMatch);
+            $match->setAttribute('scoring_blocked', $blocked);
+            $match->setAttribute('scoring_outcome_label', $label);
+            $match->setAttribute('scoring_resolved', !$blocked && ($noMatch || $match->isResolvedForScoring()));
+        }
+    }
+
+    private function validReferenceChain(mixed $references, int $id): bool
+    {
+        if (!is_array($references)) return false;
+        $seen = [];
+        while (array_key_exists($id, $references)) {
+            if (isset($seen[$id]) || count($seen) >= 100) return false;
+            $seen[$id] = true;
+            $reference = $references[$id];
+            if (!is_array($reference) || !isset($reference['source'], $reference['fingerprint'])
+                || !is_numeric($reference['source']) || (int) $reference['source'] < 1
+                || !is_string($reference['fingerprint']) || !preg_match('/^[a-f0-9]{64}$/i', $reference['fingerprint'])) return false;
+            $id = (int) $reference['source'];
+        }
+        return true;
+    }
+}

@@ -186,13 +186,18 @@ class VenueScoringController extends Controller
             ? app(\App\Services\Scoring\UnscheduledScoringPrerequisites::class)->forVisibleFixtures($event, $fixtures, $user)
             : collect();
 
-        $completed = $matches->filter(fn ($match) => $match->isResolvedForScoring())->count();
-        $ready = $matches->filter(fn ($match) => $match instanceof Fixture
+        $presentation = app(\App\Services\Scoring\ScoringMatchPresentation::class);
+        $presentation->prepare($matches);
+        $presentation->prepare($unscheduledPrerequisites);
+        $unscheduledPrerequisites = $unscheduledPrerequisites->reject(fn ($match) => $match->scoring_resolved)->values();
+        $completed = $matches->filter(fn ($match) => $match->scoring_resolved)->count();
+        $ready = $matches->reject(fn ($match) => $match->scoring_resolved || $match->scoring_blocked)->filter(fn ($match) => $match instanceof Fixture
             ? ($match->registration1_id && $match->registration2_id)
             : ($match->fixturePlayers->isNotEmpty() || ($match->homeTeam && $match->awayTeam)))->count();
         $nextMatches = $matches->filter(fn ($match) =>
             $match->fixtureResults->isEmpty()
-            && !($match instanceof Fixture && $match->isResolvedForScoring())
+            && !$match->scoring_resolved
+            && !$match->scoring_blocked
             && (int) ($match->match_status ?? 0) !== FixtureState::STATUS_PARTIAL
             && $this->scheduledTime($match) !== PHP_INT_MAX
             && $this->hasKnownParticipants($match)

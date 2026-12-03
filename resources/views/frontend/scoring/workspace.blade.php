@@ -354,7 +354,7 @@
 
     @php
       $queueFilter = request('queue') ?: 'uncompleted';
-      $unscheduledCount = $matches->filter(fn ($match) => !$match->isResolvedForScoring() && !($match instanceof \App\Models\TeamFixture ? $match->scheduled_at : $match->orderOfPlay?->time))->count() + $unscheduledPrerequisites->count();
+      $unscheduledCount = $matches->filter(fn ($match) => !$match->scoring_resolved && !($match instanceof \App\Models\TeamFixture ? $match->scheduled_at : $match->orderOfPlay?->time))->count() + $unscheduledPrerequisites->count();
       $queueCount = $queueFilter === 'unscheduled' ? $unscheduledCount : ($queueFilter === 'completed' ? $completed : ($queueFilter === 'all' ? $matches->count() + $unscheduledPrerequisites->count() : $matches->count() - $completed + $unscheduledPrerequisites->count()));
     @endphp
     <section aria-labelledby="match-queue-title">
@@ -389,7 +389,8 @@
           $isTimed = !$isTeamFixture && $draw->settings?->scoreFormatForStage($match->stage) === 'timed';
           $isWalkover = !$isTeamFixture && $match->isWalkover();
           $isRetired = !$isTeamFixture && $match->isRetired();
-          $hasScore = $match->isResolvedForScoring();
+          $hasScore = (bool) $match->scoring_resolved;
+          $noMatchRequired = (bool) $match->scoring_no_match_required;
           $isPlaying = !$hasScore && (int) ($match->match_status ?? 0) === \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL;
           $isFlexible = !$isTeamFixture && $draw->usesFlexibleMonrad();
 
@@ -431,7 +432,7 @@
           }
           $flexibleUrl = $isFlexible ? route('flexible-monrad.score', ['draw' => $match->draw_id, 'fixture' => $match->id]) : null;
           $isVoided = !$isTeamFixture && $match->isRoundRobinVoided();
-          $canWrite = $canWrite && !$match->scoring_venue_changed && !$isVoided;
+          $canWrite = $canWrite && !$match->scoring_venue_changed && !$isVoided && !$noMatchRequired && !$match->scoring_blocked;
           $scheduledMoment = $scheduleTime ? \Carbon\Carbon::parse($scheduleTime) : null;
           $timing = $scheduledMoment && !$hasScore && !$isPlaying
             ? ($scheduledMoment->isFuture() ? 'upcoming' : 'past')
@@ -463,7 +464,7 @@
           }
         @endphp
         <article class="card match-card {{ $hasScore ? 'is-completed' : ($isPlaying ? 'is-playing' : ($hasPlayers ? '' : 'is-waiting')) }} {{ ($queueFilter === 'uncompleted' && $hasScore) || ($queueFilter === 'completed' && !$hasScore) || ($queueFilter === 'unscheduled' && ($hasScore || $scheduleTime)) ? 'd-none' : '' }}"
-                 data-score-state="{{ $state }}" data-score-timing="{{ $timing }}" data-score-unscheduled="{{ $scheduleTime ? 'false' : 'true' }}">
+                 data-score-state="{{ $state }}" data-score-timing="{{ $timing }}" data-score-unscheduled="{{ $scheduleTime ? 'false' : 'true' }}" data-score-fixture="{{ $match->id }}">
           <div class="card-body">
             <div class="match-card-header">
               <div class="match-meta">
@@ -472,7 +473,7 @@
                 @if($venueName)<span><i class="ti ti-map-pin"></i> {{ $venueName }}</span>@endif
               </div>
               <span class="badge match-status {{ $hasScore ? 'bg-label-success' : ($isPlaying ? 'bg-label-warning' : ($hasPlayers ? 'bg-label-primary' : 'bg-label-secondary')) }}">
-                <span class="match-status-light" aria-hidden="true"></span>{{ $hasScore ? ($isTimedDraw ? 'Completed · Draw' : 'Completed') : ($isPlaying ? 'Playing now' : ($hasPlayers ? 'Awaiting court' : 'Waiting for players')) }}
+                <span class="match-status-light" aria-hidden="true"></span>{{ $match->scoring_blocked ? 'Review required' : ($noMatchRequired ? 'No match required' : ($hasScore ? ($isTimedDraw ? 'Completed · Draw' : 'Completed') : ($isPlaying ? 'Playing now' : ($hasPlayers ? 'Awaiting court' : 'Waiting for players')))) }}
               </span>
             </div>
             <div class="match-card-main">
@@ -493,7 +494,7 @@
                 </div>
               </div>
               <div class="match-score {{ $sets->isNotEmpty() || $hasScore ? '' : 'is-empty' }}" @if($isVoided) style="text-decoration:line-through;text-decoration-color:#b91c1c;text-decoration-thickness:2px" @endif>
-                {{ $isWalkover ? 'W/O' : ($sets->isNotEmpty() || $hasScore ? $sets->map(fn($set) => $set[0].'–'.$set[1])->implode('  ').($isRetired ? ' RET' : '') : ($isRetired ? 'RET' : 'Not scored')) }}
+                {{ $noMatchRequired || $match->scoring_blocked ? $match->scoring_outcome_label : ($isWalkover ? 'W/O' : ($sets->isNotEmpty() || $hasScore ? $sets->map(fn($set) => $set[0].'–'.$set[1])->implode('  ').($isRetired ? ' RET' : '') : ($isRetired ? 'RET' : 'Not scored'))) }}
               </div>
               @if($isVoided)<strong class="text-danger">Void · withdrawn from group</strong>@endif
               @if($canWrite && $hasPlayers)
