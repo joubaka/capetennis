@@ -27,6 +27,8 @@
 
 ## Mail, secrets, and dashboards
 
+- Family linking is free and limited to two distinct parent/family accounts per player. Verified player-self access and explicitly classified technical staff previews are separate. Enforce the limit across invitations, approvals, staff linking and duplicate merges; historical over-limit links require staff review and must not be removed automatically. Sharing a player's active Plus access never transfers payer-owned billing.
+
 - Cape Tennis uses the standard light appearance on every device. Keep the shared layout light-only; do not restore device-driven dark mode, stored theme selection, or appearance switches.
 
 - On frontend nomination lists, region names, abbreviations and provenance badges appended to player names are visible only to `admin` and `super-user`. Omit them server-side for guests and other roles. This rule does not change fixture or scoring views.

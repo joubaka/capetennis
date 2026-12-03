@@ -169,6 +169,12 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   link representations, sharing metadata and pending items. See
   `docs/player-family-access.md` and `PlayerFamilyAccessTest`; verify current
   schema and runtime before claiming deployment or email delivery.
+- User decision: each player has at most two distinct parent/family account
+  links. Count pivot and legacy links once, with verified self and explicit
+  technical staff preview access separate. Existing excess links remain for
+  staff review; approvals and duplicate merges must not create additional
+  parent links beyond the limit. See `PlayerFamilyLinkLimit`,
+  `docs/player-family-access.md` and the family/link/duplicate regressions.
 - When changing linking, check existing families, second guardians, unrelated
   sponsors, new/duplicate profiles, team claims, Trials declines, My Tennis,
   unlinking, notification contacts and support tools. Preserve paid entitlements,

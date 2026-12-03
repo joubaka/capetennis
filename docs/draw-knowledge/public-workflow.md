@@ -20,6 +20,15 @@ times are available to guests.
 
 ## Authorised venue scoring shortcuts
 
+The Head Office individual-draw overview uses current saved match bookings for
+its **Scheduled** venue summary (`DrawScheduledVenues`), not the separate
+`draw_venues` configuration or public snapshots. Query distinct venues through
+the fixture's event/draw in one batch; do not load every fixture per row. Keep
+the **Planned** configuration and its editable `.draw-venues` span separate so
+an AJAX configuration save cannot replace the scheduled summary. Configured
+court capacities are not scheduled court counts. Regressions live in
+`DrawScheduledVenuesTest` and `HeadOfficeDrawOverviewTest`.
+
 Event pages show one direct scoring button per venue with saved, dated fixtures
 across the event's scheduled days, including before the event starts. Resolve
 these through `VenueScoringProgress::venues(..., todayOnly: false)` in
@@ -30,6 +39,15 @@ ID. These private shortcuts do not publish schedules or change scoring access.
 Today's progress counts still describe today, and the progress service's default
 today-only behavior remains available to other callers. If no dated fixtures
 exist, retain the generic scoring-workspace link.
+
+Cavaliers Trials includes the same `_venue-scoring` shortcuts as the other
+event panels. Its published draw section shares `_draw-play-styles` and
+`_published-draw-rows` with the Interprovincial Trials panel: blue boys' rows,
+purple girls' rows, published day/time summaries and authorized Score links.
+Keep the Cavaliers `public.roundrobin.show` destination and its separate strict
+draft/placeholder section; sharing presentation must not broaden draft access.
+`CavaliersVenueScoringPanelTest` covers six scheduled venues before play starts,
+assigned-venue restrictions, foreign-event isolation and guest visibility.
 
 ## Match-time visibility by day
 

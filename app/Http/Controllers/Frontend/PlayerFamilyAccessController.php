@@ -14,6 +14,7 @@ class PlayerFamilyAccessController extends Controller
         $actor = $request->user();
         $staff = app(PlayerRelationshipAccess::class)->staff($actor);
         $players = app(MyTennisService::class)->playersFor($actor);
+        $relationshipKinds = PlayerFamilyRelationship::where('user_id', $actor->id)->whereIn('player_id', $players->modelKeys())->whereNull('revoked_at')->pluck('kind', 'player_id')->all();
         $shareableIds = $players->filter(fn ($player) => $service->canShare($actor, $player))->modelKeys();
         $pending = PlayerAccessRequest::with(['player', 'creator'])->where('status', 'pending')->where('expires_at', '>', now())
             ->where(fn ($q) => $q->where('created_by', $actor->id)->orWhere('email', $service->email($actor)))
@@ -24,7 +25,7 @@ class PlayerFamilyAccessController extends Controller
             ->latest('id')->paginate(20, ['*'], 'review_page');
         $selected = $request->integer('player') ? Player::select('id', 'name', 'surname')->find($request->integer('player')) : null;
         $plusIds = app(\App\Services\Performance\PlayerPlusEntitlement::class)->activePlayers()->whereIn('players.id', $players->modelKeys())->pluck('players.id')->all();
-        return response()->view('frontend.my-tennis.player-access', compact('players', 'shareableIds', 'pending', 'reviews', 'selected', 'staff', 'plusIds'))
+        return response()->view('frontend.my-tennis.player-access', compact('players', 'shareableIds', 'pending', 'reviews', 'selected', 'staff', 'plusIds', 'relationshipKinds'))
             ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
     }
 

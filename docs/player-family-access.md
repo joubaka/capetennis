@@ -5,6 +5,28 @@ may access the same player and that player's active Plus membership. Linking
 does not transfer purchases, receipts, wallets, checkout ownership or subscription
 cancellation rights from the payer. It does not grant access to siblings.
 
+A player has at most two distinct parent or family accounts in total, including
+ordinary legacy links and adult family access. A pivot and legacy owner for the
+same account consume one place. Unclassified links, including unclassified staff
+accounts or historical missing-user references, count conservatively. A verified
+player-self account is separate. Only an explicitly marked `staff_preview` link
+for a currently authorized admin or Super User is technical access; staff who
+are verified guardians or family members still occupy a family place.
+
+The limit is enforced using current locking reads under the player's row lock
+at invitation acceptance, request approval, staff verification and ordinary
+account linking. Pending invitations and requests do not reserve places. Existing
+links above the limit are retained; restoring the same legacy account is not a
+new place. Additional accounts and reclassifying an exempt account into a third
+family account are blocked. A reviewed unlink frees its place; no account is
+removed automatically. Staff may arrange a replacement through the existing
+reviewed unlink and linking workflows.
+
+Duplicate merges recheck the combined account set under both player locks and
+cannot add a third family account. Either profile having family relationship or
+invitation/request history requires separate relationship review before merge;
+the merge does not silently transfer or orphan access authority or mailbox proof.
+
 ## Access and authority
 
 Existing `user_players` and legacy `players.userId` relationships retain ordinary
@@ -47,6 +69,7 @@ they do not demonstrate delivery or authorize sending messages.
 ## Owning sources and verification
 
 - `app/Services/PlayerFamilyAccessService.php`
+- `app/Services/PlayerFamilyLinkLimit.php`
 - `app/Services/PlayerFamilyAccessMail.php`
 - `app/Http/Controllers/Frontend/PlayerFamilyAccessController.php`
 - `app/Http/Controllers/Backend/UserPlayerController.php`

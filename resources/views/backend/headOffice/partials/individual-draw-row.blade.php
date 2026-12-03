@@ -84,6 +84,9 @@
   </div>
   <div class="draw-venue-cell">
       <span class="draw-column-label">Venue</span>
+      @if($draw->scheduled_venue_names)
+        <span class="d-block draw-scheduled-venues">Scheduled: {{ implode(', ', $draw->scheduled_venue_names) }}</span>
+      @endif
       @can('update', $draw)
       <button type="button" class="btn btn-link p-0 text-start btn-add-venues"
               data-draw-id="{{ $draw->id }}" data-draw-name="{{ $draw->drawName }}"
@@ -91,13 +94,13 @@
               data-store-url="{{ route('backend.draw.venues.store', $draw) }}"
               aria-label="Assign venues to {{ $draw->drawName }}">
       @endcan
-      <span class="draw-venues" data-draw-id="{{ $draw->id }}">
+      <span class="d-block small"><span>Planned: </span><span class="draw-venues" data-draw-id="{{ $draw->id }}" data-empty-label="{{ $draw->scheduled_venue_names ? 'Not configured' : 'Venues not set' }}">
         @forelse($draw->venues as $venue)
           <span>{{ $venue->name }} ({{ $venue->pivot->num_courts }} {{ Str::plural('court', $venue->pivot->num_courts) }}){{ !$loop->last ? ', ' : '' }}</span>
         @empty
-          Venues not set
+          {{ $draw->scheduled_venue_names ? 'Not configured' : 'Venues not set' }}
         @endforelse
-      </span>
+      </span></span>
       @can('update', $draw)</button>@endcan
   </div>
   <div class="draw-overview-actions">

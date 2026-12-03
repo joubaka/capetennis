@@ -222,6 +222,7 @@ class PlayerFamilyAccessTest extends TestCase
         $dadRelationship = PlayerFamilyRelationship::where('user_id', $dad->id)->sole();
         $this->assertSame($mom->id, $dadRelationship->verified_by);
         $this->assertTrue($cutoff->equalTo($dadRelationship->guardian_until));
+        $this->actingAs($mom)->deleteJson(route('backend.user.players.destroy', [$mom, $player]))->assertOk();
         $relative = User::factory()->create();
         $request = $this->service()->create($relative, $player, 'request');
         $this->service()->confirm($relative, $request, $this->proof($request));

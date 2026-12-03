@@ -125,8 +125,10 @@ class PlayerFamilyAccessService
 
     private function grant(User $actor, Player $player, User $target, string $kind, string $basis): void
     {
+        $existing = PlayerFamilyRelationship::where('player_id', $player->id)->where('user_id', $target->id)->lockForUpdate()->first();
+        $effectiveKind = $basis !== 'staff_review' && $existing && !$existing->revoked_at && $existing->kind === 'self' ? 'self' : $kind;
+        app(PlayerFamilyLinkLimit::class)->assertCanLink($player, $target, $effectiveKind);
         $target->players()->syncWithoutDetaching([$player->id]);
-        $existing = PlayerFamilyRelationship::where('player_id', $player->id)->where('user_id', $target->id)->first();
         $until = in_array($kind, ['guardian', 'self'], true) && $this->minor($player)
             ? \Carbon\CarbonImmutable::parse($player->dateOfBirth)->addYears(18)->startOfDay() : null;
         if ($basis !== 'staff_review' && $until) {

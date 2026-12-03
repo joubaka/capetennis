@@ -1,12 +1,12 @@
 (() => {
   'use strict';
   window.MyTennisPlayerSearch = class {
-    static async link({ url, csrf, playerId, reason }) {
+    static async link({ url, csrf, playerId, reason, technicalPreview = false }) {
       let response;
       try {
         response = await fetch(url, { method: 'POST', credentials: 'same-origin',
           headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json', 'Content-Type': 'application/json' },
-          body: JSON.stringify({ player_id: playerId, reason }) });
+          body: JSON.stringify({ player_id: playerId, reason, ...(technicalPreview ? { technical_preview: true } : {}) }) });
       } catch (error) {
         throw new Error('Unable to reach Cape Tennis. Check your connection and try linking the player again.');
       }

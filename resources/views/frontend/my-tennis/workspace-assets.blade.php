@@ -312,6 +312,7 @@ function mountMyTennisControls() {
     workspace.dispatchEvent(new CustomEvent('my-tennis:invalidate', {bubbles: true}));
     try {
       await window.MyTennisPlayerSearch.link({ url: linkUrl, csrf, playerId: player.id,
+        technicalPreview: adminProfileLink,
         reason: adminProfileLink ? 'Super admin reviewing the linked player profile in My Tennis' : undefined });
       if (adminProfileLink) {
         if (!lifetime.signal.aborted) {

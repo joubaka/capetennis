@@ -5,13 +5,14 @@
   <a href="{{ route('my.tennis', ['tab' => 'manage']) }}" class="d-inline-block py-2">← My Tennis</a>
   <h1 class="h3">Family player access</h1>
   <p>Mom and dad can use their own accounts for the same player. Linking is free. Plus is shared for that player when active; purchases, receipts and billing stay with the payer.</p>
+  <p class="small text-muted">Each player can have up to two parent or family accounts in total, separate from the player's verified own account. If both family places are taken, contact Cape Tennis support to review a replacement before adding another account.</p>
   @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
   @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
   <div class="card mb-4"><div class="card-body">
     <h2 class="h5">My players</h2>
     @forelse($players as $player)
       <div class="border-bottom py-3">
-        <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><a class="fw-semibold" href="{{ route('my.tennis', ['player' => $player->id]) }}">{{ $player->full_name }}</a><span class="badge bg-label-primary">Family access</span><span class="badge bg-label-secondary">{{ in_array($player->id, $plusIds) ? 'Plus active' : 'No Plus' }}</span></div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><a class="fw-semibold" href="{{ route('my.tennis', ['player' => $player->id]) }}">{{ $player->full_name }}</a><span class="badge bg-label-primary">{{ ($relationshipKinds[$player->id] ?? null) === 'staff_preview' ? 'Staff preview' : (($relationshipKinds[$player->id] ?? null) === 'self' ? 'Player account' : 'Family access') }}</span><span class="badge bg-label-secondary">{{ in_array($player->id, $plusIds) ? 'Plus active' : 'No Plus' }}</span></div>
         @if(in_array($player->id, $shareableIds))
           <details><summary class="py-2">Share access with another parent or family member</summary>
             <form method="post" action="{{ route('player-access.store') }}" class="mt-2">@csrf

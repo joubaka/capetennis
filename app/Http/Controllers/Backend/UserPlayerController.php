@@ -17,10 +17,11 @@ class UserPlayerController extends Controller
     $data = $request->validate([
       'player_id' => ['required', 'exists:players,id'],
       'reason' => ['nullable', 'string', 'max:500'],
+      'technical_preview' => ['sometimes', 'boolean'],
     ]);
 
     $changed = app(\App\Services\PlayerRelationshipAccess::class)->link($request->user(), $user,
-      Player::findOrFail($data['player_id']), $data['reason'] ?? null);
+      Player::findOrFail($data['player_id']), $data['reason'] ?? null, $request->boolean('technical_preview'));
 
     return response()->json([
       'message' => $changed ? 'Player linked successfully' : 'Player already linked',

@@ -73,6 +73,34 @@ class HeadOfficeDrawOverviewTest extends TestCase
         return $draw;
     }
 
+    public function test_scheduled_venues_display_without_configured_venues_and_stay_outside_the_editable_summary(): void
+    {
+        $draw = $this->draw();
+        $draw->scheduled_venue_names = ['Alpha <courts>', 'Beta courts'];
+        $html = view('backend.headOffice.partials.individual-draw-row', compact('draw'))->render();
+        $this->assertStringContainsString('Alpha &lt;courts&gt;, Beta courts', $html);
+        $this->assertStringNotContainsString('Venues not set', $html);
+        $document = new \DOMDocument;
+        @$document->loadHTML($html);
+        $xpath = new \DOMXPath($document);
+        $this->assertSame(0, $xpath->query('//span[contains(@class,"draw-venues")]//span[contains(@class,"draw-scheduled-venues")]')->length);
+        $this->assertStringContainsString('Planned:', $html);
+    }
+
+    public function test_configured_venues_are_labelled_planned_and_empty_draws_remain_clear(): void
+    {
+        $draw = $this->draw();
+        $venue = (new \App\Models\Venue)->forceFill(['name' => 'Planned courts']);
+        $venue->setRelation('pivot', (new \Illuminate\Database\Eloquent\Relations\Pivot)->forceFill(['num_courts' => 3]));
+        $draw->setRelation('venues', collect([$venue]));
+        $html = view('backend.headOffice.partials.individual-draw-row', compact('draw'))->render();
+        $this->assertStringContainsString('Planned:', $html);
+        $this->assertStringContainsString('Planned courts (3 courts)', $html);
+        $this->assertStringNotContainsString('draw-scheduled-venues', $html);
+        $empty = view('backend.headOffice.partials.individual-draw-row', ['draw' => $this->draw()])->render();
+        $this->assertStringContainsString('Venues not set', $empty);
+    }
+
     public function test_flexible_draw_uses_editor_publication_instead_of_rejected_legacy_toggle(): void
     {
         Gate::before(fn (?User $user) => true);

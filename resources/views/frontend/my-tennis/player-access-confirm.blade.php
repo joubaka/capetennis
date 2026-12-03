@@ -2,6 +2,7 @@
 @section('title', 'Confirm player access')
 @section('content')
 <div class="container-xxl container-p-y" style="max-width:720px"><div class="card"><div class="card-body">
+  @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
   <h1 class="h4">{{ $access->type === 'invite' ? 'Accept shared player access' : 'Confirm your access request' }}</h1>
   <p>{{ $access->player->full_name }}</p>
   <p>You are signed in as {{ auth()->user()->email }}. {{ $access->type === 'invite' ? 'Accepting links this player to your account. Active Plus access for this player is shared; billing stays with the payer.' : 'Confirming proves you received the email. An approved guardian or Cape Tennis support must still approve your relationship.' }}</p>

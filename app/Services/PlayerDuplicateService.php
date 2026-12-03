@@ -1094,6 +1094,8 @@ class PlayerDuplicateService
                     ]);
                 }
 
+                $this->assertFamilyAccessMerge($keep, $remove);
+
                 $fieldSources = collect($analysis['fields'])
                     ->mapWithKeys(fn (array $field, string $name) => [$name => $field['recommended']])->all();
                 $keptBefore = $this->playerSnapshot($keep);
@@ -1330,6 +1332,7 @@ class PlayerDuplicateService
         string $reason,
         bool $allowPublishedRankingCollisions = false
     ): Player {
+        $this->assertFamilyAccessMerge($keep, $remove);
         if ($this->hasPlayerPlusHistory($keep, $remove)) {
             throw ValidationException::withMessages([
                 'remove_player_id' => 'Player Plus membership or checkout history requires separate review before these profiles can be merged.',
@@ -1539,7 +1542,8 @@ class PlayerDuplicateService
         $keep = $keepDescription['player'];
         /** @var Player $remove */
         $remove = $removeDescription['player'];
-        if ($this->hasPlayerPlusHistory($keep, $remove)) {
+        if ($this->hasPlayerPlusHistory($keep, $remove) || $this->hasFamilyAccessHistory($keep, $remove)
+            || app(PlayerFamilyLinkLimit::class)->mergeExceedsLimit($keep, $remove)) {
             return $this->analyze($keep, $remove);
         }
         $fields = [];
@@ -1977,9 +1981,32 @@ class PlayerDuplicateService
         return false;
     }
 
+    private function hasFamilyAccessHistory(Player $keep, Player $remove, bool $lock = false): bool
+    {
+        foreach (['player_family_relationships', 'player_access_requests'] as $table) {
+            if (Schema::hasTable($table) && DB::table($table)->whereIn('player_id', [$keep->id, $remove->id])
+                ->when($lock, fn ($query) => $query->lockForUpdate())->limit(1)->get(['id'])->isNotEmpty()) return true;
+        }
+        return false;
+    }
+
+    private function assertFamilyAccessMerge(Player $keep, Player $remove): void
+    {
+        if ($this->hasFamilyAccessHistory($keep, $remove, true)) {
+            throw ValidationException::withMessages(['remove_player_id' => 'Family access or invitation history requires separate relationship review before these profiles can be merged.']);
+        }
+        app(PlayerFamilyLinkLimit::class)->assertMerge($keep, $remove);
+    }
+
     private function collisionBlockers(Player $keep, Player $remove, ?array $registrationOverlapResolutions = null, bool $allowPublishedRankingCollisions = false): array
     {
         $blockers = [];
+        if ($this->hasFamilyAccessHistory($keep, $remove)) {
+            $blockers[] = ['domain' => 'family_access', 'message' => 'Family access or invitation history requires separate relationship review before these profiles can be merged.'];
+        }
+        if (app(PlayerFamilyLinkLimit::class)->mergeExceedsLimit($keep, $remove)) {
+            $blockers[] = ['domain' => 'family_access', 'message' => 'This merge would exceed the two parent or family account limit. Review the existing links first.'];
+        }
         if ($this->hasPlayerPlusHistory($keep, $remove)) {
             $blockers[] = [
                 'domain' => 'player_plus',

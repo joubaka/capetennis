@@ -1,3 +1,4 @@
+@include('frontend.event.partials._draw-play-styles')
 @php
   $draftActor = auth()->user();
   $staffDraftDraws = $eventDraws->where('published', false)->filter(fn ($draw) =>
@@ -12,22 +13,11 @@
   .cavaliers-draft-draw-actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .cavaliers-draft-draw-actions .btn { min-height: 40px; display: inline-flex; align-items: center; }
 </style>
-<div id="event-draws-match-times" class="card mb-4" tabindex="-1" data-event-draw-section aria-label="Draws">
-  <div class="card-header"><small class="card-text text-uppercase">Draws</small></div>
+<div id="event-draws-match-times" class="card event-play-card mb-4" tabindex="-1" data-event-draw-section aria-label="Draws">
+  <div class="card-header"><h5 class="event-play-title">Draws</h5></div>
   <div class="card-body">
-    @foreach($eventDraws->where('published', true) as $draw)
-      <div class="col m-2">
-        <a href="{{ $draw->usesFlexibleMonrad() ? route('public.flexible-monrad.show', $draw) : route('public.roundrobin.show', $draw) }}" class="btn btn-sm btn-success">
-          {{ $draw->drawName }}
-          <span style="white-space: normal; line-height: 1.4;" class="badge text-dark {{ $publishedDayLabels->has($draw->id) ? 'bg-label-light' : 'bg-label-secondary' }} ms-1">
-            {{ $publishedDayLabels->has($draw->id) ? 'Times available · '.$publishedDayLabels->get($draw->id) : 'Times to follow' }}
-          </span>
-        </a>
-        @can('view', $draw)
-          <a href="{{ route('frontend.bracket.fixtures', $draw->id) }}" class="btn btn-sm btn-primary">Fixtures</a>
-        @endcan
-      </div>
-    @endforeach
+    @include('frontend.event.partials._venue-scoring')
+    @include('frontend.event.partials._published-draw-rows', ['publicRoundRobinRoute' => 'public.roundrobin.show'])
     @if($staffDraftDraws->isNotEmpty() || ($unpublishedDrawPlaceholders ?? collect())->isNotEmpty())
       @if($eventDraws->where('published', true)->isNotEmpty())<h6 class="text-muted mt-3">Not published</h6>@endif
       <ul class="cavaliers-draft-draws">
@@ -46,8 +36,6 @@
           </li>
         @endforeach
       </ul>
-    @elseif($eventDraws->where('published', true)->isEmpty())
-      <p class="text-muted mb-0">Draws are being finalised. They will appear here when released.</p>
     @endif
   </div>
 </div>
