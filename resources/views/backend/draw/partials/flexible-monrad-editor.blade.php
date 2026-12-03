@@ -39,11 +39,22 @@
   @endunless
   <div class="fm-workspace">
     <aside id="fm-sidebar"><h2>Players <span id="fm-count"></span></h2><label for="fm-search">Search players</label><input id="fm-search" type="search" placeholder="Name…"><p class="fm-help">Drag names from this list or between draw boxes. Placed players stay green in the list. Drag a name back here to clear its placement, or click a box for more options.</p><div id="fm-players"></div></aside>
-    <section class="fm-board-wrap" aria-label="Monrad bracket"><div class="fm-board-heading"><h2 id="fm-board-title">Main draw</h2><span>Scroll across to later rounds →</span></div><div id="fm-scroll" tabindex="0" aria-label="Scrollable bracket"><div id="fm-board"></div></div></section>
+    <section class="fm-board-wrap" aria-label="Monrad bracket"><div class="fm-board-heading"><h2 id="fm-board-title">Main draw</h2><div class="fm-board-actions"><span>Scroll across to later rounds →</span><details id="fm-draw-options"><summary>Draw options</summary><div><button type="button" id="fm-seed-display-open">Show seeds…</button></div></details></div></div><div id="fm-scroll" tabindex="0" aria-label="Scrollable bracket"><div id="fm-board"></div></div></section>
   </div>
   <section id="fm-print-content" class="fm-print-only" aria-label="Printable draw"></section>
   <section id="fm-results" hidden><h2>Final positions</h2><div id="fm-positions"></div></section>
 </main>
+<dialog id="fm-seed-display-dialog" aria-labelledby="fm-seed-display-title" aria-describedby="fm-seed-display-note">
+  <form method="dialog"><button class="fm-close" aria-label="Close seed display">×</button></form>
+  <h2 id="fm-seed-display-title">Show seeds</h2>
+  <p id="fm-seed-display-note" class="fm-help">Choose seed labels for your view and browser printing. This browser remembers your choice for this draw. Player positions and the organiser’s public visibility setting stay unchanged. Only available seed labels can be shown.</p>
+  <form id="fm-seed-display-form">
+    <label for="fm-seed-display-mode">Seeds to show</label>
+    <select id="fm-seed-display-mode"><option value="0">None</option><option value="4">Seeds 1–4</option><option value="8">Seeds 1–8</option><option value="all">All available seeds</option><option value="custom">Choose a limit…</option></select>
+    <div id="fm-seed-display-custom" hidden><label for="fm-seed-display-count">Show seeds 1 through</label><input id="fm-seed-display-count" type="number" min="1" max="64" step="1" required value="4"></div>
+    <div class="fm-dialog-actions"><button type="submit" class="fm-primary">Apply to my view</button></div>
+  </form>
+</dialog>
 @unless($config['readOnly'] ?? false)
 <dialog id="fm-rankings-dialog" aria-labelledby="fm-rankings-title" aria-describedby="fm-rankings-note">
   <form method="dialog"><button class="fm-close" aria-label="Close rankings">×</button></form>

@@ -21,12 +21,12 @@ class IndividualMonradProgrammeTest extends TestCase
         return $value;
     }
 
-    private function scenario(int $size = 8, bool $bye = false): array
+    private function scenario(int $size = 8, bool $bye = false, bool $feedIn = false): array
     {
         $event = Event::factory()->create(['start_date' => '2026-10-09', 'end_date' => '2026-10-11']);
         $category = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => 'Under 19 Girls'])->id]);
         $draw = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $category->id, 'drawName' => 'Selection trial', 'gender' => null]);
-        $draw->settings()->create(['workflow' => 'monrad']);
+        $draw->settings()->create(['workflow' => $feedIn ? 'feed_in_monrad' : 'monrad'] + ($feedIn ? ['playoff_config' => ['challenge_playoffs' => true]] : []));
         $venue = Venue::forceCreate(['name' => 'Synthetic trial courts']);
         $draw->venues()->attach($venue->id, ['num_courts' => $size / 2]);
         $registrations = Registration::factory()->count($size)->create();
@@ -37,13 +37,62 @@ class IndividualMonradProgrammeTest extends TestCase
             $slots[$path] = $bye && $i === $size - 1 ? ['type' => 'bye'] : ['type' => 'player', 'id' => $registration->id];
         }
         $compiler = app(FlexibleMonradService::class);
-        $compiler->save($draw, ['size' => $size, 'slots' => $slots], 0);
+        $compiler->save($draw, ['size' => $size, 'slots' => $slots] + ($feedIn ? ['mode' => 'feed_in_monrad', 'challenge_playoffs' => true] : []), 0);
         $record = $compiler->generate($draw, 1);
         $draw = $draw->fresh();
         $roundCount = (int) log($size, 2);
         $days = array_map(fn ($date) => ['start' => '2026-10-'.$date.' 08:00:00', 'end' => '2026-10-'.$date.' 18:00:00'], ['09', '10', '11']);
         $rounds = array_map(fn ($round) => ['draw_id' => $draw->id, 'round' => $round, 'day' => min(3, $round), 'sequence' => $round], range(1, $roundCount));
         return [$event, $draw, $record, ['start' => $days[0]['start'], 'end' => $days[2]['end'], 'duration' => 30, 'wave_minutes' => 30, 'court_gap' => 0, 'player_rest' => 20, 'draw_ids' => [$draw->id], 'programme' => compact('days', 'rounds')]];
+    }
+
+    public function test_three_day_feed_in_preset_generates_full_draw_and_saves_privately_with_daily_limit(): void
+    {
+        [$event, $draw, , $options] = $this->scenario(32, false, true);
+        $options['programme']['preset'] = 'three_day_feed_in';
+        $service = app(EventVenueScheduleService::class);
+        $preview = $service->preview($event, $options);
+        $this->assertSame([], $preview['unscheduled']);
+        $this->assertCount(107, $preview['matches']);
+        $this->assertTrue($preview['input']['limit_daily_matches']);
+        $this->assertSame(['2026-10-09' => 44, '2026-10-10' => 42, '2026-10-11' => 21], collect($preview['matches'])->countBy(fn ($row) => substr($row['scheduled_at'], 0, 10))->all());
+        $this->assertSame(107, $service->apply($event, $options, $preview['revision'])['count']);
+        $this->assertSame(107, OrderOfPlay::where('draw_id', $draw->id)->count());
+        $this->assertFalse((bool) $draw->fresh()->oop_published);
+        $this->assertSame([], $service->preview($event, $options)['matches']);
+    }
+
+    public function test_three_day_feed_in_capacity_failure_cannot_save_partial_schedule(): void
+    {
+        [$event, $draw, , $options] = $this->scenario(32, true, true);
+        $options['programme']['preset'] = 'three_day_feed_in';
+        $service = app(EventVenueScheduleService::class);
+        $withByes = $service->preview($event, $options);
+        $this->assertSame([], $withByes['unscheduled']);
+        $this->assertLessThan(107, count($withByes['matches']));
+        $this->assertCount(collect(app(FlexibleMonradService::class)->state($draw)['matches'])->reject(fn ($match) => $match['automatic'])->count(), $withByes['matches']);
+        foreach ($options['programme']['days'] as &$day) $day['end'] = substr($day['start'], 0, 10).' 08:20:00';
+        unset($day);
+        $preview = $service->preview($event, $options);
+        $this->assertNotEmpty($preview['unscheduled']);
+        try { $service->apply($event, $options + ['allow_partial' => true], $preview['revision']); $this->fail('Partial schedule saved'); }
+        catch (\InvalidArgumentException $exception) { $this->assertSame(0, OrderOfPlay::where('draw_id', $draw->id)->count()); }
+    }
+
+    public function test_three_day_preset_http_authorization_event_scope_and_stale_save(): void
+    {
+        [$event, $draw, , $options] = $this->scenario(16, false, true);
+        $options['programme']['preset'] = 'three_day_feed_in';
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+        $admin = \App\Models\User::factory()->create()->assignRole('admin');
+        $url = route('backend.event-venue-schedule.preview', $event);
+        $this->actingAs($admin)->postJson($url, $options)->assertForbidden();
+        DB::table('event_admins')->insert(['event_id' => $event->id, 'user_id' => $admin->id]);
+        $preview = $this->postJson($url, $options)->assertOk()->json();
+        $this->postJson($url, array_replace($options, ['draw_ids' => [Draw::factory()->create()->id]]))->assertUnprocessable();
+        $draw->update(['locked' => true]);
+        $this->postJson(route('backend.event-venue-schedule.apply', $event), $options + ['revision' => $preview['revision']])->assertUnprocessable();
+        $this->assertSame(0, OrderOfPlay::where('draw_id', $draw->id)->count());
     }
 
     public function test_full_8_16_32_draws_include_placement_rounds_and_persist_without_publication(): void

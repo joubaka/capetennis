@@ -305,6 +305,9 @@
         <a class="btn btn-outline-primary" href="{{ route('backend.event-venue-schedule.index', ['event'=>$event->id] + ($guideSelection->isNotEmpty() ? ['draw_ids'=>$guideSelection->pluck('id')->values()->all()] : [])) }}#round-days">Plan rounds across days</a>
       @else
         <button type="button" class="btn btn-outline-secondary" id="toggle-day-box-planner" aria-pressed="{{ $teamProgrammeDefault ? 'true' : 'false' }}">{{ $teamProgrammeDefault ? 'Select specific matches' : 'Plan rounds across days' }}</button>
+        @if(!$teamPlanning && $programmeDayCount === 3)
+        <button type="button" id="three-day-feed-in-setup" class="btn btn-outline-primary">Set up three-day feed-in schedule</button>
+        @endif
       @endif
       <a class="btn btn-outline-secondary" href="{{ route('headOffice.show', $event) }}">Back to draws</a><a class="btn btn-outline-primary" data-saved-schedule-link href="{{ route('backend.event-venue-schedule.calendar', $savedCalendarScope) }}">Review saved days</a></div>
   </div>
@@ -598,6 +601,10 @@
       <p class="small text-muted">Generate suggested times, resolve any unallocated matches, then save privately. Review and publish the saved schedule separately.</p>
       @endif
       <button id="programme-create" type="button" class="btn btn-primary">Create event schedule preview</button>
+      @if(!$teamPlanning && $programmeDayCount === 3)
+      <button id="three-day-feed-in-generate" type="button" class="btn btn-outline-primary">Generate three-day feed-in schedule</button>
+      <p class="small text-muted mt-2">Uses the daily hours, assigned venues and courts above. This preset sets match days and order automatically; manual round placements above are replaced. Includes all placing matches and selected play-offs, with at most three matches per player per day. Review and save privately before publication.</p>
+      @endif
       <div id="programme-after-day-save" class="mt-3" hidden>
         <a id="programme-view-saved-day" class="btn btn-outline-primary" href="#">View saved day</a>
         <button id="programme-next-day" type="button" class="btn btn-outline-primary">Plan next day</button>
@@ -3360,7 +3367,7 @@
     try { if (await saveAllocationsAndTiming(button, missing.map(draw => draw.id))) programmeStatus('Missing discipline assignments saved. You can now create the preview.', 'success'); else { markAllocationsDirty(); programmeStatus('Assignments were not saved. Review the changed allocations and save them before previewing.', 'danger'); } }
     finally { button.disabled = false; }
   });
-  const refreshProgrammePreview = async (showReview = true) => {
+  const refreshProgrammePreview = async (showReview = true, threeDayFeedIn = false) => {
     const button = document.getElementById('programme-create');
     const group = programmeGroup();
     if (!programmeDayCount) return programmeStatus('Set valid event start and end dates in Settings before scheduling.', 'danger');
@@ -3374,6 +3381,12 @@
     });
     const rounds = [...document.querySelectorAll('[data-programme-draw]')].map(row => ({draw_id:Number(row.dataset.programmeDraw), round:Number(row.dataset.programmeRound), day:Number(row.querySelector('.programme-day').value), sequence:Number(row.querySelector('.programme-sequence').value)}));
     programmePayload = {draw_ids:group.map(draw => draw.id), draw_rounds:[], draw_starts:[], venue_starts:[], start:days[0].start, end:days[days.length - 1].end, programme:{days,rounds,matches:readProgrammeMatchOverrides()}, allow_partial:false, cross_band_policy:'highest_ranked'};
+    if (threeDayFeedIn) {
+      programmePayload.programme.preset = 'three_day_feed_in';
+      programmePayload.limit_daily_matches = true;
+      document.getElementById('programme-daily-limit').checked = true;
+      document.getElementById('schedule-daily-limit').checked = true;
+    }
     const disciplineOrder = document.getElementById('programme-discipline-order');
     if (/^\d+$/.test(document.getElementById('programme-age')?.value) && disciplineOrder) {
       programmePayload.programme.discipline_order = disciplineOrder.value;
@@ -3440,6 +3453,15 @@
     });
   });
   document.getElementById('programme-create').addEventListener('click', () => refreshProgrammePreview());
+  document.getElementById('three-day-feed-in-generate')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    const label = button.innerHTML;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Generating three-day schedule…';
+    try { await refreshProgrammePreview(true, true); }
+    finally { button.disabled = false; button.removeAttribute('aria-busy'); button.innerHTML = label; }
+  });
   document.querySelectorAll('.draw-choice').forEach(input => input.addEventListener('change', () => { programmePayload = null; }));
   // Individual selection is explicit; changing it invalidates every previous preview.
   const individualSelection = document.getElementById('individual-schedule-selection');
@@ -3552,6 +3574,19 @@
     }
   };
   document.getElementById('toggle-day-box-planner')?.addEventListener('click', () => setDayBoxPlanner(!programmeDayBoxMode));
+  document.getElementById('three-day-feed-in-setup')?.addEventListener('click', () => {
+    setDayBoxPlanner(true);
+    document.getElementById('individual-schedule-configure').click();
+    if (!programmeGroup().length) {
+      document.getElementById('individual-schedule-selection').scrollIntoView({behavior:'smooth', block:'start'});
+      return;
+    }
+    const wizard = document.getElementById('programme-wizard');
+    wizard.hidden = false;
+    wizard.open = true;
+    programmeStatus('Set venues, courts and each day’s starting and finishing times, then choose Generate three-day feed-in schedule.');
+    wizard.scrollIntoView({behavior:'smooth', block:'start'});
+  });
   @php($ageSetupVenueOptions = $venues->map(fn($venue) => ['id'=>$venue['id'], 'name'=>$venue['name'], 'labels'=>array_column($venue['court_list'], 'label')])->values())
   const ageSetupController = window.TeamAgeVenueSetup.mount({document,
     states:@json($teamAgeVenueStates ?? []),

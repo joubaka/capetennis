@@ -251,6 +251,12 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   records need explicit inspected reconciliation. See
   `docs/draw-knowledge/round-robin-withdrawal.md`, RK-088,
   `InterproRoundRobinFormatTest` and `VenueScoringWorkspaceTest`.
+- The Schedule page's three-day feed-in preset derives every fixture's day/order
+  from the generated 16/32-line graph and uses shared court/time planning with a
+  three-match daily player limit. Preserve full-programme saving and separate
+  publication; reject an enabled tenth rolling playoff stage rather than omitting
+  it. See `docs/draw-knowledge/three-day-feed-in-scheduling.md`,
+  `ThreeDayFeedInProgrammeTest` and `IndividualMonradProgrammeTest`.
 - Reuse established loading helpers and consistent blue modal/loading feedback
   for slow requests. Handle success, failure and session expiry so a spinner
   cannot remain indefinitely. A loading indicator is not evidence of performance.

@@ -86,6 +86,13 @@ seed map unless **Show seed positions publicly** is enabled. Even when visible,
 the public map is restricted to participants in the generated graph. Role-specific
 public pages are private/no-store. Raw placement ratings are not seed labels.
 
+The shared Flexible Monrad **Draw options → Show seeds** dialog filters labels
+for the viewer: none, seeds 1–4, seeds 1–8, all available seeds, or a custom upper
+limit. This preference is stored in that browser per draw and applies to browser
+printing. It only filters the seed map already authorized by the server; it
+does not change saved seeds, starting positions or public visibility. Guests
+cannot reveal seeds omitted from their response by choosing All.
+
 The visibility switch requires a saved draft and the existing draw-publication
 capability, a current revision and an unlocked draw. Its dedicated service changes
 only visibility and audit/revision metadata, including after publication; it does

@@ -97,6 +97,12 @@ final class EventVenueScheduleService
         $drawOrder = array_map('intval', $options['draw_order'] ?? $draws->pluck('id')->all());
         if ($dayBatch && (count($drawOrder) !== $draws->count() || count(array_unique($drawOrder)) !== count($drawOrder)
             || array_diff($drawOrder, $draws->pluck('id')->all()) || $draws->pluck('id')->diff($drawOrder)->isNotEmpty())) throw new \InvalidArgumentException('Draw order must include each selected draw exactly once.');
+        if (($options['programme']['preset'] ?? null) === ThreeDayFeedInProgramme::PRESET) {
+            if (! empty($options['programme_save_date']) || $dayScope || $fullDay || $dayBatch || ! empty($options['draw_rounds'])
+                || isset($options['selected_fixture_keys'])) throw new \InvalidArgumentException('Generate and save the complete three-day draw together.');
+            $options['programme'] = app(ThreeDayFeedInProgramme::class)->build($options['programme']['days'] ?? [], $draws, $this->availableDrawRounds($draws, true));
+            $options['limit_daily_matches'] = true;
+        }
         $programme = app(ScheduleProgramme::class)->normalize($options['programme'] ?? [], $draws, $this->availableDrawRounds($draws, true), $event);
         $programmeSaveDate = $options['programme_save_date'] ?? null;
         $programmeSaveDay = null;
@@ -716,6 +722,9 @@ final class EventVenueScheduleService
 
         while ($pending) {
             $best = null;
+            // Workload depends on the fixture/date and current bookings, not on the candidate court.
+            // Discard these results after each reservation so every next choice is checked afresh.
+            $dailyErrors = [];
             foreach ($pending as $id => $node) {
                 $matchDuration = $node['duration'];
                 $matchGap = $node['court_gap'];
@@ -840,13 +849,17 @@ final class EventVenueScheduleService
                         }
                         if ($dailyLimit) {
                             $fixtureKey = ($node['fixture_kind'] ?? 'individual').':'.$node['fixture']->id;
-                            $dailyError = $dailyLimit->error($fixtureKey, $at->toDateString());
+                            $dailyKey = $fixtureKey.'|'.$at->toDateString();
+                            if (! array_key_exists($dailyKey, $dailyErrors)) $dailyErrors[$dailyKey] = $dailyLimit->error($fixtureKey, $at->toDateString());
+                            $dailyError = $dailyErrors[$dailyKey];
                             // Explicit programme/day choices stay fixed. An open multi-day window may use the next day.
                             while ($dailyError && ! isset($node['preview_move']) && ! $programme && ! $dayScope && ! $fullDay && $end
                                 && $at->copy()->addDay()->startOfDay()->lt($end)) {
                                 $at = $calendar->nextAvailableForMatch($at->copy()->addDay()->setTimeFrom($start),
                                     $matchDuration + $matchGap, $matchDuration + $playerRest, $venueId, (string) $court, $node['participants'], $node['participant_group']);
-                                $dailyError = $dailyLimit->error($fixtureKey, $at->toDateString());
+                                $dailyKey = $fixtureKey.'|'.$at->toDateString();
+                                if (! array_key_exists($dailyKey, $dailyErrors)) $dailyErrors[$dailyKey] = $dailyLimit->error($fixtureKey, $at->toDateString());
+                                $dailyError = $dailyErrors[$dailyKey];
                             }
                             if ($dailyError) {
                                 $blocked[$id] = $dailyError;

@@ -1,5 +1,8 @@
 # Draw knowledge library
 
+For the Schedule page's full-draw, three-day feed-in preset, see
+[Three-day feed-in trials schedule](three-day-feed-in-scheduling.md).
+
 For a separate qualifying match feeding a reserved main-group place, see
 [Linked qualification → round robin → playoffs](linked-qualification.md).
 

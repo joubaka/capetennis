@@ -7,7 +7,7 @@ const placement = source.slice(source.indexOf('  function automaticPlacement('),
 
 function context() {
   const players = Array.from({length: 32}, (_, index) => ({id: index + 100, name: `Player ${index + 1}`, nomination: index, score: index, eligible: true}));
-  const ctx = {config: {placement: {canUseCtr: true, players}}, state: {players}, draft: {size: 32, slots: {}}};
+  const ctx = {config: {placement: {canUseCtr: true, players}}, state: {players}, draft: {size: 32, slots: {}}, viewerSeedLimit: 'all'};
   vm.createContext(ctx);
   vm.runInContext(placement, ctx);
   return ctx;
@@ -66,6 +66,13 @@ test('names and linked public identities show compact seed suffixes only when pr
   ctx.config.readOnly = true;
   ctx.state.players[0].profiles = [{name: 'Player 1', url: '/fictional-profile'}];
   assert.equal(vm.runInContext('playerNameNode(100).textContent', ctx), 'Player 1 [24]');
+  for (const limit of [0, 4, 8, 23]) {
+    ctx.viewerSeedLimit = limit;
+    assert.equal(vm.runInContext('playerNameNode(100).textContent', ctx), 'Player 1');
+  }
+  ctx.viewerSeedLimit = 24;
+  assert.equal(vm.runInContext('playerNameNode(100).textContent', ctx), 'Player 1 [24]');
+  ctx.viewerSeedLimit = 'all';
   delete ctx.draft.seeds;
   assert.equal(vm.runInContext('playerNameNode(100).textContent', ctx), 'Player 1');
 });

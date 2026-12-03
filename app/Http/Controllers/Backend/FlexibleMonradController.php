@@ -279,6 +279,7 @@ class FlexibleMonradController extends Controller
             'title' => $draw->drawName.' — '.$label,
             'rankingReference' => $public ? null : $this->rankingReference($draw),
             'config' => [
+            'drawId' => $draw->id,
             'workflow' => $workflow,
             'placement' => $public ? null : app(\App\Services\Draw\FlexibleMonradPlacement::class)->forDraw($draw, $state['players']),
             'refreshUrl' => route($public ? 'public.flexible-monrad.live' : 'flexible-monrad.live', $draw),

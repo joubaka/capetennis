@@ -96,7 +96,7 @@ final class ScheduleProgramme
             $draw = $draws->firstWhere('id', $drawId);
             if (! $draw || $draw->isTeamDraw() || ! $draw->usesFlexibleMonrad()) throw new \InvalidArgumentException('Match overrides must belong to a selected individual Monrad draw.');
             $availableMatches[$drawId] ??= collect((array) app(\App\Services\Draw\FlexibleMonradService::class)->state($draw)['matches'])
-                ->reject(fn ($match) => $match['automatic'])->pluck('id')->map(fn ($id) => (int) $id)->all();
+                ->reject(fn ($match) => $match['automatic'] && ($programme['preset'] ?? null) !== ThreeDayFeedInProgramme::PRESET)->pluck('id')->map(fn ($id) => (int) $id)->all();
             if (! in_array($fixtureId, $availableMatches[$drawId], true)) throw new \InvalidArgumentException('Choose a playable match from the selected draw.');
             if (isset($matches[$fixtureId]) || $day < 1 || $day > count($days) || $sequence < 1 || $sequence > 100) throw new \InvalidArgumentException('Choose one valid day and order for each match override.');
             $matches[$fixtureId] = compact('drawId', 'fixtureId', 'day', 'sequence');
@@ -109,6 +109,7 @@ final class ScheduleProgramme
             throw new \InvalidArgumentException('Choose a discipline order for one team age group.');
         }
         return ['days' => $days, 'rounds' => array_values($rounds)]
+            + (isset($programme['preset']) ? ['preset' => $programme['preset']] : [])
             + ($matches ? ['matches' => array_values($matches)] : [])
             + ($disciplineOrder !== null ? ['discipline_order' => $disciplineOrder] : []);
     }

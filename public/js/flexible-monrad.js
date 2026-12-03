@@ -16,10 +16,16 @@
     busy = false,
     scoreKey = null,
     demoGraph = null;
+  const seedDisplayKey = `ct-draw-seeds:${config.drawId || config.draw_id || config.refreshUrl || 'demo'}`;
+  function seedDisplayLimit(value) {
+    return value === 'all' ? 'all' : /^\d+$/.test(String(value)) && Number(value) <= 64 ? Number(value) : 'all';
+  }
+  let viewerSeedLimit = 'all';
+  try { viewerSeedLimit = seedDisplayLimit(localStorage.getItem(seedDisplayKey) ?? 'all'); } catch (_) { /* Storage may be unavailable. */ }
   const publicSeedsVisible = () => Boolean(state.draft.show_seeds_publicly);
   const seedSuffix = id => {
     const seed = draft.seeds?.[Number(id)];
-    return Number.isInteger(Number(seed)) && Number(seed) > 0 ? ` [${Number(seed)}]` : '';
+    return Number.isInteger(Number(seed)) && Number(seed) > 0 && (viewerSeedLimit === 'all' || Number(seed) <= viewerSeedLimit) ? ` [${Number(seed)}]` : '';
   };
   const name = id => {
     const player = state.players.find(p => Number(p.id) === Number(id));
@@ -1156,6 +1162,31 @@
       $('fm-slot-dialog').close();
       message('Seed number updated. Save draft to keep it.');
     }
+  });
+  $('fm-seed-display-open')?.addEventListener('click', () => {
+    const presets = ['all', '0', '4', '8'];
+    const value = String(viewerSeedLimit);
+    $('fm-seed-display-mode').value = presets.includes(value) ? value : 'custom';
+    $('fm-seed-display-count').value = typeof viewerSeedLimit === 'number' && viewerSeedLimit > 0 ? viewerSeedLimit : 4;
+    $('fm-seed-display-custom').hidden = $('fm-seed-display-mode').value !== 'custom';
+    $('fm-seed-display-count').disabled = $('fm-seed-display-mode').value !== 'custom';
+    $('fm-draw-options').open = false;
+    $('fm-seed-display-dialog').showModal();
+  });
+  $('fm-seed-display-mode')?.addEventListener('change', () => {
+    $('fm-seed-display-custom').hidden = $('fm-seed-display-mode').value !== 'custom';
+    $('fm-seed-display-count').disabled = $('fm-seed-display-mode').value !== 'custom';
+  });
+  $('fm-seed-display-form')?.addEventListener('submit', event => {
+    event.preventDefault();
+    const mode = $('fm-seed-display-mode').value;
+    viewerSeedLimit = seedDisplayLimit(mode === 'custom' ? $('fm-seed-display-count').value : mode);
+    let stored = true;
+    try { localStorage.setItem(seedDisplayKey, String(viewerSeedLimit)); } catch (_) { stored = false; }
+    render();
+    $('fm-seed-display-dialog').close();
+    $('fm-draw-options').querySelector('summary').focus();
+    message(`Seed display updated for your view.${stored ? ' Remembered in this browser for this draw.' : ' Browser storage is unavailable; this choice lasts until you reload.'}`);
   });
   $('fm-public-seeds')?.addEventListener('change', async event => {
     if (!config.canConfigureSeedVisibility || state.locked || busy || !state.revision) return;

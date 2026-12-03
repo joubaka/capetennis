@@ -7,7 +7,7 @@ const source = fs.readFileSync('resources/views/backend/schedule/event-venue-sch
 function handler(id) {
   if (id === 'programme-create') {
     const start = source.indexOf('  const refreshProgrammePreview = async');
-    const end = source.indexOf("  document.querySelectorAll('.draw-choice').forEach", start);
+    const end = source.indexOf("  document.getElementById('three-day-feed-in-generate')", start);
     assert.ok(start >= 0 && end > start, 'Missing programme refresh helper');
     return source.slice(start, end);
   }
@@ -46,10 +46,10 @@ function harness(id, fail = false) {
     setStatus:() => {}, startScheduleActivity:() => {}, stopScheduleActivity:() => {}, finishScheduleActivity:() => {}, previewActivityStages:[],
     markAllocationsDirty:() => { context.allocationsDirty = true; }
   };
-  vm.runInNewContext(handler(id), context);
-  return {context, messages, target, element, button:element(id), run() {
+  vm.runInNewContext(handler(id) + (id === 'programme-create' ? '; globalThis.refreshThreeDay = () => refreshProgrammePreview(true, true);' : ''), context);
+  return {context, messages, target, element, button:element(id), run(threeDay = false) {
     const event = {currentTarget:element(id)};
-    const pending = listener(event);
+    const pending = threeDay ? context.refreshThreeDay() : listener(event);
     // Native dispatch clears currentTarget before an asynchronous handler resumes.
     event.currentTarget = null;
     assert.equal(element(id).disabled, true);
@@ -66,6 +66,18 @@ test('single age preview sends the selected playing date and discipline order', 
   await app.run();
   assert.equal(app.context.payload.programme.discipline_order, 'by_day');
   assert.equal(app.context.payload.programme_save_date, '2026-10-09');
+});
+
+test('three-day generation requests the server preset and mandatory daily limit using entered hours', async () => {
+  const app = harness('programme-create');
+  app.element('programme-start-0').value = '2026-10-09T09:30';
+  app.element('programme-end-2').value = '2026-10-11T16:00';
+  await app.run(true);
+  assert.equal(app.context.payload.programme.preset, 'three_day_feed_in');
+  assert.equal(app.context.payload.limit_daily_matches, true);
+  assert.equal(app.context.payload.start, '2026-10-09T09:30');
+  assert.equal(app.context.payload.end, '2026-10-11T16:00');
+  assert.equal(app.context.payload.allow_partial, false);
 });
 
 for (const fail of [false, true]) test(`programme preview restores its button after asynchronous ${fail ? 'failure' : 'success'}`, async () => {
@@ -113,7 +125,7 @@ test('real programme payload honors rescheduling and limits venue selection to i
       return [{value:'99'}];
     }}
   };
-  vm.runInNewContext(source.slice(start,end).replace(/    @if\(\$planningDate\)[\s\S]*?  \}\);/, '  });')+'; globalThis.actualPayload = buildPayload;',context);
+  vm.runInNewContext(source.slice(start,end).replace(/    @if\(\$planningDate\)[\s\S]*?^    @endif\r?$/gm, '')+'; globalThis.actualPayload = buildPayload;',context);
   assert.deepEqual(Array.from(context.actualPayload().replan_venue_ids),[4,5,6]);
   assert.deepEqual(Array.from(context.actualPayload().draw_ids),[2,3]);
   checkbox.checked=false;
