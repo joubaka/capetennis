@@ -55,7 +55,8 @@ class CtrMarketingTest extends TestCase
         $this->get(route('player-plus.terms'))->assertOk()->assertSee('Player Plus purchase details');
         SiteSetting::set(PlayerRatingAccess::SETTING, '1');
         $home = $this->get(route('home'))->assertOk()->assertSee('data-home-ctr', false)
-            ->assertSee('Now open')->assertSee('Explore Player Plus')
+            ->assertSee('Now open')->assertSee('Explore Player Plus')->assertSee('Activate now')
+            ->assertSee('href="'.route('player-plus.index').'"', false)
             ->assertSee('href="'.route('ctr.index').'"', false);
         $landing = $this->get(route('ctr.index'))->assertOk()->assertSee('Choose your player')->assertDontSee('R69.00')->assertSee('R699.00')
             ->assertDontSee('Your CTR access is active')->assertDontSee('Open CTR ratings')->assertDontSee('data-ctr-rating', false)
@@ -73,7 +74,7 @@ class CtrMarketingTest extends TestCase
         \Illuminate\Support\Facades\Cache::forget('site_setting.'.PlayerRatingAccess::COMING_SOON_SETTING);
         SiteSetting::set(PlayerRatingAccess::SETTING, '0');
         $this->get(route('home'))->assertOk()->assertSee('data-player-plus-coming-soon', false)
-            ->assertSee('Discover Player Plus')->assertDontSee('Now open');
+            ->assertSee('Discover Player Plus')->assertDontSee('Now open')->assertDontSee('Activate now');
         $this->get(route('ctr.index'))->assertOk()->assertSee('Coming Soon')
             ->assertDontSee('R69.00')->assertDontSee('R699.00')
             ->assertDontSee('href="'.route('player-plus.index').'"', false);

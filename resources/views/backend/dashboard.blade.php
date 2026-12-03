@@ -21,8 +21,23 @@
 <link rel="stylesheet" href="{{ asset('assets/vendor/css/pages/page-user-view.css') }}">
 <style>
   .card-header h3 { font-size: 1.25rem; font-weight: 600; }
-  .list-unstyled li span.fw-semibold { min-width: 120px; display: inline-block; }
-  .addPlayerToProfile { float: right; }
+  #dashboard-account .card-header { flex-wrap: wrap; gap: .75rem; }
+  #dashboard-account .btn { min-height: 44px; }
+  .dashboard-profile-heading { display: flex; align-items: center; gap: 1rem; }
+  .dashboard-profile-heading > div { min-width: 0; overflow-wrap: anywhere; }
+  .dashboard-profile-heading img { flex-shrink: 0; object-fit: cover; }
+  .dashboard-profile-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem 1.5rem; }
+  .dashboard-profile-details li { min-width: 0; overflow-wrap: anywhere; }
+  .dashboard-profile-details li span.fw-semibold { display: block; font-size: .8rem; color: #6f6b7d; margin-bottom: .25rem; }
+  .dashboard-linked-player-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+  .dashboard-linked-player-heading > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .dashboard-player-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+  #dashboard-account .linked-player-row:last-child { border-bottom: 0 !important; margin-bottom: 0 !important; padding-bottom: 0 !important; }
+  #wallet-history { scroll-margin-top: 100px; }
+  .dashboard-wallet-table th:nth-child(3), .dashboard-wallet-table td:nth-child(3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .dashboard-wallet-table td:first-child:not([colspan]) { white-space: nowrap; }
+  .dashboard-wallet-table td:nth-child(4) { overflow-wrap: anywhere; min-width: 140px; }
+  .dashboard-wallet-table:has(td[colspan]) thead { display: none; }
   .dashboard-tabs { border-bottom: 1px solid #e7e7ef; }
   .dashboard-tabs .nav-link { border-radius: .6rem .6rem 0 0; padding: .7rem 1rem; font-weight: 600; color: #6f6b7d; }
   .dashboard-tabs .nav-link.active { color: #7367f0; background: #f4f3ff; }
@@ -47,6 +62,10 @@
   .dashboard-account > summary .text-muted { margin-left: .75rem; }
   .dashboard-account[open] > summary { border-color: #7367f0; }
   @media (max-width: 767.98px) {
+    .dashboard-profile-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dashboard-linked-player-heading { flex-wrap: wrap; }
+    .dashboard-player-actions .btn { flex: 1 1 140px; }
+    .dashboard-profile-actions .btn { flex: 1 1 140px; }
     .dashboard-event-card__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
     .dashboard-event-card__actions .dropdown > .btn { width: 100%; }
     .dashboard-event-card__actions .dropdown-item { min-height: 44px; display: flex; align-items: center; }
@@ -97,42 +116,28 @@
       <summary class="card p-3 mb-3"><span class="fw-semibold">My Account</span><span class="text-muted small">Profile, linked players and wallet history</span></summary>
     @endif
     <div class="card mb-4">
-      <div class="card-body text-center">
-
+      <div class="card-body">
+        <div class="dashboard-profile-heading">
         <img src="{{ $user->profile_photo_url ?? asset('assets/img/avatars/default.svg') }}"
-             class="rounded-circle mb-3"
-             width="100" height="100">
-
-        <h4 class="mb-0">{{ $user->userName ?? $user->name }}</h4>
-        <small class="text-muted">{{ $user->email }}</small>
+             class="rounded-circle" alt=""
+             width="64" height="64">
+        <div>
+        <h2 class="h4 mb-1">{{ $user->userName ?: $user->name }} {{ $user->userSurname }}</h2>
+        <div class="text-muted">{{ $user->email }}</div>
 
         @if($user->hasRole('super-user'))
-        <div class="d-flex justify-content-center mt-3">
-          <div class="text-center">
-            <span class="badge bg-label-primary p-2 mb-1"><i class="ti ti-shield ti-sm"></i></span>
-            <p class="fw-semibold mb-0">Platform administrator</p>
-            <small class="text-muted">{{ $managedEventCount }} events available</small>
-          </div>
-        </div>
+        <div class="text-muted small mt-2"><i class="ti ti-shield me-1" aria-hidden="true"></i>Platform administrator · {{ $managedEventCount }} events available</div>
         @elseif($managedEventCount > 0)
-        <div class="d-flex justify-content-center mt-3">
-          <div class="text-center">
-            <span class="badge bg-label-primary p-2 mb-1">
-              <i class="ti ti-calendar ti-sm"></i>
-            </span>
-            <p class="fw-semibold mb-0">{{ $managedEventCount }}</p>
-            <small class="text-muted">Event administrator</small>
-          </div>
-        </div>
+        <div class="text-muted small mt-2"><i class="ti ti-calendar me-1" aria-hidden="true"></i>Event administrator · {{ $managedEventCount }} {{ \Illuminate\Support\Str::plural('event', $managedEventCount) }}</div>
         @endif
-
+        </div>
+        </div>
         <hr class="my-4">
 
-        <ul class="list-unstyled text-start ps-2">
+        <ul class="list-unstyled dashboard-profile-details">
           <li class="mb-2"><span class="fw-semibold">Username:</span> {{ $user->name }}</li>
           <li class="mb-2"><span class="fw-semibold">Name:</span> {{ $user->userName ?? '-' }}</li>
           <li class="mb-2"><span class="fw-semibold">Surname:</span> {{ $user->userSurname ?? '-' }}</li>
-          <li class="mb-2"><span class="fw-semibold">Email:</span> {{ $user->email }}</li>
           <li class="mb-2"><span class="fw-semibold">Contact:</span> {{ $user->cell_nr ?? '-' }}</li>
 
           <li class="mb-2">
@@ -143,12 +148,12 @@
           </li>
         </ul>
 
-        <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
+        <div class="d-flex flex-wrap gap-2 mt-3 dashboard-profile-actions">
           <a href="{{ route('account.statement') }}" class="btn btn-outline-primary btn-sm">
             <i class="ti ti-file-invoice me-1"></i> Account statement
           </a>
           <a href="{{ route('backend.dashboard', ['wallet_page' => 1]) }}#wallet-history" class="btn btn-outline-info btn-sm">
-            <i class="ti ti-wallet me-1"></i> Wallet
+            <i class="ti ti-wallet me-1"></i> Wallet history
           </a>
           <button class="btn btn-primary btn-sm"
                   data-bs-toggle="modal"
@@ -156,7 +161,7 @@
             <i class="ti ti-user-edit me-1"></i> Edit Profile
           </button>
           @can('super-user')
-          <a href="{{ route('settings.index') }}" class="btn btn-outline-secondary btn-sm">
+          <a href="{{ route('settings.index') }}" class="btn btn-outline-secondary btn-sm" data-super-admin-only>
             <i class="ti ti-settings me-1"></i> Settings
           </a>
           @endcan
@@ -167,7 +172,7 @@
     {{-- ================= PLAYERS ================= --}}
     <div class="card">
       <div class="card-header d-flex justify-content-between">
-        <h3 class="m-0"><i class="ti ti-users me-1"></i> Players Linked</h3>
+        <div><h3 class="m-0"><i class="ti ti-users me-1"></i> Players Linked</h3><p class="text-muted small mt-1 mb-0">Manage profiles, agreements and My Tennis access.</p></div>
         <button class="btn btn-sm btn-secondary addPlayerToProfile"
                 data-bs-toggle="modal"
                 data-bs-target="#addProfileModal">
@@ -182,26 +187,30 @@
             $agreementStatus = $player->hasAcceptedLatestAgreement();
           @endphp
           <div class="linked-player-row mb-3 pb-3 border-bottom">
-            <div class="d-flex justify-content-between align-items-start">
+            <div class="dashboard-linked-player-heading">
               <div>
                 <a href="{{ route('player.profile.edit', $player) }}"
-                   class="btn btn-sm btn-outline-primary fw-semibold"
+                   class="fw-semibold"
                    title="Update player profile">
                   {{ $player->name }} {{ $player->surname }}
                 </a>
-                <a href="{{ route('my.tennis', ['player' => $player->id, 'tab' => 'profile']) }}" class="btn btn-sm btn-outline-secondary">My Tennis &amp; Plus</a>
                 @if($player->isMinor())
                   <span class="badge bg-info ms-1">Minor</span>
                 @endif
-                <div class="text-muted small">{{ $player->email }}</div>
+                <div class="text-muted small mt-1">{{ $player->email }}</div>
+                <div class="dashboard-player-actions">
+                  <a href="{{ route('my.tennis', ['player' => $player->id, 'tab' => 'profile']) }}" class="btn btn-sm btn-primary">My Tennis &amp; Plus</a>
+                  <a href="{{ route('player.profile.edit', $player) }}" class="btn btn-sm btn-outline-secondary">Edit profile</a>
+                </div>
               </div>
 
               <div class="btn-group btn-group-sm">
                 <button
-                  class="btn btn-danger btn-sm unlink-player"
+                  type="button" class="btn btn-outline-danger btn-sm unlink-player"
+                  aria-label="Unlink {{ $player->name }} {{ $player->surname }}"
                   data-user="{{ $user->id }}"
                   data-player="{{ $player->id }}">
-                  <i class="ti ti-trash"></i>
+                  <i class="ti ti-unlink me-1" aria-hidden="true"></i> Unlink
                 </button>
               </div>
             </div>
@@ -219,11 +228,11 @@
               {{-- Agreement Status --}}
               @if($agreementStatus)
                 <span class="badge bg-success">
-                  <i class="ti ti-file-check me-1"></i> CoC Accepted
+                  <i class="ti ti-file-check me-1"></i> Code of conduct accepted
                 </span>
               @else
                 <a href="{{ route('agreements.show') }}" class="badge bg-warning text-decoration-none">
-                  <i class="ti ti-file-alert me-1"></i> CoC Pending
+                  <i class="ti ti-file-alert me-1"></i> Code of conduct pending
                 </a>
               @endif
 
@@ -263,13 +272,13 @@
 
       <div class="card-body p-0">
         <div class="table-responsive">
-          <table class="table table-hover table-striped mb-0">
+          <table class="table table-hover table-striped mb-0 dashboard-wallet-table">
             <thead class="table-light">
               <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Amount</th>
-                <th>Reference</th>
+                <th scope="col">Date</th>
+                <th scope="col">Type</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Reference</th>
               </tr>
             </thead>
             <tbody id="walletTransactionsBody">
@@ -288,7 +297,7 @@
                 </tr>
               @empty
                 <tr>
-                  <td colspan="4" class="text-center text-muted py-3">No transactions found.</td>
+                  <td colspan="4" class="text-center py-4"><p class="fw-semibold mb-1">No wallet transactions to display</p><p class="text-muted small mb-0">Wallet credits and spending appear here. For payments and receipts, view your <a href="{{ route('account.statement') }}">account statement</a>.</p></td>
                 </tr>
               @endforelse
             </tbody>
@@ -315,15 +324,17 @@
     </div>
   </div>
 
-<div class="modal fade" id="addProfileModal">
+<div class="modal fade" id="addProfileModal" tabindex="-1" aria-labelledby="addProfileModalTitle" aria-hidden="true">
   <div class="modal-dialog">
     <div class="modal-content">
 
       <div class="modal-header">
-        <h5 class="modal-title">Link Player</h5>
+        <h5 class="modal-title" id="addProfileModalTitle">Link Player</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
       <div class="modal-body">
+        <label for="player-select" class="form-label">Find a player</label>
         <select id="player-select" class="form-select">
           <option></option>
         </select>
@@ -336,7 +347,8 @@
       </div>
 
       <div class="modal-footer">
-        <button class="btn btn-primary" id="linkPlayerBtn">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="linkPlayerBtn">
           Link Player
         </button>
       </div>

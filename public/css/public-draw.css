@@ -8,7 +8,9 @@
   color: #172e45;
 }
 .ct-public-draw-back {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
+  margin-left: auto;
   align-items: center;
   gap: .4rem;
   margin-bottom: .9rem;

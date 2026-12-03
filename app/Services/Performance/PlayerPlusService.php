@@ -157,47 +157,51 @@ class PlayerPlusService
 
     public static function superUserTestsReady(): bool
     {
-        return self::monthlyReady() && Schema::hasColumn('player_plus_orders', 'super_user_test');
+        return self::monthlyReady() && Schema::hasColumn('player_plus_orders', 'super_user_test') && Schema::hasColumn('player_plus_orders', 'test_authorized_by');
     }
 
-    public function startSuperUserTest(Player $player, User $payer, string $token, string $terms): PlayerPlusOrder
+    public function startSuperUserTest(Player $player, User $authorizer, User $payer, string $token, string $terms): PlayerPlusOrder
     {
-        abort_unless($payer->hasRole('super-user'), 403);
+        abort_unless($authorizer->hasRole('super-user'), 403);
         abort_unless(self::superUserTestsReady(), 404);
         if ($terms !== \App\Http\Controllers\Frontend\PlayerPlusController::TERMS_VERSION) $this->reject('Review the current purchase details before creating this test checkout.');
-        return $this->startOrder($player, $payer, $token, self::SUPER_USER_TEST_PRICE_CENTS, 'annual', false, $terms);
+        User::findOrFail($payer->id);
+        return $this->startOrder($player, $payer, $token, self::SUPER_USER_TEST_PRICE_CENTS, 'annual', false, $terms, $authorizer);
     }
 
     public function canPaySuperUserTest(PlayerPlusOrder $order, User $payer): bool
     {
-        return $payer->hasRole('super-user') && (int) $order->user_id === (int) $payer->id && $this->recognizedSuperUserTest($order);
+        return (int) $order->user_id === (int) $payer->id && $this->recognizedSuperUserTest($order)
+            && User::find($order->test_authorized_by)?->hasRole('super-user');
     }
 
     private function recognizedSuperUserTest(PlayerPlusOrder $order): bool
     {
-        if (!$order->super_user_test || $order->price_cents !== self::SUPER_USER_TEST_PRICE_CENTS || $order->plan !== 'annual'
+        if (!$order->super_user_test || !$order->test_authorized_by || $order->price_cents !== self::SUPER_USER_TEST_PRICE_CENTS || $order->plan !== 'annual'
             || $order->recurring_consented_at || $order->subscription_order_id || $order->wallet_debited || (float) $order->wallet_reserved !== 0.0
             || $order->subscription()->exists()) return false;
         $audit = \App\Models\AuditEvent::where('action', 'player-plus.super-user-test-created')->where('subject_type', PlayerPlusOrder::class)
-            ->where('subject_id', (string) $order->id)->where('actor_id', $order->user_id)->first();
+            ->where('subject_id', (string) $order->id)->where('actor_id', $order->test_authorized_by)->first();
         return $audit && ($audit->metadata['player_id'] ?? null) === (int) $order->player_id
             && ($audit->metadata['payer_id'] ?? null) === (int) $order->user_id
+            && ($audit->metadata['authorized_by'] ?? null) === (int) $order->test_authorized_by
             && ($audit->metadata['price_cents'] ?? null) === self::SUPER_USER_TEST_PRICE_CENTS
             && ($audit->metadata['plan'] ?? null) === 'annual' && ($audit->metadata['recurring_consent'] ?? null) === false
             && is_string($audit->metadata['terms_version'] ?? null) && filled($audit->metadata['terms_version']);
     }
 
-    private function startOrder(Player $player, User $payer, string $token, ?int $quotedPrice, string $plan, bool $recurringConsent, ?string $testTerms = null): PlayerPlusOrder
+    private function startOrder(Player $player, User $payer, string $token, ?int $quotedPrice, string $plan, bool $recurringConsent, ?string $testTerms = null, ?User $testAuthorizer = null): PlayerPlusOrder
     {
         if (! in_array($plan, ['annual', 'monthly', 'annual_recurring'], true)) $this->reject('Choose a supported membership plan.');
         if ($plan === 'monthly' && (! self::monthlyEnabled() || ! $recurringConsent)) $this->reject('Monthly purchases need recurring-payment consent and must be available.');
         if ($plan === 'annual_recurring' && (! self::monthlyReady() || ! $recurringConsent)) $this->reject('Annual subscriptions need recurring-payment consent and must be available.');
-        return DB::transaction(function () use ($player, $payer, $token, $quotedPrice, $plan, $recurringConsent, $testTerms) {
+        return DB::transaction(function () use ($player, $payer, $token, $quotedPrice, $plan, $recurringConsent, $testTerms, $testAuthorizer) {
             Player::whereKey($player->id)->lockForUpdate()->firstOrFail();
             $this->checkAdminAccess($player);
             $existing = PlayerPlusOrder::where('request_token', $token)->lockForUpdate()->first();
             if ($existing) {
                 abort_unless((int) $existing->user_id === (int) $payer->id && (int) $existing->player_id === (int) $player->id, 409);
+                if ($testTerms !== null) abort_unless($existing->test_authorized_by === $testAuthorizer?->id, 409);
                 if ((bool) $existing->super_user_test !== ($testTerms !== null)
                     || ($testTerms !== null && !$this->recognizedSuperUserTest($existing))) $this->reject('This request belongs to a different checkout type. Review its original details.');
                 if (($existing->plan ?? 'annual') !== $plan) $this->reject('This request belongs to a different membership plan.');
@@ -215,6 +219,7 @@ class PlayerPlusService
                 if ($attempt->expires_at->isFuture()) {
                     if ((bool) $attempt->super_user_test !== ($testTerms !== null)
                         || ($testTerms !== null && !$this->recognizedSuperUserTest($attempt))) $this->reject('A different checkout for this player is already in progress. Review it before starting a test purchase.');
+                    if ($testTerms !== null) abort_unless($attempt->test_authorized_by === $testAuthorizer?->id, 409);
                     if ((int) $attempt->user_id === (int) $payer->id && ($attempt->plan ?? 'annual') === $plan) { return $attempt; }
                     $this->reject('A checkout for this player is already in progress. Please try again later.');
                 }
@@ -227,10 +232,11 @@ class PlayerPlusService
             $order = PlayerPlusOrder::create(['player_id' => $player->id, 'user_id' => $payer->id,
                 'request_token' => $token, 'price_cents' => $price, 'expires_at' => now()->addMinutes(5)]
                 + (self::monthlyReady() ? ['plan' => $plan, 'recurring_consented_at' => $recurringConsent ? now() : null] : [])
-                + ($testTerms !== null ? ['super_user_test' => true] : []));
+                + ($testTerms !== null ? ['super_user_test' => true, 'test_authorized_by' => $testAuthorizer->id] : []));
             if ($testTerms !== null) {
                 $audit = app(AuditWriter::class)->record(['category' => 'business', 'action' => 'player-plus.super-user-test-created',
-                    'actor' => $payer, 'subject' => $order, 'metadata' => ['player_id' => (int) $player->id, 'payer_id' => (int) $payer->id,
+                    'actor' => $testAuthorizer, 'subject' => $order, 'metadata' => ['player_id' => (int) $player->id, 'payer_id' => (int) $payer->id,
+                        'authorized_by' => (int) $testAuthorizer->id,
                         'price_cents' => self::SUPER_USER_TEST_PRICE_CENTS, 'plan' => 'annual', 'recurring_consent' => false,
                         'terms_version' => $testTerms, 'purpose' => 'super-user-payment-test']], true);
                 if (!$audit) throw new \RuntimeException('Test checkout could not be audited. Please try again.');
@@ -239,13 +245,39 @@ class PlayerPlusService
         }, 3);
     }
 
+    public function acceptSuperUserTestAndHandoff(PlayerPlusOrder $order, User $payer, string $terms, bool $confirmed): PlayerPlusOrder
+    {
+        if (!$confirmed || $terms !== \App\Http\Controllers\Frontend\PlayerPlusController::TERMS_VERSION) $this->reject('Accept the current purchase details for this R20.00 once-off purchase.');
+        return DB::transaction(function () use ($order, $payer, $terms) {
+            Player::whereKey($order->player_id)->lockForUpdate()->firstOrFail();
+            $order = PlayerPlusOrder::lockForUpdate()->findOrFail($order->id);
+            abort_unless($this->canPaySuperUserTest($order, $payer), 403);
+            if ($order->status !== 'pending' || !$order->expires_at->isFuture() || $order->payfast_handed_off_at) $this->reject('This checkout is no longer available for payment.');
+            $audit = app(AuditWriter::class)->record(['category' => 'business', 'action' => 'player-plus.test-purchase-accepted',
+                'actor' => $payer, 'subject' => $order, 'metadata' => ['terms_version' => $terms, 'price_cents' => $order->price_cents,
+                    'plan' => 'annual', 'recurring_consent' => false, 'authorized_by' => $order->test_authorized_by]], true);
+            if (!$audit) throw new \RuntimeException('Purchase details could not be recorded. Please try again.');
+            return $this->handoff($order, $payer);
+        }, 3);
+    }
+
+    private function hasTestPayerConsent(PlayerPlusOrder $order): bool
+    {
+        $audit = \App\Models\AuditEvent::where('action', 'player-plus.test-purchase-accepted')->where('subject_type', PlayerPlusOrder::class)
+            ->where('subject_id', (string) $order->id)->where('actor_id', $order->user_id)->first();
+        return $audit && ($audit->metadata['price_cents'] ?? null) === self::SUPER_USER_TEST_PRICE_CENTS
+            && ($audit->metadata['plan'] ?? null) === 'annual' && ($audit->metadata['recurring_consent'] ?? null) === false
+            && ($audit->metadata['authorized_by'] ?? null) === $order->test_authorized_by
+            && is_string($audit->metadata['terms_version'] ?? null) && filled($audit->metadata['terms_version']);
+    }
+
     public function handoff(PlayerPlusOrder $order, User $payer): PlayerPlusOrder
     {
         return DB::transaction(function () use ($order, $payer) {
             Player::whereKey($order->player_id)->lockForUpdate()->firstOrFail();
             $order = PlayerPlusOrder::lockForUpdate()->findOrFail($order->id);
             abort_unless((int) $order->user_id === (int) $payer->id, 403);
-            if ($order->super_user_test) abort_unless($this->canPaySuperUserTest($order, $payer), 403);
+            if ($order->super_user_test) abort_unless($this->canPaySuperUserTest($order, $payer) && $this->hasTestPayerConsent($order), 403);
             else abort_unless(self::salesEnabled(), 404);
             $this->checkAdminAccess($order->player);
             if ($order->isRecurring() && (! self::monthlyReady() || ! $order->recurring_consented_at)) $this->reject('Subscription purchases are unavailable.');
@@ -389,7 +421,7 @@ class PlayerPlusService
                 }
                 return;
             }
-            $reason = $order->super_user_test && !$this->recognizedSuperUserTest($order) ? 'Test checkout provenance requires review before activation.' : null;
+            $reason = $order->super_user_test && (!$this->recognizedSuperUserTest($order) || !$this->hasTestPayerConsent($order)) ? 'Test checkout provenance requires review before activation.' : null;
             if ($order->status !== 'pending' || !$order->expires_at->isFuture()) {
                 $reason = 'Payment arrived after checkout cancellation or expiry.';
             } elseif (PlayerPlusMembership::where('player_id', $order->player_id)->where('ends_at', '>', now())->exists()) {

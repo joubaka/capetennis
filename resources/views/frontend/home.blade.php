@@ -205,7 +205,12 @@
         @unless($plusSalesOpen)
           <p class="home-ctr-availability">{{ app(\App\Services\Performance\PlayerRatingAccess::class)->comingSoon() ? 'Player Plus purchases are not open yet.' : 'New Player Plus purchases are currently paused.' }} Free accounts remain available.</p>
         @endunless
-        <a class="btn btn-warning" href="{{ route('ctr.index') }}">{{ $plusSalesOpen ? 'Explore Player Plus' : 'Discover Player Plus' }} <i class="ti ti-arrow-right ms-2" aria-hidden="true"></i></a>
+        <div class="d-flex flex-wrap gap-2">
+          @if($plusSalesOpen)
+            <a class="btn btn-warning" href="{{ route('player-plus.index') }}">Activate now <i class="ti ti-arrow-right ms-2" aria-hidden="true"></i></a>
+          @endif
+          <a class="btn btn-warning" href="{{ route('ctr.index') }}">{{ $plusSalesOpen ? 'Explore Player Plus' : 'Discover Player Plus' }} <i class="ti ti-arrow-right ms-2" aria-hidden="true"></i></a>
+        </div>
       </div>
       @include('frontend.partials.home-ctr-examples')
       <details class="home-ctr-mobile-details">

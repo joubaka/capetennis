@@ -11,6 +11,7 @@ class DeploymentConfigTest extends TestCase
         $config = (string) file_get_contents(dirname(__DIR__, 2).'/deploy.config');
         preg_match('/^MIGRATION_PATHS="([^"]*)"/ms', $config, $match);
         $this->assertContains('database/migrations/2026_12_03_180000_add_super_user_test_to_player_plus_orders.php', preg_split('/\s+/', trim($match[1] ?? '')));
+        $this->assertContains('database/migrations/2026_12_03_190000_add_test_authorizer_to_player_plus_orders.php', preg_split('/\s+/', trim($match[1] ?? '')));
     }
 
     public function test_player_family_access_migration_is_explicitly_allowlisted(): void

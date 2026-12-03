@@ -68,7 +68,12 @@
           <button type="submit" form="payfastForm" class="btn btn-primary" style="min-height:44px">Continue to PayFast · R{{ \App\Services\Performance\PlayerPlusService::amount($order->price_cents) }} <i class="ti ti-arrow-right" aria-hidden="true"></i></button>
         @elseif(!$order->payfast_handed_off_at)
           @unless($salesPaused)
-            <form method="post" action="{{ route('player-plus.orders.pay', $order) }}">@csrf<button class="btn btn-primary" style="min-height:44px">Pay R{{ \App\Services\Performance\PlayerPlusService::amount($order->price_cents) }} with PayFast <i class="ti ti-arrow-right" aria-hidden="true"></i></button></form>
+            <form method="post" action="{{ route('player-plus.orders.pay', $order) }}">@csrf
+              @if($order->super_user_test)
+                <input type="hidden" name="terms_version" value="{{ \App\Http\Controllers\Frontend\PlayerPlusController::TERMS_VERSION }}">
+                <div class="form-check mb-3"><input id="test-purchase-confirm" class="form-check-input" type="checkbox" name="confirm" value="1" required><label class="form-check-label" for="test-purchase-confirm">I accept the <a href="{{ route('player-plus.terms') }}" target="_blank" rel="noopener">Player Plus purchase details</a> for this player: R20.00 once off, 12 months after verified payment, with no automatic renewal.</label></div>
+              @endif
+              <button class="btn btn-primary" style="min-height:44px">Pay R{{ \App\Services\Performance\PlayerPlusService::amount($order->price_cents) }} with PayFast <i class="ti ti-arrow-right" aria-hidden="true"></i></button></form>
           @else<p class="alert alert-info">Purchases are paused. This order cannot begin payment.</p>@endunless
         @else
           @unless($returnFlow ?? false)

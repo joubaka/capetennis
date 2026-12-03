@@ -161,7 +161,15 @@ class PlayerPlusController extends Controller
 
     public function pay(Request $request, PlayerPlusOrder $order, PlayerPlusService $service)
     {
-        $order = $service->handoff($order, $request->user());
+        abort_unless((int) $order->user_id === (int) $request->user()->id, 403);
+        if ($order->super_user_test) {
+            $data = $request->validate(['confirm' => ['required', 'accepted'],
+                'terms_version' => ['required', \Illuminate\Validation\Rule::in([self::TERMS_VERSION])],
+                'payer_id' => ['prohibited'], 'user_id' => ['prohibited'], 'player_id' => ['prohibited'],
+                'price_cents' => ['prohibited'], 'quoted_price_cents' => ['prohibited'], 'plan' => ['prohibited'],
+                'wallet_consent' => ['prohibited'], 'recurring_consent' => ['prohibited']]);
+            $order = $service->acceptSuperUserTestAndHandoff($order, $request->user(), $data['terms_version'], true);
+        } else $order = $service->handoff($order, $request->user());
         return $this->launch($order, $service);
     }
 
