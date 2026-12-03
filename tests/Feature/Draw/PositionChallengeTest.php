@@ -111,7 +111,7 @@ class PositionChallengeTest extends TestCase
         $this->assertSame('L1002', $pending['feederLabel1']);
         $this->assertSame('W1003', $pending['feederLabel2']);
         $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->assertSee('Challenge 2 v 3')->assertSee('Challenge 4 v 5')
-            ->assertSee('L1002')->assertSee('W1003');
+            ->assertSee('Loser of Match 1002')->assertSee('Winner of Match 1003');
         $this->get(route('backend.draw.roundrobin.show', $draw))->assertOk()->assertSee('Add selected challenges');
         $this->assertSame($snapshot, DB::table('fixtures')->where('draw_id', $draw->id)->get()->toJson());
         $this->score($pc)->assertConflict();
@@ -149,7 +149,7 @@ class PositionChallengeTest extends TestCase
         $this->assertSame($count, DB::table('fixture_results')->count());
         $positions = app(DrawFinalPlacementService::class)->forDraw($draw->fresh())->keyBy('position');
         $this->assertSame($regs[0]->id, $positions[2]['registration_id']); $this->assertSame($regs[4]->id, $positions[3]['registration_id']);
-        $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->assertSee('Not played · earlier playoff stands');
+        $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->assertSee('Not played \u00b7 earlier playoff stands', false);
         $this->score($pc2)->assertConflict();
         $config = $draw->fresh()->settings->playoff_config;
         $config[0][PositionChallengeService::KEY][2]['skipped_source_id'] = $draw->drawFixtures()->where('stage', 'RR')->value('id');
@@ -157,6 +157,62 @@ class PositionChallengeTest extends TestCase
         $this->assertFalse(PositionChallengeService::skipped($pc2->fresh()));
         $this->score($pc2)->assertConflict();
         $this->assertSame('awaiting', app(DrawFinalPlacementService::class)->forDraw($draw->fresh())->keyBy('position')[2]['status']);
+    }
+
+    public function test_terminal_winner_correction_refreshes_only_its_pending_challenge_and_rechecks_prior_playoff(): void
+    {
+        [$draw, $regs, $semis, $final, $third, $fifth] = $this->scenario();
+        foreach ($semis as $semi) $this->score($semi)->assertOk();
+        $this->score($final)->assertOk(); $this->score($third)->assertOk(); $this->score($fifth)->assertOk();
+        $this->append($draw)->assertOk();
+        $pc4 = $draw->drawFixtures()->where('stage', 'PC4')->firstOrFail();
+        $pc2 = $draw->drawFixtures()->where('stage', 'PC2')->firstOrFail();
+        $this->score($pc4)->assertOk();
+        $untouched = [$pc4->fresh()->getAttributes(), $pc4->fixtureResults()->get()->toArray()];
+        $count = DB::table('fixture_results')->count();
+        $stale = app(IndividualScoreRevision::class)->forFixture($pc2->fresh());
+
+        $this->score($final, ['2-6'])->assertOk();
+
+        $this->assertSame($regs[3]->id, $final->fresh()->winner_registration);
+        $this->assertSame([$regs[0]->id, $regs[4]->id], [$pc2->fresh()->registration1_id, $pc2->fresh()->registration2_id]);
+        $this->assertTrue(PositionChallengeService::skipped($pc2->fresh()));
+        $this->assertSame($count, DB::table('fixture_results')->count());
+        $this->assertSame(0, $pc2->fixtureResults()->count());
+        $this->assertSame(13, $draw->drawFixtures()->count());
+        $this->assertSame($untouched, [$pc4->fresh()->getAttributes(), $pc4->fixtureResults()->get()->toArray()]);
+        $this->assertTrue((bool) $draw->fresh()->published);
+        $positions = app(DrawFinalPlacementService::class)->forDraw($draw->fresh())->keyBy('position');
+        $this->assertSame([$regs[3]->id, $regs[0]->id, $regs[4]->id], $positions->take(3)->pluck('registration_id')->all());
+        $this->postJson(route('backend.roundrobin.score.store', $pc2), ['sets' => ['6-2'], 'score_revision' => $stale])->assertConflict();
+        $this->assertDatabaseHas('draw_audit_logs', ['draw_id' => $draw->id, 'fixture_id' => $final->id, 'action' => 'bracket_score_corrected']);
+        $audit = \App\Models\DrawAuditLog::where('fixture_id', $final->id)->where('action', 'bracket_score_corrected')->latest('id')->firstOrFail();
+        $this->assertEquals([[6, 2]], $audit->payload['previous_sets']);
+        $this->assertEquals([[2, 6]], $audit->payload['sets']);
+    }
+
+    public function test_terminal_correction_preserves_protected_challenges_and_authorization(): void
+    {
+        [$draw, , $semis, $final, $third, $fifth, $actor] = $this->scenario();
+        foreach ($semis as $semi) $this->score($semi)->assertOk();
+        $this->score($final)->assertOk(); $this->score($third)->assertOk(); $this->score($fifth)->assertOk();
+        $this->append($draw)->assertOk();
+        $pc2 = $draw->drawFixtures()->where('stage', 'PC2')->firstOrFail();
+        $before = [$final->fresh()->getAttributes(), $final->fixtureResults()->get()->toArray()];
+        $foreign = User::factory()->create()->assignRole('admin');
+        $this->actingAs($foreign); $this->score($final, ['2-6'])->assertForbidden(); $this->actingAs($actor);
+        $this->postJson(route('backend.roundrobin.score.store', $final), ['sets' => ['2-6'], 'score_revision' => str_repeat('0', 64)])->assertConflict();
+        $pc2->update(['match_status' => 2]);
+        $this->score($final, ['2-6'])->assertConflict();
+        $pc2->update(['match_status' => 0]);
+        $venue = Venue::forceCreate(['name' => 'Fictional booked challenge']);
+        OrderOfPlay::create(['fixture_id' => $pc2->id, 'draw_id' => $draw->id, 'venue_id' => $venue->id, 'court' => '1', 'time' => '2026-12-02 09:00:00']);
+        $this->score($final, ['2-6'])->assertConflict();
+        $pc2->orderOfPlay()->delete();
+        $this->score($pc2)->assertOk();
+        $this->score($final, ['2-6'])->assertConflict();
+        $this->score($draw->drawFixtures()->where('stage', 'RR')->first(), ['2-6'])->assertConflict();
+        $this->assertSame($before, [$final->fresh()->getAttributes(), $final->fixtureResults()->get()->toArray()]);
     }
 
     public function test_partial_source_can_finish_after_append_and_concurrent_append_invalidates_score_form(): void
@@ -204,7 +260,7 @@ class PositionChallengeTest extends TestCase
         $this->assertSame($regs[2]->id, $fifth->fresh()->winner_registration);
         $this->assertSame(1, $fifth->fixtureResults()->count());
         $this->score($pc4)->assertConflict();
-        $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->assertSee('Withdrawn player · review required');
+        $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->assertSee('Withdrawn player \u00b7 review required', false);
     }
 
     public function test_challenge_booking_requires_both_feeders_and_rest_and_skipped_snapshot_is_retained_but_hidden(): void

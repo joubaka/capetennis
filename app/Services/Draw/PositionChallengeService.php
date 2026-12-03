@@ -208,7 +208,34 @@ final class PositionChallengeService
             abort_unless($fixture->registration1_id && $fixture->registration2_id, 409, 'Complete both challenge feeder matches first.');
             return;
         }
-        abort_if(app(IndividualMatchOutcomeService::class)->winner($fixture) !== null || $fixture->isRoundRobinVoided(), 409,
+        if (app(IndividualMatchOutcomeService::class)->winner($fixture) === null && !$fixture->isRoundRobinVoided()) return;
+
+        // A terminal base result may be corrected before its own challenges
+        // start. Other branches (including completed challenges) are unrelated.
+        // Keep RR/earlier-round, booked, skipped and withdrawn-source recovery
+        // behind review rather than silently changing their commitments.
+        $targets = [];
+        foreach ($metadata as $upper => $entry) {
+            foreach ($entry['sources'] as $index => $source) {
+                if ((int) $source['fixture_id'] !== (int) $fixture->id) continue;
+                $field = $source['outcome'] === 'winner' ? 'parent_fixture_id' : 'loser_parent_fixture_id';
+                $slot = $source['outcome'] === 'winner' ? 'feeder_slot' : 'loser_feeder_slot';
+                abort_unless((int) $fixture->$field === (int) $entry['fixture_id'] && (int) $fixture->$slot === $index + 1,
+                    409, 'The challenge routes changed. Review the draw before correcting this result.');
+                $target = $fixture->draw->drawFixtures()->with('fixtureResults')->find($entry['fixture_id']);
+                abort_unless($target && $target->stage === 'PC'.$upper && (int) $target->match_status === 0
+                    && !$target->winner_registration && $target->fixtureResults->isEmpty()
+                    && empty($entry['skipped_source_id']) && empty($entry['withdrawal_review']) && !self::blocked($target)
+                    && !$target->orderOfPlay()->exists() && !$target->schedule()->exists()
+                    && !DB::table('published_schedule_assignments')->where('draw_id', $fixture->draw_id)
+                        ->where('fixture_kind', 'individual')->where('fixture_id', $target->id)->exists(),
+                    409, 'This result feeds a started, booked or protected challenge. Review the draw before correcting it.');
+                $targets[] = (int) $target->id;
+            }
+        }
+        $routes = array_map('intval', array_filter([$fixture->parent_fixture_id, $fixture->loser_parent_fixture_id]));
+        abort_unless($fixture->stage !== 'RR' && !$fixture->isRoundRobinVoided() && $targets
+            && !array_diff($routes, $targets), 409,
             'Challenge matches protect the existing playoff sources. Review the draw before correcting or clearing an earlier result.');
     }
 

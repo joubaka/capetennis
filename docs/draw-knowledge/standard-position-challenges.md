@@ -27,9 +27,16 @@ winner of the next placement final second. Never infer that order by sorting
 winner feeders before loser feeders or display pending sources as byes.
 
 Completed challenges update only their two adjacent final positions. Pending
-real challenges withhold those positions. Completed earlier results are
-protected from ordinary correction or clearing; an existing partial source can
-still finish. General settings cannot discard challenge metadata or routes.
+real challenges withhold those positions. A completed terminal base result may
+be corrected through ordinary scoring only while every challenge it directly
+feeds is pending, unscored, unbooked and has no published schedule assignment,
+skip reference or withdrawal review. Exact metadata routes and feeder slots
+must agree. Canonical rollback clears only that source's target slot, then
+resolution supplies the corrected participant and rechecks earlier playoff
+meetings. An unrelated completed challenge remains unchanged. Round-robin and
+earlier playoff rounds remain protected, as do sources of started, booked,
+completed or already-skipped challenges; these require review. Existing partial
+sources can still finish. General settings cannot discard challenge metadata or routes.
 Withdrawn players must not be restored from retained base-result history:
 affected pending challenges stop for review, with scoring and public bookings
 blocked. Reads do not hydrate participants or mutate results.

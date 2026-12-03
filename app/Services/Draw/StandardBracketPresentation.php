@@ -104,8 +104,10 @@ final class StandardBracketPresentation
                     ] : null)->all(),
                     'winner' => $fixture ? app(IndividualMatchOutcomeService::class)->winner($fixture) : null,
                     'sets' => $sets->map(fn ($set) => [$set->registration1_score, $set->registration2_score])->all(),
-                    'note' => $fixture?->isWalkover() ? 'W/O' : ($fixture?->isRetired() ? 'RET' :
-                        ($fixture?->winner_registration && (bool) $fixture->registration1_id !== (bool) $fixture->registration2_id ? 'Bye · opponent advances' : '')),
+                    'note' => $fixture && PositionChallengeService::skipped($fixture) ? 'Not played · earlier playoff stands'
+                        : ($fixture && PositionChallengeService::blocked($fixture) ? 'Withdrawn player · review required'
+                        : ($fixture?->isWalkover() ? 'W/O' : ($fixture?->isRetired() ? 'RET' :
+                        ($fixture?->winner_registration && (bool) $fixture->registration1_id !== (bool) $fixture->registration2_id ? 'Bye · opponent advances' : '')))),
                     'schedule' => $fixture ? $schedules?->get($fixture->id) : null,
                 ];
                 $sectionKeys[$placement ? 1 : 0][] = $key;
