@@ -25,10 +25,22 @@
     const counts = () => agePanels.forEach(agePanel => {
       const chosen = [...agePanel.querySelectorAll('[data-event-age-court]:checked')];
       agePanel.querySelector('[data-event-age-count]').textContent = `${chosen.length} court${chosen.length === 1 ? '' : 's'} selected${chosen.length ? ' · '+chosen.map(input => 'Court '+input.value).join(', ') : ''}`;
+      agePanel.querySelectorAll('[data-event-age-all]').forEach(all => {
+        const courts = [...all.closest('[data-event-venue-courts]').querySelectorAll('[data-event-age-court]')];
+        const selected = courts.filter(court => court.checked).length;
+        all.checked = courts.length > 0 && selected === courts.length;
+        all.indeterminate = selected > 0 && selected < courts.length;
+        all.disabled = courts.length === 0;
+      });
     });
     const open = () => {onOpen();panel.hidden=false;counts();panel.scrollIntoView({behavior:'smooth',block:'start'});};
     doc.querySelectorAll('[data-event-three-day-open]').forEach(opener => opener.addEventListener('click',open));
-    form.addEventListener('change',() => {counts();onChange();status.textContent='Setup changed. Generate a fresh complete event preview before saving.';});
+    form.addEventListener('change',event => {
+      if (event.target.matches('[data-event-age-all]')) {
+        event.target.closest('[data-event-venue-courts]').querySelectorAll('[data-event-age-court]').forEach(court => {court.checked=event.target.checked;});
+      }
+      counts();onChange();status.textContent='Setup changed. Generate a fresh complete event preview before saving.';
+    });
     form.addEventListener('submit',async event => {
       event.preventDefault(); if (!form.reportValidity()) return;
       let data;

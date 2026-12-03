@@ -23,3 +23,65 @@ test('incomplete or unsupported draws and missing age courts cannot be silently 
   assert.throws(()=>payload(draws,days,[{age:11,court_allocations:[]}],timing),/physical court/);
   assert.throws(()=>payload(draws,days,[{age:NaN,court_allocations:ages[0].court_allocations}],timing),/age group/);
 });
+
+function selectionHarness() {
+  const listeners={},status={},button={},panels=[];let invalidations=0;
+  const makeVenue=(id,labels,checked=[])=>{
+    const group={courts:labels.map((value,index)=>({value,dataset:{venue:String(id)},checked:checked.includes(index),matches:()=>false}))};
+    group.querySelectorAll=()=>group.courts;
+    group.all={checked:false,indeterminate:false,disabled:false,closest:()=>group,matches:selector=>selector==='[data-event-age-all]'};
+    return group;
+  };
+  const makeAge=(age,venues)=>{
+    const count={textContent:''};
+    return {dataset:{eventAge:String(age)},venues,count,
+      querySelector:()=>count,
+      querySelectorAll:selector=>selector==='[data-event-age-all]' ? venues.map(venue=>venue.all)
+        : venues.flatMap(venue=>venue.courts).filter(court=>court.checked)};
+  };
+  panels.push(makeAge(11,[makeVenue(1,['North A','North B']),makeVenue(2,['Centre'],[0])]));
+  panels.push(makeAge(12,[makeVenue(1,['North A','North B'],[0]),makeVenue(2,['Centre'])]));
+  const form={addEventListener:(name,fn)=>{listeners[name]=fn;}};
+  const panel={querySelectorAll:()=>panels,scrollIntoView(){}};
+  const elements={'event-three-day-setup':panel,'event-three-day-form':form,'event-three-day-status':status,'event-three-day-generate':button};
+  const api=context.EventThreeDaySchedule.mount({document:{getElementById:id=>elements[id],querySelectorAll:()=>[]},draws,onOpen(){},onChange(){invalidations++;},onPreview(){}});
+  return {panels,api,status,change:target=>listeners.change({target}),invalidations:()=>invalidations};
+}
+
+test('venue All courts derives none, all and mixed state from saved individual choices on mount',()=>{
+  const app=selectionHarness(),[first,second]=app.panels;
+  assert.equal(first.venues[0].all.checked,false);assert.equal(first.venues[0].all.indeterminate,false);
+  assert.equal(first.venues[1].all.checked,true);assert.equal(first.venues[1].all.indeterminate,false);
+  assert.equal(second.venues[0].all.checked,false);assert.equal(second.venues[0].all.indeterminate,true);
+  assert.match(first.count.textContent,/1 court selected/);assert.match(second.count.textContent,/1 court selected/);
+  assert.equal(app.invalidations(),0);
+});
+
+test('All courts selects and clears only its own age and venue, updating counts and exact court payload',()=>{
+  const app=selectionHarness(),[first,second]=app.panels,all=first.venues[0].all;
+  all.checked=true;app.change(all);
+  assert.deepEqual(first.venues[0].courts.map(court=>court.checked),[true,true]);
+  assert.equal(first.venues[1].courts[0].checked,true);
+  assert.deepEqual(second.venues[0].courts.map(court=>court.checked),[true,false]);
+  assert.match(first.count.textContent,/3 courts selected/);
+  assert.equal(app.invalidations(),1);
+  assert.match(app.status.textContent,/Generate a fresh complete event preview/);
+  const values=JSON.parse(JSON.stringify(app.api.readAges()));
+  assert.deepEqual(values[0].court_allocations,[{venue_id:1,court_labels:['North A','North B']},{venue_id:2,court_labels:['Centre']}]);
+  all.checked=false;app.change(all);
+  assert.deepEqual(first.venues[0].courts.map(court=>court.checked),[false,false]);
+  assert.equal(first.venues[1].courts[0].checked,true);
+  assert.match(first.count.textContent,/1 court selected/);
+  assert.equal(app.invalidations(),2);
+});
+
+test('individual court changes keep the venue master mixed, checked or clear without changing another age',()=>{
+  const app=selectionHarness(),venue=app.panels[0].venues[0];
+  venue.courts[0].checked=true;app.change(venue.courts[0]);
+  assert.equal(venue.all.checked,false);assert.equal(venue.all.indeterminate,true);
+  venue.courts[1].checked=true;app.change(venue.courts[1]);
+  assert.equal(venue.all.checked,true);assert.equal(venue.all.indeterminate,false);
+  venue.courts.forEach(court=>{court.checked=false;app.change(court);});
+  assert.equal(venue.all.checked,false);assert.equal(venue.all.indeterminate,false);
+  assert.deepEqual(app.panels[1].venues[0].courts.map(court=>court.checked),[true,false]);
+});

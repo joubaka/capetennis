@@ -36,7 +36,8 @@
           <p class="small text-muted mb-2">{{ $ageDraws->pluck('name')->join(' · ') }}</p>
           <p class="small fw-semibold" data-event-age-count role="status"></p>
           @forelse($venues as $venue)
-            <div class="border-top pt-2 mt-2"><strong class="small">{{ $venue['name'] }} · {{ $venue['courts'] }} physical courts</strong>
+            <div class="border-top pt-2 mt-2" data-event-venue-courts><strong class="small">{{ $venue['name'] }} · {{ $venue['courts'] }} physical courts</strong>
+              <label class="small d-flex align-items-center gap-2 mt-2"><input id="event-age-{{ $age }}-venue-{{ $venue['id'] }}-all" type="checkbox" class="form-check-input m-0" data-event-age-all aria-label="All courts at {{ $venue['name'] }} for {{ $age === 'unknown' ? 'this age group' : 'Under '.$age }}">All courts</label>
               <div class="d-flex flex-wrap gap-3 mt-2">
                 @foreach($venue['court_list'] as $court)
                   <label class="small"><input id="event-age-{{ $age }}-venue-{{ $venue['id'] }}-court-{{ $loop->index }}" type="checkbox" class="form-check-input me-1" data-event-age-court data-venue="{{ $venue['id'] }}" value="{{ $court['label'] }}" @checked(in_array((string) $court['label'], array_map('strval', $initialPools[$venue['id']] ?? []), true))>Court {{ $court['label'] }}</label>
