@@ -2,7 +2,7 @@
 
 namespace App\Services\Performance;
 
-use App\Models\{CategoryEventRegistration, Draw, Event, Fixture};
+use App\Models\{Draw, Event, Fixture, TeamFixture};
 
 /** A per-request allowlist for one published individual draw, never its possible feeder opponents. */
 class PlusDrawRatingAccess
@@ -20,11 +20,20 @@ class PlusDrawRatingAccess
     public function scope(Draw $draw): array
     {
         $actor = auth()->user();
-        $empty = ['players' => [], 'registrations' => [], 'fixtures' => [], 'stage' => null];
-        if (!$actor || request()->attributes->get('public_schedule_preview')) return $empty;
+        $empty = ['players' => [], 'registrations' => [], 'fixtures' => [], 'stage' => null, 'names' => []];
+        if (!$actor || request()->attributes->get('public_schedule_preview') || !$this->matchesRequest($draw)) return $empty;
         $key = '_plus_draw_ratings:'.$actor->id.':'.$draw->id;
         if (request()->attributes->has($key)) return request()->attributes->get($key);
         return tap($this->resolve($draw, $actor, $empty), fn ($scope) => request()->attributes->set($key, $scope));
+    }
+
+    private function matchesRequest(Draw $draw): bool
+    {
+        if (request()->routeIs('backend.player-performance.badges')) return request()->integer('draw_id') === (int) $draw->id;
+        if (!request()->routeIs('public.flexible-monrad.show', 'public.flexible-monrad.live', 'public.roundrobin.show', 'public.roundrobin.main-bracket',
+            'frontend.fixtures.index', 'frontend.fixtures.show', 'frontend.bracket.fixtures', 'frontend.showDraw')) return false;
+        $routeDraw = request()->route('draw') ?? request()->route('id');
+        return (int) ($routeDraw instanceof Draw ? $routeDraw->id : $routeDraw) === (int) $draw->id;
     }
 
     private function resolve(Draw $draw, \App\Models\User $actor, array $empty): array
@@ -32,27 +41,35 @@ class PlusDrawRatingAccess
         // Do not trust a submitted/partially loaded Draw's publication or field relationships.
         $draw = Draw::with(['event', 'categoryEvent'])->find($draw->id);
         if (!$draw || !$draw->published || !$draw->event || !$draw->event->published || $draw->event->isTeam()
+            || $draw->team_category_id || $draw->team_event_format_id || $draw->team_scoring_rules || $draw->team_format_snapshot
+            || TeamFixture::where('draw_id', $draw->id)->exists()
             || !$draw->categoryEvent || (int) $draw->categoryEvent->event_id !== (int) $draw->event_id
             || $draw->categoryEvent->isCancelled() || !Event::visibleTo(null)->whereKey($draw->event_id)->exists()) return $empty;
         $stage = app(BallRatingContext::class)->stage($draw);
         if ($stage === null) return $empty;
-        $entitlement = app(PlayerPlusEntitlement::class);
-        $anchors = $entitlement->activePlayers()->whereIn('players.id', $entitlement->linkedPlayers($actor)->select('players.id'))->pluck('players.id')->map(fn ($id) => (int) $id)->all();
-        if (!$anchors || !app(PlayerRatingAccess::class)->allowsDiscovery($actor)) return $empty;
+        if (!PlayerPlusService::ready() || !app(PlayerRatingAccess::class)->allowsDiscovery($actor)) return $empty;
         $registrations = $draw->registrations()->whereHas('categoryEventRegistrations', fn ($q) => $q->activeAndPaid()
             ->whereNull('withdrawn_at')->where('category_event_id', $draw->category_event_id))
-            ->with('players')->limit(self::REGISTRATION_LIMIT + 1)->get();
+            ->with(['players' => fn ($query) => $query->limit(3)])->limit(self::REGISTRATION_LIMIT + 1)->get();
         if ($registrations->count() > self::REGISTRATION_LIMIT) return $empty;
         $members = [];
-        $ownRegistrations = [];
-        $allowed = [];
+        $names = [];
         foreach ($registrations as $registration) {
             $ids = $registration->players->pluck('id')->map(fn ($id) => (int) $id)->unique()->values()->all();
             if (!$ids || count($ids) > 2) continue;
             $members[(int) $registration->id] = $ids;
+            foreach ($registration->players as $player) $names[(int) $player->id] = $player->full_name;
+        }
+        $entitlement = app(PlayerPlusEntitlement::class);
+        $anchors = $entitlement->activePlayers()->whereIn('players.id', array_unique(array_merge([], ...array_values($members))))
+            ->whereIn('players.id', $entitlement->linkedPlayers($actor)->select('players.id'))->pluck('players.id')->map(fn ($id) => (int) $id)->all();
+        if (!$anchors) return $empty;
+        $ownRegistrations = [];
+        $allowed = [];
+        foreach ($members as $registrationId => $ids) {
             $own = array_values(array_intersect($ids, $anchors));
             if ($own) {
-                $ownRegistrations[] = (int) $registration->id;
+                $ownRegistrations[] = $registrationId;
                 $allowed = array_merge($allowed, $own);
             }
         }
@@ -69,6 +86,7 @@ class PlusDrawRatingAccess
             if (in_array($first, $ownRegistrations, true)) $allowed = array_merge($allowed, $members[$second]);
             if (in_array($second, $ownRegistrations, true)) $allowed = array_merge($allowed, $members[$first]);
         }
-        return ['players' => array_values(array_unique($allowed)), 'registrations' => $members, 'fixtures' => $fixtureIds, 'stage' => $stage];
+        return ['players' => array_values(array_unique($allowed)), 'registrations' => $members, 'fixtures' => $fixtureIds, 'stage' => $stage,
+            'names' => array_intersect_key($names, array_flip($allowed))];
     }
 }

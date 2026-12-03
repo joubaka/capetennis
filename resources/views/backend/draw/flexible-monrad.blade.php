@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{{ asset('css/public-draw.css') }}?v={{ filemtime(public_path('css/public-draw.css')) }}">
   <link rel="stylesheet" href="{{ asset('css/flexible-monrad.css') }}?v={{ filemtime(public_path('css/flexible-monrad.css')) }}">
   @include('draw.partials.bracket-assets')
+  @include('draw.partials.player-rating-assets')
 </head>
 <body class="fm-surface">
 @if(isset($draw))

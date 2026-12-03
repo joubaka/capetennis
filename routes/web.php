@@ -2462,15 +2462,15 @@ Route::get('/events/{event}/private-standings', [\App\Http\Controllers\Frontend\
   ->middleware('can:event-standings.viewPrivateOnFrontPage,event')->name('frontend.events.private-standings');
 Route::get('/events/{event}/convener-standings/{age}', \App\Http\Controllers\Frontend\AgeGroupConvenerStandingsController::class)
   ->middleware('auth')->name('frontend.events.convener-standings');
-Route::get('frontend/fixtures/draw/index/{id}', [FrontFixtureController::class, 'drawFixtures'])->name('frontend.fixtures.index');
-Route::get('frontend/fixtures/draw/show/{id}', [FrontFixtureController::class, 'show'])->name('frontend.fixtures.show');
+Route::get('frontend/fixtures/draw/index/{id}', [FrontFixtureController::class, 'drawFixtures'])->middleware(\App\Http\Middleware\PrivateDrawPlayerOverview::class)->name('frontend.fixtures.index');
+Route::get('frontend/fixtures/draw/show/{id}', [FrontFixtureController::class, 'show'])->middleware(\App\Http\Middleware\PrivateDrawPlayerOverview::class)->name('frontend.fixtures.show');
 Route::get('frontend/fixtures/draw/indexRound/{event}/{round}/{type}', [FrontFixtureController::class, 'drawFixturesRound'])->name('frontend.fixtures.indexRound');
-Route::get('frontend/fixtures/draw/bracket/{id}', [FrontFixtureController::class, 'bracketFixtures'])->name('frontend.bracket.fixtures');
+Route::get('frontend/fixtures/draw/bracket/{id}', [FrontFixtureController::class, 'bracketFixtures'])->middleware(\App\Http\Middleware\PrivateDrawPlayerOverview::class)->name('frontend.bracket.fixtures');
 Route::resource('file', FileController::class)
   ->middleware(['auth', 'role:super-user|admin']);
 
 //draw (frontend)
-Route::get('frontend/draw/show/{id}', [EventController::class, 'showDraw'])->name('frontend.showDraw');
+Route::get('frontend/draw/show/{id}', [EventController::class, 'showDraw'])->middleware(\App\Http\Middleware\PrivateDrawPlayerOverview::class)->name('frontend.showDraw');
 
 Route::prefix('eventAdmin/tabs')->group(function () {
   Route::get('entries/{id}', [EventAdminController::class, 'entries'])->name('event.tab.entries');

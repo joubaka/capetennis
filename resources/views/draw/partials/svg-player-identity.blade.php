@@ -29,7 +29,7 @@
     $baselineY = (float) $y;
     $display = $isBye ? 'BYE' : ($isPlaceholder ? '---' : $label);
     $badgeCount = 0;
-    if (!$isBye && !$isPlaceholder && $registration && \App\Services\Performance\PlayerRatingBadgeService::visible()) {
+    if (!$isBye && !$isPlaceholder && $registration && \App\Services\Performance\PlayerRatingBadgeService::visible($draw ?? ($fixture ?? null)?->draw)) {
         foreach ($registration->players as $ratedPlayer) {
             if (app(\App\Services\Performance\PlayerRatingBadgeService::class)->forPlayer($ratedPlayer->id, $draw ?? ($fixture ?? null)?->draw)) { $badgeCount++; }
         }

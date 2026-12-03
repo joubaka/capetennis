@@ -1,0 +1,234 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\{Category, CategoryEvent, CategoryEventRegistration, Draw, Event, EventType, Fixture, Player, PlayerPlusAccessOverride, PlayerPlusMembership, PlayerPlusOrder, Registration, SiteSetting, User};
+use App\Services\Draw\FlexibleMonradService;
+use App\Services\Performance\{PlayerAbilityRefreshState, PlayerAbilitySnapshotStore, PlayerRatingBadgeService, PlayerSharedAbilityService};
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{Blade, Bus, DB, File, Mail, Schema};
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class PlusDrawRatingBadgeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private array $snapshot = ['reason' => null, 'ball_ratings' => []];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Bus::fake(); Mail::fake();
+        $this->withoutMiddleware([\App\Http\Middleware\EnsureAgreementAccepted::class, \App\Http\Middleware\EnsurePlayerProfileUpdated::class]);
+        $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->andReturnUsing(fn () => $this->snapshot);
+    }
+
+    private function participant(Draw $draw, string $name, float $score): array
+    {
+        $player = Player::factory()->create(['name' => $name, 'surname' => 'Fictional', 'userId' => 0]);
+        $registration = Registration::factory()->create();
+        $registration->players()->attach($player);
+        CategoryEventRegistration::factory()->create(['category_event_id' => $draw->category_event_id, 'registration_id' => $registration->id,
+            'payment_status_id' => 1, 'status' => 'active', 'withdrawn_at' => null]);
+        $draw->registrations()->attach($registration);
+        foreach (['standard' => $score, 'orange' => $score - 20, 'red' => $score - 30] as $stage => $value) {
+            $this->snapshot['ball_ratings'][$stage]['ratings'][$player->id] = ['score' => $value, 'comparable' => true,
+                'confidence_index' => 50, 'played' => 8, 'component' => 'private-comparison-component',
+                'reason' => 'PRIVATE-ARTIFACT-SENTINEL', 'baseline_source' => ['private' => 'PRIVATE-ARTIFACT-SENTINEL'],
+                'matches' => ['PRIVATE-ARTIFACT-SENTINEL']];
+        }
+        return [$player, $registration];
+    }
+
+    private function setupDraw(): array
+    {
+        $type = EventType::unguarded(fn () => EventType::firstOrCreate(['code' => 'plus-draw-individual'], ['name' => 'Individual', 'type' => EventType::INDIVIDUAL]));
+        $event = Event::factory()->create(['published' => true, 'eventType' => $type->id]);
+        $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => 'U/12 Boys A'])->id]);
+        $draw = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $field->id, 'drawName' => 'Fictional draw', 'published' => true]);
+        [$child, $childReg] = $this->participant($draw, 'Linked child', 61.2);
+        [$opponent, $opponentReg] = $this->participant($draw, 'Actual opponent', 72.3);
+        [$sibling, $siblingReg] = $this->participant($draw, 'Nonplus sibling', 83.4);
+        [$future, $futureReg] = $this->participant($draw, 'Possible future opponent', 94.5);
+        $mom = User::factory()->create(); $dad = User::factory()->create();
+        $child->forceFill(['userId' => $mom->id])->save();
+        $mom->players()->attach([$child->id, $sibling->id]);
+        $dad->players()->attach($child);
+        PlayerPlusAccessOverride::create(['player_id' => $child->id, 'mode' => 'grant', 'starts_at' => now()->subDay(), 'ends_at' => now()->addYear(), 'version' => 1]);
+        $fixture = Fixture::factory()->create(['draw_id' => $draw->id, 'registration1_id' => $childReg->id, 'registration2_id' => $opponentReg->id]);
+        Fixture::factory()->create(['draw_id' => $draw->id, 'registration1_id' => $siblingReg->id, 'registration2_id' => $futureReg->id]);
+        Fixture::factory()->create(['draw_id' => $draw->id, 'round' => 2, 'registration1_id' => null, 'registration2_id' => null,
+            'parent_fixture_id' => $fixture->id]);
+        return compact('event', 'field', 'draw', 'child', 'opponent', 'sibling', 'future', 'childReg', 'opponentReg', 'siblingReg', 'futureReg', 'mom', 'dad', 'fixture');
+    }
+
+    private function requestBadges(array $data, array $ids = []): \Illuminate\Testing\TestResponse
+    {
+        return $this->getJson(route('backend.player-performance.badges').'?'.http_build_query(['draw_id' => $data['draw']->id,
+            'players' => $ids ?: [$data['child']->id, $data['opponent']->id, $data['sibling']->id, $data['future']->id],
+            'registrations' => [$data['childReg']->id, $data['opponentReg']->id, $data['futureReg']->id], 'fixtures' => [$data['fixture']->id]]));
+    }
+
+    private function export(string $name, string $content): void
+    {
+        if (getenv('CT_PLUS_DRAW_QA_HTML') !== '1') return;
+        File::ensureDirectoryExists(storage_path('framework/testing/plus-draw-ratings'));
+        file_put_contents(storage_path('framework/testing/plus-draw-ratings/'.$name), $content);
+    }
+
+    public function test_both_parents_receive_only_own_active_plus_player_and_actual_opponent_in_html_svg_and_mixed_lazy_batches(): void
+    {
+        $data = $this->setupDraw();
+        $this->partialMock(PlayerAbilityRefreshState::class)->shouldNotReceive('status');
+        $this->partialMock(PlayerSharedAbilityService::class)->shouldNotReceive('ballBadgeSnapshot');
+        foreach ([$data['mom'], $data['dad']] as $actor) {
+            $response = $this->actingAs($actor)->requestBadges($data)->assertOk();
+            $ratings = $response->json('ratings');
+            $this->assertSame(['ratings'], array_keys($response->json()));
+            $this->assertSame(61.2, $ratings['p:'.$data['child']->id][0]['score']);
+            $this->assertSame(72.3, $ratings['p:'.$data['opponent']->id][0]['score']);
+            foreach (['p:'.$data['sibling']->id, 'p:'.$data['future']->id, 'r:'.$data['futureReg']->id] as $key) $this->assertArrayNotHasKey($key, $ratings);
+            $this->assertStringStartsWith($data['opponent']->full_name.' · ', $ratings['r:'.$data['opponentReg']->id][0]['title']);
+            foreach (['PRIVATE-ARTIFACT-SENTINEL', 'private-comparison-component', 'baseline_source', 'matches', 'snapshot_version'] as $private) $this->assertStringNotContainsString($private, $response->getContent());
+            $html = Blade::render('<x-player-name :players="$players" :context="$draw" />', ['players' => collect([$data['child'], $data['opponent'], $data['sibling'], $data['future']]), 'draw' => $data['draw']]);
+            $this->assertStringContainsString('61.2', $html); $this->assertStringContainsString('72.3', $html);
+            $this->assertStringNotContainsString('data-rating-player="'.$data['future']->id.'"', $html);
+            $this->assertStringNotContainsString('data-rating-player="'.$data['sibling']->id.'"', $html);
+            $svg = Blade::render('<svg><text><x-player-rating :player-id="$child" :context="$draw" :svg="true" /><x-player-rating :player-id="$future" :context="$draw" :svg="true" /></text></svg>',
+                ['child' => $data['child']->id, 'future' => $data['future']->id, 'draw' => $data['draw']]);
+            $this->assertStringContainsString('61.2', $svg); $this->assertStringNotContainsString('94.5', $svg);
+            $this->export('allowed.json', $response->getContent());
+            $this->export('identities.html', '<html><body>'.$html.$svg.'</body></html>');
+        }
+    }
+
+    public function test_actual_known_later_opponents_are_allowed_but_feeders_hints_voids_and_withdrawn_members_are_not(): void
+    {
+        $data = $this->setupDraw();
+        // Some legacy installations retain hint columns; they never establish an assigned opponent.
+        if (!Schema::hasColumn('fixtures', 'hint_registration2_id')) Schema::table('fixtures', fn ($table) => $table->unsignedBigInteger('hint_registration2_id')->nullable());
+        Fixture::factory()->create(['draw_id' => $data['draw']->id, 'registration1_id' => $data['childReg']->id,
+            'registration2_id' => null, 'hint_registration2_id' => $data['futureReg']->id]);
+        $this->actingAs($data['mom'])->requestBadges($data)->assertOk()->assertJsonMissingPath('ratings.p:'.$data['future']->id);
+        Fixture::factory()->create(['draw_id' => $data['draw']->id, 'round' => 3, 'registration1_id' => $data['childReg']->id, 'registration2_id' => $data['futureReg']->id]);
+        $this->requestBadges($data)->assertOk()->assertJsonPath('ratings.p:'.$data['future']->id.'.0.score', 94.5);
+        CategoryEventRegistration::where('registration_id', $data['futureReg']->id)->update(['status' => 'withdrawn', 'withdrawn_at' => now()]);
+        $this->requestBadges($data)->assertOk()->assertJsonMissingPath('ratings.p:'.$data['future']->id);
+        $data['fixture']->update(['stage' => 'RR', 'round_robin_voided_registration_id' => $data['opponentReg']->id]);
+        $this->requestBadges($data)->assertOk()->assertJsonMissingPath('ratings.p:'.$data['opponent']->id);
+        $data['fixture']->delete();
+        $this->requestBadges($data)->assertOk()->assertJsonPath('ratings.p:'.$data['child']->id.'.0.score', 61.2);
+    }
+
+    public function test_no_other_draw_event_field_or_context_can_expand_the_allowed_rating_payload(): void
+    {
+        $data = $this->setupDraw(); $other = $this->setupDraw();
+        $this->actingAs($data['mom']);
+        $url = route('backend.player-performance.badges');
+        $this->getJson($url.'?'.http_build_query(['draw_id' => $data['draw']->id, 'players' => [$other['child']->id],
+            'registrations' => [$other['childReg']->id], 'fixtures' => [$other['fixture']->id]]))->assertOk()->assertExactJson(['ratings' => []]);
+        $this->getJson($url.'?'.http_build_query(['draw_id' => $other['draw']->id, 'players' => [$other['child']->id]]))->assertForbidden();
+        foreach ([[], ['category_event_id' => $data['field']->id], ['category_id' => $data['field']->category_id]] as $context) {
+            $this->getJson($url.'?'.http_build_query($context + ['players' => [$data['opponent']->id]]))->assertForbidden();
+        }
+        $this->getJson($url.'?'.http_build_query(['draw_id' => $data['draw']->id, 'category_id' => $data['field']->category_id]))->assertUnprocessable();
+        $data['draw']->update(['category_event_id' => $other['field']->id]);
+        $this->requestBadges($data)->assertForbidden();
+    }
+
+    public function test_nonplus_siblings_unrelated_members_sponsors_expiry_suspension_and_unlink_do_not_grant_draw_ratings(): void
+    {
+        $data = $this->setupDraw(); $other = $this->setupDraw();
+        $this->actingAs($other['mom'])->requestBadges($data)->assertForbidden();
+        $sponsor = User::factory()->create();
+        $order = PlayerPlusOrder::create(['player_id' => $data['child']->id, 'user_id' => $sponsor->id, 'request_token' => (string) \Illuminate\Support\Str::uuid(),
+            'price_cents' => 69900, 'status' => 'completed', 'pay_status' => true, 'payfast_paid' => true, 'activated_at' => now(), 'expires_at' => now()->addDay()]);
+        PlayerPlusMembership::create(['player_id' => $data['child']->id, 'order_id' => $order->id, 'starts_at' => now()->subDay(), 'ends_at' => now()->subSecond()]);
+        $this->actingAs($sponsor)->requestBadges($data)->assertForbidden();
+        PlayerPlusAccessOverride::where('player_id', $data['child']->id)->update(['ends_at' => now()->subSecond()]);
+        $this->actingAs($data['mom'])->requestBadges($data)->assertForbidden();
+        PlayerPlusMembership::where('player_id', $data['child']->id)->update(['ends_at' => now()->addYear()]);
+        $this->requestBadges($data)->assertOk();
+        PlayerPlusAccessOverride::where('player_id', $data['child']->id)->update(['mode' => 'suspended', 'ends_at' => now()->addYear()]);
+        $this->requestBadges($data)->assertForbidden();
+        PlayerPlusAccessOverride::where('player_id', $data['child']->id)->delete();
+        $this->actingAs($data['dad'])->requestBadges($data)->assertOk();
+        $this->deleteJson(route('backend.user.players.destroy', [$data['dad'], $data['child']]))->assertOk();
+        $this->requestBadges($data)->assertForbidden();
+        auth()->logout();
+        $this->requestBadges($data)->assertUnauthorized();
+    }
+
+    public function test_doubles_only_show_linked_plus_anchors_and_the_actual_opposite_side_not_the_unlinked_partner(): void
+    {
+        $data = $this->setupDraw();
+        $data['childReg']->players()->attach($data['sibling']);
+        $this->actingAs($data['mom']);
+        $response = $this->requestBadges($data)->assertOk();
+        $this->assertCount(1, $response->json('ratings.r:'.$data['childReg']->id));
+        $response->assertJsonMissingPath('ratings.p:'.$data['sibling']->id);
+        $data['opponentReg']->players()->attach($data['future']);
+        $response = $this->requestBadges($data)->assertOk();
+        $this->assertCount(2, $response->json('ratings.r:'.$data['opponentReg']->id));
+        $response->assertJsonPath('ratings.p:'.$data['future']->id.'.0.score', 94.5);
+    }
+
+    public function test_unpublished_cancelled_team_and_missing_schema_contexts_fail_closed_and_sales_pause_does_not_revoke_existing_access(): void
+    {
+        $data = $this->setupDraw(); $this->actingAs($data['mom']);
+        SiteSetting::set(\App\Services\Performance\PlayerRatingAccess::SETTING, '0');
+        $this->requestBadges($data)->assertOk();
+        $data['draw']->update(['published' => false]); $this->requestBadges($data)->assertForbidden();
+        $data['draw']->update(['published' => true]);
+        $data['event']->update(['published' => false]); $this->requestBadges($data)->assertForbidden();
+        $data['event']->update(['published' => true]);
+        $data['draw']->update(['team_scoring_rules' => ['singles' => 1]]); $this->requestBadges($data)->assertForbidden();
+        $data['draw']->update(['team_scoring_rules' => null, 'category_event_id' => null]); $this->requestBadges($data)->assertForbidden();
+        $data['draw']->update(['category_event_id' => $data['field']->id]);
+        Schema::shouldReceive('hasTable')->andReturnUsing(fn ($table) => !in_array($table, ['player_plus_memberships', 'player_plus_orders'], true));
+        $this->requestBadges($data)->assertForbidden();
+    }
+
+    public function test_exact_draw_ball_pool_only_and_invalid_or_stale_artifacts_retain_honest_qualification(): void
+    {
+        $data = $this->setupDraw(); $this->actingAs($data['mom']);
+        $this->requestBadges($data)->assertOk()->assertJsonPath('ratings.p:'.$data['child']->id.'.0.ball_type', 'standard');
+        unset($this->snapshot['ball_ratings']['standard']['ratings'][$data['opponent']->id]);
+        $this->requestBadges($data)->assertOk()->assertJsonMissingPath('ratings.p:'.$data['opponent']->id);
+        $this->snapshot['snapshot_stale'] = true;
+        $this->requestBadges($data)->assertOk()->assertJsonPath('ratings.p:'.$data['child']->id.'.0.snapshot_stale', true);
+        $this->snapshot['reason'] = 'PRIVATE-ARTIFACT-SENTINEL';
+        $this->requestBadges($data)->assertOk()->assertExactJson(['ratings' => []]);
+        $this->snapshot['reason'] = null;
+        $data['field']->category->update(['name' => 'Orange ball']);
+        $this->requestBadges($data)->assertOk()->assertJsonPath('ratings.p:'.$data['child']->id.'.0.ball_type', 'orange')
+            ->assertJsonPath('ratings.p:'.$data['child']->id.'.0.score', 41.2);
+    }
+
+    public function test_public_monrad_html_and_live_state_are_private_and_never_embed_the_draws_entire_rating_map(): void
+    {
+        $data = $this->setupDraw();
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        DB::table('event_admins')->insert(['event_id' => $data['event']->id, 'user_id' => $admin->id]);
+        $this->actingAs($admin);
+        $data['draw']->drawFixtures()->delete();
+        $data['draw']->update(['published' => false]);
+        $data['draw']->settings()->create(['workflow' => 'custom_monrad', 'num_sets' => 1]);
+        $draft = ['size' => 4, 'slots' => []];
+        foreach (['aa', 'ab', 'ba', 'bb'] as $index => $slot) $draft['slots'][$slot] = ['type' => 'player', 'id' => [$data['childReg'], $data['opponentReg'], $data['siblingReg'], $data['futureReg']][$index]->id];
+        $monrad = app(FlexibleMonradService::class);
+        $monrad->save($data['draw'], $draft, 0); $monrad->generate($data['draw'], 1); $monrad->publish($data['draw'], 2, true);
+        $response = $this->actingAs($data['mom'])->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()
+            ->assertSee('CTPlayerRatingConfig')->assertDontSee('PRIVATE-ARTIFACT-SENTINEL')->assertDontSee('private-comparison-component');
+        $this->assertStringContainsString('private', $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('Cookie', $response->headers->get('Vary'));
+        $live = $this->getJson(route('public.flexible-monrad.live', $data['draw']))->assertOk()->assertDontSee('PRIVATE-ARTIFACT-SENTINEL');
+        $this->assertStringNotContainsString('"score":94.5', $live->getContent());
+        $this->export('monrad.html', $response->getContent());
+        auth()->logout();
+        $this->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()->assertDontSee('CTPlayerRatingConfig');
+    }
+}

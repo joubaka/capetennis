@@ -182,6 +182,15 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
 - Non-Super rating views must preserve their intended bounded audience and search
   projections. A hidden table is insufficient: inspect response payloads and
   endpoints. Verify current rules in `PlayerRatingTopTen` and its feature tests.
+- Plus draw badges use a separate same-draw allowlist: linked active Plus
+  players and their actual assigned opponents on a published individual draw.
+  This is not permission to expose all draw CTRs, possible feeder opponents,
+  team rosters or opponent private profiles. Keep HTML/SVG and lazy endpoint
+  responses scoped server-side, with actor/draw request memoization and private
+  authenticated responses. Team contexts fail closed until explicit lineup
+  scope exists. See `docs/player-plus-draw-ratings.md`, `PlusDrawRatingAccess`
+  and the focused draw-rating privacy regressions; verify current publication,
+  participation, pool and entitlement sources before changes.
 - Use configured offer prices and availability consistently across marketing,
   signup, previews and checkout. Showing monthly/annual options does not authorize
   enabling sales. Preserve stored prices and agreed renewal terms on old orders;

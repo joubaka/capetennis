@@ -102,17 +102,19 @@ class PlayerRatingBadgeService
         if (!array_key_exists('reason', $snapshot) || $snapshot['reason'] !== null) return null;
         $raw = $snapshot['ball_ratings'][$stage]['ratings'][$playerId] ?? null;
         if (!$raw || !is_numeric($raw['score'] ?? null) || !is_finite((float) $raw['score']) || $raw['score'] < 0 || $raw['score'] > 100) return null;
-        $rating = AbilityConfidenceDisplay::normalize($raw + ['rating_scope' => 'ball']);
+        $rating = AbilityConfidenceDisplay::normalize($raw + ['rating_scope' => 'ball', 'comparable' => false]);
         $score = round((float) $raw['score'], 1);
         $suggested = SuggestedCtrPresentation::isSuggested($rating);
-        $title = BallRatingModel::LABELS[$stage].' singles rating: '.number_format($score, 1).'/100. Only results in this ball level contribute. Evidence confidence: '.$rating['confidence_label'].'.';
+        $title = (app(PlusDrawRatingAccess::class)->scope($draw)['names'][$playerId] ?? 'Player').' · '.BallRatingModel::LABELS[$stage].' singles rating: '.number_format($score, 1).'/100. Only results in this ball level contribute. Evidence confidence: '.$rating['confidence_label'].'.';
         if ($suggested) $title .= ' '.SuggestedCtrPresentation::EXPLANATION;
+        if (!$rating['comparable']) $title .= ' Within its comparison group only; not calibrated across groups.';
+        if (!empty($snapshot['snapshot_stale'])) $title .= ' Saved update is stale; awaiting the background refresh.';
         // Explicit display-only projection: never send baseline/source/private history from the saved artifact.
         return ['score' => $score, 'label' => number_format($score, 1), 'display_label' => ($suggested ? 'Suggested CTR ' : '').number_format($score, 1),
-            'title' => $title, 'rating_scope' => 'ball', 'ball_type' => $stage, 'comparable' => (bool) ($raw['comparable'] ?? false),
+            'title' => $title, 'rating_scope' => 'ball', 'ball_type' => $stage, 'comparable' => (bool) $rating['comparable'],
             'confidence_label' => $rating['confidence_label'], 'confidence_band' => $rating['confidence_label'],
             'historical_connection' => !empty($raw['historical_connection']), 'evidence_basis' => ($raw['evidence_basis'] ?? null) === 'finish_only' ? 'finish_only' : null,
-            'suggested' => $suggested];
+            'snapshot_stale' => !empty($snapshot['snapshot_stale']), 'suggested' => $suggested];
     }
 
     private function contextCohort(Draw|CategoryEvent|Category $context): ?string
