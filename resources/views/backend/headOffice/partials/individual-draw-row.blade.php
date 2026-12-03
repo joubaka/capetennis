@@ -84,6 +84,13 @@
   </div>
   <div class="draw-venue-cell">
       <span class="draw-column-label">Venue</span>
+      @can('update', $draw)
+      <button type="button" class="btn btn-link p-0 text-start btn-add-venues"
+              data-draw-id="{{ $draw->id }}" data-draw-name="{{ $draw->drawName }}"
+              data-edit-url="{{ route('backend.draw.venues.edit', $draw) }}"
+              data-store-url="{{ route('backend.draw.venues.store', $draw) }}"
+              aria-label="Assign venues to {{ $draw->drawName }}">
+      @endcan
       <span class="draw-venues" data-draw-id="{{ $draw->id }}">
         @forelse($draw->venues as $venue)
           <span>{{ $venue->name }} ({{ $venue->pivot->num_courts }} {{ Str::plural('court', $venue->pivot->num_courts) }}){{ !$loop->last ? ', ' : '' }}</span>
@@ -91,6 +98,7 @@
           Venues not set
         @endforelse
       </span>
+      @can('update', $draw)</button>@endcan
   </div>
   <div class="draw-overview-actions">
     <div class="dropdown">

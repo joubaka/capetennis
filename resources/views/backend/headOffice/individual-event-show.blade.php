@@ -27,6 +27,16 @@ window.headOfficeDraws = {
 <script src="{{ asset('js/head-office-draws.js') }}?v={{ filemtime(public_path('js/head-office-draws.js')) }}"></script>
 <script src="{{ asset('js/head-office-seed-display.js') }}?v={{ filemtime(public_path('js/head-office-seed-display.js')) }}"></script>
 <script src="{{ asset('js/draw-progression.js') }}?v={{ filemtime(public_path('js/draw-progression.js')) }}"></script>
+<script src="{{ asset('assets/js/admin/core/api.js') }}"></script>
+<script src="{{ asset('assets/js/admin/core/toast.js') }}"></script>
+<script src="{{ asset('assets/js/admin/core/routes.js') }}"></script>
+<script src="{{ asset('assets/js/admin/roundrobin/schedule.js') }}?v={{ md5_file(public_path('assets/js/admin/roundrobin/schedule.js')) }}"></script>
+<script>
+$(function () {
+  AdminRoutes.init({venueCreate: @json(route('backend.event-venue-schedule.venues', $event))});
+  RRSchedule.initHub();
+});
+</script>
 <script>
 $(document).ready(function () {
     // Toggle select-all checkbox
@@ -377,6 +387,7 @@ $(document).ready(function () {
 @include('backend.draw.partials.guide-modal')
 
 @include('backend.headOffice.partials.individual-draw-overview')
+@include('backend.draw._modals.addVenueModal')
 
 @if($event->draws->isNotEmpty())
 @php

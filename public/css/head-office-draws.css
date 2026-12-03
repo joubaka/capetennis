@@ -81,6 +81,7 @@
 .draw-lock { color: #69798b; }
 .draw-lock .draws-icon { width: 12px; height: 12px; }
 .draw-format-cell, .draw-match-cell, .draw-venue-cell { min-width: 0; color: #536a7e; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.draw-venue-cell .btn-add-venues { font: inherit; max-width: 100%; min-height: 44px; }
 .draw-format-name { display: inline-block; font-weight: 550; color: #405a70; }
 .draw-format-unset { color: #748393; font-size: 12px; }
 .draw-match-count { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; color: #40566d; }

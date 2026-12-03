@@ -86,6 +86,9 @@
       </div>
       @if($event->draws->isNotEmpty())
         <div class="draws-filters">
+          @can('event.manage', $event)
+            <a class="btn draws-button draws-button-primary" data-schedule-all-event-draws href="{{ route('backend.event-venue-schedule.index', ['event' => $event->id, 'three_day_event' => 1]) }}">Schedule all draws</a>
+          @endcan
           <label class="visually-hidden" for="draw-search">Search draws</label>
           <div class="draws-search">@include('backend.headOffice.partials.draw-icon', ['icon' => 'search'])<input id="draw-search" type="search" class="form-control" placeholder="Search draws or formats…" autocomplete="off"></div>
         </div>

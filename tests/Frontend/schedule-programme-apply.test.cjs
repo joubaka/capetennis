@@ -11,7 +11,7 @@ function scenario(programme = true) {
   const controls=new Map();
   const context = {
     payload:{draw_ids:[1], ...(programme ? {programme:{days:[{start:'2026-10-09'},{start:'2026-10-10'},{start:'2026-10-11'}],rounds:[{draw_id:1,round:1,day:2,sequence:1}]}} : {})},
-    revision:'original-revision', dayBatchPayload:null, programmePayload:null, selectedProgrammeAge:'13', programmeEditVersions:new Map([['13',1]]),
+    revision:'original-revision', eventThreeDayVersion:0, eventThreeDayCalendarUrl:'/saved-event-all', dayBatchPayload:null, programmePayload:null, selectedProgrammeAge:'13', programmeEditVersions:new Map([['13',1]]),
     programmeDirtyAges:new Set(programme ? ['13'] : []), programmeSavedAges:new Set(), programmeSettings:new Map(), programmeDisciplineOrders:{}, programmeScopedDays:{}, programmeStatus:message => messages.push(message),
     document:{getElementById:id => {
       if (id==='apply-preview') return button;
@@ -120,4 +120,20 @@ test('edits during saved revalidation suppress stale preview errors without losi
   assert.match(app.messages.at(-1),/Saved 3 matches privately.*remain unsaved/);
   assert.equal(app.rendered.length,0); assert.equal(app.button.disabled,true);
   app.timers[0](); assert.deepEqual(app.redirects,[]);
+});
+
+test('event-wide save retains its full scope and opens the complete event calendar', async () => {
+  const app=scenario();app.context.payload.event_three_day=true;
+  const pending=app.start();app.complete();await pending;
+  assert.equal(app.requests[0].body.event_three_day,true);
+  assert.equal(app.requests[1].body.event_three_day,true);
+  app.timers[0]();assert.deepEqual(app.redirects,['/saved-event-all']);
+});
+
+test('event-wide edits made during save are preserved without redirect or stale revalidation', async () => {
+  const app=scenario();app.context.payload.event_three_day=true;
+  const pending=app.start();app.context.eventThreeDayVersion++;app.complete();await pending;
+  assert.equal(app.requests.length,1);
+  app.timers[0]();assert.deepEqual(app.redirects,[]);
+  assert.match(app.messages.at(-1),/remain unsaved/);
 });

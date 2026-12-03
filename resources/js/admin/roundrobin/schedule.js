@@ -9,6 +9,10 @@
 
   var DRAW_ID = null;
   var ALL_VENUES = [];
+  var HUB_MODE = false;
+  var OPENING = false;
+  var SAVING = false;
+  var CREATING = false;
 
   function venueRow(selectedId, numCourts) {
     var $row = $('<div class="venue-row d-flex gap-2 mb-2"></div>');
@@ -57,6 +61,7 @@
   }
 
   function _createVenue() {
+    if (CREATING || SAVING) return;
     var name = $.trim($('#new-draw-venue-name').val());
     var courts = Number($('#new-draw-venue-courts').val());
     var $button = $('#create-draw-venue');
@@ -73,6 +78,7 @@
       return;
     }
 
+    CREATING = true;
     $button.prop('disabled', true);
     $status.text('Creating venue…');
     AdminApi.postJson(AdminRoutes.get('venueCreate'), {
@@ -106,7 +112,7 @@
       $status.addClass('text-success').text((response.message || 'Venue created.') + ' It is selected above; click Save to assign it to this draw.');
     }).catch(function (error) {
       $status.addClass('text-danger').text(error.message || 'Could not create the venue.');
-    }).then(function () { $button.prop('disabled', false); });
+    }).then(function () { CREATING = false; $button.prop('disabled', false); });
   }
 
   // ─── Schedule table ───────────────────────────────────────────────
@@ -172,15 +178,21 @@
 
   // ─── Add/update venues ────────────────────────────────────────────
   function _openVenues() {
+    if (OPENING || SAVING || CREATING) return;
+    OPENING = true;
     var $button = $(this).prop('disabled', true);
+    if (HUB_MODE) DRAW_ID = $button.data('draw-id');
     var $container = $('#venues-container').empty();
     $('#venuesForm')
-      .attr('action', AdminRoutes.drawUrl(DRAW_ID, '/venues'))
+      .attr('action', HUB_MODE ? $button.data('store-url') : AdminRoutes.drawUrl(DRAW_ID, '/venues'))
       .data('draw-id', DRAW_ID);
+    document.getElementById('venuesForm').dispatchEvent(new CustomEvent('draw-venues:opening', {detail: {drawId: DRAW_ID}}));
     $('#venuesModal .modal-title').text('Assign Venues to ' + ($button.data('draw-name') || 'Draw'));
 
-    AdminApi.get(AdminRoutes.drawUrl(DRAW_ID, '/venues/json'))
-      .then(function (venues) {
+    AdminApi.get(HUB_MODE ? $button.data('edit-url') : AdminRoutes.drawUrl(DRAW_ID, '/venues/json'))
+      .then(function (response) {
+        var venues = HUB_MODE ? response.venues : response;
+        if (HUB_MODE) ALL_VENUES = response.allVenues || [];
         (venues && venues.length ? venues : [{ id: '', num_courts: 1 }]).forEach(function (venue) {
           venueRow(venue.id, venue.num_courts);
         });
@@ -190,11 +202,12 @@
         $container.empty();
         AdminToast.error(err.message || 'Failed to load venues');
       })
-      .then(function () { $button.prop('disabled', false); });
+      .then(function () { OPENING = false; $button.prop('disabled', false); });
   }
 
   function _saveVenues(event) {
     event.preventDefault();
+    if (OPENING || SAVING || CREATING) return;
     var venueIds = $('#venues-container .venue-select').map(function () { return $(this).val(); }).get();
     var numCourts = $('#venues-container input[name="num_courts[]"]').map(function () { return $(this).val(); }).get();
     var uniqueIds = venueIds.filter(Boolean).filter(function (id, index, values) { return values.indexOf(id) === index; });
@@ -204,17 +217,19 @@
       return;
     }
 
+    SAVING = true;
     var $submit = $('#venuesForm button[type="submit"]').prop('disabled', true);
-    AdminApi.postJson(AdminRoutes.drawUrl(DRAW_ID, '/venues'), {
+    AdminApi.postJson($('#venuesForm').attr('action'), {
       venue_id: venueIds,
       num_courts: numCourts
     }).then(function (res) {
       AdminToast.success(res.message || 'Venues updated');
       hideVenueModal();
-      refreshVenuesUI();
+      if (HUB_MODE) root.location.reload();
+      else refreshVenuesUI();
     }).catch(function (err) {
       AdminToast.error(err.message || 'Failed to update venues');
-    }).then(function () { $submit.prop('disabled', false); });
+    }).then(function () { SAVING = false; $submit.prop('disabled', false); });
   }
 
   // ─── Remove venue ────────────────────────────────────────────────
@@ -243,7 +258,7 @@
 
   // ─── Bind ─────────────────────────────────────────────────────────
   function bind() {
-    $(document).on('click', '.addVenues', _openVenues);
+    $(document).on('click', HUB_MODE ? '.btn-add-venues' : '.addVenues', _openVenues);
     $(document).on('click', '#addVenueRow', function () { venueRow('', 1); });
     $(document).on('click', '#toggle-create-venue', function () {
       var $panel = $('#create-venue-panel');
@@ -261,6 +276,8 @@
     });
     $(document).on('submit', '#venuesForm', _saveVenues);
     $(document).on('click', '.deleteVenue', _deleteVenue);
+
+    if (HUB_MODE) return;
 
     // Tab activation
     $('button[data-bs-toggle="tab"]').on('shown.bs.tab', function (e) {
@@ -286,6 +303,11 @@
     root.refreshVenuesUI = refreshVenuesUI;
   }
 
-  root.RRSchedule = { init: init, refresh: refreshVenuesUI, renderTable: renderScheduleTable };
+  function initHub() {
+    HUB_MODE = true;
+    bind();
+  }
+
+  root.RRSchedule = { init: init, initHub: initHub, refresh: refreshVenuesUI, renderTable: renderScheduleTable };
 
 }(jQuery, window));

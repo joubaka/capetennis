@@ -40,9 +40,20 @@ test('gender scope narrows choices and reopening restores whole-age default',()=
   const h = harness(); const checkbox=h.ids['age-group-venue-default']; checkbox.checked=true; checkbox.listeners.change();
   const scope=h.ids['age-group-venue-scope']; scope.value='gender';scope.listeners.change();
   assert.equal(h.ids['age-group-venue-draws'].children.length,1);
-  h.document.listeners.click({target:{closest:()=>({dataset:{drawId:2}})}});
+  h.document.listeners.click({target:{closest:()=>({dataset:{drawId:2},closest:()=>null})}});
   assert.equal(scope.value,'age');assert.equal(checkbox.checked,false);assert.equal(scope.disabled,true);
   checkbox.checked=true;checkbox.listeners.change();assert.equal(h.ids['age-group-venue-draws'].children.length,3);
+});
+
+test('hub defaults follow the accepted modal draw and ignore clicks rejected while another draw loads',()=>{
+  const h=harness();
+  h.ids.venuesForm.listeners['draw-venues:opening']({detail:{drawId:1}});
+  h.document.listeners.click({target:{closest:()=>({dataset:{drawId:4},closest:()=>({})})}});
+  const checkbox=h.ids['age-group-venue-default'];checkbox.checked=true;checkbox.listeners.change();
+  assert.deepEqual(new h.FormData().drawIds,[1,2,3]);
+  h.ids.venuesForm.listeners['draw-venues:opening']({detail:{drawId:4}});
+  checkbox.checked=true;checkbox.listeners.change();
+  assert.deepEqual(new h.FormData().drawIds,[4]);
 });
 test('pending bulk save prevents repeated requests',()=>{
   const h=harness();h.ids['age-group-venue-default'].checked=true;

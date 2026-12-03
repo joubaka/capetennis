@@ -54,12 +54,16 @@ document.addEventListener('DOMContentLoaded', function () {
     renderChoices();
   });
   scope.addEventListener('change', renderChoices);
-  document.addEventListener('click', function (event) {
-    const button = event.target.closest('.btn-add-venues');
-    if (!button) return;
-    sourceId = button.dataset.drawId;
+  function resetSource(drawId) {
+    sourceId = drawId;
     checkbox.checked = false; options.hidden = true; scope.value = 'age'; scope.disabled = true; selection.disabled = true;
     feedback.hidden = true; renderChoices();
+  }
+  form.addEventListener('draw-venues:opening', event => resetSource(event.detail.drawId));
+  document.addEventListener('click', function (event) {
+    const button = event.target.closest('.btn-add-venues');
+    if (!button || button.closest('[data-draw-hub]')) return;
+    resetSource(button.dataset.drawId);
   });
   form.addEventListener('submit', async function (event) {
     if (!checkbox.checked) return;

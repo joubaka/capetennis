@@ -6,6 +6,24 @@ per day. The Schedule page supplies venues, courts, daily opening/finishing
 times, match duration, player rest and court gap. The preset generates a full
 private preview; saving and publishing remain separate actions.
 
+The modern Draws hub's **Schedule all draws** entry opens the compact full-event
+setup on the Schedule page. The scope is the complete current event draw set,
+independent of row selections, searches or publication filters. Set all three
+days' hours and select real event venue/court labels per age group; boys and
+girls of the same age share that pool. Selected court counts remain visible.
+Different ages may select the same venue or physical court: the shared calendar
+serializes bookings on that court, rather than multiplying its capacity.
+
+The server requires every current draw, every age pool and every configured
+match. Unsupported, ungenerated or locked draws block this preset explicitly;
+new draws added after preview invalidate the full-event save. Round court pools
+are expanded and normalized through `RoundVenueSetup` in memory during preview,
+then saved atomically with the complete schedule only after capacity, scope and
+stale-state checks. Existing saved and played bookings are not automatically
+moved. There is no venue-only or partial-day save in this mode. Failure must
+leave both bookings and court preferences unchanged. See `EventThreeDayProgramme`,
+`EventThreeDayProgrammeTest` and `tests/Frontend/event-three-day-schedule.test.cjs`.
+
 For a full 32-player draw, use nine logical slots, three per day:
 
 | Slot | Programme |

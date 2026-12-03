@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Feature\Draw;
+
+use App\Models\{Category, CategoryEvent, Draw, Event, Fixture, OrderOfPlay, Registration, User, Venue};
+use App\Services\Draw\FlexibleMonradService;
+use App\Services\Scheduling\EventVenueScheduleService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class EventThreeDayProgrammeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function scenario(bool $full = false): array
+    {
+        DB::table('eventtypes')->updateOrInsert(['id'=>1],['name'=>'Individual','type'=>\App\Models\EventType::INDIVIDUAL]);
+        $event = Event::factory()->create(['start_date' => '2026-12-04', 'end_date' => '2026-12-06']);
+        $venue = Venue::forceCreate(['name' => 'Shared physical courts']);
+        $event->venues()->attach($venue->id, ['num_courts' => 8]);
+        $draws = collect();
+        foreach ([[11,'Boys'],[11,'Girls'],[12,'Boys'],[12,'Girls']] as [$age,$gender]) {
+            $category = CategoryEvent::factory()->create(['event_id' => $event->id,
+                'category_id' => Category::factory()->create(['name' => 'Under '.$age.' '.$gender])->id]);
+            $draw = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $category->id,
+                'drawName' => 'Under '.$age.' '.$gender, 'published' => false, 'locked' => false, 'oop_published' => false]);
+            $draw->settings()->create(['workflow' => 'feed_in_monrad']);
+            $slots = [];
+            for ($i = 0; $i < 16; $i++) {
+                $path = strtr(str_pad(decbin($i),4,'0',STR_PAD_LEFT), ['0'=>'a','1'=>'b']);
+                if (!$full && $i >= 4) { $slots[$path] = ['type'=>'bye']; continue; }
+                $registration = Registration::factory()->create();
+                $registration->players()->attach(\App\Models\Player::factory()->create()->id);
+                $registration->categoryEvents()->attach($category->id, ['status'=>'registered','payment_status_id'=>1]);
+                $slots[$path] = ['type'=>'player','id'=>$registration->id];
+            }
+            $service = app(FlexibleMonradService::class);
+            $service->save($draw, ['mode'=>'feed_in_monrad','size'=>16,'slots'=>$slots],0);
+            $service->generate($draw,1);
+            $draws->push($draw->fresh());
+        }
+        $days = array_map(fn ($date) => ['start'=>$date.' 08:00:00','end'=>$date.' 18:00:00'], ['2026-12-04','2026-12-05','2026-12-06']);
+        $options = ['event_three_day'=>true,'draw_ids'=>$draws->pluck('id')->all(),'start'=>$days[0]['start'],'end'=>$days[2]['end'],
+            'duration'=>30,'wave_minutes'=>30,'court_gap'=>0,'player_rest'=>15,
+            'programme'=>['preset'=>'three_day_feed_in','days'=>$days,'rounds'=>[['draw_id'=>$draws[0]->id,'round'=>1,'day'=>1,'sequence'=>1]]],
+            'event_age_courts'=>[
+                ['age'=>11,'court_allocations'=>[['venue_id'=>$venue->id,'court_labels'=>['1','2','3','4','5']]]],
+                ['age'=>12,'court_allocations'=>[['venue_id'=>$venue->id,'court_labels'=>['4','5','6','7','8']]]],
+            ]];
+        return [$event,$draws,$venue,$options];
+    }
+
+    public function test_all_ages_and_genders_share_actual_courts_and_save_the_full_event_privately(): void
+    {
+        [$event,$draws,$venue,$options] = $this->scenario(true);
+        $opening = $draws[0]->drawFixtures()->orderBy('match_nr')->firstOrFail();
+        $fixed = OrderOfPlay::create(['draw_id'=>$draws[0]->id,'fixture_id'=>$opening->id,'venue_id'=>$venue->id,'court'=>'1',
+            'time'=>'2026-12-04 08:00:00','duration_minutes'=>30,'gap_minutes'=>0]);
+        $fixedBefore = $fixed->fresh()->getAttributes();
+        $foreignFixture = Fixture::factory()->create(['draw_id'=>Draw::factory()->create(['event_id'=>Event::factory()->create()->id])->id]);
+        OrderOfPlay::create(['draw_id'=>$foreignFixture->draw_id,'fixture_id'=>$foreignFixture->id,'venue_id'=>$venue->id,'court'=>'4',
+            'time'=>'2026-12-04 08:00:00','duration_minutes'=>60,'gap_minutes'=>0]);
+        $service = app(EventVenueScheduleService::class);
+        $preview = $service->preview($event,$options);
+        $this->assertSame([],$preview['unscheduled']);
+        $this->assertTrue($preview['input']['event_three_day']);
+        $this->assertTrue($preview['input']['limit_daily_matches']);
+        $this->assertEqualsCanonicalizing($draws->pluck('id')->all(),collect($preview['matches'])->pluck('draw_id')->unique()->values()->all());
+        $total = $draws->sum(fn ($draw) => collect(app(FlexibleMonradService::class)->state($draw)['matches'])->reject(fn ($match) => $match['automatic'])->count());
+        $this->assertCount($total-1,$preview['matches']);
+        foreach (collect($preview['matches'])->groupBy(fn ($row) => $row['venue_id'].'|'.$row['court']) as $rows) {
+            $end = null;
+            foreach ($rows->sortBy('scheduled_at') as $row) {
+                $start = strtotime($row['scheduled_at']);
+                if ($end !== null) $this->assertGreaterThanOrEqual($end,$start);
+                $end = $start + 30*60;
+                if ($row['court']==='4' && str_starts_with($row['scheduled_at'],'2026-12-04')) $this->assertGreaterThanOrEqual(strtotime('2026-12-04 09:00:00'),$start);
+                $age = $draws->firstWhere('id',$row['draw_id'])->drawName;
+                $this->assertContains((string) $row['court'],str_contains($age,'11') ? ['1','2','3','4','5'] : ['4','5','6','7','8']);
+            }
+        }
+        $this->assertDatabaseCount('order_of_plays',2);
+        $this->assertDatabaseMissing('event_venue_schedule_drafts',['event_id'=>$event->id]);
+        $this->assertSame($total-1,$service->apply($event,$options,$preview['revision'])['count']);
+        $this->assertSame($fixedBefore,$fixed->fresh()->getAttributes());
+        $this->assertSame($total,OrderOfPlay::whereIn('draw_id',$draws->pluck('id'))->count());
+        $stored = json_decode(DB::table('event_venue_schedule_drafts')->where('event_id',$event->id)->value('options'),true);
+        $this->assertCount(2,$stored['event_three_day_age_courts']);
+        $this->assertEqualsCanonicalizing($draws->pluck('id')->all(),collect($stored['round_venue_setups'])->pluck('draw_id')->unique()->values()->all());
+        foreach ($draws as $draw) { $this->assertFalse((bool) $draw->fresh()->published); $this->assertFalse((bool) $draw->fresh()->oop_published); }
+        $this->assertDatabaseCount('published_schedule_assignments',0);
+    }
+
+    public function test_all_draw_scope_age_courts_capacity_and_stale_changes_cannot_save_partially(): void
+    {
+        [$event,$draws,$venue,$options] = $this->scenario();
+        $service = app(EventVenueScheduleService::class);
+        foreach ([
+            ['draw_ids'=>[$draws[0]->id]],
+            ['draw_ids'=>[...$options['draw_ids'],Draw::factory()->create()->id]],
+            ['event_age_courts'=>[$options['event_age_courts'][0]]],
+            ['event_age_courts'=>[['age'=>11,'court_allocations'=>[['venue_id'=>$venue->id,'court_labels'=>['99']]]],$options['event_age_courts'][1]]],
+            ['event_age_courts'=>[['age'=>99,'court_allocations'=>$options['event_age_courts'][0]['court_allocations']],$options['event_age_courts'][1]]],
+        ] as $replacement) {
+            try { $service->preview($event,array_replace($options,$replacement)); $this->fail('Invalid all-event scope accepted'); }
+            catch (\InvalidArgumentException) { $this->assertDatabaseCount('order_of_plays',0); }
+        }
+        $short = $options;
+        foreach ($short['programme']['days'] as &$day) $day['end']=substr($day['start'],0,10).' 08:10:00';
+        unset($day);
+        $blocked = $service->preview($event,$short);
+        $this->assertNotEmpty($blocked['unscheduled']);
+        try { $service->apply($event,$short+['allow_partial'=>true],$blocked['revision']); $this->fail('Incomplete programme saved'); }
+        catch (\InvalidArgumentException) { $this->assertDatabaseCount('order_of_plays',0); $this->assertDatabaseMissing('event_venue_schedule_drafts',['event_id'=>$event->id]); }
+        $preview = $service->preview($event,$options);
+        Draw::factory()->create(['event_id'=>$event->id,'drawName'=>'New draw after preview']);
+        try { $service->apply($event,$options,$preview['revision']); $this->fail('Changed full draw set saved'); }
+        catch (\InvalidArgumentException) { $this->assertDatabaseCount('order_of_plays',0); }
+    }
+
+    public function test_http_all_event_mode_is_authorized_validated_and_exposes_compact_setup(): void
+    {
+        [$event,$draws,,$options] = $this->scenario();
+        Role::findOrCreate('admin','web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $url = route('backend.event-venue-schedule.preview',$event);
+        $this->actingAs($admin)->postJson($url,$options)->assertForbidden();
+        DB::table('event_admins')->insert(['event_id'=>$event->id,'user_id'=>$admin->id]);
+        $this->postJson($url,$options)->assertOk()->assertJsonPath('input.event_three_day',true)->assertJsonCount(2,'input.event_age_courts');
+        $this->postJson($url,array_diff_key($options,['event_age_courts'=>true]))->assertUnprocessable();
+        $this->postJson($url,array_replace($options,['draw_ids'=>[$draws[0]->id]]))->assertUnprocessable();
+        $page = $this->get(route('backend.event-venue-schedule.index',['event'=>$event->id,'three_day_event'=>1]))->assertOk()
+            ->assertSee('id="event-three-day-setup"',false)->assertSee('Schedule all 4 event draws')->assertSee('data-event-age="11"',false)->assertSee('data-event-age="12"',false);
+        $this->assertDatabaseCount('order_of_plays',0);
+        $directory=storage_path('framework/testing/event-three-day');if(!is_dir($directory))mkdir($directory,0777,true);
+        file_put_contents($directory.'/setup.html',$page->getContent());
+        $hub=$this->get(route('headOffice.show',$event))->assertOk()->assertSee('data-schedule-all-event-draws',false)
+            ->assertSee(route('backend.event-venue-schedule.index',['event'=>$event->id,'three_day_event'=>1]),false);
+        file_put_contents($directory.'/hub.html',$hub->getContent());
+    }
+}

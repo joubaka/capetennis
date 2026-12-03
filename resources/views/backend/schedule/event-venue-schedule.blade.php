@@ -13,6 +13,10 @@
 
 @section('page-style')
 <style>
+  .event-three-day-mode #day-batch-workflow, .event-three-day-mode #individual-schedule-selection,
+  .event-three-day-mode #programme-wizard, .event-three-day-mode #advanced-scheduling,
+  .event-three-day-mode #toggle-day-box-planner, .event-three-day-mode #three-day-feed-in-setup,
+  .event-three-day-mode #back-to-rules, .event-three-day-mode #schedule-review-step .workflow-rail { display:none !important; }
   .day-match-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:10px; margin-top:10px; }
   .day-match-card { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid #dbe3ed; border-radius:10px; background:#fff; cursor:pointer; min-width:0; }
   .day-match-card.is-selected { border-color:#729ac7; background:#f3f8ff; box-shadow:inset 3px 0 #245c98; }
@@ -306,12 +310,14 @@
       @else
         <button type="button" class="btn btn-outline-secondary" id="toggle-day-box-planner" aria-pressed="{{ $teamProgrammeDefault ? 'true' : 'false' }}">{{ $teamProgrammeDefault ? 'Select specific matches' : 'Plan rounds across days' }}</button>
         @if(!$teamPlanning && $programmeDayCount === 3)
+        <button type="button" class="btn btn-primary" data-event-three-day-open>Schedule all draws</button>
         <button type="button" id="three-day-feed-in-setup" class="btn btn-outline-primary">Set up three-day feed-in schedule</button>
         @endif
       @endif
       <a class="btn btn-outline-secondary" href="{{ route('headOffice.show', $event) }}">Back to draws</a><a class="btn btn-outline-primary" data-saved-schedule-link href="{{ route('backend.event-venue-schedule.calendar', $savedCalendarScope) }}">Review saved days</a></div>
   </div>
 
+  @include('backend.schedule.partials.event-three-day-setup')
   @if($guideSelection->count() === 1 && !$guideSelection->first()->isTeamDraw())
     @include('backend.draw.partials.workflow', ['draw'=>$guideSelection->first(), 'workflowContext'=>'schedule'])
   @endif
@@ -1006,12 +1012,15 @@
 
 @section('page-script')
 <script src="{{ asset('js/team-age-venue-setup.js') }}?v={{ filemtime(public_path('js/team-age-venue-setup.js')) }}"></script>
+<script src="{{ asset('js/event-three-day-schedule.js') }}?v={{ filemtime(public_path('js/event-three-day-schedule.js')) }}"></script>
 <script src="{{ asset('js/schedule-day-batch.js') }}?v={{ filemtime(public_path('js/schedule-day-batch.js')) }}"></script>
 <script src="{{ asset('js/schedule-move-conflicts.js') }}"></script>
 <script src="{{ asset('js/schedule-timeline.js') }}"></script>
 <script>
 (() => {
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
+  const eventThreeDayCalendarUrl = @json(route('backend.event-venue-schedule.calendar', ['event' => $event->id, 'date' => 'all']));
+  let eventThreeDayVersion = 0;
   const previewUrl = @json(route('backend.event-venue-schedule.preview', $event));
   const applyUrl = @json(route('backend.event-venue-schedule.apply', $event));
   const unapplyUrl = @json($unapplyRouteAvailable ? route('backend.event-venue-schedule.unapply', $event) : null);
@@ -2443,7 +2452,7 @@
   let venueManagementChanged = false;
   let venueManagementPending = false;
   const venueDraftKey = 'venue-management-draft-{{ $event->id }}-{{ auth()->id() }}';
-  const venueDraftControls = () => [...document.querySelectorAll('.draw-choice, .assignment-choice, .court-allocation, .draw-round-choice, .draw-start, .venue-start, #schedule-start, #schedule-end, #schedule-duration, #schedule-wave, #schedule-gap, #schedule-rest, #round-progression, #gender-waves, #gender-wave-release, #tie-allocation, #reschedule-existing, #cross-band-policy')];
+  const venueDraftControls = () => [...document.querySelectorAll('.draw-choice, .assignment-choice, .court-allocation, .draw-round-choice, .draw-start, .venue-start, #schedule-start, #schedule-end, #schedule-duration, #schedule-wave, #schedule-gap, #schedule-rest, #round-progression, #gender-waves, #gender-wave-release, #tie-allocation, #reschedule-existing, #cross-band-policy, #event-three-day-form input')];
   const venueControlKey = input => JSON.stringify([input.id, input.className, input.dataset.draw, input.dataset.venue, input.type === 'checkbox' ? input.value : null]);
   const rememberVenueDraft = () => {
     rememberRankRules();
@@ -2628,6 +2637,7 @@
     const submittedAge = selectedProgrammeAge;
     const submittedPayload = JSON.parse(JSON.stringify(payload));
     const submittedProgramme = submittedPayload.programme;
+    const submittedEventVersion = eventThreeDayVersion;
     const submittedOptions = readProgrammeOptions();
     const submittedEditVersion = programmeEditVersions.get(submittedAge) || 0;
     const submittedAgeVersions = new Map(programmeEditVersions);
@@ -2702,8 +2712,8 @@
         updateProgrammeSaveState();
       }
       replanVenueIds = [];
-      const programmePending = () => Boolean(submittedProgramme?.days?.length) &&
-        (programmeDirtyAges.size > 0 || selectedProgrammeAge !== submittedAge || (programmeEditVersions.get(submittedAge) || 0) !== submittedEditVersion);
+      const programmePending = () => submittedPayload.event_three_day ? submittedEventVersion !== eventThreeDayVersion
+        : Boolean(submittedProgramme?.days?.length) && (programmeDirtyAges.size > 0 || selectedProgrammeAge !== submittedAge || (programmeEditVersions.get(submittedAge) || 0) !== submittedEditVersion);
       const reportSaved = pending => {
         const message = 'Saved '+applied.count+' matches privately. '+(pending ? 'Your other programme edits remain unsaved. Create a new preview when ready.' : 'Opening saved schedule…');
         setStatus(document.getElementById('schedule-status'), message, 'success');
@@ -2735,7 +2745,8 @@
           savedDay.searchParams.set('date', submittedPayload.full_day_scope);
           if (submittedPayload.draw_ids.length === 1) savedDay.searchParams.set('draw_id', submittedPayload.draw_ids[0]); else savedDay.searchParams.delete('draw_id');
           window.location.assign(savedDay.toString());
-        } else window.location.assign(drawsUrl);
+        } else if (submittedPayload.event_three_day) window.location.assign(eventThreeDayCalendarUrl);
+        else window.location.assign(drawsUrl);
       }, 1000);
     }
     catch (error) { if (error.stalePreview) return; setStatus(document.getElementById('schedule-status'), error.message, 'danger'); setStatus(document.getElementById('review-status'), error.message, 'danger'); notify(error.message, 'danger'); button.disabled = false; }
@@ -3612,6 +3623,22 @@
     if (!wizard.hidden) document.getElementById('advanced-scheduling').open = false;
   };
   initializeScheduleWorkspace();
+  window.EventThreeDaySchedule.mount({document, draws:@json($draws->values()),
+    initiallyOpen:@json(request()->boolean('three_day_event')),
+    onOpen:() => {setDayBoxPlanner(true);workspace.classList.add('event-three-day-mode');},
+    onChange:() => {++eventThreeDayVersion;++programmeRefreshVersion;programmePayload=null;payload=null;invalidatePreview('Event setup changed. Generate the complete event preview again.');},
+    onPreview:async config => {
+      programmePayload=config;dayBatchPayload=null;payload={...config};revision=null;
+      const version=++programmeRefreshVersion;
+      document.getElementById('schedule-daily-limit').checked=true;
+      document.getElementById('programme-daily-limit').checked=true;
+      const result=await post(previewUrl,payload);
+      if(version!==programmeRefreshVersion)return;
+      render(result);showWorkflowStep(3);
+      document.getElementById('schedule-review-step').scrollIntoView({behavior:'smooth',block:'start'});
+      return result;
+    },
+  });
 })();
 </script>
 @endsection
