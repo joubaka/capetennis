@@ -1779,11 +1779,11 @@ class RoundRobinController extends Controller
     if (!$draw->isTeamDraw() && !$draw->drawFixtures()->where('stage', '!=', 'RR')->exists()) {
       $groups = $draw->groups()->orderBy('round_robin_phase')->orderBy('qualifying_position')->orderBy('name')->get();
       if ($draw->isRoundRobinOnly()) {
-        return view('backend.draw.roundrobin.bracket-planning', [
+        return response()->view('backend.draw.roundrobin.bracket-planning', [
           'draw' => $draw, 'svgData' => null,
           'previewMessage' => 'Round robin only uses group standings. No playoff bracket is needed.',
           'previewTarget' => 'standings', 'previewAction' => 'Open standings',
-        ]);
+        ])->withHeaders(['Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0', 'Vary' => 'Cookie, Authorization']);
       }
       $config = collect($draw->settings?->playoff_config ?? [])->filter(fn ($item) => is_array($item) && ($item['enabled'] ?? false));
       $configured = $config->isNotEmpty() && $config->every(function ($item) use ($groups) {
@@ -1801,10 +1801,10 @@ class RoundRobinController extends Controller
           && collect($order)->every(fn ($name) => is_string($name) && $groups->contains('name', $name));
       });
       if ($groups->isEmpty() || !$configured) {
-        return view('backend.draw.roundrobin.bracket-planning', [
+        return response()->view('backend.draw.roundrobin.bracket-planning', [
           'draw' => $draw, 'svgData' => null,
           'previewMessage' => $groups->isEmpty() ? 'Create groups before previewing the playoffs.' : 'Choose and save the playoff format and qualifying positions before previewing the bracket.',
-        ]);
+        ])->withHeaders(['Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0', 'Vary' => 'Cookie, Authorization']);
       }
       $svgData = (new \App\Services\DynamicBracketEngine($draw))->build();
       $previewWidth = 0;
@@ -1857,7 +1857,7 @@ class RoundRobinController extends Controller
       }
       unset($bracket);
       $svgData['totalWidth'] = max(330, $previewWidth);
-      return view('backend.draw.roundrobin.bracket-planning', compact('draw', 'svgData'));
+      return response()->view('backend.draw.roundrobin.bracket-planning', compact('draw', 'svgData'))->withHeaders(['Cache-Control' => 'private, no-store, max-age=0', 'Vary' => 'Cookie, Authorization']);
     }
 
     // Use original BracketEngine for Interprovincial Trials.
@@ -1865,21 +1865,21 @@ class RoundRobinController extends Controller
       $engine = new \App\Services\BracketEngine($draw);
       $svgData = $engine->build();
 
-      return view('backend.draw.roundrobin.draw-svg', [
+      return response()->view('backend.draw.roundrobin.draw-svg', [
         'draw' => $draw,
         'svg' => $svgData,
-      ]);
+      ])->withHeaders(['Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0', 'Vary' => 'Cookie, Authorization']);
     }
 
     // Use DynamicBracketEngine for all other event types (individual draws)
     $engine = new \App\Services\DynamicBracketEngine($draw);
     $svgData = $engine->build();
 
-    return view('backend.draw.roundrobin.dynamic-bracket-svg', [
+    return response()->view('backend.draw.roundrobin.dynamic-bracket-svg', [
       'draw' => $draw,
       'svgData' => $svgData,
       'emptyBracket' => $isEmpty,
-    ]);
+    ])->withHeaders(['Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0', 'Vary' => 'Cookie, Authorization']);
   }
 
 
@@ -1890,12 +1890,12 @@ class RoundRobinController extends Controller
 
     $data = $this->builder->getMainAndPlateFixtures($draw);
 
-    return view('backend.draw.roundrobin.plate-bracket', [
+    return response()->view('backend.draw.roundrobin.plate-bracket', [
       'draw' => $draw,
       'qf_plate' => $data['qf_plate'] ?? [],
       'sf_plate' => $data['sf_plate'] ?? [],
       'final_plate' => $data['final_plate'] ?? null,
-    ]);
+    ])->withHeaders(['Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0', 'Vary' => 'Cookie, Authorization']);
     }
   
     public function toggleLock(Request $request, Draw $draw)

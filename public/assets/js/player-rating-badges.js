@@ -37,17 +37,6 @@
       if (!Number.isFinite(score)) return '';
       const local = !['all_age', 'ball'].includes(rating.rating_scope) || rating.comparable === false;
       const suggested = rating.suggested === true || local;
-      // Fixed-height draw rows cannot accommodate the circular rating stamp.
-      if (node.closest('.fm-player-identity')) {
-        const details = [rating.title || 'Cape Tennis Rating',
-          (rating.confidence_label || rating.confidence_band || 'Low') + ' confidence',
-          local ? 'within-group only' : '',
-          rating.evidence_basis === 'finish_only' ? 'final placings only' : '',
-          rating.historical_connection ? 'old link' : ''].filter(Boolean).join(' · ');
-        return '<span class="player-rating-badge fm-ctr-badge" title="' + escape(details)
-          + '" aria-label="' + (suggested ? 'Suggested CTR ' : 'CTR ') + escape(score.toFixed(1) + ' · ' + details) + '">' + (suggested ? 'Suggested CTR ' : 'CTR ')
-          + escape(score.toFixed(1)) + (local ? '*' : '') + '</span>';
-      }
       // Explicit ball metadata only. Age, score and category names never establish a stage.
       const ball = typeof rating.ball_type === 'string' ? rating.ball_type.trim().toLowerCase() : '';
       const stage = ['red', 'orange', 'green', 'yellow', 'standard'].includes(ball) ? ball : 'unknown';
@@ -55,8 +44,30 @@
       const suggestedTemplate = suggested ? config.stampTemplates?.[stage]?.['suggested_' + variant] : null;
       const template = suggestedTemplate || config.stampTemplates?.[stage]?.[variant];
       if (!template) return escape(rating.display_label || rating.label || score.toFixed(1));
-      const stamp = template.replaceAll('__CTR_SCORE__', () => escape(score.toFixed(1)))
+      const stampMarkup = template.replaceAll('__CTR_SCORE__', () => escape(score.toFixed(1)))
         .replaceAll('__CTR_TITLE__', () => escape(rating.title || ''));
+      const holder = root.document.createElement('template');
+      holder.innerHTML = stampMarkup;
+      const circle = holder.content.querySelector('[data-ctr-badge]');
+      const number = circle?.querySelectorAll(':scope > span')[1];
+      if (number) number.textContent = String(Math.trunc(score));
+      if (circle) circle.title = (suggested ? 'Suggested CTR ' : 'CTR ') + score.toFixed(1) + ' · ' + (rating.title || 'Cape Tennis Rating');
+      const stamp = holder.innerHTML;
+      if (node.closest('.fm-player-identity')) {
+        const details = [(suggested ? 'Suggested CTR ' : 'CTR ') + score.toFixed(1), rating.title || 'Cape Tennis Rating',
+          'Ball pool: ' + stage, (rating.confidence_label || rating.confidence_band || 'Low') + ' confidence',
+          local ? 'within-group only' : '', rating.evidence_basis === 'finish_only' ? 'final placings only' : '',
+          rating.historical_connection ? 'old link' : ''].filter(Boolean).join(' · ');
+        if (!circle) return escape(rating.display_label || rating.label || score.toFixed(1));
+        circle.classList.add('fm-ctr-badge');
+        circle.tabIndex = 0;
+        circle.title = details;
+        circle.setAttribute('aria-label', (suggested ? 'Suggested CTR ' : 'CTR ') + score.toFixed(1)
+          + (local ? ' within-group only' : '') + ' · ' + circle.getAttribute('aria-label') + ' · ' + details);
+        if (suggested) circle.dataset.ctrSuggested = 'true';
+        return '<span class="fm-ctr-cue">' + circle.outerHTML
+          + (suggested ? '<sup class="fm-ctr-qualification" title="Suggested CTR" aria-hidden="true">S</sup>' : '') + '</span>';
+      }
       const confidence = rating.confidence_label || rating.confidence_band || 'Low';
       return '<span class="player-rating-badge" style="display:inline-flex;align-items:center;flex-wrap:wrap;gap:.25rem;vertical-align:middle">'
         + stamp + (suggested && !suggestedTemplate ? '<span class="ctr-suggested-label" style="padding:2px 5px;border-radius:6px;background:#fff3d9;color:#754b0c;font-size:.65rem;white-space:normal">Suggested CTR</span>' : '') + '<span class="small" style="font-size:.65rem;font-weight:500;white-space:normal">'

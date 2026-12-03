@@ -13,6 +13,56 @@ class FlexibleMonradSeedTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_automatic_layout_stays_stable_through_manual_and_generated_swaps_without_exposing_seed_metadata(): void
+    {
+        [$draw, $admin, $draft, $players] = $this->context();
+        $draft['seeds'] = [];
+        foreach (['aa' => 1, 'ab' => 4, 'ba' => 2, 'bb' => 3] as $path => $seed) {
+            $id = $draft['slots'][$path]['id'];
+            $draft['seeds'][$id] = $seed;
+            $draft['placement_sources'][$id] = ['basis' => 'nomination', 'path' => $path, 'seed' => $seed];
+        }
+        $service = app(FlexibleMonradService::class);
+        $record = $service->save($draw, $draft, 0);
+        $this->assertTrue($record->draft['seed_layout']);
+        [$draft['slots']['aa'], $draft['slots']['bb']] = [$draft['slots']['bb'], $draft['slots']['aa']];
+        $record = $service->save($draw->fresh(), $draft, 1);
+        $this->assertTrue($record->draft['seed_layout']);
+        $service->generate($draw->fresh(), 2);
+        app(\App\Services\Draw\AlternateReplacementService::class)->swapPositions($draw->fresh(), $players[0]->id, $players[1]->id, 3);
+        $this->assertTrue($service->state($draw->fresh())['main_draw_seed_layout']);
+        $service->publish($draw->fresh(), 4, true);
+        auth()->logout();
+        $this->getJson(route('public.flexible-monrad.live', $draw))->assertOk()
+            ->assertJsonPath('state.main_draw_seed_layout', true)
+            ->assertJsonPath('state.draft.seed_layout', true)
+            ->assertJsonMissingPath('state.draft.seeds')->assertJsonMissingPath('state.draft.placement_sources');
+    }
+
+    public function test_unseeded_legacy_layout_is_unchanged_without_an_explicit_layout_choice(): void
+    {
+        [$draw, , $draft] = $this->context();
+        unset($draft['seeds']);
+        $service = app(FlexibleMonradService::class);
+        $record = $service->save($draw, $draft, 0);
+        $this->assertFalse($record->draft['seed_layout']);
+        $this->assertFalse($service->state($draw->fresh())['main_draw_seed_layout']);
+        $this->assertSame($draft['slots'], $record->draft['slots']);
+    }
+
+    public function test_unsaved_automatic_layout_choice_survives_manual_edits_before_first_save(): void
+    {
+        [$draw, , $draft] = $this->context();
+        $draft['seed_layout'] = true;
+        foreach ($draft['slots'] as $path => $slot) $draft['placement_sources'][$slot['id']] = [
+            'basis' => 'manual', 'path' => $path, 'seed' => $draft['seeds'][$slot['id']],
+        ];
+        [$draft['slots']['aa'], $draft['slots']['bb']] = [$draft['slots']['bb'], $draft['slots']['aa']];
+        $service = app(FlexibleMonradService::class);
+        $this->assertTrue($service->save($draw, $draft, 0)->draft['seed_layout']);
+        $this->assertTrue($service->state($draw->fresh())['main_draw_seed_layout']);
+    }
+
     private function context(): array
     {
         $event = Event::factory()->create();

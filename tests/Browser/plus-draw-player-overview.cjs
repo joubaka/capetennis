@@ -62,7 +62,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await page.locator('#qa-svg-name[data-plus-overview-ready]').waitFor();
       assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 1, 'Roomy SVG name receives an adjacent visible cue');
       await page.locator('#qa-foreign-short[data-plus-overview-ready]').waitFor();
-      assert.equal(await page.locator('#qa-foreign-short .plus-player-name-hint').textContent(), '63');
+      assert.equal((await page.locator('#qa-foreign-short .plus-player-name-hint [data-ctr-badge]').innerText()).replace(/\s+/g, ''), 'CTR63/100');
       const badge = page.locator('#qa-foreign-short .plus-player-name-hint');
       assert.match(await badge.getAttribute('title'), /CTR 63\.4\/100/);
       assert.match(await badge.getAttribute('title'), /Medium confidence/);
@@ -72,8 +72,8 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await page.locator('#qa-foreign-short').focus();
       assert.equal(state.cards.length, 0, 'Hover/focus uses the saved summary without another request');
       const svgBadge = page.locator('#qa-svg-cue [data-plus-svg-cue]');
-      assert.equal(await svgBadge.locator('circle').count(), 1);
-      assert.equal(await svgBadge.locator('text').textContent(), '63');
+      assert.equal(await svgBadge.locator('[data-ctr-badge] circle').count(), 4, 'Uses the normal CTR stamp rings');
+      assert.equal((await svgBadge.locator('[data-ctr-badge]').innerText()).replace(/\s+/g, ''), 'CTR63/100');
       assert.match(await svgBadge.locator('title').textContent(), /CTR 63\.4\/100/);
       assert.equal(await page.locator('#qa-foreign-long .plus-player-name-hint').count(), 0, 'Crowded foreignObject omits badge without truncating the name');
       assert.match(await page.locator('#qa-foreign-long').innerText(), /Alexandra Extremelylongfictionalname/);
@@ -118,7 +118,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       const otherRegistration = Object.keys(context.registrations)[1];
       await page.locator('#qa-svg-name').evaluate((el, registration) => el.dataset.publicDrawRegistration=registration, otherRegistration);
       await page.waitForFunction(registration => document.querySelector('#qa-svg-cue [data-plus-svg-cue]')?.dataset.publicDrawRegistration === registration, otherRegistration);
-      assert.equal(await svgBadge.locator('text').textContent(), '—', 'Missing exact rating never borrows the former player score');
+      assert.equal((await svgBadge.locator('[data-ctr-badge]').innerText()).replace(/\s+/g, ''), 'CTR—', 'Missing exact rating never borrows the former player score');
       assert.match(await svgBadge.locator('title').textContent(), /unavailable in this ball level/);
       await svgBadge.click(); await dialog.locator('[data-plus-player-card]').waitFor();
       assert.equal(state.cards.at(-1).registration, otherRegistration, 'Reused SVG owner opens the new exact registration');
@@ -131,7 +131,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       context.participants[0].rating = {...context.participants[0].rating, score:64.6, suggested:true, local:true, historical:true};
       context.rating_context.stale = true;
       await page.evaluate(() => { const span=document.createElement('span'); span.dataset.publicDrawSlot='900:home:0'; (document.getElementById('round-robin-app') || document.body).append(span); });
-      await page.waitForFunction(() => document.querySelector('#qa-svg-cue [data-plus-svg-cue] text')?.textContent === '65');
+      await page.waitForFunction(() => document.querySelector('#qa-svg-cue [data-plus-svg-cue] [data-ctr-badge] > span:nth-of-type(2)')?.textContent === '64');
       assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 1);
       for (const detail of ['64.6/100', 'Suggested', 'Within-group estimate only', 'Historical connection', 'Update pending']) assert.ok((await svgBadge.locator('title').textContent()).includes(detail));
       assert.equal(state.cards.length, cardsBeforeRefresh, 'Live summary refresh never loads a full card');
@@ -140,7 +140,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       context.registrations['90003'] = context.participants.slice(0,2).map(player => player.id);
       await page.evaluate(() => { const span=document.createElement('span'); span.dataset.publicDrawRegistration='90003'; span.id='qa-doubles'; span.textContent='Fictional doubles'; (document.getElementById('round-robin-app') || document.body).append(span); });
       await page.locator('#qa-doubles[data-plus-overview-ready]').waitFor();
-      assert.equal(await page.locator('#qa-doubles .plus-player-name-hint').textContent(), '…');
+      assert.equal((await page.locator('#qa-doubles .plus-player-name-hint [data-ctr-badge]').innerText()).replace(/\s+/g, ''), 'CTR…');
       const doublesTitle = await page.locator('#qa-doubles').getAttribute('title');
       for (const player of context.participants.slice(0,2)) assert.ok(doublesTitle.includes(player.name));
       assert.match(doublesTitle, /64\.6\/100/); assert.match(doublesTitle, /unavailable/);
@@ -183,7 +183,13 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').isVisible(), false, 'Print excludes decorative Plus cue');
       assert.equal(await page.locator('#qa-svg-name').isVisible(), true);
       assert.equal(await page.locator('#qa-svg-score').isVisible(), true);
+      // A live name correction can arrive while print CSS hides the cue.
+      await page.locator('#qa-svg-name').evaluate(el => el.textContent = 'Updated player');
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.emulateMedia({media:'screen'});
+      await page.locator('#qa-svg-cue [data-plus-svg-cue]').waitFor({state:'visible'});
+      assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 1, 'Print-time live update restores exactly one cue on screen');
+      assert.equal(await page.locator('#qa-svg-name').textContent(), 'Updated player', 'Returning from print preserves the live correction');
 
       state.mode = 'recent';
       await trigger.click();

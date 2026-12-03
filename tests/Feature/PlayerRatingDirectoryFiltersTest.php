@@ -76,6 +76,32 @@ class PlayerRatingDirectoryFiltersTest extends TestCase
         }
     }
 
+    public function test_workspace_identity_search_and_profile_actions_preserve_the_selected_pool(): void
+    {
+        $player = $this->players['orange'][3];
+        $url = route('backend.player-performance.ratings');
+        $response = $this->get($url.'?ball_type=orange&search=%23'.$player->id)->assertOk()
+            ->assertSee('Settings &amp; tools', false)->assertSee('Player name or #ID')
+            ->assertSee('Rating &amp; evidence', false)->assertSee('Open profile')
+            ->assertSee(route('backend.player.profile', ['id' => $player->id]), false)
+            ->assertSee(route('backend.player-performance.ratings', ['ball_type' => 'orange']), false);
+        $this->assertSame([$player->id], $response->viewData('players')->pluck('id')->all());
+        $this->assertSame(3, $response->viewData('players')->first()['position']);
+        $this->assertSame(87.0, $response->viewData('players')->first()['rating']['score']);
+        $this->get($url.'?ball_type=standard&search=%23'.$player->id)->assertOk()->assertSee('No players match these filters');
+        $unrated = Player::factory()->create(['name' => 'UniqueUnrated', 'surname' => 'Lookup', 'dateOfBirth' => '2015-01-01']);
+        $all = $this->get(route('backend.player-performance.directory', ['search' => '#'.$unrated->id]))->assertOk()
+            ->assertSee('UniqueUnrated Lookup')->assertSee('Born 2015')->assertSee('Open profile');
+        $this->assertSame([$unrated->id], $all->viewData('players')->pluck('id')->all());
+        $escaped = Player::factory()->create(['name' => '<script>Unique</script>', 'surname' => 'Lookup']);
+        $this->get(route('backend.player-performance.directory', ['search' => '#'.$escaped->id]))->assertOk()
+            ->assertSee('&lt;script&gt;Unique&lt;/script&gt;', false)->assertDontSee('<script>Unique</script>', false);
+        $this->assertDatabaseCount('user_players', 0);
+        $this->actingAs(User::factory()->create());
+        $this->withHeader('X-CTR-Directory', '1')->get($url)->assertForbidden();
+        $this->get(route('backend.player-performance.directory'))->assertForbidden();
+    }
+
     public function test_missing_ctr_graph_never_falls_back_to_a_different_combined_score(): void
     {
         unset($this->snapshot['ball_ratings']);

@@ -3,6 +3,134 @@
   'use strict';
   const dimensions = { width: 220, column: 260, slotHeight: 32, lineGap: 64 };
 
+  function element(tag, className, text, doc = root.document) {
+    const node = doc.createElement(tag);
+    node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function createIdentity(player, className = '', doc = root.document) {
+    const label = element('span', 'fm-player-identity ' + className, undefined, doc);
+    if (Number(player.id) > 0 && player.publicRegistration !== false && !player.profiles?.length) label.dataset.publicDrawRegistration = String(Number(player.id));
+    const name = String(player.name || 'Player unavailable').replace(/(\s*\(LL\))+$/, '');
+    const names = element('span', 'fm-player-name-text', undefined, doc);
+    if (player.profiles?.length) player.profiles.forEach((profile, index) => {
+      if (index) names.append(doc.createTextNode(' / '));
+      const link = element('a', 'fm-player-link', profile.name, doc);
+      Object.assign(link, {href: profile.url, target: '_blank', rel: 'noopener'});
+      names.append(link);
+    });
+    else names.textContent = name;
+    label.append(names);
+    if (player.lucky_loser) label.append(element('span', 'fm-player-ll', ' (LL)', doc));
+    if (player.seed) label.append(element('span', 'fm-player-seed', ' [' + player.seed + ']', doc));
+    label.title = String(player.name || name);
+    if (root.CTPlayerRatings && Number(player.id) > 0 && player.publicRegistration === false) label.insertAdjacentHTML('beforeend', root.CTPlayerRatings.marker({registrationId:player.id}, {drawId:player.ratingDrawId}));
+    return label;
+  }
+
+  function schedulePresentation(schedule) {
+    const date = new Date(String(schedule.time).replace(' ', 'T'));
+    const when = Number.isNaN(date.getTime()) ? String(schedule.time) : new Intl.DateTimeFormat('en-ZA', {
+      weekday:'short', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hour12:false
+    }).format(date).replace(',', '');
+    const preview = schedule.preview === true;
+    const status = preview ? 'Preview only' : 'Published';
+    const fullDate = Number.isNaN(date.getTime()) ? String(schedule.time) : new Intl.DateTimeFormat('en-ZA', {
+      weekday:'short', day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', hour12:false
+    }).format(date).replace(',', '');
+    const court = schedule.court ? (/^court\b/i.test(String(schedule.court)) ? schedule.court : 'Court '+schedule.court) : null;
+    return {label:[status, fullDate, schedule.venue, court].filter(Boolean).join(' · '),
+      when:status + ' · ' + when, venue:schedule.venue, court:schedule.court,
+      className:preview ? 'is-preview' : 'is-published'};
+  }
+
+  /** The sole browser/print scene renderer. Adapters supply topology and authorized actions. */
+  function renderScene(board, sections, matches, options = {}, doc = root.document) {
+    const positions = new Map(), lines = [];
+    let yOffset = 0, width = 500;
+    sections.forEach(section => {
+      const entries = section.matches.map(key => [String(key), matches[key]]);
+      if (!entries.length) return;
+      const title = element('div', 'fm-section-label', section.title, doc);
+      title.style.top = yOffset + 'px';
+      board.append(title);
+      yOffset += options.sectionHeading?.(board, section, yOffset) || 0;
+      const rounds = [...new Set(entries.map(([, match]) => Number(match.round)))].sort((a,b) => a-b);
+      const result = layout(entries.map(([key, match]) => ({key,
+        column: section.independent ? 0 : rounds.indexOf(Number(match.round)), sources:match.sources,
+        slotOrder:match.slotOrder})), yOffset + 96);
+      const headings = section.independent ? section.roundLabels.slice(0,1) : section.roundLabels;
+      headings.forEach((text, index) => {
+        const heading = element('div', 'fm-round-title', text, doc);
+        Object.assign(heading.style, {top:yOffset + 32 + 'px', left:index * dimensions.column + 'px'});
+        board.append(heading);
+      });
+      entries.forEach(([key, match]) => {
+        const position = result.positions.get(key);
+        positions.set(key, {...position, section:section.title});
+        const card = createMatch(position, match.heading || 'Match ' + match.number, doc);
+        Object.assign(card.dataset, {match:key, stage:match.stage || '', round:String(match.round),
+          position:match.position ? String(match.position) : '', slotTop:String(position.top), slotBottom:String(position.bottom)});
+        position.slotOrder.forEach((slot, visualSlot) => {
+          const player = match.players[slot];
+          const outcome = player && match.winner ? (Number(player.id) === Number(match.winner) ? 'winner' : 'loser') : '';
+          const row = createSlot(visualSlot ? position.bottom-position.top : 0, outcome, doc);
+          const source = match.sources[slot];
+          const label = options.identity?.(player, slot, match, key) || (player ? createIdentity(player, 'fm-slot-name', doc)
+            : element('span', 'fm-slot-name fm-source-name' + (['winner','loser'].includes(source.type) ? ' fm-feeder-name' : ''), source.label, doc));
+          label.title ||= label.textContent;
+          row.title = label.textContent + ' · ' + (source.label || '');
+          options.decorateIdentity?.(label, player, slot, match, key);
+          row.append(label);
+          if (match.sets?.length) {
+            const score = element('strong', 'fm-player-score', match.sets.map(set => set[slot]).join(' '), doc);
+            score.dataset.slot = String(slot);
+            row.append(score);
+          }
+          card.append(row);
+        });
+        if (match.schedule?.time) {
+          card.classList.add('fm-match-has-schedule');
+          card.append(createSchedule(schedulePresentation(match.schedule), doc));
+        }
+        if (match.note) card.append(element('div', 'fm-match-note' + (match.noteClass ? ' ' + match.noteClass : ''), match.note, doc));
+        options.decorateMatch?.(card, match, key);
+        board.append(card);
+        match.sources.forEach((source, slot) => {
+          const from = result.positions.get(String(source.match));
+          if (from && (options.connectLosers || source.type === 'winner'))
+            lines.push([from.x+dimensions.width, from.middle, position.x, position.slotOrder.indexOf(slot) ? position.bottom : position.top]);
+        });
+      });
+      terminalWinnerKeys(Object.fromEntries(entries)).forEach(key => {
+        const match = matches[key], position = result.positions.get(key);
+        if (options.showEndpoint && !options.showEndpoint(match, key)) return;
+        const label = options.endpointLabel?.(match, section) || (match.position === 1 ? 'Champion' : (match.position ? 'Position '+match.position : 'Winner'));
+        const endpoint = createEndpoint(position, label, doc);
+        endpoint.dataset.terminalFrom = key;
+        const name = endpoint.querySelector('.fm-winner-name');
+        const winner = match.players.find(player => player && Number(player.id) === Number(match.winner));
+        const identity = options.endpointIdentity?.(match, key) || (winner ? (options.identity?.(winner, null, match, key) || createIdentity(winner, 'fm-player-identity-winner', doc)) : null);
+        if (identity) name.append(identity);
+        else name.append(element('span', 'fm-pending-result', 'Awaiting result', doc));
+        board.append(endpoint);
+        lines.push([position.x+dimensions.width, position.middle, position.x+dimensions.width+120, position.middle]);
+        width = Math.max(width, position.x+dimensions.width*2+140);
+      });
+      width = Math.max(width, result.width);
+      yOffset = result.height+35;
+    });
+    Object.assign(board.style, {width:width+'px', height:Math.max(yOffset,250)+'px'});
+    // Tall multi-section draws flow over pages; never shrink every section to
+    // a single page's height. Fixed preset boards can opt into a height bound.
+    board.style.setProperty('--ct-print-scale', Math.min(1, 980/width,
+      options.printMaxHeight ? options.printMaxHeight/Math.max(yOffset,250) : 1));
+    board.prepend(createLinks(positions.values(), lines, width, yOffset, doc));
+    return {positions, width, height:yOffset};
+  }
+
   // Shared DOM primitives used by the editable Monrad and read-only adapters.
   // They deliberately contain no tournament state, network calls or handlers.
   function createMatch(position, label, doc = root.document) {
@@ -70,6 +198,27 @@
     return endpoint;
   }
 
+  // Reflect each alternate main-draw subtree. This keeps every seed band
+  // distributed between the outer top/bottom anchors without changing routes.
+  const mainSlotOrder = path => (String(path || '').match(/b/g) || []).length % 2 ? [1, 0] : [0, 1];
+  function usesSeedLayout(draft) {
+    if(draft?.seed_layout===true)return true;
+    const size = Number(draft?.size);
+    if (![4,8,16,32,64].includes(size) || !Object.keys(draft.seeds || {}).length || !draft.placement_sources) return false;
+    let seeds=[1,2], placed=0;
+    while(seeds.length<size)seeds=seeds.flatMap(seed=>[seed,seeds.length*2+1-seed]);
+    for(const [path,slot] of Object.entries(draft.slots || {})) {
+      if(slot.type!=='player')continue;
+      const seed=draft.seeds[slot.id], source=draft.placement_sources[slot.id];
+      if(!new RegExp('^[ab]{'+Math.log2(size)+'}$').test(path)
+        || !['nomination','registration','ctr','ctr_unavailable'].includes(source?.basis)
+        || source.path!==path || source.seed!==seed
+        || seed!==seeds[parseInt(path.replaceAll('a','0').replaceAll('b','1'),2)])return false;
+      placed++;
+    }
+    return placed>0;
+  }
+
   function layout(entries, startY = 64) {
     const matches = new Map(entries.map(entry => [entry.key, entry]));
     const positions = new Map();
@@ -85,7 +234,9 @@
       if (visiting.has(key)) throw new Error('Cyclic bracket layout');
       visiting.add(key);
       const match = matches.get(key);
-      const lines = match.sources.map(source => {
+      const slotOrder = match.slotOrder || [0, 1];
+      const lines = slotOrder.map(slot => {
+        const source = match.sources[slot];
         // Sources outside this section remain labelled, without misleading cross-section lines.
         const feeder = matches.get(source.match);
         return feeder && feeder.column < match.column ? position(feeder.key).middle : reserveLine();
@@ -100,7 +251,7 @@
           bottom += shift;
         }
       }
-      const result = { column: match.column, x: match.column * dimensions.column, top, bottom, middle: (top + bottom) / 2 };
+      const result = { column: match.column, x: match.column * dimensions.column, top, bottom, middle: (top + bottom) / 2, slotOrder };
       positions.set(key, result);
       nextLine = Math.max(nextLine, bottom + dimensions.lineGap);
       visiting.delete(key);
@@ -256,7 +407,7 @@
   // Keep crispEdges at exactly one device pixel, including fractional browser zoom.
   // A 1 CSS-pixel stroke at e.g. 125% can otherwise rasterise into two columns.
   const strokeWidth = ratio => 1 / (Number.isFinite(ratio) && ratio > 0 ? ratio : 1);
-  const api = { dimensions, layout, linePath, terminalWinnerKeys, strokeWidth, withMainDrawByes, withFeedInByes, createMatch, createSlot, createSchedule, createLinks, createEndpoint };
+  const api = { dimensions, layout, mainSlotOrder, usesSeedLayout, linePath, terminalWinnerKeys, strokeWidth, withMainDrawByes, withFeedInByes, createMatch, createSlot, createSchedule, createLinks, createEndpoint, createIdentity, renderScene, schedulePresentation };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TennisBracketLayout = api;
 })(typeof window === 'undefined' ? globalThis : window);

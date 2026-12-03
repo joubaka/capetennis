@@ -12,7 +12,7 @@ use Tests\TestCase;
 
 class CanonicalBracketPresentationTest extends TestCase
 {
-    public function test_playoff_svg_uses_shared_theme_without_duplicate_box_edges(): void
+    public function test_playoff_preview_uses_shared_renderer_and_withholds_private_state(): void
     {
         $draw = new Draw(['id' => 999]);
         $draw->setRelation('settings', new DrawSetting(['playoff_config' => []]));
@@ -37,20 +37,25 @@ class CanonicalBracketPresentationTest extends TestCase
             ],
         ])->render();
 
-        $this->assertStringContainsString('class="ct-bracket-svg"', $html);
-        $this->assertStringContainsString(file_get_contents(public_path('css/tennis-bracket.css')), $html);
-        $this->assertStringContainsString('class="match-row-bg" fill="#ffffff"', $html);
-        $this->assertStringNotContainsString('stroke="#e2e8f0"', $html);
-        $this->assertStringNotContainsString('stroke-width="0.8"', $html);
-        $this->assertStringNotContainsString('stroke-width: 2px', $html);
+        $this->assertStringContainsString('<ct-interpro-bracket', $html);
+        $this->assertStringContainsString('css/flexible-monrad.css?v=', $html);
+        $this->assertStringContainsString('js/tennis-bracket-layout.js?v=', $html);
         $this->assertStringContainsString('A1', $html);
         $this->assertStringContainsString('B2', $html);
         $this->assertStringContainsString('L1', $html);
-        $this->assertSame(2, substr_count($html, 'class="match-row-bg"'));
+        preg_match('/data-interpro-payload>(.*?)<\/script>/s', $html, $payload);
+        $matches = json_decode($payload[1], true)['matches'];
+        $this->assertCount(2, $matches);
+        foreach ($matches as $match) {
+            $this->assertSame([null, null], $match['players']);
+            $this->assertSame([], $match['sets']);
+            $this->assertNull($match['schedule']);
+            $this->assertFalse($match['can_score']);
+            $this->assertFalse($match['can_lucky_loser']);
+        }
         // A public/anonymous viewer must not gain score controls from presentation.
         $this->assertStringNotContainsString('class="match-hit bracket-score-btn"', $html);
-        $this->assertStringContainsString('.ct-bracket-svg .player-identity-bg', $html);
-        $this->assertStringContainsString('.ct-bracket-svg .automatic-note', $html);
+        $this->assertStringNotContainsString('ct-final-positions', $html);
     }
 
     public function test_shared_assets_are_emitted_once_and_cache_busted(): void
@@ -65,15 +70,16 @@ class CanonicalBracketPresentationTest extends TestCase
     public function test_all_active_playoff_renderers_share_monrad_player_identity_styles(): void
     {
         $css = file_get_contents(public_path('css/tennis-bracket.css'));
-        $interproMatch = file_get_contents(resource_path('views/svg/match.blade.php'));
-        $legacyPlate = file_get_contents(resource_path('views/backend/draw/roundrobin/plate-bracket.blade.php'));
 
         $this->assertStringContainsString('.player-identity-bg', $css);
         $this->assertStringContainsString('.player-identity-text', $css);
         $this->assertStringContainsString('.bracket-winner', $css);
-        $this->assertStringContainsString("draw.partials.svg-player-identity", $interproMatch);
-        $this->assertStringContainsString("draw.partials.svg-player-identity", $legacyPlate);
-        $this->assertStringContainsString('BYE · ADVANCES', $interproMatch);
+        foreach (['dynamic-bracket-svg', 'draw-svg', 'plate-bracket'] as $view) {
+            $this->assertStringContainsString('draw.partials.standard-bracket', file_get_contents(resource_path('views/backend/draw/roundrobin/'.$view.'.blade.php')));
+        }
+        foreach (['flexible-monrad', 'interpro-bracket'] as $script) {
+            $this->assertStringContainsString('.renderScene(', file_get_contents(public_path('js/'.$script.'.js')));
+        }
     }
 
     public function test_standard_playoffs_project_every_final_position_like_flexible_monrad(): void

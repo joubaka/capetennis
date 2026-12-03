@@ -1,8 +1,21 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { layout, dimensions, linePath, terminalWinnerKeys, strokeWidth, withMainDrawByes } = require('../../public/js/tennis-bracket-layout.js');
+const { layout, mainSlotOrder, usesSeedLayout, dimensions, linePath, terminalWinnerKeys, strokeWidth, withMainDrawByes } = require('../../public/js/tennis-bracket-layout.js');
 const direct = () => ({ type: 'player' });
 const feeder = match => ({ type: 'winner', match });
+
+test('legacy manually arranged paths retain their original orientation while established automatic layout survives edits', () => {
+  const draft={size:4,slots:{aa:{type:'player',id:1},ab:{type:'player',id:4},ba:{type:'player',id:2},bb:{type:'player',id:3}}};
+  assert.equal(usesSeedLayout(draft),false);
+  draft.seeds={1:1,2:2,3:3,4:4};
+  assert.equal(usesSeedLayout(draft),false,'Seeds alone cannot infer historical automatic layout');
+  draft.placement_sources=Object.fromEntries(Object.entries(draft.slots).map(([path,slot])=>[slot.id,{basis:'nomination',seed:slot.id,path}]));
+  assert.equal(usesSeedLayout(draft),true);
+  draft.seed_layout=true;
+  draft.placement_sources[1].basis='manual';
+  [draft.slots.aa,draft.slots.bb]=[draft.slots.bb,draft.slots.aa];
+  assert.equal(usesSeedLayout(draft),true,'An intentional swap does not reverse the entire scene');
+});
 
 test('all horizontal and vertical edges align to physical pixel centres after zoom and scrolling', () => {
   for (const ratio of [0.8, 1, 1.125, 1.25, 1.5, 2]) {
@@ -80,6 +93,49 @@ test('standard bracket centres later rounds on their actual feeders', () => {
   assert.equal(width, dimensions.column * 2);
   assert.ok(height > positions.get('b').bottom);
   assert.deepEqual(layout(entries.slice().reverse()).positions.get('final'), positions.get('final'));
+});
+
+test('mirroring a lower subtree puts its first canonical entrant at the outside bottom', () => {
+  const entries = [
+    {key:'a', column:0, sources:[direct(), direct()], slotOrder:[0,1]},
+    {key:'ba', column:0, sources:[direct(), direct()], slotOrder:[1,0]},
+    {key:'bb', column:0, sources:[direct(), direct()], slotOrder:[0,1]},
+    {key:'b', column:1, sources:[feeder('ba'), feeder('bb')], slotOrder:[1,0]},
+    {key:'final', column:2, sources:[feeder('a'), feeder('b')]}
+  ];
+  const before = JSON.stringify(entries), {positions} = layout(entries);
+  assert.ok(positions.get('a').top < positions.get('bb').top);
+  assert.ok(positions.get('bb').bottom < positions.get('ba').top);
+  assert.equal(positions.get('b').bottom, positions.get('ba').middle);
+  assert.equal(positions.get('b').top, positions.get('bb').middle);
+  assert.deepEqual(positions.get('ba').slotOrder, [1,0]);
+  assert.equal(JSON.stringify(entries), before);
+});
+
+test('every main subtree distributes all sixteen and thirty-two seeds in conventional bands', () => {
+  const expected = {
+    16:[1,16,9,8,5,12,13,4,3,14,11,6,7,10,15,2],
+    32:[1,32,17,16,9,24,25,8,5,28,21,12,13,20,29,4,3,30,19,14,11,22,27,6,7,26,23,10,15,18,31,2]
+  };
+  for (const size of [16,32]) {
+    let seeds=[1,2];
+    while(seeds.length<size)seeds=seeds.flatMap(seed=>[seed,seeds.length*2+1-seed]);
+    const depth=Math.log2(size), entries=[];
+    const visit=path=>{
+      if(path.length===depth)return direct();
+      const sources=['a','b'].map(side=>{const child=path+side;return child.length===depth?direct():(visit(child),feeder(child));});
+      entries.push({key:path,column:depth-path.length-1,sources,slotOrder:mainSlotOrder(path)});
+    };
+    visit('');
+    const {positions}=layout(entries);
+    const visible=entries.filter(entry=>entry.column===0).flatMap(entry=>entry.slotOrder.map((slot,index)=>({
+      seed:seeds[parseInt((entry.key+(slot?'b':'a')).replaceAll('a','0').replaceAll('b','1'),2)],
+      y:index?positions.get(entry.key).bottom:positions.get(entry.key).top
+    }))).sort((a,b)=>a.y-b.y).map(row=>row.seed);
+    assert.deepEqual(visible,expected[size]);
+    assert.deepEqual(visible.filter(seed=>seed<=4),[1,4,3,2]);
+    assert.deepEqual(visible.filter(seed=>seed<=8),[1,8,5,4,3,6,7,2]);
+  }
 });
 
 test('direct later-round entry consumes one line without inventing a qualifying match', () => {

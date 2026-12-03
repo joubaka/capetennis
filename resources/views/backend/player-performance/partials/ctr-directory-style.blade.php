@@ -14,10 +14,17 @@
     .ctr-directory .ctr-field { min-width:0; }
     .ctr-directory .ctr-filters .form-label { margin-bottom:.3rem;color:#29425a;font-weight:600; }
     .ctr-directory .ctr-field-hint { margin:.3rem 0 0;color:#4d6277;font-size:.8rem; }
-    .ctr-directory .ctr-search { grid-column:span 2; }
+    .ctr-directory .ctr-search { grid-column:1/-1; }
+    .ctr-directory .ctr-player-actions { display:flex;flex-wrap:wrap;gap:.25rem 1rem;margin-top:.3rem; }
+    .ctr-directory .ctr-player-actions a { display:inline-flex;align-items:center;min-height:44px;font-size:.8rem;font-weight:600; }
+    .ctr-directory .ctr-player-id { font-variant-numeric:tabular-nums; }
+    .ctr-directory .ctr-empty { padding:1.5rem;margin:1rem 0;border:1px dashed #bccdd9;border-radius:.6rem;background:#f8fafc; }
+    .ctr-workspace-tools { min-width:0;flex:1; }
+    .ctr-workspace-tools > div { border:1px solid #dbe4eb;border-radius:.5rem;margin-top:.5rem; }
+    .ctr-directory[aria-busy="true"] .ctr-results-intro { opacity:.6; }
     .ctr-directory .ctr-evidence-filter { grid-column:1/-1; }
     .ctr-directory .ctr-evidence-filter label { min-height:44px; cursor:pointer; }
-    .ctr-directory .ctr-filter-actions { grid-column:1/-1;display:flex;justify-content:space-between;align-items:start;gap:.5rem 1rem;border-top:1px solid #dbe4eb;padding-top:.65rem; }
+    .ctr-directory .ctr-filter-actions { grid-column:1/-1;display:flex;justify-content:space-between;align-items:end;gap:.5rem 1rem;border-top:1px solid #dbe4eb;padding-top:.65rem; }
     .ctr-directory .ctr-apply { margin-inline-start:auto;min-width:10rem; }
     .ctr-directory .ctr-sort-options { flex:1;min-width:0;max-width:24rem; }
     .ctr-directory .ctr-sort-options summary,.ctr-directory .ctr-rating-details summary,.ctr-directory .ctr-other-views summary { color:#175665;font-weight:600; }
@@ -55,6 +62,8 @@
         .ctr-directory .ctr-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
     }
     @media(max-width:767.98px) {
+        .ctr-workspace-tools { flex-basis:100%; }
+        .ctr-workspace-tools a { white-space:normal;text-align:start;max-width:100%; }
         .ctr-directory .ctr-gender-columns { grid-template-columns:minmax(0,1fr); }
         .ctr-directory .ctr-hero,.ctr-directory .ctr-content { padding:1rem; }
         .ctr-directory .ctr-summary { padding:.75rem 1rem; }

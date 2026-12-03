@@ -18,7 +18,7 @@ function harness({canSwap = true, readOnly = false, ok = true} = {}) {
     clone: value => JSON.parse(JSON.stringify(value)), el, $: () => timetable, Date, Intl,
     messages: [], requests: [], renderCount: 0,
     message(text, error) { this.messages.push({text, error}); },
-    document: {querySelector: () => ({content: 'csrf'})}, clearDrag() {},
+    Event, window: {dispatchEvent() {}}, document: {querySelector: () => ({content: 'csrf'})}, clearDrag() {},
   };
   context.message = (text, error) => context.messages.push({text, error});
   context.matchParticipantLabel = (match, slot) => context.state.players.find(player => player.id === match.players[slot]).name;

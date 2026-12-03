@@ -2,11 +2,82 @@
 
 namespace Tests\Unit;
 
-use App\Services\Draw\FlexibleMonradPdfLayout;
+use App\Services\Draw\{FlexibleMonradCompiler, FlexibleMonradPdfLayout};
 use PHPUnit\Framework\TestCase;
 
 class FlexibleMonradPrintResultsTest extends TestCase
 {
+    public function test_every_pdf_seed_band_matches_the_complete_conventional_sixteen_and_thirty_two_order(): void
+    {
+        $expected = [
+            16 => [1,16,9,8,5,12,13,4,3,14,11,6,7,10,15,2],
+            32 => [1,32,17,16,9,24,25,8,5,28,21,12,13,20,29,4,3,30,19,14,11,22,27,6,7,26,23,10,15,18,31,2],
+        ];
+        foreach ($expected as $size => $order) {
+            $seeds = [1, 2];
+            while (count($seeds) < $size) {
+                $next = [];
+                foreach ($seeds as $seed) array_push($next, $seed, count($seeds) * 2 + 1 - $seed);
+                $seeds = $next;
+            }
+            $slots = [];
+            foreach ($seeds as $index => $seed) {
+                $path = strtr(str_pad(decbin($index), (int) log($size, 2), '0', STR_PAD_LEFT), ['0' => 'a', '1' => 'b']);
+                $slots[$path] = ['type' => 'player', 'id' => $seed];
+            }
+            $draft = ['size' => $size, 'mode' => 'feed_in_monrad', 'slots' => $slots, 'seeds' => [], 'placement_sources' => []];
+            foreach ($slots as $path => $slot) {
+                $draft['seeds'][$slot['id']] = $slot['id'];
+                $draft['placement_sources'][$slot['id']] = ['basis' => 'nomination', 'path' => $path, 'seed' => $slot['id']];
+            }
+            $graph = (new FlexibleMonradCompiler)->compile($draft);
+            $matches = [];
+            foreach ($graph['nodes'] as $key => $node) $matches[$key] = $node + [
+                'number' => count($matches) + 1,
+                'players' => array_map(fn ($source) => $source['id'] ?? null, $node['sources']), 'sets' => [], 'winner' => null,
+            ];
+            $state = ['draft' => $draft, 'matches' => $matches, 'players' => array_map(fn ($seed) => ['id' => $seed, 'name' => 'Seed '.$seed], range(1, $size))];
+            $before = $state;
+            $layout = (new FlexibleMonradPdfLayout)->build($state);
+            $cards = collect($layout['boards'][0]['cards'])->filter(fn ($card) => $card['x'] === 0)->sortBy('top');
+            $this->assertSame($order, $cards->flatMap(fn ($card) => $card['player_ids'])->values()->all());
+            $this->assertSame($before, $state);
+            unset($state['draft']['seeds'], $state['draft']['placement_sources']);
+            $legacy = (new FlexibleMonradPdfLayout)->build($state);
+            $legacyCards = collect($legacy['boards'][0]['cards'])->filter(fn ($card) => $card['x'] === 0)->sortBy('top');
+            $this->assertSame($seeds, $legacyCards->flatMap(fn ($card) => $card['player_ids'])->values()->all(), 'Historical source order stays unchanged without recorded automatic placement.');
+        }
+    }
+
+    public function test_lower_main_half_mirrors_names_scores_and_feeders_without_changing_state(): void
+    {
+        $state = $this->state();
+        $state['draft'] = ['seed_layout' => true];
+        $state['matches']['qualifier']['path'] = 'b';
+        $state['matches']['qualifier']['sets'] = [[6, 2], [7, 5]];
+        $state['matches']['qualifier']['winner'] = 1;
+        $state['matches']['qualifier']['round'] = 2;
+        $state['matches']['qualifier']['sources'] = [['type' => 'winner', 'match' => 'left'], ['type' => 'winner', 'match' => 'right']];
+        foreach (['left' => 'ba', 'right' => 'bb'] as $key => $path) {
+            $state['matches'][$key] = array_replace($state['matches']['qualifier'], [
+                'path' => $path, 'round' => 1, 'sources' => [['type' => 'player'], ['type' => 'player']],
+            ]);
+        }
+        $state['matches']['final']['round'] = 3;
+        $before = $state;
+        $layout = (new FlexibleMonradPdfLayout)->build($state);
+        $card = collect($layout['boards'][0]['cards'])->firstWhere('key', 'qualifier');
+        $this->assertSame(['Sam Example', 'Alex Example'], array_column($card['participants'], 'label'));
+        $this->assertSame(['2 5', '6 7'], $card['scores']);
+        $this->assertSame([2, 1], $card['player_ids']);
+        $this->assertSame('winner', $card['participants'][1]['style']);
+        $left = collect($layout['boards'][0]['cards'])->firstWhere('key', 'left');
+        $edge = collect($layout['boards'][0]['connections'])->first(fn ($edge) => $edge['x1'] === $left['x'] + $left['width'] && $edge['y1'] === $left['middle'] && $edge['x2'] === $card['x']);
+        $this->assertNotNull($edge);
+        $this->assertSame($card['bottom'], $edge['y2']);
+        $this->assertSame($before, $state);
+    }
+
     private function state(array $changes = []): array
     {
         return ['players' => [['id' => 1, 'name' => 'Alex Example'], ['id' => 2, 'name' => 'Sam Example']],

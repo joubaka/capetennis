@@ -70,5 +70,37 @@ class StandardBracketPresentationTest extends TestCase
         $directory = storage_path('app/testing/standard-bracket');
         if (!is_dir($directory)) mkdir($directory, 0777, true);
         file_put_contents($directory.'/projection.json', json_encode($project));
+        file_put_contents($directory.'/monrad.html', app(\App\Http\Controllers\Backend\FlexibleMonradController::class)->demo()->render());
+        $draft = ['size' => 32, 'slots' => []];
+        foreach (range(0, 31) as $index) $draft['slots'][strtr(sprintf('%05b', $index), '01', 'ab')] = ['type' => 'player', 'id' => $index + 1];
+        $graph = app(\App\Services\Draw\FlexibleMonradCompiler::class)->compile($draft);
+        $graph['fixture_order'] = \App\Services\Draw\FlexibleMonradCompiler::fixtureOrder($graph);
+        file_put_contents($directory.'/monrad32.json', json_encode(['draft' => $draft, 'graph' => $graph]));
+        file_put_contents($directory.'/rating-stamp.html', \Illuminate\Support\Facades\Blade::render('<x-ctr-badge size="inline" :score="98.7" stage="standard" title="__CTR_TITLE__" />'));
+    }
+
+    public function test_legacy_cross_section_feeders_plate_consolation_and_preview_routes_remain_exact(): void
+    {
+        $draw = new Draw;
+        $make = function ($id, $attributes = []) {
+            $fixture = new Fixture($attributes + ['stage' => 'MAIN', 'round' => 1, 'match_nr' => $id, 'match_status' => 0]);
+            $fixture->id = $id;
+            $fixture->setRelation('registration1', null)->setRelation('registration2', null)->setRelation('fixtureResults', collect());
+            return ['fx' => $fixture, 'x' => 60];
+        };
+        $legacy = ['main' => [1 => [$make(1, ['loser_parent_fixture_id' => 2, 'loser_feeder_slot' => 2])]],
+            'plate' => [1 => [$make(2, ['stage' => 'PLATE'])]],
+            'consolation' => [1 => [$make(3, ['stage' => 'CONS'])]]];
+        $projection = app(\App\Services\Draw\LegacyBracketPresentation::class)->project($draw, $legacy, only: 'Plate');
+        $this->assertSame(['Plate', 'Consolation'], array_column($projection['boards'][0]['sections'], 'title'));
+        $this->assertSame(['type' => 'loser', 'match' => 'b0m0', 'label' => 'Loser of Match 1'], $projection['matches']['b1m0']['sources'][1]);
+        $this->assertNull($projection['matches']['b1m0']['position']);
+        $this->assertNull($projection['matches']['b2m0']['position']);
+        $planning = ['brackets' => [['name' => 'Planned', 'rounds' => [1 => [['fx' => null, 'virtualMatchNr' => 1]],
+            2 => [['fx' => null, 'virtualMatchNr' => 2, 'feederLabel1' => 'Winner match 1']]]]]];
+        $preview = app(StandardBracketPresentation::class)->project($draw, $planning, true);
+        $this->assertSame('b0m0', $preview['matches']['b0m1']['sources'][0]['match']);
+        $this->assertSame('winner', $preview['matches']['b0m1']['sources'][0]['type']);
+        file_put_contents(storage_path('app/testing/standard-bracket/legacy.json'), json_encode($projection));
     }
 }

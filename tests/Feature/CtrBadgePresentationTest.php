@@ -89,13 +89,30 @@ class CtrBadgePresentationTest extends TestCase
     {
         $shared = Blade::render('<x-ctr-badge :compact="true" :score="$score" />', ['score' => 72.4]);
         $this->assertStringContainsString('CTR 72.4', $shared);
-        $this->assertStringContainsString('72.4/100', preg_replace('/\s+/', '', strip_tags($shared)));
+        $this->assertStringContainsString('72/100', preg_replace('/\s+/', '', strip_tags($shared)));
         $this->assertStringNotContainsString('within-group only', $shared);
         $local = Blade::render('<x-ctr-badge :compact="true" :score="$score" :local="true" :title="$title" />', ['score' => 93.1, 'title' => '<script>unsafe</script>']);
         $this->assertStringContainsString('within-group only', $local);
-        $this->assertStringContainsString('93.1/100', preg_replace('/\s+/', '', strip_tags($local)));
+        $this->assertStringContainsString('93/100', preg_replace('/\s+/', '', strip_tags($local)));
         $this->assertStringNotContainsString('<script>', $local);
         $this->assertStringContainsString('&lt;script&gt;', $local);
+    }
+
+    public function test_compact_display_truncates_only_the_visible_score_and_preserves_precise_details(): void
+    {
+        foreach ([[73.8, '73'], [99.9, '99'], [100, '100'], [0.9, '0']] as [$score, $expected]) {
+            $html = Blade::render('<x-ctr-badge :compact="true" :score="$score" title="Saved fictional rating" />', compact('score'));
+            $document = new \DOMDocument;
+            @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
+            $xpath = new \DOMXPath($document);
+            $this->assertSame($expected, $xpath->evaluate('string(//span[@data-ctr-badge]/span[2])'));
+            $this->assertStringContainsString('CTR '.number_format($score, 1), $xpath->evaluate('string(//span[@data-ctr-badge]/@title)'));
+            $this->assertStringContainsString('CTR '.number_format($score, 1), $xpath->evaluate('string(//span[@data-ctr-badge]/@aria-label)'));
+        }
+        foreach (['standard', 'small', 'inline'] as $size) {
+            $html = Blade::render('<x-ctr-badge :size="$size" :score="73.8" />', compact('size'));
+            $this->assertStringContainsString('73.8/100', preg_replace('/\s+/', '', strip_tags($html)), 'Profile/detail precision is not inferred from CSS size.');
+        }
     }
 
     public function test_inline_overall_badge_keeps_scope_accessible_without_a_second_visible_label(): void

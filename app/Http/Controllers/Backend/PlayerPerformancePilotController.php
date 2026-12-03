@@ -18,8 +18,11 @@ class PlayerPerformancePilotController extends Controller
     {
         $settings = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'page' => ['nullable', 'integer', 'min:1']]);
         $search = trim($settings['search'] ?? '');
-        $query = Player::query()->select(['id', 'name', 'surname']);
-        foreach (preg_split('/\s+/u', $search, -1, PREG_SPLIT_NO_EMPTY) as $token) {
+        $query = Player::query()->select(['id', 'name', 'surname', 'dateOfBirth', 'gender']);
+        if (preg_match('/^#([1-9][0-9]{0,17})$/D', $search, $identity)) {
+            $query->where('id', $identity[1]);
+        }
+        foreach (preg_split('/\s+/u', isset($identity[1]) ? '' : $search, -1, PREG_SPLIT_NO_EMPTY) as $token) {
             $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $token).'%';
             $query->where(fn ($query) => $query->whereRaw("name LIKE ? ESCAPE '!'", [$like])->orWhereRaw("surname LIKE ? ESCAPE '!'", [$like]));
         }

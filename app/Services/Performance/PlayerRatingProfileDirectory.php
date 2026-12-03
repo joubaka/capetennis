@@ -217,7 +217,10 @@ class PlayerRatingProfileDirectory
             // Hide rows after ranking so existing positions survive the filter.
             $ordered->whereIntegerInRaw('id', array_keys($supported));
         }
-        foreach (preg_split('/\s+/u', $search, -1, PREG_SPLIT_NO_EMPTY) as $token) {
+        if (preg_match('/^#([1-9][0-9]{0,17})$/D', $search, $identity)) {
+            $ordered->where('id', $identity[1]);
+        }
+        foreach (preg_split('/\s+/u', isset($identity[1]) ? '' : $search, -1, PREG_SPLIT_NO_EMPTY) as $token) {
             $ordered->where(fn ($q) => $q->where('name', 'like', '%'.addcslashes($token, '%_\\').'%')->orWhere('surname', 'like', '%'.addcslashes($token, '%_\\').'%'));
         }
         if ($groupedOrder) { $ordered->orderBy('ordering_state'); }

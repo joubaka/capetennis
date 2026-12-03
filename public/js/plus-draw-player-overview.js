@@ -14,6 +14,7 @@
   const participants = new Map();
   const attemptedBindings = new Set();
   const svgCues = new Map();
+  const printMedia = window.matchMedia?.('print');
   const headers = {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'};
   const svgBoxKey = element => { const box=element.getBBox(); return [box.x, box.y, box.width, box.height].map(value => value.toFixed(2)).join(':'); };
 
@@ -46,7 +47,29 @@
     if (meta.as_of) lines.push(`Saved rating: ${meta.as_of}${meta.stale ? ' · Update pending' : ''}`);
     else if (meta.stale) lines.push('Saved rating update pending');
     lines.push('Click for Plus player details');
-    return {text: ids.length === 1 ? (scoreFor(ids[0]) === null ? '—' : String(Math.round(scoreFor(ids[0])))) : '…', title: lines.join('\n')};
+    return {text: ids.length === 1 ? (scoreFor(ids[0]) === null ? '—' : String(Math.trunc(scoreFor(ids[0])))) : '…',
+      suggested: ids.some(id => participants.get(id)?.rating?.suggested || participants.get(id)?.rating?.local), title: lines.join('\n')};
+  }
+
+  function stampCue(hint, cue) {
+    if (hint.dataset.ratingTitle === cue.title) return;
+    hint.dataset.ratingTitle = cue.title;
+    hint.replaceChildren();
+    const stamp = root.querySelector('[data-plus-rating-stamp]')?.content.querySelector('[data-ctr-badge]')?.cloneNode(true);
+    if (!stamp) { hint.textContent = cue.text; return; }
+    stamp.querySelectorAll(':scope > span')[1].textContent = cue.text;
+    if (!/^\d/.test(cue.text)) stamp.querySelectorAll(':scope > span')[2]?.remove();
+    stamp.setAttribute('title', cue.title);
+    stamp.setAttribute('aria-label', cue.title);
+    if (cue.suggested) stamp.dataset.ctrSuggested = 'true';
+    hint.append(stamp);
+    if (cue.suggested) {
+      const qualifier = document.createElement('sup');
+      qualifier.className = 'plus-player-rating-qualification';
+      qualifier.textContent = 'S';
+      qualifier.title = 'Suggested CTR';
+      hint.append(qualifier);
+    }
   }
 
   function updateCue(element) {
@@ -54,7 +77,7 @@
     element.setAttribute('title', cue.title);
     element.setAttribute('aria-label', cue.title);
     const hint = element.querySelector('.plus-player-name-hint');
-    if (hint) { if (hint.textContent !== cue.text) hint.textContent = cue.text; hint.setAttribute('title', cue.title); }
+    if (hint) { stampCue(hint, cue); hint.setAttribute('title', cue.title); }
     const svgCue = element.dataset.plusSvgCue ? element : svgCues.get(element);
     if (svgCue) {
       if (svgCue !== element) {
@@ -66,13 +89,16 @@
           else if (svgCue.dataset[key]) delete svgCue.dataset[key];
         }
       }
-      if (svgCue.querySelector('text').textContent !== cue.text) svgCue.querySelector('text').textContent = cue.text;
+      stampCue(svgCue.querySelector('.plus-player-name-hint'), cue);
       if (svgCue.querySelector('title').textContent !== cue.title) svgCue.querySelector('title').textContent = cue.title;
       svgCue.setAttribute('title', cue.title); svgCue.setAttribute('aria-label', cue.title);
     }
   }
 
   function enhance() {
+    // Print CSS hides cues. Measuring them then would reject their zero-sized
+    // bounds and leave a retained SVG identity without its screen cue.
+    if (printMedia?.matches) return;
     for (const [owner, cue] of svgCues) {
       if (!owner.isConnected || !cue.isConnected || !targetIds(owner).length) { cue.remove(); svgCues.delete(owner); }
       else if (cue.dataset.plusOwnerBox !== svgBoxKey(owner)) {
@@ -101,7 +127,7 @@
         const hint = document.createElement('span');
         hint.className = 'plus-player-name-hint';
         hint.setAttribute('aria-hidden', 'true');
-        hint.textContent = ratingCue(element).text;
+        stampCue(hint, ratingCue(element));
         element.append(hint);
         const foreign = element.closest('foreignObject');
         if (foreign) {
@@ -116,12 +142,12 @@
         cue.dataset.plusSvgCue = '1';
         cue.dataset.plusOwnerBox = svgBoxKey(element);
         const x = box.x + box.width + 4, y = box.y + (box.height - 22) / 2;
-        cue.innerHTML = `<title></title><circle cx="${x + 11}" cy="${y + 11}" r="11" fill="#122f50"/><text x="${x + 11}" y="${y + 14.5}" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="10" font-weight="700"></text>`;
+        cue.innerHTML = `<title></title><foreignObject x="${x}" y="${y}" width="22" height="22"><span xmlns="http://www.w3.org/1999/xhtml" class="plus-player-name-hint" style="margin:0" aria-hidden="true"></span></foreignObject>`;
         for (const key of ['publicDrawPlayer', 'publicDrawRegistration', 'publicDrawSlot']) if (element.dataset[key]) cue.dataset[key] = element.dataset[key];
         if (!targetIds(cue).length) cue.dataset.publicDrawPlayer = String(targetIds(element)[0]);
         const parent = element.parentNode.localName === 'text' ? element.parentNode.parentNode : element.parentNode;
         parent.append(cue);
-        cue.querySelector('text').textContent = ratingCue(element).text;
+        stampCue(cue.querySelector('.plus-player-name-hint'), ratingCue(element));
         const rect = cue.getBoundingClientRect(), frame = svg.getBoundingClientRect(), ownerRect = element.getBoundingClientRect();
         const overlaps = [...svg.querySelectorAll('text')].some(other => {
           if (cue.contains(other) || other === element || other.contains(element) || element.contains(other)) return false;
@@ -134,6 +160,10 @@
       updateCue(element);
     });
   }
+
+  printMedia?.addEventListener('change', () => {
+    if (!printMedia.matches && context) enhance();
+  });
 
   async function loadCard() {
     if (!activeTarget) return;

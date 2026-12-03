@@ -1,24 +1,80 @@
 # Interpro round robin and fixed feed-in
 
-## Shared public bracket presentation
+## Shared browser and print bracket presentation
 
-Ordinary configured round-robin playoffs now use the same read-only DOM renderer,
-layout primitives and stylesheet as this preset and Flexible Monrad. The
-`StandardBracketPresentation` adapter consumes `DynamicBracketEngine` sections;
-it does not replace the Interpro template or regenerate fixtures. Preserve
-explicit winner/loser target slots first. Historical generators without target
-slots retain ordered winner-then-loser fallback routes in remaining free slots.
-Blank previews retain those routes while withholding player identities, results
-and schedule metadata. Keep engine round headings, per-player set scores and
-published schedules; working schedule previews retain the canonical Super User
-gate. Backend scoring SVG and historical non-preset Trials remain separate.
+`TennisBracketLayout.renderScene()` is the browser diagram renderer for generated
+Flexible Monrad admin/public draws, this preset, ordinary configured playoffs,
+legacy Trials, the legacy Plate/Consolation endpoint and planning previews.
+Adapters retain each format's topology and pass authorized interaction callbacks;
+the renderer never creates fixtures or changes results. The editable starting
+position tree retains its placement controls while sharing the same card and
+player-identity primitives. Native geometry remains 220px cards, 260px columns,
+32px player rows and 64px bracket-line spacing. Browser print uses these scenes;
+tall multi-section draws scale by width and flow across pages, rather than
+shrinking the whole draw to one page's height. Fixed preset boards retain their
+reviewed height bound. Supplementary fixture tables remain tables. Dompdf cannot
+execute JavaScript and retains its separate vector export with the same native
+geometry and theme.
 
-Regression: `StandardBracketPresentationTest`,
-`CanonicalBracketPresentationTest` and `tests/Browser/standard-bracket.cjs`.
-The focused local browser harness checks fictional AJAX-mounted brackets at
-375, 768 and 1440 pixels for aligned sections, canonical rows, scores, schedules,
-terminal endpoints and contained horizontal scrolling. This is local evidence,
-not production or exhaustive format verification.
+Automatically placed Flexible Monrad main draws reverse a node's visual slots when its canonical path
+contains an odd number of `b` branches. Apply this at every main-draw depth,
+not just the lower half: automatically placed seed 1 appears at the top, seed 2
+at the bottom, and seeds 4 and 3 immediately above and below the midpoint.
+Seeds 5–8 and 9–16 are distributed recursively between those anchors. For a
+16-line bracket the full visible seed order is
+`1,16,9,8,5,12,13,4,3,14,11,6,7,10,15,2`.
+Starting-position controls, generated browser/print scenes and native PDF use
+the same orientation. This is structural presentation, independent of public
+seed visibility: canonical paths, participants, match numbers and winner/loser
+routes stay unchanged. Keep scores, result actions and drag targets bound to
+their original semantic slot when its visual row is reversed. Manually moved
+players retain their saved paths; the renderer does not reseed them.
+Historical or manually arranged draws without verified automatic placement keep
+their existing orientation; never infer their seeds from ratings or slot order.
+Recognize an existing automatic layout through matching seed, slot and placement
+provenance, then retain the presentation-only `seed_layout` marker through normal
+edits and player swaps. Public output receives the orientation boolean before
+private seed/provenance fields are removed. Reading a draw does not persist the
+marker or change its saved state.
+
+`StandardBracketPresentation` consumes engine sections; `LegacyBracketPresentation`
+adapts historical engine rows without borrowing the fixed Interpro template.
+Preserve explicit winner/loser target slots first. Historical generators without
+target slots retain ordered winner-then-loser fallback routes in free slots.
+Blank previews retain routes while withholding identities, results, schedules,
+actions and final positions. Legacy lower finals without verified finishing
+metadata use a generic Winner label: their stage alone does not establish a
+position, and historical generators have differing routes.
+
+All identities use compact chips and the user's selected round CTR stamp.
+Compact stamps display the integer part only (73.8 becomes 73; 100 stays 100),
+while hover titles, accessible labels and Plus details retain the full saved
+decimal score. This is display truncation, not rounding or recalculation.
+Explicit `compact=true` component consumers and private AJAX inline stamps follow
+the same rule; profile/detail components retain decimals by default, regardless
+of CSS size. Suggested estimates retain a visible S and full accessible
+qualification. Keep the existing single-pool rating endpoints and role gates.
+Admin placement provenance remains in accessible name details instead of
+competing for row width. Keep engine stage headings, per-player scores and full
+published schedule metadata; working previews retain the Super User gate.
+Explicitly suppress locked-draw actions even when a Super User Gate-before hook
+grants a policy capability. Backend payloads are private/no-store and vary by
+Cookie/Authorization. Popup printing embeds the same renderer for every format
+and refuses a failed canonical response instead of inventing another bracket.
+Public SVG player cues suspend geometry enhancement in print media and rerun it
+when screen media returns. Print CSS hides those cues; measuring their zero-size
+boxes during a name/context refresh can otherwise remove a cue permanently.
+Keep the retained-name print/screen regression in
+`tests/Browser/plus-draw-player-overview.cjs` when changing this lifecycle.
+
+Regressions: `StandardBracketPresentationTest`,
+`CanonicalBracketPresentationTest`, `InterproSchedulePreviewTest`, the focused
+Monrad seed/swap/disabled-challenge frontend tests and
+`tests/Browser/shared-bracket-renderer.cjs`. Fictional browser checks cover
+admin/public/draft 32-player Monrad, Interpro, ordinary and legacy scenes at
+375 and 1440px, stamp/name fit, admin result/drag controls, print media and real
+self-contained ordinary/legacy populated/blank/draw-pack popups. These are local
+checks, not production evidence or proof of every historical saved graph.
 
 The explicit **Interpro — round robin → feed-in** setup choice uses the
 shared individual draw workspace. It stores `round_robin_playoffs` with preset

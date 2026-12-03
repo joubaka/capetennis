@@ -5,10 +5,9 @@
 (function($) {
   const drawName = @json($draw->drawName ?? 'Draw');
   const fixedInterpro = @json(\App\Services\Draw\InterproRoundRobinFormat::selected($draw));
-  const interproPrintAssets = @json(\App\Services\Draw\InterproRoundRobinFormat::selected($draw) ? view('draw.partials.interpro-print-assets')->render() : '');
+  const interproPrintAssets = @json(view('draw.partials.interpro-print-assets')->render());
   function fixedBracketUnavailable() {
-    if (!fixedInterpro) return false;
-    toastr.error('The Interpro feed-in could not be loaded. Please retry before printing.');
+    toastr.error('The playoff bracket could not be loaded. Please retry before printing.');
     return true;
   }
   const printStyles = `
@@ -101,7 +100,7 @@
 
   function openPrintWindow(title, bodyHtml, landscape) {
     var styles = printStyles + (landscape ? landscapeStyles : '') + '<style>' + @json(file_get_contents(public_path('css/tennis-bracket.css'))) + '</style>';
-    if (fixedInterpro) {
+    if (fixedInterpro || bodyHtml.indexOf('ct-interpro-bracket') !== -1) {
       bodyHtml = bodyHtml.replace(/<!-- ct-interpro-assets:start -->[\s\S]*?<!-- ct-interpro-assets:end -->/g, '');
       styles += interproPrintAssets;
     }
@@ -128,7 +127,7 @@
     }
     w.onload = function() {
       const pending = Array.from(w.document.querySelectorAll('ct-interpro-bracket')).some(function(board) { return board.dataset.rendered !== 'true'; });
-      if (pending) { toastr.error('The Interpro feed-in could not be displayed. Please retry before printing.'); return; }
+      if (pending) { toastr.error('The playoff bracket could not be displayed. Please retry before printing.'); return; }
       w.print();
     };
   }
@@ -486,7 +485,7 @@
 
   // Helper: check if SVG has actual bracket content (not just wrapper + style)
   function svgHasBracketContent(svgHtml) {
-    return svgHtml && (svgHtml.indexOf('<line') !== -1 || svgHtml.indexOf('<text x=') !== -1 || svgHtml.indexOf('class="interpro-feed-in"') !== -1);
+    return svgHtml && (svgHtml.indexOf('data-interpro-payload') !== -1 || svgHtml.indexOf('<line') !== -1 || svgHtml.indexOf('<text x=') !== -1 || svgHtml.indexOf('class="interpro-feed-in"') !== -1);
   }
 
   // Print the saved canonical rules, matching server-generated draw packs.

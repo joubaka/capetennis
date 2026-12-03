@@ -28,31 +28,19 @@
   const playerRecord = id => state.players.find(p => Number(p.id) === Number(id));
   function playerNameNode(id, extraClass = '') {
     const player = playerRecord(id);
-    const wrapper = el('span', `fm-player-identity ${extraClass}`.trim());
     const profiles = Array.isArray(player?.profiles) ? player.profiles : [];
-    if (config.readOnly && profiles.length) {
-      profiles.forEach((profile, index) => {
-        if (index) wrapper.append(document.createTextNode(' / '));
-        const link = el('a', 'fm-player-link', profile.name);
-        link.href = profile.url;
-        link.target = '_blank';
-        link.rel = 'noopener';
-        link.title = `Open the name-only profile for ${profile.name}`;
-        wrapper.append(link);
-      });
-    } else {
-      wrapper.append(el('span', 'fm-player-name-text', player?.name ?? name(id)));
-    }
-    if (seedSuffix(id)) wrapper.append(el('span', 'fm-player-seed', seedSuffix(id)));
+    const wrapper = bracketLayout.createIdentity({id, name:player?.name ?? name(id),
+      publicRegistration:config.readOnly, ratingDrawId:config.drawId || config.draw_id,
+      profiles:config.readOnly ? profiles : [], seed:seedSuffix(id) ? draft.seeds[Number(id)] : null}, extraClass);
     if (!config.readOnly && assignedPath(id)) {
       const source = placementSource(id);
-      const badge = el('span', `fm-placement-source fm-placement-source-${source}`, placementSourceLabel(source));
-      badge.title = source === 'ctr' ? 'Placed by descending comparable CTR; equal scores use nomination order.'
+      const detail = source === 'ctr' ? 'Placed by descending comparable CTR; equal scores use nomination order.'
         : source === 'ctr_unavailable' ? 'CTR was unavailable: placed using nomination / registration fallback.'
           : source === 'manual' ? 'Starting position or seed was changed manually.' : 'Recorded placement method for this player.';
-      wrapper.append(badge);
+      wrapper.dataset.placementSource = source;
+      wrapper.title += ' · ' + placementSourceLabel(source) + ' · ' + detail;
+      wrapper.setAttribute('aria-label', wrapper.title);
     }
-    if (window.CTPlayerRatings) wrapper.insertAdjacentHTML('beforeend', window.CTPlayerRatings.marker({registrationId:id}, {drawId:config.drawId || config.draw_id}));
     if (player?.withdrawn) {
       const badge = el('span', 'fm-withdrawal-label', player.late_withdrawal ? 'LW' : 'W');
       badge.title = player.late_withdrawal ? 'Late withdrawal (LW)' : 'Withdrawn (W)';
@@ -162,6 +150,7 @@
         : (player.score !== null ? 'ctr' : 'ctr_unavailable'),
       path: Object.keys(slots).find(path => slots[path].id === Number(player.id)), seed: index + 1,
     }]));
+    draft.seed_layout = true;
     const ctrPlayers = players.filter(player => draft.placement_sources[player.id].basis === 'ctr');
     const changed = ctrPlayers.filter(player => nominationOrder.findIndex(other => Number(other.id) === Number(player.id)) !== players.indexOf(player)).length;
     return {ctrCount: ctrPlayers.length, changed};
@@ -300,7 +289,7 @@
   function generatedPlayerDrag(label, id, match) {
     if (!id || !canSwapPlayer(id, match)) return;
     label.draggable = true;
-    label.title = 'Drag onto another player to swap positions';
+    label.title += ' · Drag onto another player to swap positions';
     label.addEventListener('dragstart', event => {
       if (!canSwapPlayer(id, match)) { event.preventDefault(); return; }
       event.stopPropagation();
@@ -439,7 +428,8 @@
     for (let level = depth - 1; level >= 0; level--) {
       for (let i = 0; i < 2 ** level; i++) {
         const path = level ? i.toString(2).padStart(level, '0').replaceAll('0', 'a').replaceAll('1', 'b') : '';
-        if (!suppressed(path)) entries.push({ key: path, column: depth - 1 - level, sources: ['a', 'b'].map(side => ({ match: path + side })) });
+        if (!suppressed(path)) entries.push({ key: path, column: depth - 1 - level,
+          slotOrder: bracketLayout.usesSeedLayout(draft) ? bracketLayout.mainSlotOrder(path) : [0, 1], sources: ['a', 'b'].map(side => ({ match: path + side })) });
       }
     }
     const { positions: boxes, width, height: boardHeight } = bracketLayout.layout(entries);
@@ -454,7 +444,8 @@
         const path = level ? i.toString(2).padStart(level, '0').replaceAll('0', 'a').replaceAll('1', 'b') : '';
         if (suppressed(path)) continue;
         const card = bracketMatch(boxes.get(path), `${roundName(level)} · ${i + 1}`);
-        ['a', 'b'].forEach((side, slot) => {
+        boxes.get(path).slotOrder.forEach((slot, visualSlot) => {
+          const side = slot ? 'b' : 'a';
           const key = path + side,
             source = draft.slots[key];
           const label =
@@ -471,27 +462,17 @@
             label
           );
           button.type = 'button';
-          if (source?.type === 'player' && seedSuffix(source.id)) {
-            button.classList.add('fm-seeded-slot');
-            button.replaceChildren(el('span', 'fm-player-name-text', playerRecord(source.id)?.name ?? name(source.id)),
-              el('span', 'fm-player-seed', seedSuffix(source.id)));
-          }
-          if (source?.type === 'player' && !config.readOnly) {
-            if (!seedSuffix(source.id)) button.replaceChildren(el('span', 'fm-player-name-text', label));
-            const basis = placementSource(source.id);
-            const badge = el('span', `fm-placement-source fm-placement-source-${basis}`, {nomination: 'Nom', ctr: 'CTR', ctr_unavailable: 'CTR n/a', registration: 'Reg', manual: 'Manual', unknown: '?'}[basis] || '?');
-            badge.title = placementSourceLabel(basis);
-            badge.setAttribute('aria-label', placementSourceLabel(basis));
-            button.append(badge);
+          if (source?.type === 'player') {
+            button.replaceChildren(playerNameNode(source.id, 'fm-slot-name'));
             button.classList.add('fm-sourced-slot');
-            button.title = `${label} · ${placementSourceLabel(basis)}`;
+            button.title = button.children[0].title;
           }
-          button.style.top = (slot ? boxes.get(path).bottom - boxes.get(path).top : 0) + 'px';
+          button.style.top = (visualSlot ? boxes.get(path).bottom - boxes.get(path).top : 0) + 'px';
           if (!button.title) button.title = label;
           button.dataset.slot = key;
           button.disabled = !editable() || !allowedStart(key);
           if (source?.type === 'player') draggablePlayer(button, source.id, editable() && allowedStart(key));
-          button.setAttribute('aria-label', `${roundName(level)} ${i + 1}, ${slot === 0 ? 'top' : 'bottom'}: ${label}`);
+          button.setAttribute('aria-label', `${roundName(level)} ${i + 1}, ${visualSlot === 0 ? 'top' : 'bottom'}: ${label}`);
           button.addEventListener('click', () => {
             if (selectedPlayer && source?.type !== 'player') place(selectedPlayer, key);
             else openSlot(key);
@@ -524,7 +505,8 @@
       if (!path) return;
       const target = boxes.get(path.slice(0, -1));
       if (!target) return;
-      lines.push([box.x + bracketDimensions.width, box.middle, target.x, path.endsWith('a') ? target.top : target.bottom]);
+      const slot = path.endsWith('a') ? 0 : 1;
+      lines.push([box.x + bracketDimensions.width, box.middle, target.x, target.slotOrder.indexOf(slot) ? target.bottom : target.top]);
     });
     connectors(board, boxes.values(), lines, width, boardHeight);
   }
@@ -586,130 +568,71 @@
     const selectedMatches = Object.fromEntries(Object.entries(state.matches).filter(([, match]) => match.challenge_status !== 'disabled'));
     const displayMatches = config.workflow === 'feed_in_monrad'
       ? bracketLayout.withFeedInByes(bracketLayout.withMainDrawByes(selectedMatches, state.draft), state.draft) : selectedMatches;
-    const board = $('fm-board'),
-      sections = new Map(),
-      coords = new Map();
-    let yOffset = 0,
-      width = 500;
-    const winnerLines = [];
-    // A winner still needs an ending line on this board when they continue
-    // into a separate feed-in, placement or challenge board.
-    const terminalWinners = new Set(bracketLayout.terminalWinnerKeys(displayMatches, {withinSections: true}));
+    const sections = new Map(), matches = {};
     Object.entries(displayMatches).forEach(([key, match]) => {
       if (!sections.has(match.section)) sections.set(match.section, []);
-      sections.get(match.section).push([key, match]);
+      sections.get(match.section).push(key);
+      let note = '', noteClass = '';
+      if (match.displayOnly) note = match.byes.every(Boolean) ? 'Byes · no match played' : 'Bye · no match played';
+      else if (match.pending_withdrawal_players?.some(Boolean)) {note = 'Late withdrawal · admin decision required'; noteClass = 'fm-match-note-alert';}
+      else if (match.skip_reason) note = match.skip_reason.includes('already played') ? 'Not played · players have already met'
+        : match.skip_reason.includes('Position 3 did not change') ? 'Not needed · position 3 unchanged' : 'Not played · player unavailable';
+      else if (match.challenge_status === 'pending') {note = challengePendingNote(match); noteClass = 'fm-pending-result';}
+      else if (match.walkover) note = 'W/O · walkover';
+      else if (match.retired_registration_id) note = 'RET · ' + name(match.retired_registration_id) + ' retired';
+      else if (match.automatic) note = match.automatic === 'walkover'
+        ? (match.withdrawn_players?.some(Boolean) ? 'Late withdrawal · opponent advances' : match.byes?.some(Boolean) ? 'Bye · opponent advances' : 'Walkover · no score played')
+        : 'Closed · no active players';
+      const knownWinner = match.winner && match.players.some(player => player && Number(player) === Number(match.winner));
+      matches[key] = {...match, raw:match, note, noteClass, winner:knownWinner ? match.winner : null,
+        slotOrder:state.main_draw_seed_layout && match.section === 'Main draw' ? bracketLayout.mainSlotOrder(match.path) : [0, 1],
+        heading:match.displayOnly ? 'Bye' : `Match ${match.number}${match.challenge_positions ? ' · '+match.challenge_positions.join(' v ') : ''}`,
+        players:match.players.map(id => id ? {id, name:name(id)} : null),
+        sources:match.sources.map((source, slot) => ({...source, label:match.byes?.[slot] ? 'Bye' : match.vacant?.[slot] ? 'Bye (inactive)' : sourceLabel(source)}))};
     });
-    sections.forEach((entries, section) => {
-      const title = el('div', 'fm-section-label', section);
-      title.style.top = yOffset + 'px';
-      board.append(title);
-      if (section === 'Challenge play-offs') {
+    const definition = [...sections].map(([title, keys]) => {
+      const rounds = [...new Set(keys.map(key => Number(matches[key].round)))].sort((a,b) => a-b);
+      return {title, matches:keys, roundLabels:rounds.map(round => {
+        const match = keys.map(key => matches[key]).find(match => Number(match.round) === round);
+        return match.challenge_positions ? challengeStageHeading(round) : match.label;
+      })};
+    });
+    bracketLayout.renderScene($('fm-board'), definition, matches, {
+      connectLosers:true,
+      sectionHeading:(board, section, yOffset) => {
+        if (section.title !== 'Challenge play-offs') return 0;
         const explanation = el('p', 'fm-challenge-explanation', challengeExplanation(state.rolling_challenges));
-        Object.assign(explanation.style, { position: 'absolute', top: (yOffset + 28) + 'px', left: '0', width: Math.min(700, Math.max(220, $('fm-scroll').clientWidth - 32)) + 'px', fontSize: '13px', lineHeight: '1.5', margin: '0' });
+        Object.assign(explanation.style, {position:'absolute', top:(yOffset+28)+'px', left:'0', width:Math.min(700,Math.max(220,$('fm-scroll').clientWidth-32))+'px', fontSize:'13px', lineHeight:'1.5', margin:'0'});
         board.append(explanation);
-        yOffset += explanation.offsetHeight + 40;
-      }
-      const rounds = [...new Set(entries.map(([, m]) => Number(m.round)))].sort((a, b) => a - b);
-      const layout = bracketLayout.layout(entries.map(([key, match]) => ({ key, column: rounds.indexOf(Number(match.round)), sources: match.sources })), yOffset + 96);
-      layout.positions.forEach((position, key) => coords.set(key, { ...position, section }));
-      rounds.forEach((round, col) => {
-        const group = entries.filter(([, m]) => Number(m.round) === round),
-          x = col * bracketDimensions.column;
-        const heading = el('div', 'fm-round-title', group[0][1].challenge_positions ? challengeStageHeading(round) : group[0][1].label);
-        heading.style.top = yOffset + 32 + 'px';
-        heading.style.left = x + 'px';
-        board.append(heading);
-        group.forEach(([key, match]) => {
-          const position = coords.get(key);
-          const card = bracketMatch(position, match.displayOnly ? 'Bye' : `Match ${match.number}${match.challenge_positions ? ' · '+match.challenge_positions.join(' v ') : ''}`);
-          match.players.forEach((id, slot) => {
-            const knownWinner = match.winner && match.players.some(player => player && Number(player) === Number(match.winner));
-            const line = bracketLayout.createSlot(slot ? position.bottom - position.top : 0,
-              id && knownWinner ? (Number(id) === Number(match.winner) ? 'winner' : 'loser') : '', document);
-            const withdrawnId = match.withdrawn_players?.[slot];
-            const pendingWithdrawalId = match.pending_withdrawal_players?.[slot];
-            const label = pendingWithdrawalId
-              ? playerNameNode(pendingWithdrawalId, 'fm-slot-name fm-player-identity-withdrawal')
-              : id
-              ? playerNameNode(id, 'fm-slot-name')
-              : withdrawnId
-              ? playerNameNode(withdrawnId, 'fm-slot-name fm-player-identity-withdrawal')
-              : el('span', 'fm-slot-name fm-source-name', match.byes?.[slot] ? 'Bye' : (match.vacant?.[slot] ? 'Bye (inactive)' : sourceLabel(match.sources[slot])));
-            line.append(label);
-            generatedPlayerDrag(label, id, match);
-            if (match.sets.length) line.append(el('strong', '', match.sets.map(s => s[slot]).join(' ')));
-            if (config.readOnly && !id && ['winner', 'loser'].includes(match.sources[slot].type)) label.classList.add('fm-feeder-name');
-            line.title = label.textContent + ' · ' + sourceLabel(match.sources[slot]);
-            card.append(line);
-          });
-          if (match.schedule?.time) {
-            const parts = scheduleParts(match.schedule);
-            const schedule = bracketLayout.createSchedule({ label: `Scheduled ${scheduleLabel(match.schedule, true)}`,
-              when: [parts.date.replace(/\s\d{4}\b/, ''), parts.time, match.schedule.preview === true ? '(Preview)' : ''].filter(Boolean).join(' '),
-              venue: match.schedule.venue, court: !config.readOnly ? match.schedule.court : null });
-            card.classList.add('fm-match-has-schedule');
-            card.append(schedule);
-          }
-          if (match.displayOnly) {
-            card.append(el('div', 'fm-match-note', match.byes.every(Boolean) ? 'Byes · no match played' : 'Bye · no match played'));
-          } else if (match.pending_withdrawal_players?.some(Boolean)) {
-            card.append(el('div', 'fm-match-note fm-match-note-alert', 'Late withdrawal · admin decision required'));
-          } else if (match.challenge_status === 'disabled') {
-            card.append(el('div', 'fm-match-note', 'Not selected · positions unchanged'));
-          } else if (match.skip_reason) {
-            const note = el('div', 'fm-match-note', match.skip_reason.includes('already played') ? 'Not played · players have already met' : match.skip_reason.includes('Position 3 did not change') ? 'Not needed · position 3 unchanged' : 'Not played · player unavailable');
-            note.title = match.skip_reason;
-            card.append(note);
-          }
-          else if (match.challenge_status === 'pending') card.append(el('div', 'fm-match-note fm-pending-result', challengePendingNote(match)));
-          else if (match.walkover) card.append(el('div', 'fm-match-note', 'W/O · walkover'));
-          else if (match.retired_registration_id) card.append(el('div', 'fm-match-note', 'RET · ' + name(match.retired_registration_id) + ' retired'));
-          else if (match.automatic) card.append(el('div', 'fm-match-note', match.automatic === 'walkover'
-            ? (match.withdrawn_players?.some(Boolean) ? 'Late withdrawal · opponent advances' : match.byes?.some(Boolean) ? 'Bye · opponent advances' : 'Walkover · no score played')
-            : 'Closed · no active players'));
-          if (config.canScore && !state.locked && !match.displayOnly && !match.automatic && !match.pending_withdrawal_players?.some(Boolean) && match.players.every(Boolean)) {
-            const score = el('button', 'fm-score-button', match.winner ? 'Edit result' : 'Enter result');
-            score.type = 'button';
-            score.disabled = busy;
-            score.addEventListener('click', () => openScore(key));
-            card.append(score);
-          }
-          board.append(card);
-        });
-      });
-      entries.filter(([key, match]) => terminalWinners.has(key) && (!match.displayOnly || match.path === '')).forEach(([key, match]) => {
-        const placement = section.match(/^Positions\s+(\d+)/),
-          basePosition = match.winner ? state.base_positions?.find(row => Number(row.player) === Number(match.winner))?.position : null,
-          position = coords.get(key),
-          lineEnd = position.x + bracketDimensions.width + 120,
-          label = match.challenge_positions ? `Winner takes position ${match.challenge_positions[0]}` : section === 'Main draw' ? 'Champion'
-            : placement ? `${state.challenge_playoffs ? 'Base position' : 'Position'} ${basePosition || placement[1]}` : 'Winner';
-        const endpoint = bracketLayout.createEndpoint(position, label, document);
-        const winnerName = endpoint.querySelector('.fm-winner-name');
-        if (match.challenge_status === 'disabled') winnerName.textContent = 'Not selected · positions unchanged';
-        else if (match.challenge_status === 'skipped') winnerName.textContent = 'Skipped · positions unchanged';
-        else if (match.winner) winnerName.append(playerNameNode(match.winner, 'fm-player-identity-winner'));
-        else { winnerName.textContent = 'Awaiting result'; winnerName.classList.add('fm-pending-result'); }
-        board.append(endpoint);
-        winnerLines.push([position.x + bracketDimensions.width, position.middle, lineEnd, position.middle]);
-        width = Math.max(width, lineEnd + 10 + bracketDimensions.width);
-      });
-      width = Math.max(width, layout.width);
-      yOffset = layout.height + 35;
+        return explanation.offsetHeight+40;
+      },
+      identity:(player, slot, projected) => {
+        const match = projected.raw;
+        const pending = slot === null ? null : match.pending_withdrawal_players?.[slot];
+        const withdrawn = slot === null ? null : match.withdrawn_players?.[slot];
+        const id = pending || player?.id || withdrawn;
+        return id ? playerNameNode(id, (slot === null ? 'fm-player-identity-winner' : 'fm-slot-name') + (pending || (!player && withdrawn) ? ' fm-player-identity-withdrawal' : '')) : null;
+      },
+      decorateIdentity:(label, player, slot, projected) => generatedPlayerDrag(label, player?.id, projected.raw),
+      decorateMatch:(card, projected, key) => {
+        const match = projected.raw;
+        if (match.skip_reason) card.querySelector('.fm-match-note').title = match.skip_reason;
+        if (config.canScore && !state.locked && !match.displayOnly && !match.automatic && !match.pending_withdrawal_players?.some(Boolean) && match.players.every(Boolean)) {
+          const score = el('button', 'fm-score-button', match.winner ? 'Edit result' : 'Enter result');
+          score.type = 'button'; score.disabled = busy;
+          score.addEventListener('click', () => openScore(key));
+          card.append(score);
+        }
+      },
+      showEndpoint:projected => !projected.displayOnly || projected.path === '',
+      endpointLabel:(match, section) => {
+        const placement = section.title.match(/^Positions\s+(\d+)/);
+        const base = match.winner ? state.base_positions?.find(row => Number(row.player) === Number(match.winner))?.position : null;
+        return match.challenge_positions ? `Winner takes position ${match.challenge_positions[0]}` : section.title === 'Main draw' ? 'Champion'
+          : placement ? `${state.challenge_playoffs ? 'Base position' : 'Position'} ${base || placement[1]}` : 'Winner';
+      },
+      endpointIdentity:match => match.challenge_status === 'skipped' ? el('span', 'fm-pending-result', 'Skipped · positions unchanged') : null,
     });
-    board.style.width = width + 'px';
-    board.style.height = Math.max(yOffset, 250) + 'px';
-    const lines = [];
-    Object.entries(displayMatches).forEach(([key, match]) => {
-      const target = coords.get(key);
-      match.sources.forEach((source, slot) => {
-        const from = coords.get(source.match);
-        if (from && from.section === target.section)
-          lines.push([from.x + bracketDimensions.width, from.middle, target.x, slot ? target.bottom : target.top]);
-      });
-    });
-    lines.push(...winnerLines);
-    connectors(board, coords.values(), lines, width, yOffset);
     $('fm-positions').replaceChildren();
     $('fm-results').querySelector('h2').textContent = state.challenge_playoffs && !state.positions_complete
       ? 'Provisional positions · challenge play-offs pending' : 'Final positions';
@@ -917,7 +840,7 @@
             .push([
               roundName(path.length - 1),
               String(indexOfPath(path.slice(0, -1)) + 1),
-              path.endsWith('a') ? 'Top' : 'Bottom',
+              (bracketLayout.usesSeedLayout(draft) ? bracketLayout.mainSlotOrder(path.slice(0, -1)) : [0, 1])[0] === (path.endsWith('a') ? 0 : 1) ? 'Top' : 'Bottom',
               name(source.id)
             ]);
         });
@@ -1355,6 +1278,7 @@
         Object.entries(demoGraph.nodes).forEach(([key, node], index) => {
           state.matches[key] = { ...node, id: index + 1, number: numbers[key], players: [], winner: null, sets: [] };
         });
+        state.main_draw_seed_layout = bracketLayout.usesSeedLayout(draft);
         state.generated = true;
         demoResolve();
         dirty = false;

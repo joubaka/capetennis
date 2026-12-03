@@ -584,8 +584,10 @@ final class FlexibleMonradService
             $draft = $cleaned;
         }
         // Slot paths are object keys in the editor, including for an empty saved draft.
+        $draft['seed_layout'] = FlexibleMonradSeedLayout::applies($draft);
         $draft['slots'] = (object) $draft['slots'];
         return ['revision' => $record?->revision ?? 0, 'draft' => $draft, 'setup_withdrawals_removed' => $setupSlotsRemoved,
+            'main_draw_seed_layout' => FlexibleMonradSeedLayout::applies($draft),
             'challenge_playoffs' => (bool) ($record?->graph['challenge_playoffs'] ?? $draft['challenge_playoffs'] ?? false),
             'rolling_challenges' => (bool) ($record?->graph['rolling_challenges'] ?? false),
             'rolling_challenge_stages' => FlexibleMonradCompiler::selectedRollingStages($record?->graph ?? []),
@@ -738,6 +740,7 @@ final class FlexibleMonradService
             'slots.*.type' => 'required|in:player,bye', 'slots.*.id' => 'nullable|integer|min:1',
             'seeds' => 'sometimes|array|max:64', 'seeds.*' => 'required|integer|min:1|max:64|distinct',
             'placement_sources' => 'sometimes|array|max:64',
+            'seed_layout' => 'sometimes|boolean',
             'show_seeds_publicly' => 'sometimes|boolean'])->validate();
         $slots = [];
         $ids = [];
@@ -777,6 +780,8 @@ final class FlexibleMonradService
             $draft['placement_sources'] ?? array_intersect_key($savedDraft['placement_sources'] ?? [], array_fill_keys($ids, true)),
             $slots, $seeds, $savedDraft['placement_sources'] ?? [], auth()->user()?->hasRole('super-user') ?? false);
         return ['size' => (int) $draft['size'], 'slots' => $slots,
+            'seed_layout' => (bool) ($draft['seed_layout'] ?? false) || FlexibleMonradSeedLayout::applies($savedDraft)
+                || FlexibleMonradSeedLayout::applies(['size' => (int) $draft['size'], 'slots' => $slots, 'seeds' => $seeds, 'placement_sources' => $sources]),
             // Public visibility is changed only by the separately authorised endpoint.
             'seeds' => $seeds, 'show_seeds_publicly' => (bool) ($savedDraft['show_seeds_publicly'] ?? false)]
             + ($sources ? ['placement_sources' => $sources] : [])

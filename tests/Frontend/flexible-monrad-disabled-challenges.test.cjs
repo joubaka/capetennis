@@ -16,12 +16,14 @@ function scenario(allOff=false){
  return matches;
 }
 function render(matches,readOnly){
- const el=(tag,className='',text='')=>({tag,className,textContent:String(text),style:{},dataset:{},children:[],clientWidth:1000,offsetHeight:35,
-  classList:{add(){},toggle(){}},append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},setAttribute(){},addEventListener(){},
+ const el=(tag,className='',text='')=>({tag,className,textContent:String(text),style:{setProperty(){}},dataset:{},children:[],clientWidth:1000,offsetHeight:35,
+  classList:{add(){},toggle(){}},append(...nodes){this.children.push(...nodes);},prepend(...nodes){this.children.unshift(...nodes);},replaceChildren(){this.children=[];},setAttribute(){},addEventListener(){},
   querySelector(selector){return this.children.find(node=>selector.startsWith('.')&&node.className.split(' ').includes(selector.slice(1)))||{textContent:''};}});
  const nodes=new Map();const get=id=>{if(!nodes.has(id))nodes.set(id,el('div'));return nodes.get(id);};
- const state={generated:true,matches,positions:[],draft:{},rolling_challenges:true};
- const context={state,config:{readOnly,canScore:false,workflow:'feed_in_monrad'},el,$:get,bracketLayout,bracketDimensions:bracketLayout.dimensions,document:{createElement:tag=>el(tag)},
+ const state={generated:true,main_draw_seed_layout:true,matches,positions:[],draft:{},rolling_challenges:true};
+ const doc={createElement:tag=>el(tag),createElementNS:(_,tag)=>el(tag)};
+ const scene={...bracketLayout,renderScene:(board,sections,matches,options)=>bracketLayout.renderScene(board,sections,matches,options,doc)};
+ const context={state,config:{readOnly,canScore:false,workflow:'feed_in_monrad'},el,$:get,name:id=>`Player ${id}`,bracketLayout:scene,bracketDimensions:bracketLayout.dimensions,document:doc,
   playerNameNode:id=>el('span','',`Player ${id}`),generatedPlayerDrag(){},connectors(){},
   bracketMatch:(_,title)=>el('div','fm-match',title),sourceLabel:source=>`Base position ${source.base_position||''}`,
   matchParticipantLabel:(match,slot)=>match.players[slot]?`Player ${match.players[slot]}`:`Base position ${match.sources[slot].base_position||''}`,
@@ -55,4 +57,22 @@ test('all challenge choices off produces no challenge board, column heading, end
  assert.deepEqual(sections(page.get('fm-print-content')),['Main draw']);
  assert.match(text(page.get('fm-board')),/Match 15/);
  assert.equal(page.get('fm-timetable').children[0].children[1].children.length,1);
+});
+
+test('generated lower-half names scores and semantic score slots rotate together without reseeding',()=>{
+ const make=(path,players,round,sources)=>({path,players,round,sources,section:'Main draw',number:1,label:'Round',sets:[[6,2],[7,5]],winner:players[0]});
+ const direct=()=>({type:'player'}), feeder=match=>({type:'winner',match});
+ const matches={a:make('a',[1,4],1,[direct(),direct()]),b:make('b',[2,3],1,[direct(),direct()]),
+  final:make('',[1,2],2,[feeder('a'),feeder('b')])};
+ const before=JSON.stringify(matches);
+ for(const readOnly of [false,true]){
+  const page=render(matches,readOnly), cards=page.get('fm-board').children.filter(node=>node.className==='fm-match');
+  const lower=cards.find(card=>card.dataset.match==='b');
+  const rows=lower.children.filter(node=>node.className.startsWith('fm-slot'));
+  assert.match(text(rows[0]),/Player 3/); assert.match(text(rows[1]),/Player 2/);
+  assert.equal(rows[0].children[1].textContent,'2 5'); assert.equal(rows[1].children[1].textContent,'6 7');
+  assert.equal(rows[0].children[1].dataset.slot,'1'); assert.equal(rows[1].children[1].dataset.slot,'0');
+  assert.ok(rows[1].className.includes('winner'));
+ }
+ assert.equal(JSON.stringify(matches),before);
 });

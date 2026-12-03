@@ -2,8 +2,12 @@
         <div class="ctr-place">@if(!$snapshot['reason'] && $player['position'] !== null && (!$unified || $player['rating']))<strong {{ $diagnosticOrder ? 'data-score-list-position' : 'data-rating-position' }}="{{ $player['position'] }}" @if($diagnosticOrder)aria-label="List number {{ $player['position'] }} in diagnostic score order{{ $ageOrder ? ' for '.$player['age_group'] : '' }}"@endif>{{ $player['position'] }}.</strong>@else<span aria-label="No overall position">—</span>@endif</div>
         <div class="ctr-player">
             <a href="{{ route('backend.player-performance.show', ['player' => $player['id'], 'ball_type' => $ratingStage ?? $ballType ?? 'overall', 'comparison_group' => ($comparisonGroup ?? '') !== '' ? $comparisonGroup : null]) }}">{{ $player['name'] }}@if($player['birth_year'] ?? null) ({{ $player['birth_year'] }})@endif</a>
-            <p>@unless($allAgesBall ?? false){{ $player['age_group'] }} · @endunless{{ $player['gender'] }}</p>
+            <p><span class="ctr-player-id">#{{ $player['id'] }}</span> · @unless($allAgesBall ?? false){{ $player['age_group'] }} · @endunless{{ $player['gender'] }}</p>
             <p title="Recorded regional team affiliations; may include past seasons">{{ implode(' · ', $player['region_affiliations']['names'] ?? []) ?: 'Region not recorded' }}@if(($player['region_affiliations']['additional'] ?? 0) > 0) · +{{ $player['region_affiliations']['additional'] }} more @endif</p>
+            <div class="ctr-player-actions">
+                <a href="{{ route('backend.player-performance.show', ['player' => $player['id'], 'ball_type' => $ratingStage ?? $ballType ?? 'standard', 'comparison_group' => ($comparisonGroup ?? '') !== '' ? $comparisonGroup : null]) }}" aria-label="Rating and evidence for {{ $player['name'] }}">Rating &amp; evidence</a>
+                <a href="{{ route('backend.player.profile', ['id' => $player['id']]) }}" aria-label="Open profile for {{ $player['name'] }}">Open profile <span aria-hidden="true">↗</span></a>
+            </div>
         </div>
             @if($player['rating'])
                 @php($rating = $player['rating'])

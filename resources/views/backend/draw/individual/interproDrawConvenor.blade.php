@@ -322,12 +322,6 @@
             <div>Loading…</div>
         </div>
     </div>
-     <div id="plate-bracket-wrapper" class="mt-2">
-        <div class="text-center text-muted py-5">
-            <div class="spinner-border spinner-border-sm"></div>
-            <div>Loading…</div>
-        </div>
-    </div>
 </div>
 
   </div> {{-- END TABS --}}
@@ -408,6 +402,7 @@
 
 
 @section('page-script')
+  @include('draw.partials.interpro-bracket-assets')
 
 <script>
     window.RR_FIXTURES  = @json($rrFixtures);

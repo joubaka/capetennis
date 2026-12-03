@@ -13,7 +13,7 @@
         <h1 class="h2 mb-1">{{ $player->name }} {{ $player->surname }}</h1>
         <p class="text-body-secondary mb-0">Evidence as of {{ $performance['as_of'] }}</p>
     </div>
-    <a class="btn btn-outline-primary" href="{{ route('backend.player-performance.directory') }}">Find another player</a>
+    <div class="d-flex flex-wrap gap-2"><a class="btn btn-primary" href="{{ route('backend.player.profile', ['id' => $player->id]) }}">Open player profile</a><a class="btn btn-outline-primary" href="{{ route('backend.player-performance.ratings', ['ball_type' => $ballType, 'comparison_group' => $comparisonGroup ?: null]) }}">Rated players</a><a class="btn btn-outline-primary" href="{{ route('backend.player-performance.directory') }}">Find another player</a></div>
 </header>
 @include('backend.player-performance.ability-card', ['performanceDetailPage' => true])
 @include('backend.player-performance.card', ['performanceDetailPage' => true])

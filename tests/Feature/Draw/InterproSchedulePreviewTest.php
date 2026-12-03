@@ -76,6 +76,59 @@ class InterproSchedulePreviewTest extends TestCase
         $this->assertSame($snapshot,DB::table('published_schedule_assignments')->orderBy('id')->get()->toJson());
     }
 
+    public function test_standard_backend_bracket_actions_and_cache_headers_remain_actor_scoped(): void
+    {
+        $draw = $this->context();
+        DB::table('eventtypes')->where('id', $draw->event->eventType)->update(['code' => 'fictional_open']);
+        $draw->settings()->update(['preset_key' => null, 'playoff_config' => [
+            ['slug' => 'main', 'name' => 'Championship', 'enabled' => true, 'size' => 4, 'positions' => [1, 2]],
+        ]]);
+        $draw->drawFixtures()->where('match_nr', 2003)->update(['round' => 2]);
+        $fixture = $draw->drawFixtures()->where('match_nr', 2001)->firstOrFail();
+        foreach ([1, 2] as $slot) {
+            $registration = \App\Models\Registration::factory()->create();
+            $registration->players()->attach(\App\Models\Player::factory()->create());
+            $fixture->{'registration'.$slot.'_id'} = $registration->id;
+        }
+        $fixture->save();
+        $admin = $this->user('admin', $draw);
+        $this->actingAs($admin);
+        $url = route('backend.draw.main-bracket', $draw);
+        $response = $this->get($url)->assertOk()->assertDontSee('PRIVATE PREVIEW COURTS');
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('Cookie', $response->headers->get('Vary'));
+        $matches = collect($this->payload($response->getContent())['matches']);
+        $match = $matches->firstWhere('number', 2001);
+        $this->assertTrue($match['can_score']);
+        $this->assertFalse($match['players'][0]['publicRegistration']);
+        $snapshot = $draw->drawFixtures()->orderBy('id')->get()->toJson();
+        $this->actingAs($this->user('super-user', $draw));
+        $this->get($url)->assertOk()->assertSee('PRIVATE PREVIEW COURTS');
+        $empty = $this->get($url.'?empty=1')->assertOk()->assertDontSee('PRIVATE PREVIEW COURTS');
+        foreach ($this->payload($empty->getContent())['matches'] as $blank) {
+            $this->assertFalse($blank['can_score']);
+            $this->assertFalse($blank['can_lucky_loser']);
+            $this->assertSame([null, null], $blank['players']);
+        }
+        $draw->update(['locked' => true]);
+        $locked = collect($this->payload($this->get($url)->assertOk()->getContent())['matches'])->firstWhere('number', 2001);
+        $this->assertFalse($locked['can_score']);
+        $this->assertFalse($locked['can_lucky_loser']);
+        $this->actingAs(User::factory()->create());
+        $this->get($url)->assertForbidden();
+        $public = $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->assertDontSee('PRIVATE PREVIEW COURTS');
+        foreach ($this->payload($public->getContent())['matches'] as $match) {
+            $this->assertFalse($match['can_score']);
+            $this->assertFalse($match['can_lucky_loser']);
+        }
+        $this->assertSame($snapshot, $draw->drawFixtures()->orderBy('id')->get()->toJson());
+
+        $directory = storage_path('app/testing/standard-bracket');
+        if (!is_dir($directory)) mkdir($directory, 0777, true);
+        file_put_contents($directory.'/print-script.js', preg_replace('/^\s*<script>|<\/script>\s*$/u', '', view('backend.draw.roundrobin.print-scripts', ['draw' => $draw])->render()));
+    }
+
     public function test_empty_bracket_and_foreign_working_bookings_do_not_leak_and_unpublished_times_stay_private(): void
     {
         $draw=$this->context();

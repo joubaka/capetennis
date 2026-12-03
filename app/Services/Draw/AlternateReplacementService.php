@@ -101,6 +101,7 @@ final class AlternateReplacementService
             $incoming->players()->attach($playerId);
             if ($flexible) {
                 $draft = $this->replacePlayerSources($flexible->draft, $outgoing, $incoming->id);
+                $draft['seed_layout'] = FlexibleMonradSeedLayout::applies($flexible->draft);
                 $graph = $this->replacePlayerSources($flexible->graph, $outgoing, $incoming->id);
                 $graph['players'] = array_map(fn ($id) => (int) $id === $outgoing ? $incoming->id : $id, $graph['players']);
                 if (isset($draft['additional_registration_ids'])) {
@@ -192,7 +193,9 @@ final class AlternateReplacementService
             $ids = [$first => $second, $second => $first];
             $graph = $this->mapPlayerSources($record->graph, $ids);
             $graph['players'] = array_map(fn ($id) => $ids[(int) $id] ?? $id, $graph['players']);
-            $record->fill(['draft' => $this->mapPlayerSources($record->draft, $ids), 'graph' => $graph, 'revision' => $revision + 1])->save();
+            $draft = $this->mapPlayerSources($record->draft, $ids);
+            $draft['seed_layout'] = FlexibleMonradSeedLayout::applies($record->draft);
+            $record->fill(['draft' => $draft, 'graph' => $graph, 'revision' => $revision + 1])->save();
             foreach ($fixtures as $fixture) {
                 foreach (['registration1_id', 'registration2_id', 'hint_registration1_id', 'hint_registration2_id', 'winner_registration'] as $field) {
                     if (isset($ids[(int) $fixture->$field])) $fixture->$field = $ids[(int) $fixture->$field];

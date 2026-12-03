@@ -1,8 +1,11 @@
 @props(['score' => null, 'local' => false, 'title' => null, 'compact' => false, 'size' => 'standard', 'stage' => null, 'overall' => false, 'label' => null, 'rating' => null, 'suggested' => false])
 @php
     $validScore = is_numeric($score) && is_finite((float) $score);
+    $preciseScore = $validScore ? number_format((float) $score, 1) : null;
+    $displayScore = $validScore ? ($compact ? (string) (int) $score : $preciseScore) : null;
     $suggested = $validScore && ($suggested || $local || (is_array($rating) && \App\Services\Performance\SuggestedCtrPresentation::isSuggested($rating)));
     $badgeTitle = $title ?? ($local ? 'Provisional within-group score only; not comparable with other groups.' : ($overall ? 'CTR · Green/Yellow · all ages' : 'Cape Tennis Rating: provisional singles ability, not official ranking points.'));
+    if ($compact && $validScore) $badgeTitle = ($suggested ? 'Suggested CTR ' : 'CTR ').$preciseScore.' · '.$badgeTitle;
     if ($suggested && !str_contains($badgeTitle, 'Suggested CTR:')) $badgeTitle .= ' '.\App\Services\Performance\SuggestedCtrPresentation::EXPLANATION;
     $small = $size === 'small';
     $inline = $size === 'inline';
@@ -32,7 +35,7 @@
     </svg>
     @unless($inline || $small)<svg aria-hidden="true" width="{{ $small ? 12 : 15 }}" height="{{ $small ? 12 : 15 }}" viewBox="0 0 32 32" fill="none" style="flex-shrink:0"><circle cx="16" cy="16" r="13" stroke="currentColor" stroke-width="2"/><path d="M6 7c10 1 13 5 13 10s3 7 7 8M6 25c1-8 5-12 10-12s8-3 10-6" stroke="currentColor" stroke-width="1.5"/></svg>@endunless
     <span style="font-size:{{ $captionSize }};letter-spacing:.12em;line-height:1">CTR</span>
-    <span style="font-size:{{ $validScore ? ($inline ? '.75rem' : ($small ? '1.1rem' : ($local ? '1.2rem' : '1.35rem'))) : '.65rem' }};line-height:1.1">{{ $validScore ? number_format((float) $score, 1) : (($inline || $small) ? '—' : 'unavailable') }}</span>
+    <span style="font-size:{{ $validScore ? ($inline ? '.75rem' : ($small ? '1.1rem' : ($local ? '1.2rem' : '1.35rem'))) : '.65rem' }};line-height:1.1">{{ $validScore ? $displayScore : (($inline || $small) ? '—' : 'unavailable') }}</span>
     @if($validScore)<span style="font-size:{{ $inline ? '.375rem' : '.6rem' }};font-weight:500;line-height:1">/100</span>@endif
     @if($local && $validScore && !$inline && !$small)<span style="color:#754b0c;font-size:.5rem;font-weight:600;line-height:1.1;white-space:nowrap">within-group only</span>@endif
 </span>

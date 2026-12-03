@@ -14,6 +14,7 @@ final class FlexibleMonradPdfLayout
 
     public function build(array $state): array
     {
+        $seedLayout = FlexibleMonradSeedLayout::applies($state['draft'] ?? []);
         $matches = array_filter((array) ($state['matches'] ?? []), fn ($match) => ($match['challenge_status'] ?? null) !== 'disabled');
         $matches = FlexibleMonradFeedInDisplay::expand($matches, $state['draft'] ?? []);
         $players = collect($state['players'] ?? [])->mapWithKeys(fn ($player) => [(int) $player['id'] => $player]);
@@ -35,6 +36,7 @@ final class FlexibleMonradPdfLayout
                 'key' => $entry['key'],
                 'column' => (int) $roundColumns[(int) $entry['match']['round']],
                 'sources' => $entry['match']['sources'],
+                'slotOrder' => $seedLayout && $section === 'Main draw' && substr_count($entry['match']['path'] ?? '', 'b') % 2 ? [1, 0] : [0, 1],
             ])->all();
             $layout = $this->layout($layoutEntries, $sectionTop + 96);
 
@@ -43,6 +45,7 @@ final class FlexibleMonradPdfLayout
                 $key = $entry['key'];
                 $match = $entry['match'];
                 $position = $layout['positions'][$key];
+                $slotOrder = $position['slotOrder'];
                 $participantLabels = [
                     $this->participantLabel($match, 0, $players, $matches),
                     $this->participantLabel($match, 1, $players, $matches),
@@ -55,16 +58,10 @@ final class FlexibleMonradPdfLayout
                     'middle' => $position['middle'],
                     'width' => self::CARD_WIDTH,
                     'number' => !empty($match['displayOnly']) ? null : (isset($match['challenge_positions']) ? $match['number'].' · '.implode(' v ', $match['challenge_positions']) : $match['number']),
-                    'participants' => [
-                        ['label' => $participantLabels[0], 'style' => $this->participantStyle($match, 0, $players), 'width' => $this->pillWidth($participantLabels[0])],
-                        ['label' => $participantLabels[1], 'style' => $this->participantStyle($match, 1, $players), 'width' => $this->pillWidth($participantLabels[1])],
-                    ],
-                    'scores' => [
-                        collect($match['sets'] ?? [])->pluck(0)->implode(' '),
-                        collect($match['sets'] ?? [])->pluck(1)->implode(' '),
-                    ],
+                    'participants' => array_map(fn ($slot) => ['label' => $participantLabels[$slot], 'style' => $this->participantStyle($match, $slot, $players), 'width' => $this->pillWidth($participantLabels[$slot])], $slotOrder),
+                    'scores' => array_map(fn ($slot) => collect($match['sets'] ?? [])->pluck($slot)->implode(' '), $slotOrder),
                     'winner' => $match['winner'] ?? null,
-                    'player_ids' => $match['players'] ?? [null, null],
+                    'player_ids' => array_map(fn ($slot) => $match['players'][$slot] ?? null, $slotOrder),
                     'schedule' => $this->scheduleLabel($match['schedule'] ?? null),
                     'note' => !empty($match['displayOnly']) ? 'Bye - no match played' : (($match['retired'] ?? false) ? 'RET - Retired' : (($match['walkover'] ?? false) ? 'W/O - Walkover' : (isset($match['skip_reason']) ? (str_contains($match['skip_reason'], 'already played') ? 'Skipped - already played' : 'Skipped - player unavailable') : match ($match['automatic'] ?? null) {
                         'walkover' => 'Walkover',
@@ -87,7 +84,7 @@ final class FlexibleMonradPdfLayout
                         'x1' => $from['x'] + self::CARD_WIDTH,
                         'y1' => $from['middle'],
                         'x2' => $target['x'],
-                        'y2' => $slot ? $target['bottom'] : $target['top'],
+                        'y2' => array_search($slot, $target['slotOrder'], true) ? $target['bottom'] : $target['top'],
                     ];
                 }
             }
@@ -172,7 +169,8 @@ final class FlexibleMonradPdfLayout
             $visiting[$key] = true;
             $match = $matches[$key];
             $lines = [];
-            foreach ($match['sources'] as $source) {
+            foreach ($match['slotOrder'] as $slot) {
+                $source = $match['sources'][$slot];
                 $source = (array) $source;
                 $feeder = isset($source['match']) ? ($matches[$source['match']] ?? null) : null;
                 if ($feeder && $feeder['column'] < $match['column']) {
@@ -197,6 +195,7 @@ final class FlexibleMonradPdfLayout
                 'top' => $top,
                 'bottom' => $bottom,
                 'middle' => ($top + $bottom) / 2,
+                'slotOrder' => $match['slotOrder'],
             ];
             $nextLine = max($nextLine, $bottom + self::LINE_GAP);
             unset($visiting[$key]);

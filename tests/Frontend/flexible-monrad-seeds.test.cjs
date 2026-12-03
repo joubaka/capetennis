@@ -49,13 +49,15 @@ test('names and linked public identities show compact seed suffixes only when pr
   const ctx = context();
   ctx.draft.seeds = {100: 24};
   const node = (tag, className, text = '') => ({
-    tag, className, children: [], value: text,
+    tag, className, children: [], value: text, dataset: {},
     append(...children) {this.children.push(...children);},
     set textContent(value) {this.value = value;},
     get textContent() {return this.value + this.children.map(child => typeof child === 'string' ? child : child.textContent).join('');},
     setAttribute() {},
   });
-  Object.assign(ctx, {el: node, window: {}, document: {createTextNode: text => text}, assignedPath: () => null});
+  const doc = {createTextNode: text => text, createElement: tag => node(tag, '')};
+  const layout = require('../../public/js/tennis-bracket-layout.js');
+  Object.assign(ctx, {el: node, window: {}, bracketLayout:{createIdentity:(player, extra)=>layout.createIdentity(player,extra,doc)}, document: doc, assignedPath: () => null});
   const identity = source.slice(source.indexOf('  const seedSuffix ='), source.indexOf('  const roundName ='));
   vm.runInContext(identity, ctx);
   assert.equal(vm.runInContext('name(100)', ctx), 'Player 1 [24]');

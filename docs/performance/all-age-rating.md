@@ -14,6 +14,15 @@ unfiltered form retains the younger-age choice for its next submission. Red and
 Orange remain age independent. See `PlayerRatingGroupDirectoryTest` for the
 cutoffs, New Year rollover and exact-group override regressions.
 
+The Super User CTR workspace links rated lists, the paginated all-player lookup
+(including unrated players), and existing settings and diagnostic tools. Search
+accepts names or an exact `#player_id`; filtering does not recompute scores or
+positions. Rating/evidence links retain the selected ball and comparison group.
+Full-profile actions use `backend.player.profile` with the player ID: My Tennis's
+administrator rating-preview fallback does not select an unrelated player for
+its Profile tab. Navigation never creates an account/player link. See
+`PlayerRatingDirectoryFiltersTest` and `PlayerPerformancePilotTest`.
+
 ## Evidence and comparability
 
 `AllAgeRatingModel` fits the existing regularized Bradley–Terry likelihood to

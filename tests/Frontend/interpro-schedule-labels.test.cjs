@@ -4,13 +4,10 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const source=fs.readFileSync('public/js/interpro-bracket.js','utf8');
 const layout=require('../../public/js/tennis-bracket-layout.js');
-const block=source.slice(source.indexOf('          if (match.schedule) {'),source.indexOf('          if (match.note)'));
 function render(preview) {
   const nodes=[];
   const doc={createElement(tag){return {tag,children:[],textContent:'',append(...children){this.children.push(...children);},setAttribute(key,value){this[key]=value;}};}};
-  vm.runInNewContext(block,{match:{schedule:{time:'2026-11-28 08:00:00',venue:'Bloemhof',court:'10',...(preview ? {preview:true} : {})}},
-    Date,Intl,card:{append:node=>nodes.push(node),classList:{add(){}}},engine:{createSchedule:options=>layout.createSchedule(options,doc)}});
-  return nodes[0];
+  return layout.createSchedule(layout.schedulePresentation({time:'2026-11-28 08:00:00',venue:'Bloemhof',court:'10',...(preview ? {preview:true} : {})}),doc);
 }
 test('published schedule stays green with day time venue and court',()=>{
   const node=render(false);
