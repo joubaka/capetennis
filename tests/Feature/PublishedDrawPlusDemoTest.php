@@ -56,6 +56,29 @@ class PublishedDrawPlusDemoTest extends TestCase
         return $this->postJson(route('public.draw.plus-demo', $draw ?? $this->data['draw']), ['fixture_id' => ($fixture ?? $this->data['fixture'])->id]);
     }
 
+    public function test_inline_choices_identify_only_an_assigned_opponent_of_a_verified_linked_player_without_plus(): void
+    {
+        $actor = User::factory()->create();
+        $actor->players()->attach($this->data['players'][0]);
+        $this->actingAs($actor);
+        $service = app(PublishedDrawPlusDemo::class);
+        $choices = $service->choices($this->data['draw']);
+        $this->assertCount(2, $choices);
+        $this->assertSame(['player_id' => $this->data['players'][1]->id,
+            'registration_id' => $this->data['registrations'][1]->id], $choices[0]['inline']);
+        $this->assertArrayNotHasKey('inline', $choices[1]);
+        $this->assertStringNotContainsString('score', json_encode($choices));
+        $this->assertStringNotContainsString('PRIVATE_CONTACT', json_encode($choices));
+        $this->assertDatabaseCount('player_plus_memberships', 0);
+
+        $actor->players()->attach($this->data['players'][1]);
+        $this->assertArrayNotHasKey('inline', $service->choices($this->data['draw'])[0], 'Two linked players never produce an own-player action.');
+        $this->actingAs(User::factory()->create());
+        foreach ($service->choices($this->data['draw']) as $choice) $this->assertArrayNotHasKey('inline', $choice);
+        auth()->logout();
+        foreach ($service->choices($this->data['draw']) as $choice) $this->assertArrayNotHasKey('inline', $choice);
+    }
+
     public function test_guest_receives_only_two_real_same_pool_summaries_once_and_no_record_mutations(): void
     {
         $counts = [];

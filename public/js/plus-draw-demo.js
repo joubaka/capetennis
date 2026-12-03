@@ -17,6 +17,7 @@
   try { choices = JSON.parse(root.querySelector('[data-plus-demo-choices]').textContent); } catch (_) { return; }
   let used = root.dataset.used === '1', busy = false, opener;
   const inlineSources = new WeakMap();
+  let unavailableSvg = new WeakMap();
   const identitySelector = '[data-public-draw-registration], [data-public-draw-player], a.fm-player-link';
   function inlineChoice(source) {
     const owner = source.closest('.fm-player-identity') || source;
@@ -38,6 +39,7 @@
       const choice = inlineChoice(source);
       if (!choice || owner.querySelector('[data-plus-demo-inline]') || source.nextElementSibling?.matches('[data-plus-demo-inline]')) return;
       const svg = source.namespaceURI === 'http://www.w3.org/2000/svg';
+      if (svg && unavailableSvg.get(source) === choice.id) return;
       const text = svg ? (source.closest('text') || source.querySelector('text') || source) : null;
       if (svg && text.localName !== 'text') return;
       const control = svg ? document.createElementNS('http://www.w3.org/2000/svg', 'text') : document.createElement('button');
@@ -54,8 +56,8 @@
         text.after(control);
         const score = [...text.parentElement.children].filter(node => node !== text && node !== control && node.localName === 'text'
           && /^\s*\d/.test(node.textContent) && node.getBBox().x > box.x).sort((a,b) => a.getBBox().x-b.getBBox().x)[0];
-        const edge = score?.getBBox().x ?? text.ownerSVGElement.viewBox.baseVal.width || text.ownerSVGElement.width.baseVal.value;
-        if (control.getBBox().x + control.getBBox().width + 4 > edge) { control.remove(); return; }
+        const edge = score?.getBBox().x ?? (text.ownerSVGElement.viewBox.baseVal.width || text.ownerSVGElement.width.baseVal.value);
+        if (control.getBBox().x + control.getBBox().width + 4 > edge) { unavailableSvg.set(source, choice.id); control.remove(); return; }
       } else {
         control.type = 'button';
         if (owner.classList.contains('fm-player-identity')) owner.append(control);
@@ -125,6 +127,7 @@
     if (control && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openInline(control); }
   });
   enhanceInline();
+  window.addEventListener('resize', () => { unavailableSvg = new WeakMap(); enhanceInline(); });
   let scheduled = false;
   new MutationObserver(mutations => {
     if (scheduled || !mutations.some(mutation => mutation.type === 'attributes' || [...mutation.addedNodes, ...mutation.removedNodes].some(node => node.nodeType === 1))) return;

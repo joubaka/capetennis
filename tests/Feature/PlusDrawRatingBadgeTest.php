@@ -295,6 +295,15 @@ class PlusDrawRatingBadgeTest extends TestCase
         $this->getJson(route('public.draw.player-overview.context', $data['draw']))->assertUnauthorized();
         $this->getJson(route('public.draw.player-overview', ['draw' => $data['draw'], 'player' => $data['opponent']->id]))->assertUnauthorized();
         $this->export('guest-demo.html', $response->getContent());
+        $nonPlus = User::factory()->create();
+        $nonPlus->players()->attach($data['sibling']);
+        $linkedPreview = $this->actingAs($nonPlus)->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()
+            ->assertSee('data-plus-demo-open')->assertSee('"inline":', false)
+            ->assertDontSee('data-plus-draw-overview')->assertDontSee('CTPlayerRatingConfig')
+            ->assertDontSee('61.2')->assertDontSee('72.3')->assertDontSee('83.4')->assertDontSee('94.5');
+        $this->assertStringContainsString('private', $linkedPreview->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', $linkedPreview->headers->get('Cache-Control'));
+        $this->export('linked-nonplus-demo.html', $linkedPreview->getContent());
         $this->actingAs($data['mom'])->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()
             ->assertSee('data-plus-draw-overview')->assertSee('Plus details')->assertDontSee('data-plus-demo-open');
         $outsider = User::factory()->create();
