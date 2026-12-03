@@ -311,7 +311,7 @@ ct-interpro-bracket.interpro-board-host { display: block; max-width: 100%; }
   right: 6px;
   z-index: 3;
   max-width: calc(100% - 12px);
-  height: 20px;
+  height: 10px;
   overflow: hidden;
   color: #176448;
   background: #fff;
@@ -344,7 +344,7 @@ ct-interpro-bracket.interpro-board-host { display: block; max-width: 100%; }
   text-overflow: ellipsis;
   line-height: 10px;
 }
-:where(.fm-surface) .fm-schedule-court {
+:where(.fm-surface) .fm-schedule-when {
   flex: 0 0 auto;
 }
 :where(.fm-surface) .fm-player-name-text {

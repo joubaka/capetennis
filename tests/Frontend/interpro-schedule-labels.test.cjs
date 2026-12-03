@@ -9,25 +9,35 @@ function render(preview) {
   const doc={createElement(tag){return {tag,children:[],textContent:'',append(...children){this.children.push(...children);},setAttribute(key,value){this[key]=value;}};}};
   return layout.createSchedule(layout.schedulePresentation({time:'2026-11-28 08:00:00',venue:'Bloemhof',court:'10',...(preview ? {preview:true} : {})}),doc);
 }
-test('published schedule stays green with day time venue and court',()=>{
+test('public schedule shows day time and venue on one line without publication status or court',()=>{
   const node=render(false);
   assert.match(node.className,/is-published/);
-  for(const text of ['Published','Sat','2026','08:00','Bloemhof','Court 10']) assert.ok(node.title.includes(text),text);
+  for(const text of ['Sat','2026','08:00','Bloemhof']) assert.ok(node.title.includes(text),text);
+  assert.doesNotMatch(node.title,/Published|Court/);
   assert.equal(node['aria-label'],node.title);
-  assert.equal(node.children[0].children[1].textContent,'Court 10');
-  assert.equal(node.children[1].textContent,'Bloemhof');
+  assert.equal(node.children.length,1);
+  assert.equal(node.children[0].children[0].textContent,'Sat 08:00');
+  assert.equal(node.children[0].children[1].textContent,'· Bloemhof');
 });
 test('private preview carries explicit warning and orange scoped print-safe styling',()=>{
   const node=render(true);
   assert.match(node.className,/is-preview/); assert.match(node.title,/Preview only/);
+  assert.equal(node.children[0].children[0].textContent,'Preview only · Sat 08:00');
+  assert.doesNotMatch(node.title,/Court/);
   const view=fs.readFileSync('resources/views/backend/draw/roundrobin/interpro-feed-in.blade.php','utf8');
   assert.match(view,/\.interpro-feed-in \.fm-match-schedule\.is-preview\s*\{\s*color: #b45309/);
 });
-test('shared schedule preserves an existing Court prefix and its full accessible label',()=>{
+test('long venue keeps full accessible text and schedule input remains unchanged',()=>{
   const doc={createElement(){return {children:[],append(...children){this.children.push(...children);},setAttribute(key,value){this[key]=value;}};}};
-  const node=layout.createSchedule({label:'Full original date, venue and court',when:'Sat 28 Nov 08:00',venue:'An unusually long fictional tennis campus',court:'Court 10'},doc);
-  assert.equal(node.children[0].children[1].textContent,'Court 10');
-  assert.equal(node['aria-label'],'Full original date, venue and court');
+  const input={time:'2026-11-28 08:00:00',venue:'An unusually long fictional tennis campus',court:'Court 10'};
+  const snapshot=JSON.stringify(input);
+  const node=layout.createSchedule(layout.schedulePresentation(input),doc);
+  assert.match(node['aria-label'],/2026.*An unusually long fictional tennis campus/);
+  assert.doesNotMatch(node['aria-label'],/Court|Published/);
+  assert.equal(JSON.stringify(input),snapshot);
+  const css=fs.readFileSync('public/css/flexible-monrad.css','utf8');
+  assert.match(css, /\.fm-schedule-when\s*\{\s*flex: 0 0 auto/);
+  assert.match(css, /\.fm-schedule-venue\s*\{[^}]*text-overflow: ellipsis/s);
 });
 test('skipped challenge endpoint uses retained position independently of its unplayed winner',()=>{
   let Component, options;

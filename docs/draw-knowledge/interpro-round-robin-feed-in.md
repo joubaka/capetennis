@@ -478,11 +478,12 @@ and DOM factories, not a separately styled SVG imitation. Both renderers use
 Player slots are 13px, match labels 10px and schedule labels 9px. Known players
 use content-sized identity chips with source details only in the slot tooltip.
 An LL suffix appears as ` (LL)` inside the same name chip and stays visible when
-a long name is shortened. Scheduled matches reserve a centred 30px metadata lane:
-10px for the match number and two 10px schedule rows, keeping the native 32px
-slots and 64px line gap. The first row retains date/time, visibility status and
-court; the venue occupies the second row with ellipsis for long names. The full
-original date, venue and court remain in the schedule title and aria-label.
+a long name is shortened. Scheduled matches reserve a centred 20px metadata lane:
+10px for the match number and one 10px schedule line, keeping the native 32px
+slots and 64px line gap. Published bracket labels show weekday, time and venue,
+without the redundant Published wording or court number. Long venues ellipsize;
+the full date, time and venue remain in the title and aria-label. Private previews
+retain Preview only. Stored courts and scheduling tools are unchanged.
 Unknown winner/loser entries use the actual 9px feeder chip. The shared surface
 explicitly retains normal line height when embedded in another layout.
 Carried set columns come only from the validated

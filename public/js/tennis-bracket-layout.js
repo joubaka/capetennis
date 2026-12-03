@@ -33,16 +33,15 @@
   function schedulePresentation(schedule) {
     const date = new Date(String(schedule.time).replace(' ', 'T'));
     const when = Number.isNaN(date.getTime()) ? String(schedule.time) : new Intl.DateTimeFormat('en-ZA', {
-      weekday:'short', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hour12:false
+      weekday:'short', hour:'2-digit', minute:'2-digit', hour12:false
     }).format(date).replace(',', '');
     const preview = schedule.preview === true;
-    const status = preview ? 'Preview only' : 'Published';
+    const status = preview ? 'Preview only' : null;
     const fullDate = Number.isNaN(date.getTime()) ? String(schedule.time) : new Intl.DateTimeFormat('en-ZA', {
       weekday:'short', day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', hour12:false
     }).format(date).replace(',', '');
-    const court = schedule.court ? (/^court\b/i.test(String(schedule.court)) ? schedule.court : 'Court '+schedule.court) : null;
-    return {label:[status, fullDate, schedule.venue, court].filter(Boolean).join(' · '),
-      when:status + ' · ' + when, venue:schedule.venue, court:schedule.court,
+    return {label:[status, fullDate, schedule.venue].filter(Boolean).join(' · '),
+      when:[status, when].filter(Boolean).join(' · '), venue:schedule.venue,
       className:preview ? 'is-preview' : 'is-published'};
   }
 
@@ -150,7 +149,7 @@
     slot.style.top = top + 'px';
     return slot;
   }
-  function createSchedule({ label, when, venue, court, className = '' }, doc = root.document) {
+  function createSchedule({ label, when, venue, className = '' }, doc = root.document) {
     const schedule = doc.createElement('div');
     schedule.className = 'fm-match-schedule' + (className ? ' ' + className : '');
     schedule.title = label;
@@ -160,15 +159,10 @@
     date.className = 'fm-schedule-when';
     date.textContent = when;
     line.append(date);
-    if (court) {
-      const courtName = doc.createElement('span');
-      courtName.className = 'fm-schedule-court';
-      courtName.textContent = /^court\b/i.test(String(court)) ? String(court) : 'Court ' + court;
-      line.append(courtName);
-    }
     place.className = 'fm-schedule-venue';
-    place.textContent = venue || '';
-    schedule.append(line, place);
+    place.textContent = venue ? '· ' + venue : '';
+    line.append(place);
+    schedule.append(line);
     return schedule;
   }
   function createLinks(positions, lines, width, height, doc = root.document) {
