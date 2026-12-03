@@ -433,11 +433,17 @@ ct-interpro-bracket.interpro-board-host { display: block; max-width: 100%; }
   width: 22px;
   height: 22px;
 }
-:where(.fm-surface) .fm-ctr-cue [data-ctr-badge] { width:22px!important;height:22px!important;margin:0!important;padding:3px!important;gap:0!important; }
-:where(.fm-surface) .fm-ctr-cue [data-ctr-badge]>span:nth-of-type(1) {font-size:4px!important;}
-:where(.fm-surface) .fm-ctr-cue [data-ctr-badge]>span:nth-of-type(2) {font-size:9px!important;}
-:where(.fm-surface) .fm-ctr-cue [data-ctr-badge]>span:nth-of-type(3) {font-size:3px!important;}
-:where(.fm-surface) .fm-ctr-qualification { position:absolute;top:0;right:0;color:#754b0c;font:700 7px/1 Arial,sans-serif; }
+:where(.fm-surface) .fm-ctr-cue [data-ctr-badge] { --ctr-draw-ink:#095c60;width:22px!important;height:22px!important;margin:0!important;padding:2px!important;gap:0!important;background:var(--ctr-draw-ink)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact; }
+:where(.fm-surface) .fm-ctr-cue [data-ctr-stage="red"] { --ctr-draw-ink:#c91822; }
+:where(.fm-surface) .fm-ctr-cue [data-ctr-stage="orange"] { --ctr-draw-ink:#b94a00; }
+:where(.fm-surface) .fm-ctr-cue [data-ctr-badge]>svg { color:#fff!important; }
+:where(.fm-surface) .fm-ctr-cue [data-ctr-badge]>span { color:#fff!important; }
+:where(.fm-surface) .fm-ctr-cue [data-ctr-badge]>svg circle:first-child { stroke-width:4;stroke-dasharray:none; }
+:where(.fm-surface) .fm-ctr-cue [data-ctr-badge]>svg circle:not(:first-child) { display:none; }
+:where(.fm-surface) .fm-ctr-cue [data-ctr-badge]>span:nth-of-type(1) {font-size:4px!important;font-weight:700;letter-spacing:.04em!important;}
+:where(.fm-surface) .fm-ctr-cue [data-ctr-badge]>span:nth-of-type(2) {font:800 10px/1 Arial,sans-serif!important;letter-spacing:0!important;}
+:where(.fm-surface) .fm-ctr-cue [data-ctr-badge]>span:nth-of-type(3) {display:none;}
+:where(.fm-surface) .fm-ctr-qualification { position:absolute;top:0;right:0;padding:0 1px;border-radius:2px;background:#fff3d9;color:#754b0c;font:700 7px/1 Arial,sans-serif; }
 :where(.fm-surface) .fm-player-identity-withdrawal {
   color: #b42318;
   border-color: #f1a7a1;
