@@ -71,6 +71,15 @@ class PublishedDrawPlusDemoTest extends TestCase
         $this->assertStringNotContainsString('PRIVATE_CONTACT', json_encode($choices));
         $this->assertDatabaseCount('player_plus_memberships', 0);
 
+        $this->data['fixture']->update(['stage' => 'RR', 'round_robin_voided_registration_id' => $this->data['registrations'][0]->id]);
+        $this->assertSame([], array_values(array_filter($service->choices($this->data['draw']), fn ($choice) => isset($choice['inline']))));
+        $this->data['fixture']->update(['round_robin_voided_registration_id' => null]);
+        $entry = CategoryEventRegistration::where('category_event_id', $this->data['field']->id)
+            ->where('registration_id', $this->data['registrations'][1]->id)->firstOrFail();
+        $entry->update(['status' => 'withdrawn', 'withdrawn_at' => now()]);
+        $this->assertSame([], array_values(array_filter($service->choices($this->data['draw']), fn ($choice) => isset($choice['inline']))));
+        $entry->update(['status' => 'active', 'withdrawn_at' => null]);
+
         $actor->players()->attach($this->data['players'][1]);
         $this->assertArrayNotHasKey('inline', $service->choices($this->data['draw'])[0], 'Two linked players never produce an own-player action.');
         $this->actingAs(User::factory()->create());

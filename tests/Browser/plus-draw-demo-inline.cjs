@@ -1,0 +1,64 @@
+/* Fictional Laravel-rendered linked non-Plus draw; intercepted preview requests only. */
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const {chromium} = require('playwright');
+const root = path.resolve(__dirname, '../..'), publicRoot = path.join(root, 'public');
+const fixtureRoot = path.join(root, 'storage/framework/testing/plus-draw-ratings');
+const html = fs.readFileSync(path.join(fixtureRoot, 'linked-nonplus-demo.html'), 'utf8');
+const choices = JSON.parse(html.match(/<script type="application\/json" data-plus-demo-choices>([\s\S]*?)<\/script>/)[1]);
+const eligible = choices.filter(choice => choice.inline);
+assert.ok(eligible.length, 'Verified linked non-Plus opponent metadata exists');
+(async () => {
+  const browser = await chromium.launch({channel:'msedge', headless:true});
+  try {
+    for (const width of [320,390,768,1440]) {
+      const page = await browser.newPage({viewport:{width,height:950}}), posts = [], privateRequests = [], errors = [];
+      let used = false, unavailable = true;
+      page.on('pageerror', error => errors.push(error.message));
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.pathname === '/__inline') return route.fulfill({contentType:'text/html', body:html});
+        if (/player-overview|name-ratings/.test(url.pathname)) privateRequests.push(url.pathname);
+        if (/\/draws\/\d+\/plus-demo$/.test(url.pathname)) {
+          assert.equal(route.request().method(),'POST');
+          const payload = route.request().postDataJSON(); posts.push(payload);
+          if (used) return route.fulfill({json:{state:'used'}});
+          if (unavailable) { unavailable=false; return route.fulfill({status:422,json:{message:'Both ratings are not yet available. Your preview has not been used.'}}); }
+          const choice=choices.find(choice => choice.id === payload.fixture_id); assert.ok(choice);
+          used=true;
+          return route.fulfill({json:{state:'preview',matchup:{players:choice.names.map((name,i)=>({name,score:61.2+i,confidence:'Medium',suggested:false,local:false,historical:false})),pool:'Green/Yellow ball',label:'CTR',as_of:'2026-12-03',stale:false}}});
+        }
+        const target=path.resolve(publicRoot,'.'+decodeURIComponent(url.pathname));
+        if (target.startsWith(publicRoot+path.sep) && fs.existsSync(target) && fs.statSync(target).isFile()) return route.fulfill({path:target});
+        return route.fulfill({status:204,body:''});
+      });
+      await page.goto('http://localhost/__inline',{waitUntil:'networkidle'});
+      const inline=page.locator('[data-plus-demo-inline]').first(); await inline.waitFor();
+      assert.equal(posts.length,0,'No rating preload');
+      assert.equal(await inline.innerText(),'Click here');
+      assert.equal(await page.locator('[data-plus-demo-open]').isVisible(),true,'Top chooser remains');
+      const fixtureId=Number(await inline.getAttribute('data-plus-demo-inline'));
+      const selected=eligible.find(choice=>choice.id===fixtureId); assert.ok(selected);
+      const bindings=await page.locator('[data-plus-demo-inline]').evaluateAll(nodes=>nodes.map(node=>({id:Number(node.dataset.plusDemoInline),registration:Number(node.closest('.fm-player-identity')?.dataset.publicDrawRegistration || node.previousElementSibling?.dataset.publicDrawRegistration),player:Number((node.closest('.fm-player-identity')?.querySelector('a.fm-player-link')?.getAttribute('href') || '').match(/\/players\/(\d+)\/public-profile/)?.[1] || node.previousElementSibling?.dataset.publicDrawPlayer || 0),match:node.closest('[data-match]')?.dataset.match})));
+      for(const binding of bindings){const choice=eligible.find(choice=>choice.id===binding.id);assert.ok(choice);if(binding.registration)assert.equal(binding.registration,choice.inline.registration_id);else assert.equal(binding.player,choice.inline.player_id);if(binding.match!==undefined)assert.equal(binding.match,String(choice.key));}
+      await inline.focus(); await inline.press('Enter');
+      const dialog=page.locator('.plus-demo-dialog'); await dialog.waitFor();
+      await page.getByText('Both ratings are not yet available. Your preview has not been used.',{exact:true}).waitFor();
+      assert.equal(used,false,'Unavailable pair preserves chance');
+      assert.deepEqual(posts,[{fixture_id:fixtureId}],'Intentional inline click selects exact fixture automatically');
+      await dialog.press('Escape'); await inline.click();
+      await page.locator('[data-plus-demo-sample]').waitFor({state:'visible'});
+      for(const name of selected.names)assert.ok((await page.locator('[data-plus-demo-ratings]').innerText()).includes(name));
+      assert.match(await page.locator('[data-plus-demo-benefit]').innerText(),/subscribe to Player Plus/);
+      await page.screenshot({path:path.join(fixtureRoot,`linked-inline-preview-${width}.png`)});
+      await dialog.press('Escape'); await inline.click();
+      await page.locator('[data-plus-demo-gate]').waitFor({state:'visible'});
+      assert.equal(posts.length,2,'Used inline click gates without another request');
+      await dialog.press('Escape'); await page.locator('[data-plus-demo-open]').click();
+      assert.equal(await page.locator('[data-plus-demo-gate]').isVisible(),true,'Top chooser shares successful-use gate');
+      await dialog.press('Escape');
+      await page.screenshot({path:path.join(fixtureRoot,`linked-inline-draw-${width}.png`)});
+      assert.deepEqual(privateRequests,[]); assert.deepEqual(errors,[]);
+      await page.close(); console.log(`PASS inline non-Plus ${width}px: exact opponent, intentional once-off request, retries, subscription gate, top prompt retained`);
+    }
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});
