@@ -21,6 +21,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       context.slots = {'900:home:0': context.participants[0].id};
       context.players.push({id:90001, name:'Second fictional linked Plus player'});
       context.default_player_id = 90001;
+      context.registrations['90004'] = [context.players[0].id, context.participants[0].id];
       // Synthetic compatible second anchor exercises dialog selection; exact server audience is covered by plus-draw-rating-scope.cjs.
       context.opponents = Object.fromEntries(context.players.map(player => [player.id, context.participants.map(target => target.id)]));
       await page.route('**/*', async route => {
@@ -86,11 +87,46 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await page.locator('#qa-canonical-svg + [data-plus-overview-ready]').waitFor();
       assert.equal(await page.locator('#qa-canonical-svg + [data-plus-overview-ready]').evaluate(el => el.getBBox().x + el.getBBox().width < document.querySelector('#qa-canonical-score').getBBox().x), true, 'Title-first canonical SVG with textLength reserves control space');
       assert.equal(await page.locator('#qa-canonical-svg title').textContent(), 'Alexandra Extremelylongfictionalname');
+      // Linked players keep the canonical numeric badge without a details action.
+      await page.evaluate(({own, opponent}) => {
+        const host=document.getElementById('round-robin-app') || document.querySelector('main') || document.body;
+        const name=document.createElement('span'); name.id='qa-own-name'; name.dataset.publicDrawPlayer=own; name.textContent='Your linked player';
+        name.innerHTML += '<span data-rating-player="'+own+'" data-rating-done="1"><span data-ctr-badge tabindex="0">57</span></span>';
+        const mixed=document.createElement('span'); mixed.id='qa-mixed-own-name'; mixed.dataset.publicDrawRegistration='90004'; mixed.textContent='Own player / opponent';
+        mixed.innerHTML += '<span data-rating-player="'+own+'" data-rating-done="1"><span data-ctr-badge>57</span></span>';
+        host.append(name,mixed);
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('width','280'); svg.setAttribute('height','40');
+        svg.innerHTML='<text id="qa-own-svg" x="5" y="20" data-public-draw-player="'+own+'">Your linked player<tspan data-rating-player="'+own+'" data-rating-svg="1" data-rating-done="1">[57]</tspan></text>';
+        host.append(svg);
+      }, {own:context.players[0].id, opponent:context.participants[0].id});
+      const ownBadge=page.locator('#qa-own-name + [data-plus-static-rating]');
+      await ownBadge.waitFor();
+      await page.locator('#qa-own-svg + [data-plus-static-rating]').waitFor();
+      await page.locator('#qa-mixed-own-name + [data-plus-static-rating]').waitFor();
+      assert.equal(await page.locator('#qa-mixed-own-name + [data-plus-static-rating] [data-ctr-badge]').innerText(), '57', 'Mixed own-player registration retains its existing canonical badge');
+      assert.equal(await ownBadge.locator('[data-ctr-badge]').innerText(), '57', 'Own canonical numeric badge remains visible');
+      assert.equal(await ownBadge.getAttribute('role'), null);
+      assert.equal(await ownBadge.getAttribute('tabindex'), null);
+      assert.equal(await ownBadge.locator('[data-ctr-badge]').getAttribute('tabindex'), null);
+      assert.equal(await ownBadge.locator('.plus-player-details-label').isVisible(), false);
+      assert.equal(await page.locator('#qa-own-svg + [data-plus-static-rating] .plus-player-details-plus').isVisible(), false);
+      const cardsBeforeOwn=state.cards.length;
+      await page.locator('#qa-own-name').click(); await ownBadge.click();
+      assert.equal(state.cards.length,cardsBeforeOwn,'Own name and numeric badge do not open details');
+      await page.locator('#qa-own-name').evaluate((el,id) => el.dataset.publicDrawPlayer=id,context.participants[0].id);
+      await page.locator('#qa-own-name + [data-plus-overview-ready]').waitFor();
+      await page.locator('#qa-own-name').evaluate((el,id) => el.dataset.publicDrawPlayer=id,context.players[0].id);
+      await ownBadge.waitFor({state:'attached'});
+      assert.equal(await page.locator('#qa-own-name + [data-plus-overview-ready]').count(),0,'Live remap back to own player removes interaction');
       const trigger = badge;
       assert.equal(await page.locator('#qa-foreign-short').getAttribute('role'), null);
       await page.locator('#qa-foreign-short').click();
       assert.equal(state.cards.length, 0, 'Player name is inert');
       assert.match(await trigger.innerText(), /Click here/);
+      assert.equal(await trigger.locator('.plus-player-details-plus').innerText(), 'Plus+');
+      assert.equal(await svgBadge.locator('.plus-player-details-plus').textContent(), 'Plus+');
+      assert.equal(await trigger.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(18, 50, 83)', 'Premium blue is confined to the details control');
+      assert.equal(await trigger.locator('.plus-player-details-plus').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(239, 196, 100)', 'Plus+ has a visible gold chip');
       await trigger.click();
       const dialog = page.locator('dialog.plus-player-dialog');
       await dialog.waitFor({state:'visible'});
@@ -204,6 +240,8 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       const recent = dialog.locator('section').filter({has:page.getByRole('heading', {name:/Latest public results/})});
       assert.equal(await dialog.locator('[data-plus-card-body]').evaluate(el => el.scrollTop), 0, 'New card starts at its identity and ratings');
       assert.equal(await recent.locator('li').count(), 5, 'Five actual HTTP-rendered public result rows');
+      assert.equal(await recent.locator('li.plus-player-result-win').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(239, 248, 241)', 'Wins have a faded green background');
+      assert.equal(await recent.locator('li.plus-player-result-loss').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 240, 240)', 'Losses have a faded red background');
       for (const text of ['6-2 6-4', '4-6 3-6', '6-3 7-5', 'Win', 'Loss', 'Alexandra Extremelylongfictionalopponentname']) assert.ok((await recent.innerText()).includes(text));
       assert.equal(await recent.locator('script,b').count(), 0, 'Public names remain escaped');
       assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, `${width}: populated recent results containment`);

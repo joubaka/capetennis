@@ -286,7 +286,9 @@ class PlusDrawRatingBadgeTest extends TestCase
         $monrad->save($data['draw'], $draft, 0); $monrad->generate($data['draw'], 1); $monrad->publish($data['draw'], 2, true);
         auth()->logout();
         $response = $this->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()
-            ->assertSee('Try one free matchup preview')->assertSee('View this matchup')->assertDontSee('57.2')->assertDontSee('63.4')
+            ->assertSee('Plus+ · Click here')->assertSee('View this matchup')->assertDontSee('57.2')->assertDontSee('63.4')
+            ->assertSee('benefits you get when you subscribe to Player Plus')
+            ->assertSee('assigned opponents in published individual draws')
             ->assertSee('Create free account')->assertSee('Registration alone does not unlock them.')
             ->assertDontSee('CTPlayerRatingConfig')->assertDontSee('data-plus-draw-overview')->assertDontSee('PRIVATE-ARTIFACT-SENTINEL')
             ->assertDontSee('/player-overview/context')->assertDontSee('61.2')->assertDontSee('72.3');

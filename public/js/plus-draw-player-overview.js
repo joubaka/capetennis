@@ -58,7 +58,7 @@
 
   function enhance() {
     if (printMedia?.matches) return;
-    document.querySelectorAll('[data-plus-overview-ready]').forEach(control => {
+    document.querySelectorAll('[data-plus-overview-ready], [data-plus-static-rating]').forEach(control => {
       const source = triggerOwners.get(control);
       if (!source?.isConnected) control.remove();
     });
@@ -83,6 +83,7 @@
       const bindingKey = [element.dataset.publicDrawSlot || '', element.dataset.publicDrawRegistration || '', ids.join(',')].join(':');
       if (control && control.dataset.plusTriggerBinding !== bindingKey) { control.remove(); control = null; }
       if (!ids.length) { control?.remove(); return; }
+      const ownPlayer = ids.some(id => context.players.some(player => Number(player.id) === id));
       const cue = ratingCue(element);
       if (!control) {
         const svg = owner.namespaceURI === 'http://www.w3.org/2000/svg';
@@ -114,6 +115,11 @@
           if (owned.length) control.append(...owned);
           else control.append(marker);
         }
+        const plus = svg ? document.createElementNS('http://www.w3.org/2000/svg', 'tspan') : document.createElement('span');
+        plus.classList.add('plus-player-details-plus');
+        plus.textContent = 'Plus+';
+        if (svg) plus.setAttribute('dx', '4');
+        control.append(plus);
         const label = svg ? document.createElementNS('http://www.w3.org/2000/svg', 'tspan') : document.createElement('span');
         label.classList.add('plus-player-details-label');
         label.textContent = 'Click here';
@@ -123,6 +129,19 @@
         else if (owner.classList.contains('fm-player-identity')) owner.append(control);
         else element.after(control);
         window.CTPlayerRatings?.refresh();
+      }
+      control.classList.toggle('plus-player-details-trigger', !ownPlayer);
+      control.classList.toggle('plus-player-static-rating', ownPlayer);
+      if (ownPlayer) {
+        delete control.dataset.plusOverviewReady;
+        control.dataset.plusStaticRating = '1';
+        for (const attribute of ['role', 'tabindex', 'aria-haspopup']) control.removeAttribute(attribute);
+      } else {
+        delete control.dataset.plusStaticRating;
+        control.dataset.plusOverviewReady = '1';
+        control.setAttribute('role', 'button');
+        control.setAttribute('tabindex', '0');
+        control.setAttribute('aria-haspopup', 'dialog');
       }
       if (owner.namespaceURI === 'http://www.w3.org/2000/svg') {
         const text = owner.closest('text') || owner.querySelector('text') || owner;
@@ -155,8 +174,9 @@
       }
       sourceControls.set(element, control);
       triggerOwners.set(control, element);
-      if (control.getAttribute('title') !== cue.title) control.setAttribute('title', cue.title);
-      if (control.getAttribute('aria-label') !== cue.title) control.setAttribute('aria-label', cue.title);
+      const title = ownPlayer ? cue.title.split('\n').slice(0, -1).join('\n') : cue.title;
+      if (control.getAttribute('title') !== title) control.setAttribute('title', title);
+      if (control.getAttribute('aria-label') !== title) control.setAttribute('aria-label', title);
       control.querySelectorAll('[data-ctr-badge][tabindex]').forEach(badge => badge.removeAttribute('tabindex'));
     });
   }
@@ -222,6 +242,7 @@
     if (!source) return;
     const ids = targetIds(source);
     if (!ids.length) return;
+    if (ids.some(id => context.players.some(player => Number(player.id) === id))) return;
     opener = element;
     binding = {slot: source.dataset.publicDrawSlot, registration: source.dataset.publicDrawRegistration};
     targetSelect.replaceChildren(...ids.map(id => new Option(participants.get(id).name, id)));

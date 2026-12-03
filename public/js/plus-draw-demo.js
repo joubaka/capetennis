@@ -17,7 +17,8 @@
   try { choices = JSON.parse(root.querySelector('[data-plus-demo-choices]').textContent); } catch (_) { return; }
   let used = root.dataset.used === '1', busy = false, opener;
   function prompt() {
-    button.textContent = used ? (root.dataset.signedIn === '1' ? 'Explore Player Plus' : 'Register or explore Player Plus') : 'Try one free matchup preview';
+    button.textContent = 'Plus+ · Click here';
+    button.setAttribute('aria-label', used ? 'Explore Player Plus benefits' : 'Preview one matchup and explore Player Plus benefits');
     root.querySelector('[data-plus-demo-note]').textContent = used ? 'Your once-off preview has been used. Explore Plus for continued access.' : 'One real matchup preview in this browser session. No account needed.';
   }
   function mode(name) {

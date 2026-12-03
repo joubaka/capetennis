@@ -33,12 +33,17 @@ assert.ok(choices.length >= 2, 'At least two actual assigned matchups in fixture
       });
       await page.goto('http://localhost/__demo',{waitUntil:'networkidle'});
       const button=page.locator('[data-plus-demo-open]'); await button.waitFor({state:'visible'});
+      assert.equal(await button.innerText(), 'Plus+ · Click here');
+      assert.equal(await button.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(18, 50, 83)');
       assert.equal(posts.length,0,'No score request before explicit matchup selection');
       assert.equal(await page.locator('[data-plus-demo-name], [data-plus-demo-match]').count(),0,'Bracket identities/geometry unchanged');
       assert.equal(await page.locator('.fm-player-link[role=button]').count(),0,'Profile links retain navigation');
       await button.focus();await button.press('Enter');
       const dialog=page.locator('dialog.plus-demo-dialog'); await dialog.waitFor({state:'visible'});
       assert.equal(posts.length,0,'Opening picker does not consume preview');
+      await page.locator('[data-plus-demo-benefit]').waitFor({state:'visible'});
+      assert.match(await page.locator('[data-plus-demo-benefit]').innerText(),/benefits you get when you subscribe to Player Plus/);
+      assert.match(await page.locator('[data-plus-demo-benefit]').innerText(),/assigned opponents in published individual draws/);
       await page.locator('[data-plus-demo-fixture]').selectOption(String(choices[1].id));
       await page.locator('[data-plus-demo-view]').click();
       await page.getByText('Both ratings are not yet available. Your preview has not been used.',{exact:true}).waitFor();

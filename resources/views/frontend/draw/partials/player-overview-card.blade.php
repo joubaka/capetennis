@@ -29,7 +29,7 @@
     @else
       <p>{{ $card['meetings']['total'] }} recorded {{ $card['meetings']['total'] === 1 ? 'meeting' : 'meetings' }} · {{ $card['meetings']['wins'] }} {{ $card['meetings']['wins'] === 1 ? 'win' : 'wins' }} for {{ $card['selected_name'] }}. Showing up to five latest meetings.</p>
       <ul class="plus-player-meetings">
-        @foreach($card['meetings']['rows'] as $meeting)<li><div class="plus-player-result-main"><span class="plus-player-result-event">{{ $meeting['event'] }}</span><strong class="plus-player-result-score">{{ $meeting['score'] }}</strong></div><div class="plus-player-result-meta"><span>{{ $meeting['won'] ? 'Won' : 'Lost' }} by {{ $card['selected_name'] }}</span><time>{{ $meeting['date'] }}</time></div><small>{{ $meeting['date_basis'] }}</small></li>@endforeach
+        @foreach($card['meetings']['rows'] as $meeting)<li class="{{ $meeting['won'] ? 'plus-player-result-win' : 'plus-player-result-loss' }}"><div class="plus-player-result-main"><span class="plus-player-result-event">{{ $meeting['event'] }}</span><strong class="plus-player-result-score">{{ $meeting['score'] }}</strong></div><div class="plus-player-result-meta"><span>{{ $meeting['won'] ? 'Won' : 'Lost' }} by {{ $card['selected_name'] }}</span><time>{{ $meeting['date'] }}</time></div><small>{{ $meeting['date_basis'] }}</small></li>@endforeach
       </ul>
     @endif
     @if($card['meetings']['as_of'] ?? null)<p class="plus-player-note">Saved results through {{ $card['meetings']['as_of'] }}{{ ($card['meetings']['stale'] ?? false) ? ' · awaiting an update' : '' }}. Records may be incomplete.</p>@endif
@@ -40,7 +40,7 @@
     @else
       <ul class="plus-player-meetings">
         @foreach($card['recent_results'] as $result)
-          <li><div class="plus-player-result-main"><span class="plus-player-result-event">Against {{ $result['opponent'] }}</span><strong class="plus-player-result-score">{{ $result['score'] }}</strong></div>
+          <li @class(['plus-player-result-win' => $result['outcome'] === 'Win', 'plus-player-result-loss' => $result['outcome'] === 'Loss'])><div class="plus-player-result-main"><span class="plus-player-result-event">Against {{ $result['opponent'] }}</span><strong class="plus-player-result-score">{{ $result['score'] }}</strong></div>
             <div class="plus-player-result-meta"><span class="plus-player-outcome">{{ $result['outcome'] }}</span><span>{{ $result['event'] }}</span></div>
             <small><time>{{ $result['date'] }}</time> · {{ $result['date_label'] }}</small>
           </li>
