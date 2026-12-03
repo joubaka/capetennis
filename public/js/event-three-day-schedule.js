@@ -1,11 +1,13 @@
 (function (root) {
   'use strict';
-  const payload = (draws, days, ages, timing) => {
+  const payload = (draws, days, divisions, timing) => {
     if (!draws.length || days.length !== 3) throw Error('Choose a three-day event with generated draws.');
     if (days.some(day => !day.start || !day.end || day.start.slice(0,10) !== day.end.slice(0,10) || day.end <= day.start)) throw Error('Each day must finish after it starts on the same date.');
-    if (ages.some(age => !Number.isInteger(age.age) || age.age < 1 || !age.court_allocations.length)) throw Error('Choose an age group and at least one physical court for every age.');
+    const ids=draws.map(draw=>Number(draw.id)),provided=divisions.map(division=>division.draw_id);
+    if (provided.length!==ids.length || new Set(provided).size!==ids.length || provided.some(id=>!Number.isInteger(id) || !ids.includes(id))
+      || divisions.some(division=>!division.court_allocations.length)) throw Error('Choose venues and at least one physical court exactly once for every draw/division.');
     if (draws.some(draw => draw.is_team || !draw.programme_supported || !draw.programme_rounds.length || draw.locked)) throw Error('Every event draw must be generated, supported and unlocked. Review the event draws first; none will be omitted.');
-    return {event_three_day:true, event_age_courts:ages, draw_ids:draws.map(draw => Number(draw.id)),
+    return {event_three_day:true, event_draw_courts:divisions, draw_ids:ids,
       programme:{preset:'three_day_feed_in', days, rounds:draws.flatMap(draw => draw.programme_rounds.map(round => ({draw_id:Number(draw.id),round,day:1,sequence:round})))},
       start:days[0].start,end:days[2].end, ...timing, wave_minutes:timing.duration,
       allow_partial:false, limit_daily_matches:true, draw_rounds:[],draw_starts:[],venue_starts:[],venue_ids:[],replan_venue_ids:[],reschedule_existing:false,gender_waves:'combined',rank_venue_preferences:[]};
@@ -14,19 +16,19 @@
     const panel = doc.getElementById('event-three-day-setup');
     if (!panel) return;
     const form = doc.getElementById('event-three-day-form'), status = doc.getElementById('event-three-day-status'), button = doc.getElementById('event-three-day-generate');
-    const agePanels = [...panel.querySelectorAll('[data-event-age]')];
-    const readAges = () => agePanels.map(agePanel => {
+    const divisionPanels = [...panel.querySelectorAll('[data-event-division]')];
+    const readDraws = () => divisionPanels.map(divisionPanel => {
       const courts = new Map();
-      agePanel.querySelectorAll('[data-event-age-court]:checked').forEach(input => {
+      divisionPanel.querySelectorAll('[data-event-court]:checked').forEach(input => {
         const venue = Number(input.dataset.venue); courts.set(venue,[...(courts.get(venue) || []),input.value]);
       });
-      return {age:Number(agePanel.dataset.eventAge),court_allocations:[...courts].map(([venue_id,court_labels]) => ({venue_id,court_labels}))};
+      return {draw_id:Number(divisionPanel.dataset.eventDivision),court_allocations:[...courts].map(([venue_id,court_labels]) => ({venue_id,court_labels}))};
     });
-    const counts = () => agePanels.forEach(agePanel => {
-      const chosen = [...agePanel.querySelectorAll('[data-event-age-court]:checked')];
-      agePanel.querySelector('[data-event-age-count]').textContent = `${chosen.length} court${chosen.length === 1 ? '' : 's'} selected${chosen.length ? ' · '+chosen.map(input => 'Court '+input.value).join(', ') : ''}`;
-      agePanel.querySelectorAll('[data-event-age-all]').forEach(all => {
-        const courts = [...all.closest('[data-event-venue-courts]').querySelectorAll('[data-event-age-court]')];
+    const counts = () => divisionPanels.forEach(divisionPanel => {
+      const chosen = [...divisionPanel.querySelectorAll('[data-event-court]:checked')];
+      divisionPanel.querySelector('[data-event-court-count]').textContent = `${chosen.length} court${chosen.length === 1 ? '' : 's'} selected${chosen.length ? ' · '+chosen.map(input => 'Court '+input.value).join(', ') : ''}`;
+      divisionPanel.querySelectorAll('[data-event-court-all]').forEach(all => {
+        const courts = [...all.closest('[data-event-venue-courts]').querySelectorAll('[data-event-court]')];
         const selected = courts.filter(court => court.checked).length;
         all.checked = courts.length > 0 && selected === courts.length;
         all.indeterminate = selected > 0 && selected < courts.length;
@@ -36,15 +38,15 @@
     const open = () => {onOpen();panel.hidden=false;counts();panel.scrollIntoView({behavior:'smooth',block:'start'});};
     doc.querySelectorAll('[data-event-three-day-open]').forEach(opener => opener.addEventListener('click',open));
     form.addEventListener('change',event => {
-      if (event.target.matches('[data-event-age-all]')) {
-        event.target.closest('[data-event-venue-courts]').querySelectorAll('[data-event-age-court]').forEach(court => {court.checked=event.target.checked;});
+      if (event.target.matches('[data-event-court-all]')) {
+        event.target.closest('[data-event-venue-courts]').querySelectorAll('[data-event-court]').forEach(court => {court.checked=event.target.checked;});
       }
       counts();onChange();status.textContent='Setup changed. Generate a fresh complete event preview before saving.';
     });
     form.addEventListener('submit',async event => {
       event.preventDefault(); if (!form.reportValidity()) return;
       let data;
-      try {data=payload(draws,[...panel.querySelectorAll('[data-event-three-day-window]')].map(day=>({start:day.querySelector('[data-event-day-start]').value,end:day.querySelector('[data-event-day-end]').value})),readAges(),
+      try {data=payload(draws,[...panel.querySelectorAll('[data-event-three-day-window]')].map(day=>({start:day.querySelector('[data-event-day-start]').value,end:day.querySelector('[data-event-day-end]').value})),readDraws(),
         {duration:Number(panel.querySelector('[data-event-duration]').value),player_rest:Number(panel.querySelector('[data-event-rest]').value),court_gap:Number(panel.querySelector('[data-event-gap]').value)});}
       catch(error){status.textContent=error.message;return;}
       const label=button.innerHTML; button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML='<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Scheduling all event draws…';
@@ -54,7 +56,7 @@
       finally{button.disabled=false;button.removeAttribute('aria-busy');button.innerHTML=label;}
     });
     counts(); if(initiallyOpen)open();
-    return {open, readAges};
+    return {open, readDraws};
   }
   root.EventThreeDaySchedule = {payload,mount};
 })(typeof window === 'undefined' ? globalThis : window);

@@ -1,6 +1,6 @@
 @if(!$teamPlanning && $programmeDayCount === 3)
 @php
-  $eventAgeGroups = $draws->groupBy(fn ($draw) => str_starts_with((string) $draw['programme_age'], 'monrad:') ? substr($draw['programme_age'], 7) : 'unknown');
+  $savedEventDrawCourts = collect($scheduleDraft['event_three_day_draw_courts'] ?? [])->keyBy('draw_id');
   $savedEventAgeCourts = collect($scheduleDraft['event_three_day_age_courts'] ?? [])->keyBy('age');
 @endphp
 <section id="event-three-day-setup" class="workspace-section mb-3" hidden aria-labelledby="event-three-day-title">
@@ -23,24 +23,30 @@
           </div>
         @endforeach
       </div>
-      <h3 class="h6">2. Venues and court amounts per age group</h3>
-      <p class="small text-muted">Select the actual courts each age group may use. Boys and girls share that age's pool. More than one age may use the same venue or court: the scheduler shares physical courts and prevents overlapping bookings.</p>
-      @foreach($eventAgeGroups as $age => $ageDraws)
+      <h3 class="h6">2. Venues and court amounts per division</h3>
+      <p class="small text-muted">Choose courts separately for each boys' and girls' draw. Divisions may share a venue or physical court: the scheduler shares those courts and prevents overlapping bookings.</p>
+      @foreach($draws as $divisionDraw)
         @php
-          $savedPools = $savedEventAgeCourts->get($age)['court_allocations'] ?? null;
+          $drawId = (int) $divisionDraw['id'];
+          $age = str_starts_with((string) $divisionDraw['programme_age'], 'monrad:') ? substr($divisionDraw['programme_age'], 7) : null;
+          $roundPools = collect($scheduleDraft['round_venue_setups'] ?? [])->where('draw_id', $drawId);
+          $currentPools = $roundPools->isNotEmpty()
+              ? $roundPools->flatMap(fn ($row) => $row['court_allocations'])->groupBy('venue_id')->map(fn ($pools) => $pools->pluck('court_labels')->flatten()->unique()->all())->all()
+              : ($divisionDraw['court_allocations'] ?? []);
+          $savedPools = $savedEventDrawCourts->has($drawId) ? ($savedEventDrawCourts->get($drawId)['court_allocations'] ?? []) : null;
+          $legacyPools = $savedEventAgeCourts->get($age)['court_allocations'] ?? [];
           $initialPools = $savedPools !== null ? collect($savedPools)->mapWithKeys(fn ($pool) => [(int) $pool['venue_id'] => $pool['court_labels']])->all()
-              : $ageDraws->flatMap(fn ($draw) => collect($draw['court_allocations'])->map(fn ($labels, $id) => ['id' => (int) $id, 'labels' => $labels]))->groupBy('id')->map(fn ($pools) => $pools->pluck('labels')->flatten()->unique()->all())->all();
+              : ($roundPools->isNotEmpty() || !empty($currentPools) ? $currentPools : collect($legacyPools)->mapWithKeys(fn ($pool) => [(int) $pool['venue_id'] => $pool['court_labels']])->all());
         @endphp
-        <fieldset class="border rounded p-3 mb-3" data-event-age="{{ $age }}">
-          <legend class="float-none w-auto px-2 h6">{{ $age === 'unknown' ? 'Age group needs review' : 'Under '.$age }}</legend>
-          <p class="small text-muted mb-2">{{ $ageDraws->pluck('name')->join(' · ') }}</p>
-          <p class="small fw-semibold" data-event-age-count role="status"></p>
+        <fieldset class="border rounded p-3 mb-3" data-event-division="{{ $drawId }}">
+          <legend class="float-none w-auto px-2 h6">{{ $divisionDraw['name'] }}</legend>
+          <p class="small fw-semibold" data-event-court-count role="status"></p>
           @forelse($venues as $venue)
             <div class="border-top pt-2 mt-2" data-event-venue-courts><strong class="small">{{ $venue['name'] }} · {{ $venue['courts'] }} physical courts</strong>
-              <label class="small d-flex align-items-center gap-2 mt-2"><input id="event-age-{{ $age }}-venue-{{ $venue['id'] }}-all" type="checkbox" class="form-check-input m-0" data-event-age-all aria-label="All courts at {{ $venue['name'] }} for {{ $age === 'unknown' ? 'this age group' : 'Under '.$age }}">All courts</label>
+              <label class="small d-flex align-items-center gap-2 mt-2"><input id="event-draw-{{ $drawId }}-venue-{{ $venue['id'] }}-all" type="checkbox" class="form-check-input m-0" data-event-court-all aria-label="All courts at {{ $venue['name'] }} for {{ $divisionDraw['name'] }}">All courts</label>
               <div class="d-flex flex-wrap gap-3 mt-2">
                 @foreach($venue['court_list'] as $court)
-                  <label class="small"><input id="event-age-{{ $age }}-venue-{{ $venue['id'] }}-court-{{ $loop->index }}" type="checkbox" class="form-check-input me-1" data-event-age-court data-venue="{{ $venue['id'] }}" value="{{ $court['label'] }}" @checked(in_array((string) $court['label'], array_map('strval', $initialPools[$venue['id']] ?? []), true))>Court {{ $court['label'] }}</label>
+                  <label class="small"><input id="event-draw-{{ $drawId }}-venue-{{ $venue['id'] }}-court-{{ $loop->index }}" type="checkbox" class="form-check-input me-1" data-event-court data-venue="{{ $venue['id'] }}" value="{{ $court['label'] }}" @checked(in_array((string) $court['label'], array_map('strval', $initialPools[$venue['id']] ?? []), true))>Court {{ $court['label'] }}</label>
                 @endforeach
               </div>
             </div>

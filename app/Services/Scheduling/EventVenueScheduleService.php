@@ -48,6 +48,7 @@ final class EventVenueScheduleService
         $playerRest = (int) ($options['player_rest'] ?? 30);
         $selectedDraws = array_map('intval', $options['draw_ids'] ?? []);
         $eventThreeDay = ! empty($options['event_three_day']);
+        if (array_key_exists('event_age_courts', $options)) throw new \InvalidArgumentException('Reload the scheduling page and choose courts separately for every draw/division.');
         if ($eventThreeDay) {
             $eventDrawIds = $event->draws()->pluck('id')->map(fn ($id) => (int) $id)->all();
             if (($options['programme']['preset'] ?? null) !== ThreeDayFeedInProgramme::PRESET
@@ -55,10 +56,10 @@ final class EventVenueScheduleService
                 || array_diff($selectedDraws, $eventDrawIds) || array_diff($eventDrawIds, $selectedDraws)
                 || ! empty($options['venue_ids']) || ! empty($options['draw_starts']) || ! empty($options['venue_starts'])
                 || ! empty($options['replan_venue_ids']) || ! empty($options['reschedule_existing']) || ! empty($options['draft_age_setups'])) {
-                throw new \InvalidArgumentException('Schedule all draws requires every current event draw together, using its age-group court pools and preserving existing bookings.');
+                throw new \InvalidArgumentException('Schedule all draws requires every current event draw together, using its division court pools and preserving existing bookings.');
             }
-        } elseif (array_key_exists('event_age_courts', $options)) {
-            throw new \InvalidArgumentException('Event age-group court pools require Schedule all draws.');
+        } elseif (array_key_exists('event_draw_courts', $options)) {
+            throw new \InvalidArgumentException('Event division court pools require Schedule all draws.');
         }
         $selectedVenues = array_map('intval', $options['venue_ids'] ?? []);
         $dayScope = $options['day_scope'] ?? null;
@@ -154,11 +155,11 @@ final class EventVenueScheduleService
         }
 
         $storedRoundDraft = json_decode((string) DB::table('event_venue_schedule_drafts')->where('event_id', $event->id)->value('options'), true) ?: [];
-        $eventAgeCourts = [];
+        $eventDrawCourts = [];
         if ($eventThreeDay) {
-            $setup = app(EventThreeDayProgramme::class)->courtSetups($event, $draws, $options['event_age_courts'] ?? []);
+            $setup = app(EventThreeDayProgramme::class)->courtSetups($event, $draws, $options['event_draw_courts'] ?? []);
             $storedRoundDraft['round_venue_setups'] = $setup['rounds'];
-            $eventAgeCourts = $setup['ages'];
+            $eventDrawCourts = $setup['draws'];
         }
         $draftRoundRows = []; $draftAges = [];
         foreach ($options['draft_age_setups'] ?? [] as $draft) {
@@ -692,7 +693,7 @@ final class EventVenueScheduleService
             }
         }
         $input = compact('duration', 'waveMinutes', 'courtGap', 'playerRest') + [
-            ...($eventThreeDay ? ['event_three_day' => true, 'event_age_courts' => $eventAgeCourts] : []),
+            ...($eventThreeDay ? ['event_three_day' => true, 'event_draw_courts' => $eventDrawCourts] : []),
             ...(! empty($options['draft_age_setups']) ? ['draft_age_setups' => $options['draft_age_setups']] : []),
             ...($programmeSaveDate !== null ? ['programme_save_date' => $programmeSaveDate] : []),
             ...($disciplineOrders ? ['team_discipline_order' => $disciplineOrders] : []),
@@ -1313,7 +1314,7 @@ final class EventVenueScheduleService
                 $age = $firstDraw->isTeamDraw() ? app(ScheduleProgramme::class)->key($firstDraw)
                     : 'individual:'.implode(',', collect($programme['rounds'])->pluck('drawId')->unique()->sort()->values()->all());
                 $stored['programme'] = $programme;
-                if (! empty($options['event_three_day'])) $stored['event_three_day_age_courts'] = $preview['input']['event_age_courts'];
+                if (! empty($options['event_three_day'])) $stored['event_three_day_draw_courts'] = $preview['input']['event_draw_courts'];
                 $settings = array_intersect_key($options, array_flip([
                     'duration', 'player_rest', 'court_gap', 'gender_waves', 'gender_wave_release', 'reschedule_existing',
                 ]));
