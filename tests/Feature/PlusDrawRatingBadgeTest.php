@@ -270,6 +270,66 @@ class PlusDrawRatingBadgeTest extends TestCase
         $this->export('guest-monrad.html', $guest->getContent());
     }
 
+    public function test_guest_draw_offers_only_a_fictional_demo_without_real_rating_or_private_endpoints(): void
+    {
+        $data = $this->setupDraw();
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        DB::table('event_admins')->insert(['event_id' => $data['event']->id, 'user_id' => $admin->id]);
+        $this->actingAs($admin);
+        $data['draw']->drawFixtures()->delete();
+        $data['draw']->update(['published' => false]);
+        $data['draw']->settings()->create(['workflow' => 'custom_monrad', 'num_sets' => 1]);
+        $draft = ['size' => 4, 'slots' => []];
+        foreach (['aa', 'ab', 'ba', 'bb'] as $index => $slot) $draft['slots'][$slot] = ['type' => 'player', 'id' => [$data['childReg'], $data['opponentReg'], $data['siblingReg'], $data['futureReg']][$index]->id];
+        $monrad = app(FlexibleMonradService::class);
+        $monrad->save($data['draw'], $draft, 0); $monrad->generate($data['draw'], 1); $monrad->publish($data['draw'], 2, true);
+        auth()->logout();
+        $response = $this->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()
+            ->assertSee('Try one free matchup demo')->assertSee('Fictional demo')->assertSee('57.2')->assertSee('63.4')
+            ->assertSee('Create free account')->assertSee('Registration alone does not unlock them.')
+            ->assertDontSee('CTPlayerRatingConfig')->assertDontSee('data-plus-draw-overview')->assertDontSee('PRIVATE-ARTIFACT-SENTINEL')
+            ->assertDontSee('/player-overview/context')->assertDontSee('61.2')->assertDontSee('72.3');
+        $this->getJson(route('public.draw.player-overview.context', $data['draw']))->assertUnauthorized();
+        $this->getJson(route('public.draw.player-overview', ['draw' => $data['draw'], 'player' => $data['opponent']->id]))->assertUnauthorized();
+        $this->export('guest-demo.html', $response->getContent());
+        $this->actingAs($data['mom'])->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()
+            ->assertSee('data-plus-draw-overview')->assertSee('Tap a player’s name for Plus details:')->assertDontSee('data-plus-demo-open');
+        $outsider = User::factory()->create();
+        $this->actingAs($outsider)->get(route('public.flexible-monrad.show', $data['draw']))->assertOk()
+            ->assertSee('data-plus-demo-open')->assertDontSee('data-plus-draw-overview')->assertDontSee('Create free account');
+        $this->getJson(route('public.draw.player-overview.context', $data['draw']))->assertForbidden();
+    }
+
+    public function test_public_demo_is_withheld_for_private_draft_team_mismatched_and_schedule_preview_contexts(): void
+    {
+        $data = $this->setupDraw();
+        $demo = app(\App\Services\Performance\PublishedDrawPlusDemo::class);
+        $this->assertTrue($demo->available($data['draw']));
+        $data['draw']->published = false;
+        $this->assertFalse($demo->available($data['draw']));
+        $data['draw']->published = true;
+        $pdfRoute = new \Illuminate\Routing\Route('GET', '/fictional-draw-pack', fn () => null);
+        $pdfRoute->name('headoffice.printDrawsPdf');
+        request()->setRouteResolver(fn () => $pdfRoute);
+        $this->assertFalse($demo->available($data['draw']));
+        request()->setRouteResolver(fn () => null);
+        request()->attributes->set('public_schedule_preview', true);
+        $this->assertFalse($demo->available($data['draw']));
+        request()->attributes->remove('public_schedule_preview');
+        $data['event']->update(['published' => false]);
+        $this->assertFalse($demo->available($data['draw']));
+        $data['event']->update(['published' => true]);
+        $data['draw']->team_format_snapshot = ['format' => 'team'];
+        $this->assertFalse($demo->available($data['draw']));
+        $data['draw']->team_format_snapshot = null;
+        $data['draw']->categoryEvent->cancelled_at = now();
+        $this->assertFalse($demo->available($data['draw']));
+        $data['draw']->categoryEvent->cancelled_at = null;
+        $data['draw']->categoryEvent->event_id = $data['event']->id + 1;
+        $this->assertFalse($demo->available($data['draw']));
+    }
+
     public function test_existing_overview_context_and_direct_card_are_scoped_to_each_selected_draw_anchor_before_history_reads(): void
     {
         $data = $this->setupDraw();

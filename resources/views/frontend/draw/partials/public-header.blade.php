@@ -45,4 +45,4 @@
   </div>
 </header>
 
-@if(auth()->check() && $draw->published)@include('frontend.draw.partials.player-overview-dialog')@endif
+@if($draw->published)@include('frontend.draw.partials.player-overview-dialog')@endif

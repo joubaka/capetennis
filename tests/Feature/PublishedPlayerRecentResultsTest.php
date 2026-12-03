@@ -59,9 +59,11 @@ class PublishedPlayerRecentResultsTest extends TestCase
         return app(PublishedPlayerRecentResults::class)->forPlayer($target, $pool);
     }
 
-    public function test_newest_three_use_public_event_date_then_recorded_score_and_fixture_id(): void
+    public function test_newest_five_use_public_event_date_then_recorded_score_and_fixture_id(): void
     {
         $target = Player::factory()->create();
+        $this->match($target, 'Sixth excluded event', '2026-10-01');
+        $this->match($target, 'Fifth public event', '2026-10-15');
         $older = $this->match($target, 'Older corrected event', '2026-11-01');
         $early = $this->match($target, 'Earlier same-day score', '2026-11-30');
         $first = $this->match($target, 'First tied timestamp', '2026-11-30');
@@ -72,10 +74,10 @@ class PublishedPlayerRecentResultsTest extends TestCase
             DB::table('fixtures')->where('id', $context['fixture']->id)->update(['updated_at' => $updated]);
         }
         $rows = $this->rows($target);
-        $this->assertCount(3, $rows);
-        $this->assertSame(['Second tied timestamp', 'First tied timestamp', 'Earlier same-day score'], array_column($rows, 'event'));
-        $this->assertSame(['2026-11-30', '2026-11-30', '2026-11-30'], array_column($rows, 'date'));
-        $this->assertSame(['Event date', 'Event date', 'Event date'], array_column($rows, 'date_label'));
+        $this->assertCount(5, $rows);
+        $this->assertSame(['Second tied timestamp', 'First tied timestamp', 'Earlier same-day score', 'Older corrected event', 'Fifth public event'], array_column($rows, 'event'));
+        $this->assertSame(['2026-11-30', '2026-11-30', '2026-11-30', '2026-11-01', '2026-10-15'], array_column($rows, 'date'));
+        $this->assertSame(array_fill(0, 5, 'Event date'), array_column($rows, 'date_label'));
         $this->assertSame($rows, $this->rows($target), 'Reading public results must not change the source or their order.');
     }
 

@@ -46,7 +46,7 @@
     if (meta.pool) lines.push(meta.pool);
     if (meta.as_of) lines.push(`Saved rating: ${meta.as_of}${meta.stale ? ' · Update pending' : ''}`);
     else if (meta.stale) lines.push('Saved rating update pending');
-    lines.push('Click for Plus player details');
+    lines.push('Tap for Plus details: rating, matchup comparison and public results');
     return {text: ids.length === 1 ? (scoreFor(ids[0]) === null ? '—' : String(Math.trunc(scoreFor(ids[0])))) : '…',
       suggested: ids.some(id => participants.get(id)?.rating?.suggested || participants.get(id)?.rating?.local), title: lines.join('\n')};
   }

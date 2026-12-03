@@ -83,3 +83,28 @@ matching fixtures, and registration identities are limited to two players.
 Local tests and fictional rendered fixtures do not establish deployment or live
 draw behavior. Publication, linkage and entitlement are rechecked on each new
 request; no grants or publication decisions are persisted by this feature.
+
+## Public once-off matchup demo
+
+Published individual draws may show a visible **Try one free matchup demo**
+prompt before registration. This is a fixed fictional Green/Yellow example,
+explicitly unrelated to the clicked player or the viewer's child. It requests no
+real ratings, card context, player history or private data and creates no Plus
+entitlement. Existing linked, entitled viewers continue to use the real scoped
+overview instead. Profile links keep their normal destination.
+
+The first demo opening consumes a browser-local marker; the next opening shows
+registration/sign-in and Plus discovery links. Local storage and a same-site
+cookie preserve this across reloads; if both are blocked, an in-memory marker
+still applies on the current page. Anonymous visitors cannot be reliably counted
+per person: another browser, cleared storage or blocked persistence can reset the
+fictional demo. This is a marketing interaction limit, never a data-access gate.
+No device identifier is collected. Account creation alone does not unlock real
+ratings, and paused sales remain labelled coming soon.
+
+`PublishedDrawPlusDemo` restricts the prompt to public, published individual
+draws with a matching uncancelled division, excluding team, schedule-preview and
+PDF contexts. CSS also excludes it from printing. The separate
+`plus-draw-demo.js` handles the fictional sample; authorization of the actual
+overview and badge endpoints remains unchanged. See the guest-demo cases in
+`PlusDrawRatingBadgeTest` and `tests/Browser/plus-draw-demo.cjs`.

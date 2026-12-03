@@ -22,7 +22,7 @@
 @endsection
 
 @section('content')
-@if(auth()->check() && $draw->published)@include('frontend.draw.partials.player-overview-dialog')@endif
+@if($draw->published)@include('frontend.draw.partials.player-overview-dialog')@endif
 @auth
   @can('view', $draw)
     <div class="m-2">

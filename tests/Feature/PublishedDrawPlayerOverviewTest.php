@@ -181,7 +181,11 @@ class PublishedDrawPlayerOverviewTest extends TestCase
                 ['date' => '2026-11-29', 'date_label' => 'Event date', 'event' => 'Fictional coastal public tournament',
                     'opponent' => 'Alexandra Extremelylongfictionalopponentname Example-Surname', 'score' => '4-6 3-6', 'outcome' => 'Loss'],
                 ['date' => '2026-11-28', 'date_label' => 'Event date', 'event' => 'Fictional public round robin',
-                    'opponent' => 'Jordan Example', 'score' => '6-3 7-5', 'outcome' => 'Win']]);
+                    'opponent' => 'Jordan Example', 'score' => '6-3 7-5', 'outcome' => 'Win'],
+                ['date' => '2026-11-27', 'date_label' => 'Event date', 'event' => 'Fourth public event',
+                    'opponent' => 'Fourth Example', 'score' => '6-1 6-4', 'outcome' => 'Win'],
+                ['date' => '2026-11-26', 'date_label' => 'Event date', 'event' => 'Fifth public event',
+                    'opponent' => 'Fifth Example', 'score' => '2-6 4-6', 'outcome' => 'Loss']]);
         $response = $this->actingAs($context['actor'])->getJson($this->cardUrl($context))->assertOk();
         $html = $response->json('html');
         foreach (['Latest public results', '2026-11-30', 'Result updated', '6-2 6-4', 'Win',

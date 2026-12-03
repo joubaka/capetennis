@@ -15,3 +15,7 @@
 .plus-player-name-hint [data-ctr-badge]>span:nth-of-type(2){font:800 12px/1 Arial,sans-serif!important;letter-spacing:0!important}
 .plus-player-name-hint [data-ctr-badge]>span:nth-of-type(3){display:none}
 .plus-player-rating-qualification{position:absolute;top:0;right:0;padding:0 1px;border-radius:2px;background:#fff3d9;color:#754b0c;font:700 7px/1 Arial,sans-serif}
+
+/* Shared content rows keep ratings aligned when either player label wraps. */
+.plus-player-ratings{grid-template-rows:auto auto auto;row-gap:0}
+.plus-player-rating-tile{display:grid;grid-template-rows:subgrid;grid-row:span 3}

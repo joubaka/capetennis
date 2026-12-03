@@ -87,6 +87,11 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, `${width}: dialog containment`);
       const tiles = await dialog.locator('.plus-player-rating-tile').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
       assert.equal(tiles[0], tiles[1], `${width}: compact rating tiles remain side by side`);
+      const scores = await dialog.locator('.plus-player-score strong').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+      assert.equal(scores[0], scores[1], `${width}: rating values align beneath wrapping player labels`);
+      const heading = await dialog.locator('[data-plus-card-heading]').boundingBox();
+      const bodyFrame = await dialog.locator('[data-plus-card-body]').boundingBox();
+      assert.ok(heading.y >= bodyFrame.y, `${width}: player heading starts below the fixed comparison controls`);
       assert.equal(await dialog.locator('[data-plus-selected] option').count(), 2);
       context.default_player_id = context.players[0].id;
       await page.evaluate(() => { const span=document.createElement('span'); span.dataset.publicDrawSlot='900:home:0'; span.id='qa-default-refresh'; (document.getElementById('round-robin-app') || document.body).append(span); });
@@ -165,7 +170,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await dialog.locator('[data-plus-player-card]').waitFor();
       const recent = dialog.locator('section').filter({has:page.getByRole('heading', {name:/Latest public results/})});
       assert.equal(await dialog.locator('[data-plus-card-body]').evaluate(el => el.scrollTop), 0, 'New card starts at its identity and ratings');
-      assert.equal(await recent.locator('li').count(), 3, 'Three actual HTTP-rendered public result rows');
+      assert.equal(await recent.locator('li').count(), 5, 'Five actual HTTP-rendered public result rows');
       for (const text of ['6-2 6-4', '4-6 3-6', '6-3 7-5', 'Win', 'Loss', 'Alexandra Extremelylongfictionalopponentname']) assert.ok((await recent.innerText()).includes(text));
       assert.equal(await recent.locator('script,b').count(), 0, 'Public names remain escaped');
       assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, `${width}: populated recent results containment`);

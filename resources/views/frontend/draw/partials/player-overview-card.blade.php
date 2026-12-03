@@ -46,7 +46,7 @@
           </li>
         @endforeach
       </ul>
-      <p class="plus-player-note">Up to three latest available public results in this ball level. Unpublished results are excluded.</p>
+      <p class="plus-player-note">Up to five latest available public results in this ball level. Unpublished results are excluded.</p>
     @endif
   </section>
   <details class="plus-player-explanation"><summary>How to read these ratings</summary><p class="plus-player-note">Ratings estimate playing strength; confidence describes the supporting evidence, not a guaranteed outcome. Suggested ratings have limited, older or indirect evidence and need more recorded singles results. All ratings remain provisional.</p></details>

@@ -12,6 +12,8 @@ class PublishedPlayerRecentResults
 {
     private const CANDIDATE_LIMIT = 100;
 
+    private const RESULT_LIMIT = 5;
+
     public function forPlayer(Player $target, string $stage): array
     {
         if (! array_key_exists($stage, BallRatingModel::LABELS)) return [];
@@ -63,14 +65,14 @@ class PublishedPlayerRecentResults
             if (! $samePool($fixture)) continue;
             $row = $fixture instanceof Fixture ? $this->individual($fixture, $target) : $this->team($fixture);
             if ($row) $rows[] = $row;
-            if (count($rows) === 3) break;
+            if (count($rows) === self::RESULT_LIMIT) break;
         }
         usort($rows, fn ($a, $b) => strcmp($b['date'], $a['date'])
             ?: strcmp($b['_updated'], $a['_updated']) ?: strcmp($b['_key'], $a['_key']));
         return array_map(function ($row) {
             unset($row['_updated'], $row['_key']);
             return $row;
-        }, array_slice($rows, 0, 3));
+        }, array_slice($rows, 0, self::RESULT_LIMIT));
     }
 
     private function individual(Fixture $fixture, Player $target): ?array
