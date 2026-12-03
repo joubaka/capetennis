@@ -2,16 +2,16 @@
 .plus-player-dialog .plus-player-header h2{color:#fff}
 @media print{[data-plus-svg-cue]{display:none!important}}
 
-.plus-player-name-hint{width:22px;height:22px;border-radius:50%;font-variant-numeric:tabular-nums}.plus-player-name-hint>span{color:#ffd34e}.plus-player-draw-hint>.plus-player-name-hint{margin:0 4px 0 0}
+.plus-player-name-hint{width:26px;height:26px;border-radius:50%;font-variant-numeric:tabular-nums}.plus-player-name-hint>span{color:#ffd34e}.plus-player-draw-hint>.plus-player-name-hint{margin:0 4px 0 0}
 .plus-player-name-hint{position:relative;background:transparent;color:inherit}
-.plus-player-name-hint [data-ctr-badge]{--ctr-draw-ink:#095c60;width:22px!important;height:22px!important;margin:0!important;padding:2px!important;gap:0!important;background:var(--ctr-draw-ink)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.plus-player-name-hint [data-ctr-badge]{--ctr-draw-ink:#095c60;width:26px!important;height:26px!important;margin:0!important;padding:2px!important;gap:0!important;background:var(--ctr-draw-ink)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .plus-player-name-hint [data-ctr-stage="red"]{--ctr-draw-ink:#c91822}
 .plus-player-name-hint [data-ctr-stage="orange"]{--ctr-draw-ink:#b94a00}
 .plus-player-name-hint [data-ctr-badge]>svg{color:#fff!important}
 .plus-player-name-hint [data-ctr-badge]>span{color:#fff!important}
 .plus-player-name-hint [data-ctr-badge]>svg circle:first-child{stroke-width:4;stroke-dasharray:none}
 .plus-player-name-hint [data-ctr-badge]>svg circle:not(:first-child){display:none}
-.plus-player-name-hint [data-ctr-badge]>span:nth-of-type(1){font-size:4px!important;font-weight:700;letter-spacing:.04em!important}
-.plus-player-name-hint [data-ctr-badge]>span:nth-of-type(2){font:800 10px/1 Arial,sans-serif!important;letter-spacing:0!important}
+.plus-player-name-hint [data-ctr-badge]>span:nth-of-type(1){font-size:5px!important;font-weight:700;letter-spacing:.04em!important}
+.plus-player-name-hint [data-ctr-badge]>span:nth-of-type(2){font:800 12px/1 Arial,sans-serif!important;letter-spacing:0!important}
 .plus-player-name-hint [data-ctr-badge]>span:nth-of-type(3){display:none}
 .plus-player-rating-qualification{position:absolute;top:0;right:0;padding:0 1px;border-radius:2px;background:#fff3d9;color:#754b0c;font:700 7px/1 Arial,sans-serif}

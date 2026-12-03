@@ -12,6 +12,30 @@
       start:days[0].start,end:days[2].end, ...timing, wave_minutes:timing.duration,
       allow_partial:false, limit_daily_matches:true, draw_rounds:[],draw_starts:[],venue_starts:[],venue_ids:[],replan_venue_ids:[],reschedule_existing:false,gender_waves:'combined',rank_venue_preferences:[]};
   };
+  function requestError(response, data = {}) {
+    if (data.message) return data.message;
+    const validation=Object.values(data.errors || {}).flat()[0];if(validation)return validation;
+    if(response.status===419)return 'Your session expired. Reload this page and sign in again before generating.';
+    if(response.status===403)return 'You no longer have permission to manage this event. Reload the page.';
+    if([502,504].includes(response.status))return `The server timed out while generating the preview (HTTP ${response.status}). No schedule was saved. Please try again.`;
+    if(response.status>=500)return `The server could not finish the preview (HTTP ${response.status}). No schedule was saved.`;
+    if(response.redirected)return 'The server redirected this request. Reload the page and sign in again.';
+    return response.ok ? 'The server returned an unexpected preview response. Reload the page and try again.' : `Request failed (HTTP ${response.status || 'unknown'}).`;
+  }
+  async function readProgress(response, update) {
+    if (!response.ok || !response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
+      const data = await response.json().catch(()=>({}));
+      if(response.ok && data.input?.event_three_day===true && Array.isArray(data.matches) && Array.isArray(data.unscheduled) && /^[a-f0-9]{64}$/.test(data.revision || '')) {update({type:'result',data});return data;}
+      throw Error(requestError(response,data));
+    }
+    const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',result;
+    const frame=line=>{if(!line.trim())return;const value=JSON.parse(line);if(value.type==='error')throw Error(value.message);if(value.type==='result'){result=value.data;update(value);}else update(value);};
+    try {for(;;){const {value,done}=await reader.read();buffer+=decoder.decode(value,{stream:!done});let end;while((end=buffer.indexOf('\n'))>=0){frame(buffer.slice(0,end));buffer=buffer.slice(end+1);}if(done)break;}
+    if(buffer.trim())frame(buffer);
+    if(!result)throw Error('The connection ended before the preview finished. Please generate again.');
+    return result;
+    } finally {await reader.cancel().catch(()=>{});reader.releaseLock();}
+  }
   function mount({document:doc, draws, onOpen, onChange, onPreview, initiallyOpen = false}) {
     const panel = doc.getElementById('event-three-day-setup');
     if (!panel) return;
@@ -49,14 +73,18 @@
       try {data=payload(draws,[...panel.querySelectorAll('[data-event-three-day-window]')].map(day=>({start:day.querySelector('[data-event-day-start]').value,end:day.querySelector('[data-event-day-end]').value})),readDraws(),
         {duration:Number(panel.querySelector('[data-event-duration]').value),player_rest:Number(panel.querySelector('[data-event-rest]').value),court_gap:Number(panel.querySelector('[data-event-gap]').value)});}
       catch(error){status.textContent=error.message;return;}
+      if(button.disabled)return;
+      const modalElement=doc.getElementById('event-generation-progress'),modal=modalElement && root.bootstrap?.Modal.getOrCreateInstance(modalElement);
+      const update=frame=>{if(!modalElement)return;const finished=frame.type==='result',known=finished || frame.type==='progress' && frame.total>0;const percent=finished ? 100 : known ? Math.min(99,Math.floor(frame.completed/frame.total*100)) : null;modalElement.querySelector('[data-generation-stage]').textContent=finished ? `Preview complete · 100% · ${frame.data.unscheduled.length} unallocated` : known ? `${frame.completed} of ${frame.total} matches allocated · ${percent}%` : 'Preparing draws and checking existing bookings…';const bar=modalElement.querySelector('[role=progressbar]');bar.style.width=known ? `${percent}%` : '100%';bar.classList.toggle('progress-bar-animated',!known);if(known)bar.setAttribute('aria-valuenow',percent);else bar.removeAttribute('aria-valuenow');};
+      update({type:'preparing'});modal?.show();
       const label=button.innerHTML; button.disabled=true;button.setAttribute('aria-busy','true');button.innerHTML='<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Scheduling all event draws…';
       status.textContent='Checking the complete event, shared courts, feeder order and daily player limits…';
-      try {const result=await onPreview(data);if(result)status.textContent=`${result.matches.length} suggested matches · ${result.unscheduled.length} unallocated. ${result.unscheduled.length ? 'Adjust courts or hours; the complete schedule cannot be saved yet.' : 'Review and save the complete schedule privately.'}`;}
+      try {const result=await onPreview(data,update);if(result)status.textContent=`${result.matches.length} suggested matches · ${result.unscheduled.length} unallocated. ${result.unscheduled.length ? 'Adjust courts or hours; the complete schedule cannot be saved yet.' : 'Review and save the complete schedule privately.'}`;}
       catch(error){status.textContent=error.message;}
-      finally{button.disabled=false;button.removeAttribute('aria-busy');button.innerHTML=label;}
+      finally{modal?.hide();button.disabled=false;button.removeAttribute('aria-busy');button.innerHTML=label;button.focus?.();}
     });
     counts(); if(initiallyOpen)open();
     return {open, readDraws};
   }
-  root.EventThreeDaySchedule = {payload,mount};
+  root.EventThreeDaySchedule = {payload,mount,readProgress,requestError};
 })(typeof window === 'undefined' ? globalThis : window);

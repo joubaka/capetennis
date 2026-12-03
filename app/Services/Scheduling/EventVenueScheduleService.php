@@ -22,12 +22,12 @@ final class EventVenueScheduleService
         return $options;
     }
 
-    public function preview(Event $event, array $options): array
+    public function preview(Event $event, array $options, ?callable $progress = null): array
     {
-        return $this->buildPreview($event, $options);
+        return $this->buildPreview($event, $options, false, $progress);
     }
 
-    private function buildPreview(Event $event, array $options, bool $revisionOnly = false): array
+    private function buildPreview(Event $event, array $options, bool $revisionOnly = false, ?callable $progress = null): array
     {
         if (array_key_exists('draft_age_setups', $options) && (empty($options['programme']) || empty($options['draft_age_setups']))) {
             throw new \InvalidArgumentException('Unsaved age setups require a complete programme preview.');
@@ -741,6 +741,8 @@ final class EventVenueScheduleService
             return ['revision' => $revision];
         }
 
+        $progressTotal = count($pending);
+        $progress && $progress(0, $progressTotal);
         while ($pending) {
             $best = null;
             // Workload depends on the fixture/date and current bookings, not on the candidate court.
@@ -977,6 +979,7 @@ final class EventVenueScheduleService
                 'uses_day_position_bands' => $node['uses_day_position_bands'],
             ];
             unset($pending[$id], $blocked[$id]);
+            $progress && $progress($progressTotal - count($pending), $progressTotal);
             if ($activeTie && ! collect($pending)->contains(fn ($remaining) => $remaining['tie_allocation_key'] === $activeTie)) $activeTie = null;
         }
 

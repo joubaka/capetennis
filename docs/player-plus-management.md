@@ -16,6 +16,10 @@ Dates use the configured application timezone and the end time is exclusive. A r
 
 ## Checkout and subscription support
 
+Player Plus uses its own recorded five-minute checkout window, separate from event registration checkout expiry. `player-plus:expire-checkouts` runs every minute in bounded batches and the payer's orders page also closes eligible expired attempts on its current page. Closure uses the canonical payment cancellation service under player/order locks. Payment, wallet ledger, provider receipt, membership, subscription or inconsistent amount evidence prevents automatic closure and remains available for review. Original handoff evidence and expired order history are retained; a late verified payment follows the existing original-payer reconciliation flow rather than activating membership.
+
+My Player Plus orders groups each paginated page into completed payments, pending payments and checkout/payment history. Completion requires verified settlement evidence. Subscription rows show renewal or cancellation confirmation status and link to the existing order cancellation controls; once-off purchases state that they do not renew. Stopping renewal still requires the payer's explicit confirmation and PayFast acknowledgement.
+
 The player detail lists orders, payer, stored amount, verified payment reference and subscription billing/cancellation state. **Resolve this order** allows a super user to close a consistent unpaid checkout through the canonical payment cancellation service. It rejects active payment windows, receipts, settlement or activation evidence. The payer can then start a new purchase. Original checkout/handoff evidence is retained.
 
 **Stop automatic renewal / retry cancellation** invokes the existing PayFast subscription cancellation service only on explicit confirmed submission. Every admin attempt and successful confirmation records the actual actor/reason. A failed confirmation remains pending; automatic charges may continue until PayFast confirms. Stopping billing preserves already paid access. No provider tokens are displayed.

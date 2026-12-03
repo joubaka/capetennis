@@ -8,14 +8,14 @@ use PHPUnit\Framework\TestCase;
 
 class DailyMatchLimitTest extends TestCase
 {
-    private function graph(int $size, bool $challenge = false, bool $bye = false): array
+    private function graph(int $size, bool $challenge = false, bool $bye = false, bool $rolling = false): array
     {
         $slots = [];
         foreach (range(0, $size - 1) as $index) {
             $path = strtr(str_pad(decbin($index), (int) log($size, 2), '0', STR_PAD_LEFT), ['0' => 'a', '1' => 'b']);
             $slots[$path] = $bye && $index === $size - 1 ? ['type' => 'bye'] : ['type' => 'player', 'id' => $index + 1];
         }
-        $graph = (new FlexibleMonradCompiler)->compile(['size' => $size, 'mode' => 'feed_in_monrad', 'slots' => $slots, 'challenge_playoffs' => $challenge]);
+        $graph = (new FlexibleMonradCompiler)->compile(['size' => $size, 'mode' => 'feed_in_monrad', 'slots' => $slots, 'challenge_playoffs' => $challenge, 'rolling_challenges' => $rolling]);
         $matches = []; $depths = [];
         foreach ($graph['nodes'] as $key => $node) {
             $dependencies = FlexibleMonradCompiler::dependencies($node);
@@ -136,4 +136,32 @@ class DailyMatchLimitTest extends TestCase
         foreach ($bookings as $key => $date) $limit->reserve($key, $date);
         $this->assertNull($limit->error('individual:'.$matches['challenge_2_repeat']['id'], '2026-11-01', 3));
     }
+    public function test_cached_checks_equal_reference_across_draw_identities_reservations_and_moves(): void
+    {
+        [$first]=$this->graph(32,true,false,true);
+        $second=$first;
+        foreach($second as &$match){$match['id']+=1000;foreach($match['sources'] as &$source)if(($source['type']??null)==='player')$source['id']+=100;unset($source);}unset($match);
+        $graphs=[$first,$second];$identities=[];
+        foreach(range(1,32) as $player){$identities[$player]=['profile:'.$player];$identities[$player+100]=['profile:'.($player===1?1:$player+100)];}
+        $flat=['team:1'=>['profile:1','profile:900'],'team:2'=>['profile:900']];$unknown=['team:2'=>true];
+        $limit=new DailyMatchLimit;
+        foreach(['graphs'=>$graphs,'identities'=>$identities,'flat'=>$flat,'unknown'=>$unknown] as $property=>$value)(new \ReflectionProperty($limit,$property))->setValue($limit,$value);
+        $bookings=[];$dates=['2026-12-04','2026-12-05','2026-12-06'];
+        $keys=array_merge(array_map(fn($match)=>'individual:'.$match['id'],array_values($first)),array_map(fn($match)=>'individual:'.$match['id'],array_values($second)),array_keys($flat));
+        $stageKeys=[];foreach($graphs as $matches)foreach(['challenge_2','challenge_4','challenge_3','challenge_2_repeat'] as $stage)if(isset($matches[$stage]))$stageKeys[]='individual:'.$matches[$stage]['id'];
+        $check=function()use($limit,$graphs,$identities,$flat,$unknown,&$bookings,$dates,$keys,$first,$stageKeys):void{
+            foreach(array_merge(array_slice($keys,0,12),array_slice($keys,count($first),12),$stageKeys,array_keys($flat)) as $key)foreach($dates as $date)foreach([1,3] as $maximum){
+                $candidate=$bookings;$candidate[$key]=$date;$totals=[];$affected=$flat[$key]??[];$error=null;
+                foreach($unknown as $fixture=>$_)if(($candidate[$fixture]??null)===$date)$error='Resolve the players in non-Monrad or team matches on '.$date.' before using the daily player limit.';
+                if(!$error){foreach($graphs as $matches){foreach(DailyMatchLimit::pathCounts($matches,$candidate,$date,$identities) as $player=>$count)$totals[$player]=($totals[$player]??0)+$count;foreach($matches as $match)if('individual:'.$match['id']===$key)$affected=array_keys(DailyMatchLimit::pathCounts($matches,[$key=>$date],$date,$identities));}
+                    foreach($flat as $fixture=>$players)if(($candidate[$fixture]??null)===$date)foreach(array_unique($players) as $player)$totals[$player]=($totals[$player]??0)+1;
+                    foreach($affected as $player)if(($totals[$player]??0)>$maximum)$error='Maximum '.$maximum.' matches per player on '.$date.'. Move this match or an earlier round to another day; conditional play-offs count too.';
+                }
+                $this->assertSame($error,$limit->error($key,$date,$maximum));
+            }
+        };
+        $check();
+        foreach(array_merge(array_slice($keys,0,8),array_slice($keys,count($first),8),['team:1','team:2','team:2','team:1',$keys[0],$keys[count($first)]],$stageKeys,array_reverse($stageKeys)) as $index=>$key){$date=$dates[$index%3];$limit->reserve($key,$date);$bookings[$key]=$date;$check();}
+    }
+
 }

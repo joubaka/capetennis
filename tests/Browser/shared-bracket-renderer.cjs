@@ -143,7 +143,7 @@ function printFallbackChecks() {
         if(mode==='admin32'||mode==='public32') {
           const stamps=await page.locator('.fm-slot [data-ctr-badge]').evaluateAll(nodes=>nodes.map(node=>({width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height,score:node.querySelectorAll(':scope > span')[1]?.textContent,ring:node.querySelector('svg circle')!==null})));
           assert.ok(stamps.length>0);
-          for(const stamp of stamps){assert.equal(stamp.width,22);assert.equal(stamp.height,22);assert.match(stamp.score,/^\d{1,3}$/);assert.ok(stamp.ring);}
+          for(const stamp of stamps){assert.equal(stamp.width,26);assert.equal(stamp.height,26);assert.match(stamp.score,/^\d{1,3}$/);assert.ok(stamp.ring);}
           const escapedStamps=await page.locator('.fm-slot [data-ctr-badge]').evaluateAll(stamps=>stamps.filter(stamp=>{const box=stamp.getBoundingClientRect(),chip=stamp.closest('.fm-player-identity').getBoundingClientRect();return box.top<chip.top-1||box.bottom>chip.bottom+1||box.left<chip.left-1||box.right>chip.right+1;}).length);
           assert.equal(escapedStamps,0,mode+' stamps stay inside player chips');
           identitySizes[mode+'-'+width]=await page.locator('.fm-slot .fm-player-identity').first().evaluate(node=>({height:node.getBoundingClientRect().height,width:node.getBoundingClientRect().width}));

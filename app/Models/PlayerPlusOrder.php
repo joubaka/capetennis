@@ -34,6 +34,25 @@ class PlayerPlusOrder extends Model
             });
     }
 
+    public function scopeExpirable(Builder $query): Builder
+    {
+        return $query->where('status', 'pending')->where('expires_at', '<=', now())->whereHas('player')
+            ->where('pay_status', false)->where('payfast_paid', false)->where('wallet_debited', false)
+            ->whereNull('activated_at')->whereNull('term_starts_at')->whereNull('term_ends_at')
+            ->whereNull('payfast_pf_payment_id')->whereNull('reconciliation_reason')
+            ->whereDoesntHave('currentMembership')
+            ->when(\App\Services\Performance\PlayerPlusService::monthlyReady(), fn ($q) => $q->whereNull('subscription_order_id')->whereDoesntHave('subscription'))
+            ->where('wallet_reserved', 0)->whereRaw('ROUND(payfast_amount_due * 100) = price_cents')
+            ->whereNotExists(function ($receipt) {
+                $receipt->selectRaw('1')->from((new Transaction)->getTable())->where('custom_str5', 'PlayerPlus')
+                    ->whereColumn('custom_int5', 'player_plus_orders.id');
+            })
+            ->whereNotExists(function ($ledger) {
+                $ledger->selectRaw('1')->from('wallet_transactions')->where('source_type', self::WALLET_SOURCE)
+                    ->whereColumn('source_id', 'player_plus_orders.id');
+            });
+    }
+
     public function hasVerifiedSettlement(): bool
     {
         return self::whereKey($this->id)->verifiedSettlement()->exists();

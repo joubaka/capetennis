@@ -16,6 +16,11 @@ final class DailyMatchLimit
     private array $identities = [];
     private array $flat = [];
     private array $unknown = [];
+    private ?array $graphForFixture = null;
+    private array $affectedPlayers = [];
+    private array $graphCounts = [];
+    private array $playerVersions = [];
+    private array $errorCache = [];
 
     public static function configured(Event $event, array $exclude = []): ?self
     {
@@ -73,37 +78,75 @@ final class DailyMatchLimit
         return $limit;
     }
 
+    private function graphFor(string $key): int|string|null
+    {
+        if ($this->graphForFixture === null) {
+            $this->graphForFixture = [];
+            foreach ($this->graphs as $graph => $matches) foreach ($matches as $match) {
+                $this->graphForFixture['individual:'.$match['id']] = $graph;
+            }
+        }
+        return $this->graphForFixture[$key] ?? null;
+    }
+
+    private function affected(string $key): array
+    {
+        if (! array_key_exists($key, $this->affectedPlayers)) {
+            $graph = $this->graphFor($key);
+            $this->affectedPlayers[$key] = $graph !== null
+                ? array_keys(self::pathCounts($this->graphs[$graph], [$key => 'candidate'], 'candidate', $this->identities))
+                : ($this->flat[$key] ?? []);
+        }
+        return $this->affectedPlayers[$key];
+    }
+
     public function reserve(string $key, string $date): void
     {
-        $this->bookings[$key] = substr($date, 0, 10);
+        $date = substr($date, 0, 10);
+        $old = $this->bookings[$key] ?? null;
+        if ($old === $date) return;
+        $graph = $this->graphFor($key);
+        foreach (array_unique(array_filter([$old, $date])) as $changedDate) {
+            if ($graph !== null) unset($this->graphCounts[$graph][$changedDate]);
+            // Separate registrations may represent the same real player in other draws.
+            foreach ($this->affected($key) as $player) {
+                $this->playerVersions[$changedDate][$player] = ($this->playerVersions[$changedDate][$player] ?? 0) + 1;
+            }
+        }
+        $this->bookings[$key] = $date;
     }
 
     public function error(string $key, string $date, int $maximum = 3): ?string
     {
         $date = substr($date, 0, 10);
-        $bookings = $this->bookings;
-        $bookings[$key] = $date; // Replaces the old booking when a match is moved.
-        foreach ($this->unknown as $fixture => $_) if (($bookings[$fixture] ?? null) === $date) {
+        foreach ($this->unknown as $fixture => $_) if (($fixture === $key ? $date : ($this->bookings[$fixture] ?? null)) === $date) {
             return 'Resolve the players in non-Monrad or team matches on '.$date.' before using the daily player limit.';
         }
+        $affected = $this->affected($key);
+        $versions = array_map(fn ($player) => $this->playerVersions[$date][$player] ?? 0, $affected);
+        $cached = $this->errorCache[$key][$date][$maximum] ?? null;
+        if ($cached !== null && $cached['versions'] === $versions) return $cached['error'];
+        $bookings = $this->bookings;
+        $bookings[$key] = $date; // Replaces the old booking when a match is moved.
         $totals = [];
-        $affected = $this->flat[$key] ?? [];
-        foreach ($this->graphs as $matches) {
-            $counts = self::pathCounts($matches, $bookings, $date, $this->identities);
+        $ownGraph = $this->graphFor($key);
+        foreach ($this->graphs as $graph => $matches) {
+            $counts = $graph === $ownGraph
+                ? self::pathCounts($matches, $bookings, $date, $this->identities)
+                : ($this->graphCounts[$graph][$date] ??= self::pathCounts($matches, $this->bookings, $date, $this->identities));
             foreach ($counts as $player => $count) $totals[$player] = ($totals[$player] ?? 0) + $count;
-            foreach ($matches as $match) if ('individual:'.$match['id'] === $key) {
-                // The path counter with only this booking identifies every feasible entrant.
-                $affected = array_keys(self::pathCounts($matches, [$key => $date], $date, $this->identities));
-            }
         }
         foreach ($this->flat as $fixture => $players) {
             if (($bookings[$fixture] ?? null) !== $date) continue;
             foreach (array_unique($players) as $player) $totals[$player] = ($totals[$player] ?? 0) + 1;
         }
+        $error = null;
         foreach ($affected as $player) if (($totals[$player] ?? 0) > $maximum) {
-            return 'Maximum '.$maximum.' matches per player on '.$date.'. Move this match or an earlier round to another day; conditional play-offs count too.';
+            $error = 'Maximum '.$maximum.' matches per player on '.$date.'. Move this match or an earlier round to another day; conditional play-offs count too.';
+            break;
         }
-        return null;
+        $this->errorCache[$key][$date][$maximum] = ['versions' => $versions, 'error' => $error];
+        return $error;
     }
 
     /** Maximum booked appearances on any feasible route, for each real player. */

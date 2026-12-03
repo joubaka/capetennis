@@ -1262,9 +1262,30 @@ final class EventVenueScheduleController extends Controller
                             ->report($event, $options, $current, $data['preview_move'], $exception->getMessage())], 422);
                 }
             }
+            if ($request->header('X-Schedule-Progress') === 'stream' && empty($options['event_three_day'])) throw new \InvalidArgumentException('Live progress requires the full-event three-day preview.');
             if (array_key_exists('draft_age_setups', $options) && empty($options['programme'])) throw new \InvalidArgumentException('Unsaved age setups require a complete programme preview.');
             if (empty($options['programme']) && empty($options['day_batch'])) $playoffs->prepareEvent($event, $options['draw_ids'] ?? []);
 
+            if ($request->header('X-Schedule-Progress') === 'stream') {
+                return response()->stream(function () use ($scheduler, $event, $options) {
+                    $emit = static function (array $frame): void {
+                        echo json_encode($frame, JSON_THROW_ON_ERROR)."\n";
+                        if (ob_get_level() > 0) @ob_flush();
+                        flush();
+                    };
+                    $emit(['type'=>'preparing']);
+                    try {
+                        $result = $scheduler->preview($event->fresh(), $options,
+                            fn (int $completed, int $total) => $emit(['type'=>'progress','completed'=>$completed,'total'=>$total]));
+                        $emit(['type'=>'result','data'=>$result]);
+                    } catch (\InvalidArgumentException|\DomainException $exception) {
+                        $emit(['type'=>'error','message'=>$exception->getMessage()]);
+                    } catch (\Throwable $exception) {
+                        report($exception);
+                        $emit(['type'=>'error','message'=>'The preview could not finish. Review your setup and try again.']);
+                    }
+                }, 200, ['Content-Type'=>'application/x-ndjson','Cache-Control'=>'no-store','X-Accel-Buffering'=>'no']);
+            }
             return response()->json($scheduler->preview($event->fresh(), $options));
         } catch (\DomainException $exception) {
             return response()->json(['message' => $exception->getMessage()], 409);

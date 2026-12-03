@@ -18,7 +18,7 @@
     --bs-body-color: #31475c;
     --bs-secondary-color: #66788a;
     --bs-body-bg: #f6f8fa;
-    color-scheme: light;
+    color-scheme: only light;
     color: #31475c;
     background: var(--ct-canvas);
     overflow-x: clip;

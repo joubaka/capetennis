@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const source=fs.readFileSync('public/js/event-three-day-schedule.js','utf8');
-const context={};vm.runInNewContext(source,context);const payload=context.EventThreeDaySchedule.payload;
+const context={TextDecoder};vm.runInNewContext(source,context);const payload=context.EventThreeDaySchedule.payload;
 const draws=[11,12].flatMap((age,i)=>['Boys','Girls'].map((gender,j)=>({id:i*2+j+1,name:`Under ${age} ${gender}`,programme_supported:true,programme_rounds:[1,2,3,4],is_team:false,locked:false})));
 const days=['04','05','06'].map(day=>({start:`2026-12-${day}T08:00`,end:`2026-12-${day}T18:00`}));
 const ages=draws.map(draw=>({draw_id:draw.id,court_allocations:[{venue_id:1,court_labels:[String(draw.id),'5']}]}));
@@ -85,4 +85,40 @@ test('individual court changes keep the venue master mixed, checked or clear wit
   venue.courts.forEach(court=>{court.checked=false;app.change(court);});
   assert.equal(venue.all.checked,false);assert.equal(venue.all.indeterminate,false);
   assert.deepEqual(app.panels[1].venues[0].courts.map(court=>court.checked),[true,false]);
+});
+
+function streamResponse(text, splits=[1,7,18]) {
+  const bytes=new TextEncoder().encode(text),chunks=[];let offset=0;
+  for(const end of [...splits,bytes.length]){chunks.push(bytes.slice(offset,end));offset=end;}
+  let cancelled=false,released=false;
+  return {ok:true,headers:{get:()=> 'application/x-ndjson'},body:{getReader:()=>({read:async()=>chunks.length?{value:chunks.shift(),done:false}:{done:true},cancel:async()=>{cancelled=true;},releaseLock:()=>{released=true;}})},cleaned:()=>cancelled&&released};
+}
+test('stream parser handles arbitrary UTF8 chunks, genuine counts and final capacity result',async()=>{
+  const frames=[{type:'preparing'},{type:'progress',completed:2,total:5},{type:'result',data:{matches:[{name:'Léa'}],unscheduled:[{}]}}];
+  const text=frames.map(JSON.stringify).join('\n')+'\n';
+  const response=streamResponse(text,Array.from({length:new TextEncoder().encode(text).length},(_,index)=>index+1)),updates=[];
+  const result=await context.EventThreeDaySchedule.readProgress(response,frame=>updates.push(frame));
+  assert.equal(result.matches[0].name,'Léa');assert.equal(result.unscheduled.length,1);
+  assert.equal(updates[1].completed,2);assert.equal(updates[1].total,5);assert.equal(updates[2].type,'result');assert.equal(response.cleaned(),true);
+});
+test('stream errors and incomplete connections cannot become successful previews and release reader',async()=>{
+  for(const text of ['{"type":"preparing"}\n','{"type":"error","message":"Insufficient courts"}\n','broken\n']) {
+    const response=streamResponse(text,[]);
+    await assert.rejects(context.EventThreeDaySchedule.readProgress(response,()=>{}));assert.equal(response.cleaned(),true);
+  }
+  await assert.rejects(context.EventThreeDaySchedule.readProgress({ok:false,headers:{get:()=> 'application/json'},json:async()=>({errors:{court:['Choose a court']}})},()=>{}),/Choose a court/);
+});
+
+test('legacy JSON preview compatibility accepts only complete canonical full-event results',async()=>{
+  const data={input:{event_three_day:true},revision:'a'.repeat(64),matches:[],unscheduled:[{}]},updates=[];
+  const response=value=>({ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>value});
+  assert.equal(await context.EventThreeDaySchedule.readProgress(response(data),frame=>updates.push(frame)),data);
+  assert.equal(updates[0].type,'result');
+  for(const invalid of [{},{...data,revision:'invalid'},{...data,input:{}}])await assert.rejects(context.EventThreeDaySchedule.readProgress(response(invalid),()=>{}),/unexpected preview/);
+});
+test('HTML hosting failures retain safe HTTP status diagnostics without displaying response bodies',async()=>{
+  for(const status of [500,502,504,419,403]){
+    const response={ok:false,status,headers:{get:()=> 'text/html'},json:async()=>{throw Error('sensitive server output');}};
+    await assert.rejects(context.EventThreeDaySchedule.readProgress(response,()=>{}),error=>!error.message.includes('sensitive') && (error.message.includes(String(status)) || /session|permission/.test(error.message)));
+  }
 });

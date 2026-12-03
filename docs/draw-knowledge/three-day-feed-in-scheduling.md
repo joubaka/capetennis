@@ -30,6 +30,17 @@ over legacy age pools, which are a fallback only. Generating does not migrate sa
 preferences; successful complete saves store independent draw pools. Old age-only
 requests must reload the setup. Missing, duplicate and foreign draw pools are rejected.
 
+Full-event generation displays an accessible progress modal. The same authorized
+preview POST keeps JSON request negotiation and opts into NDJSON response streaming
+with `X-Schedule-Progress: stream`: preparation has no invented percentage,
+then the planner reports actual newly allocated matches against its pending-match
+count. Allocation progress stays below 100% until the complete preview result arrives;
+100% means preview generation finished, even when some matches remain unallocated.
+Saving and publication remain separate. The client rejects truncated/error streams
+and keeps normal JSON requests unchanged. Proxy/server buffering may delay frames;
+live incremental delivery requires deployment verification and no configuration is
+changed by this feature.
+
 For a full 32-player draw, use nine logical slots, three per day:
 
 | Slot | Programme |

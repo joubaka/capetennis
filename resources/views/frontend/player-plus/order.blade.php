@@ -96,7 +96,7 @@
       @endif
       @if($checkoutOpen)<div class="pp-payment-trust"><i class="ti ti-lock" aria-hidden="true"></i><span>Payment is handled by PayFast. Cape Tennis activates access only after verified payment.</span></div>@endif
       @if($subscription)
-        <section class="pp-renewal-panel" aria-label="Automatic renewal" data-plus-subscription>
+        <section id="automatic-renewal" class="pp-renewal-panel" aria-label="Automatic renewal" data-plus-subscription>
           <h2 class="h5">{{ $order->isMonthly() ? 'Monthly' : 'Annual' }} automatic renewal</h2>
           @if($subscription->cancelled_at)
             <p>Automatic renewal stopped. PayFast confirmed cancellation on {{ $subscription->cancelled_at->timezone('Africa/Johannesburg')->format('j M Y H:i') }} SAST. Verified paid access remains until its paid expiry.</p>

@@ -141,8 +141,8 @@
         const cue = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         cue.dataset.plusSvgCue = '1';
         cue.dataset.plusOwnerBox = svgBoxKey(element);
-        const x = box.x + box.width + 4, y = box.y + (box.height - 22) / 2;
-        cue.innerHTML = `<title></title><foreignObject x="${x}" y="${y}" width="22" height="22"><span xmlns="http://www.w3.org/1999/xhtml" class="plus-player-name-hint" style="margin:0" aria-hidden="true"></span></foreignObject>`;
+        const x = box.x + box.width + 4, y = box.y + (box.height - 26) / 2;
+        cue.innerHTML = `<title></title><foreignObject x="${x}" y="${y}" width="26" height="26"><span xmlns="http://www.w3.org/1999/xhtml" class="plus-player-name-hint" style="margin:0" aria-hidden="true"></span></foreignObject>`;
         for (const key of ['publicDrawPlayer', 'publicDrawRegistration', 'publicDrawSlot']) if (element.dataset[key]) cue.dataset[key] = element.dataset[key];
         if (!targetIds(cue).length) cue.dataset.publicDrawPlayer = String(targetIds(element)[0]);
         const parent = element.parentNode.localName === 'text' ? element.parentNode.parentNode : element.parentNode;

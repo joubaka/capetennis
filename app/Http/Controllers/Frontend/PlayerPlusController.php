@@ -24,9 +24,17 @@ class PlayerPlusController extends Controller
     public function orders(Request $request)
     {
         $orders = PlayerPlusService::ready()
-            ? PlayerPlusOrder::where('user_id', $request->user()->id)->with('player')->latest('id')->paginate(20)->withQueryString()
+            ? PlayerPlusOrder::where('user_id', $request->user()->id)->with(PlayerPlusService::monthlyReady() ? ['player', 'subscription.order', 'subscriptionOrder.subscription.order'] : ['player'])->latest('id')->paginate(20)->withQueryString()
             : new LengthAwarePaginator([], 0, 20, 1, ['path' => route('player-plus.orders.index')]);
-        return response()->view('frontend.player-plus.orders', compact('orders') + ['workspace' => app(\App\Services\PlayerWorkspaceContext::class)->fromRequest($request->user(), $request->integer('player') ?: null)])->header('Cache-Control', 'private, no-store');
+        $verifiedOrderIds = PlayerPlusService::ready()
+            ? PlayerPlusOrder::whereIn('id', $orders->pluck('id'))->verifiedSettlement()->pluck('id')->all() : [];
+        if (PlayerPlusService::ready()) {
+            foreach ($orders as $order) {
+                if ($order->status === 'pending' && $order->expires_at?->lte(now())
+                    && app(PlayerPlusService::class)->expireUnpaid($order)) $order->refresh();
+            }
+        }
+        return response()->view('frontend.player-plus.orders', compact('orders', 'verifiedOrderIds') + ['workspace' => app(\App\Services\PlayerWorkspaceContext::class)->fromRequest($request->user(), $request->integer('player') ?: null)])->header('Cache-Control', 'private, no-store');
     }
     public function index(Request $request, PlayerPlusEntitlement $entitlements)
     {

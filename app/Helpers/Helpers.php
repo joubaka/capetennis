@@ -90,6 +90,12 @@ class Helpers
         }
       }
     }
+    // Cape Tennis has one appearance, regardless of legacy config or browser preferences.
+    $data['myStyle'] = 'light';
+    $data['myTheme'] = 'theme-default';
+    $data['hasCustomizer'] = false;
+    $data['displayCustomizer'] = false;
+
     //layout classes
     $layoutClasses = [
       'layout' => $data['myLayout'],

@@ -1465,14 +1465,14 @@
     @endif
     return options;
   };
-  const post = async (url, body) => {
+  const post = async (url, body, progress = null) => {
     const generation = url === previewUrl ? ++previewGeneration : null;
     const stale = () => generation !== null && generation !== previewGeneration;
     try {
-      const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf}, body:JSON.stringify(body)});
-      const data = await response.json().catch(() => ({}));
+      const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json',...(progress ? {'X-Schedule-Progress':'stream'} : {}),'X-CSRF-TOKEN':csrf}, body:JSON.stringify(body)});
+      const data = progress ? await window.EventThreeDaySchedule.readProgress(response,progress) : await response.json().catch(() => ({}));
       if (stale()) throw Object.assign(new Error('Preview selection changed.'), {stalePreview:true});
-      if (!response.ok) throw Object.assign(new Error(data.message || Object.values(data.errors || {}).flat()[0] || 'Request failed.'), {response:data});
+      if (!response.ok) throw Object.assign(new Error(url === previewUrl ? window.EventThreeDaySchedule.requestError(response,data) : data.message || Object.values(data.errors || {}).flat()[0] || `Request failed (HTTP ${response.status}).`), {response:data});
       if (generation !== null) data.previewGeneration = generation;
       if (url !== previewUrl && data.message) notify(data.message, 'success');
       return data;
@@ -3627,12 +3627,12 @@
     initiallyOpen:@json(request()->boolean('three_day_event')),
     onOpen:() => {setDayBoxPlanner(true);workspace.classList.add('event-three-day-mode');},
     onChange:() => {++eventThreeDayVersion;++programmeRefreshVersion;programmePayload=null;payload=null;invalidatePreview('Event setup changed. Generate the complete event preview again.');},
-    onPreview:async config => {
+    onPreview:async (config,progress) => {
       programmePayload=config;dayBatchPayload=null;payload={...config};revision=null;
       const version=++programmeRefreshVersion;
       document.getElementById('schedule-daily-limit').checked=true;
       document.getElementById('programme-daily-limit').checked=true;
-      const result=await post(previewUrl,payload);
+      const result=await post(previewUrl,payload,progress);
       if(version!==programmeRefreshVersion)return;
       render(result);showWorkflowStep(3);
       document.getElementById('schedule-review-step').scrollIntoView({behavior:'smooth',block:'start'});

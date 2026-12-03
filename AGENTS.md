@@ -27,6 +27,8 @@
 
 ## Mail, secrets, and dashboards
 
+- Cape Tennis uses the standard light appearance on every device. Keep the shared layout light-only; do not restore device-driven dark mode, stored theme selection, or appearance switches.
+
 - On frontend nomination lists, region names, abbreviations and provenance badges appended to player names are visible only to `admin` and `super-user`. Omit them server-side for guests and other roles. This rule does not change fixture or scoring views.
 - Player `email_2` and `email_3` are optional notification contacts. Resolve operational player updates and announcements through `TeamSelectionContactService::emails()` so valid addresses are normalized and deduplicated. These fields must never participate in identity matching, account linking, authorization, or payer receipt routing. Preserve the existing actionable invitation recipient; additional contacts receive notification-only copies without invitation, decision, clothing, or checkout links, included in recipient review and stale-contact checks.
 - Use the configured AMS/managed mail service; do not add batch-send transport logic.

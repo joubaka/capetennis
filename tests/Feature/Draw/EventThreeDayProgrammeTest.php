@@ -14,22 +14,22 @@ class EventThreeDayProgrammeTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function scenario(bool $full = false): array
+    protected function scenario(bool $full = false, int $size = 16, bool $sixDivisions = false, bool $challenges = false): array
     {
         DB::table('eventtypes')->updateOrInsert(['id'=>1],['name'=>'Individual','type'=>\App\Models\EventType::INDIVIDUAL]);
         $event = Event::factory()->create(['start_date' => '2026-12-04', 'end_date' => '2026-12-06']);
         $venue = Venue::forceCreate(['name' => 'Shared physical courts']);
         $event->venues()->attach($venue->id, ['num_courts' => 8]);
         $draws = collect();
-        foreach ([[11,'Boys'],[11,'Girls'],[12,'Boys'],[12,'Girls']] as [$age,$gender]) {
+        foreach ($sixDivisions ? [[11,'Boys'],[11,'Girls'],[12,'Boys'],[12,'Girls'],[13,'Boys'],[13,'Girls']] : [[11,'Boys'],[11,'Girls'],[12,'Boys'],[12,'Girls']] as [$age,$gender]) {
             $category = CategoryEvent::factory()->create(['event_id' => $event->id,
                 'category_id' => Category::factory()->create(['name' => 'Under '.$age.' '.$gender])->id]);
             $draw = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $category->id,
                 'drawName' => 'Under '.$age.' '.$gender, 'published' => false, 'locked' => false, 'oop_published' => false]);
-            $draw->settings()->create(['workflow' => 'feed_in_monrad']);
+            $draw->settings()->create(['workflow' => 'feed_in_monrad']+($challenges?['playoff_config'=>['challenge_playoffs'=>true,'challenge_pairs'=>range(2,16,2)]]:[]));
             $slots = [];
-            for ($i = 0; $i < 16; $i++) {
-                $path = strtr(str_pad(decbin($i),4,'0',STR_PAD_LEFT), ['0'=>'a','1'=>'b']);
+            for ($i = 0; $i < $size; $i++) {
+                $path = strtr(str_pad(decbin($i),(int)log($size,2),'0',STR_PAD_LEFT), ['0'=>'a','1'=>'b']);
                 if (!$full && $i >= 4) { $slots[$path] = ['type'=>'bye']; continue; }
                 $registration = Registration::factory()->create();
                 $registration->players()->attach(\App\Models\Player::factory()->create()->id);
@@ -37,7 +37,7 @@ class EventThreeDayProgrammeTest extends TestCase
                 $slots[$path] = ['type'=>'player','id'=>$registration->id];
             }
             $service = app(FlexibleMonradService::class);
-            $service->save($draw, ['mode'=>'feed_in_monrad','size'=>16,'slots'=>$slots],0);
+            $service->save($draw, ['mode'=>'feed_in_monrad','size'=>$size,'slots'=>$slots]+($challenges?['challenge_playoffs'=>true,'challenge_pairs'=>range(2,16,2)]:[]),0);
             $service->generate($draw,1);
             $draws->push($draw->fresh());
         }
@@ -45,7 +45,7 @@ class EventThreeDayProgrammeTest extends TestCase
         $options = ['allow_partial'=>false,'limit_daily_matches'=>true,'gender_waves'=>'combined','rank_venue_preferences'=>[],'venue_ids'=>[],'draw_rounds'=>[],'draw_starts'=>[],'venue_starts'=>[],'replan_venue_ids'=>[],'reschedule_existing'=>false,'event_three_day'=>true,'draw_ids'=>$draws->pluck('id')->all(),'start'=>$days[0]['start'],'end'=>$days[2]['end'],
             'duration'=>30,'wave_minutes'=>30,'court_gap'=>0,'player_rest'=>15,
             'programme'=>['preset'=>'three_day_feed_in','days'=>$days,'rounds'=>[['draw_id'=>$draws[0]->id,'round'=>1,'day'=>1,'sequence'=>1]]],
-            'event_draw_courts'=>$draws->values()->map(fn ($draw,$index) => ['draw_id'=>$draw->id,'court_allocations'=>[['venue_id'=>$venue->id,'court_labels'=>[['1','2','3','4','5'],['2','3','4','5','6'],['4','5','6','7','8'],['1','4','6','7','8']][$index]]]])->all(),
+            'event_draw_courts'=>$draws->values()->map(fn ($draw,$index) => ['draw_id'=>$draw->id,'court_allocations'=>[['venue_id'=>$venue->id,'court_labels'=>[['1','2','3','4','5'],['2','3','4','5','6'],['4','5','6','7','8'],['1','4','6','7','8']][$index%4]]]])->all(),
         ];
         return [$event,$draws,$venue,$options];
     }
@@ -140,4 +140,29 @@ class EventThreeDayProgrammeTest extends TestCase
             ->assertSee(route('backend.event-venue-schedule.index',['event'=>$event->id,'three_day_event'=>1]),false);
         file_put_contents($directory.'/hub.html',$hub->getContent());
     }
+    public function test_stream_progress_is_authorized_private_and_reports_real_planner_counts(): void
+    {
+        [$event,$draws,,$options]=$this->scenario();
+        Role::findOrCreate('admin','web');
+        $admin=User::factory()->create()->assignRole('admin');
+        $url=route('backend.event-venue-schedule.preview',$event);
+        $this->actingAs($admin)->postJson($url,$options,['X-Schedule-Progress'=>'stream'])->assertForbidden();
+        DB::table('event_admins')->insert(['event_id'=>$event->id,'user_id'=>$admin->id]);
+        $this->postJson($url,array_diff_key($options,['event_draw_courts'=>true]),['X-Schedule-Progress'=>'stream'])->assertUnprocessable();
+        $response=$this->postJson($url,$options,['X-Schedule-Progress'=>'stream'])->assertOk()->assertHeader('Content-Type','application/x-ndjson');
+        $frames=collect(explode("\n",trim($response->streamedContent())))->map(fn ($line)=>json_decode($line,true,512,JSON_THROW_ON_ERROR));
+        $this->assertSame('preparing',$frames->first()['type']);
+        $progress=$frames->where('type','progress')->values();
+        $this->assertNotEmpty($progress);
+        $this->assertSame(0,$progress->first()['completed']);
+        $this->assertSame('result',$frames->last()['type']);
+        $result=$frames->last()['data'];
+        $this->assertSame(count($result['matches']),$progress->last()['completed']);
+        $this->assertSame(count($result['matches'])+count($result['unscheduled']),$progress->first()['total']);
+        $previous=0;
+        foreach($progress as $frame){$this->assertGreaterThanOrEqual($previous,$frame['completed']);$this->assertLessThanOrEqual($frame['total'],$frame['completed']);$previous=$frame['completed'];}
+        $this->assertDatabaseCount('order_of_plays',0);
+        $this->assertDatabaseMissing('event_venue_schedule_drafts',['event_id'=>$event->id]);
+    }
+
 }

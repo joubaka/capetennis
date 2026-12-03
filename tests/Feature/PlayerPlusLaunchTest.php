@@ -77,6 +77,124 @@ class PlayerPlusLaunchTest extends TestCase
         file_put_contents(storage_path('framework/testing/player-plus-'.$name.'.html'), $response->getContent());
     }
 
+    public function test_unpaid_checkout_expiry_is_bounded_idempotent_and_preserves_handoff_for_late_payment(): void
+    {
+        $service = app(PlayerPlusService::class);
+        $first = $this->order();
+        $second = $this->order();
+        $service->handoff($first, $first->user);
+        $handoff = $first->fresh()->payfast_handed_off_at;
+        $this->travel(6)->minutes();
+        $fresh = $this->order();
+        $this->artisan('player-plus:expire-checkouts')->assertSuccessful();
+        $this->assertSame('pending', $first->fresh()->status);
+        $this->artisan('player-plus:expire-checkouts --apply --limit=1')->assertSuccessful();
+        $this->assertSame('expired', $first->fresh()->status);
+        $this->assertSame('pending', $second->fresh()->status);
+        $this->assertTrue($handoff->equalTo($first->fresh()->payfast_handed_off_at));
+        $this->assertSame(0.0, (float) $first->fresh()->payfast_amount_due);
+        $this->assertFalse($service->expireUnpaid($first));
+        $this->artisan('player-plus:expire-checkouts --apply')->assertSuccessful();
+        $this->assertSame('expired', $second->fresh()->status);
+        $this->assertSame('pending', $fresh->fresh()->status);
+        $service->receive($this->itn($first));
+        $service->receive($this->itn($first));
+        $this->assertSame('reconciliation_required', $first->fresh()->status);
+        $this->assertSame($first->user_id, $first->fresh()->user_id);
+        $this->assertSame($first->player_id, $first->fresh()->player_id);
+        $this->assertSame(49900, $first->fresh()->price_cents);
+        $this->assertSame('plus-launch-receipt', $first->fresh()->payfast_pf_payment_id);
+        $this->assertDatabaseCount('transactions_pf', 1);
+        $this->assertDatabaseCount('player_plus_memberships', 0);
+        $this->assertDatabaseCount('player_plus_orders', 3);
+    }
+
+    public function test_expiry_rejects_payment_evidence_and_orders_page_clearly_groups_payer_history(): void
+    {
+        $payer = User::factory()->create();
+        $linkedPlayer = Player::factory()->create(['userId' => $payer->id]);
+        $completed = $this->activate($this->order($linkedPlayer, $payer));
+        $expired = $this->order(null, $payer);
+        $blocked = $this->order(null, $payer);
+        $blocked->update(['reconciliation_reason' => 'Payment needs review']);
+        $foreign = $this->order();
+        $this->travel(6)->minutes();
+        $pending = $this->order(null, $payer);
+        $this->assertFalse(app(PlayerPlusService::class)->expireUnpaid($blocked));
+        $response = $this->actingAs($payer)->get(route('player-plus.orders.index'))->assertOk()
+            ->assertSee('Completed payments')->assertSee('Payment completed')->assertSee('Pending payments')
+            ->assertSee('Checkout and payment history')->assertSee('Checkout expired')
+            ->assertSee('no automatic renewal')->assertDontSee('P'.$foreign->id.' ·');
+        $this->assertSame('expired', $expired->fresh()->status);
+        $this->assertSame('pending', $blocked->fresh()->status);
+        $this->assertSame('pending', $foreign->fresh()->status);
+        $this->assertSame('completed', $completed->fresh()->status);
+        $this->assertSame('pending', $pending->fresh()->status);
+        $this->export('orders', $response);
+    }
+
+    public function test_expiry_preserves_each_form_of_payment_and_membership_evidence(): void
+    {
+        $orders = [];
+        foreach ([['pay_status' => true], ['payfast_paid' => true], ['wallet_debited' => true],
+            ['activated_at' => now()], ['term_starts_at' => now()], ['term_ends_at' => now()->addYear()],
+            ['payfast_pf_payment_id' => 'evidence-only'], ['reconciliation_reason' => 'Needs review'],
+            ['wallet_reserved' => 1], ['payfast_amount_due' => 1]] as $evidence) {
+            $order = $this->order();
+            $order->update($evidence);
+            $orders[] = $order;
+        }
+        $receipt = $this->order();
+        DB::table('transactions_pf')->insert(['custom_str5' => 'PlayerPlus', 'custom_int5' => $receipt->id, 'pf_payment_id' => 'unmatched-receipt']);
+        $orders[] = $receipt;
+        $membership = $this->order();
+        PlayerPlusMembership::create(['player_id' => $membership->player_id, 'order_id' => $membership->id, 'starts_at' => now(), 'ends_at' => now()->addYear()]);
+        $orders[] = $membership;
+        $subscription = $this->order();
+        DB::table('player_plus_subscriptions')->insert(['order_id' => $subscription->id, 'provider_token' => 'synthetic',
+            'provider_token_hash' => hash('sha256', 'synthetic'), 'billing_anchor_at' => now(), 'next_billing_at' => now()->addMonth()]);
+        $orders[] = $subscription;
+        $renewal = $this->order();
+        DB::table('player_plus_orders')->where('id', $renewal->id)->update(['subscription_order_id' => $subscription->id]);
+        $orders[] = $renewal;
+        $ledger = $this->order();
+        $wallet = $ledger->user->wallet()->firstOrCreate();
+        DB::table('wallet_transactions')->insert(['wallet_id' => $wallet->id, 'type' => 'debit', 'amount' => 499,
+            'source_type' => PlayerPlusOrder::WALLET_SOURCE, 'source_id' => $ledger->id]);
+        $orders[] = $ledger;
+        $eligible = $this->order();
+        $this->travel(6)->minutes();
+        $this->artisan('player-plus:expire-checkouts --apply --limit=1')->assertSuccessful();
+        foreach ($orders as $order) {
+            $this->assertSame('pending', $order->fresh()->status);
+            $this->assertFalse(app(PlayerPlusService::class)->expireUnpaid($order));
+        }
+        $this->assertSame('expired', $eligible->fresh()->status);
+        $this->assertDatabaseCount('player_plus_orders', 16);
+        $this->assertDatabaseCount('player_plus_memberships', 1);
+        $this->assertDatabaseCount('transactions_pf', 1);
+    }
+
+    public function test_orphan_checkout_does_not_starve_eligible_expiry_batches(): void
+    {
+        $orphan = $this->order();
+        DB::table('player_plus_orders')->where('id', $orphan->id)->update(['player_id' => 999999999]);
+        $eligible = $this->order();
+        $this->travel(6)->minutes();
+        $this->artisan('player-plus:expire-checkouts --apply --limit=1')->assertSuccessful();
+        $this->assertSame('pending', $orphan->fresh()->status);
+        $this->assertSame('expired', $eligible->fresh()->status);
+        $this->assertDatabaseCount('player_plus_orders', 2);
+    }
+
+    public function test_unverified_completed_flags_do_not_display_payment_completed(): void
+    {
+        $order = $this->order();
+        $order->update(['status' => 'completed', 'pay_status' => true, 'wallet_debited' => true, 'activated_at' => now()]);
+        $this->actingAs($order->user)->get(route('player-plus.orders.index'))->assertOk()
+            ->assertSee('Payment status needs review')->assertDontSee('Payment completed')->assertDontSee('Completed payments');
+    }
+
     public function test_annual_price_setting_is_super_user_only_and_exact(): void
     {
         $url = route('settings.player-plus-price');

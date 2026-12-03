@@ -26,6 +26,9 @@
 .ct-workspace-header-actions { display: flex; flex: 0 1 18rem; flex-wrap: wrap; align-items: center; align-self: flex-start; gap: .6rem; max-width: 100%; }
 .ct-workspace-header-actions form { flex: 0 0 100%; width: 100%; margin: 0; }
 .ct-workspace-header .ct-workspace-player-selector label { color: #fff !important; }
+.ct-workspace-header .ct-workspace-player-selector > .d-flex { min-width: 0; }
+.ct-workspace-header .ct-workspace-player-selector > .d-flex > :is(select, .select2-container) { flex: 1 1 0; width: 0 !important; min-width: 0; }
+.ct-workspace-header .ct-workspace-player-selector .btn { flex: 0 0 auto; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .ct-workspace-header .ct-workspace-player-selector select { width: 100%; color: #172e45 !important; background-color: #fff !important; }
 .ct-workspace-header .ct-workspace-player-selector .select2-container { width: 100% !important; max-width: 100%; }
 .ct-workspace-header .ct-workspace-player-selector .select2-selection { min-height: 44px; background: #fff !important; border-color: #9ab4cf !important; border-radius: 8px; }

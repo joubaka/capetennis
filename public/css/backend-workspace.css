@@ -19,7 +19,7 @@
     --bs-secondary-color: #66788a;
     --bs-body-bg: #f7f8fb;
     --bs-card-bg: #fff;
-    color-scheme: light;
+    color-scheme: only light;
     color: var(--ct-ink);
     background: var(--ct-canvas);
   }

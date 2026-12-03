@@ -252,15 +252,6 @@ $emailIssueCount = 0;
       @if($emailIssueCount && !($drawWorkspaceShell ?? false))<a class="btn btn-sm btn-outline-danger me-2 d-none d-sm-inline-flex align-items-center gap-1" href="{{ route('backend.email-issues') }}" aria-label="{{ $emailIssueCount }} email issues need attention">Email issues <span class="badge bg-danger">{{ $emailIssueCount }}</span></a>@endif
     @endif
 
-    <!-- Style Switcher -->
-    @unless($backendWorkspace ?? false)
-    <div class="navbar-nav align-items-center">
-      <a class="nav-link style-switcher-toggle hide-arrow" href="javascript:void(0);">
-        <i class="ti ti-sm"></i>
-      </a>
-    </div>
-    @endunless
-
     <ul class="navbar-nav flex-row align-items-center ms-auto">
 
       @if($drawWorkspaceShell ?? false)

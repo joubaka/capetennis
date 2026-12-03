@@ -251,6 +251,19 @@ class PlayerPlusService
         }, 3);
     }
 
+    /** Preserve original handoff evidence and never close attempts with settlement evidence. */
+    public function expireUnpaid(PlayerPlusOrder $order): bool
+    {
+        return DB::transaction(function () use ($order) {
+            if (! Player::whereKey($order->player_id)->lockForUpdate()->first()) return false;
+            $order = PlayerPlusOrder::lockForUpdate()->find($order->id);
+            if (! $order || ! PlayerPlusOrder::expirable()->whereKey($order->id)->exists()
+                || app(PlayerPlusReconciliation::class)->receipts($order)->exists()) return false;
+            $this->close($order, 'expired');
+            return true;
+        }, 3);
+    }
+
     private function close(PlayerPlusOrder $order, string $status): PlayerPlusOrder
     {
         $order = $this->payments->cancelPayment($order);

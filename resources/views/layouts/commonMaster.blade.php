@@ -12,6 +12,8 @@
 <head>
 
   <meta charset="utf-8" />
+  <meta name="color-scheme" content="light only" />
+  <style>:root { color-scheme: only light; }</style>
   <meta name="viewport"
         content="width=device-width, initial-scale=1.0" />
 

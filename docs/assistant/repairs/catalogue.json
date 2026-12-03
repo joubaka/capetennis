@@ -2,6 +2,19 @@
   "version": 1,
   "repairs": [
     {
+      "id": "RK-100",
+      "title": "Player Plus stale pending orders",
+      "scope": "Payer orders and Plus expiry.",
+      "symptoms": "Stale pending attempts.",
+      "cause": "Missing cleanup and saved-status-only labels.",
+      "fix": "Follow docs/player-plus-management.md.",
+      "verification": "Local expiry tests and responsive QA passed.",
+      "limits": "No live authority; preserve evidence.",
+      "assistant_action": "guide_only",
+      "sources": ["docs/player-plus-management.md"],
+      "tests": ["tests/Feature/PlayerPlusLaunchTest.php"]
+    },
+    {
       "id": "RK-099",
       "title": "Draw nomination ranking differs from the saved Cavaliers selected list",
       "scope": "Private Flexible Monrad nomination ordering for Cavaliers trials; exact event and division only.",

@@ -47,7 +47,7 @@ metadata use a generic Winner label: their stage alone does not establish a
 position, and historical generators have differing routes.
 
 All identities use compact chips and the user's selected round CTR stamp.
-At 22px, draw stamps use a solid ball-pool-colored fill, a bold white integer,
+At 26px, draw stamps use a solid ball-pool-colored fill, a bold white integer,
 the CTR caption and one clean ring. Hide the tiny visual `/100` to keep the
 number legible; larger profile stamps retain their full decorative design.
 Compact stamps display the integer part only (73.8 becomes 73; 100 stays 100),

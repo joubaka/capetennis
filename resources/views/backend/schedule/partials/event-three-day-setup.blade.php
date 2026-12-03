@@ -67,6 +67,14 @@
     </form>
   </div>
 </section>
+<div class="modal" id="event-generation-progress" tabindex="-1" aria-labelledby="event-generation-title" aria-describedby="event-generation-help" data-bs-backdrop="static" data-bs-keyboard="false">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-body p-4">
+    <h2 class="h5" id="event-generation-title"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Generating event schedule</h2>
+    <p data-generation-stage role="status" aria-live="polite">Preparing draws…</p>
+    <div class="progress mb-3"><div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" aria-label="Match allocation progress" aria-valuemin="0" aria-valuemax="100" style="width:100%"></div></div>
+    <p class="small text-muted mb-0" id="event-generation-help">Keep this page open while the preview runs. This does not save or publish your schedule.</p>
+  </div></div></div>
+</div>
 @elseif(request()->boolean('three_day_event'))
   <div class="alert alert-warning" role="status">Schedule all draws with this preset requires a three-day individual feed-in event. Review the event dates and generated draw formats before continuing.</div>
 @endif

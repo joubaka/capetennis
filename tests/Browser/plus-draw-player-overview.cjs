@@ -62,7 +62,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await page.locator('#qa-svg-name[data-plus-overview-ready]').waitFor();
       assert.equal(await page.locator('#qa-svg-cue [data-plus-svg-cue]').count(), 1, 'Roomy SVG name receives an adjacent visible cue');
       await page.locator('#qa-foreign-short[data-plus-overview-ready]').waitFor();
-      assert.equal((await page.locator('#qa-foreign-short .plus-player-name-hint [data-ctr-badge]').innerText()).replace(/\s+/g, ''), 'CTR63/100');
+      assert.equal((await page.locator('#qa-foreign-short .plus-player-name-hint [data-ctr-badge]').innerText()).replace(/\s+/g, ''), 'CTR63');
       const badge = page.locator('#qa-foreign-short .plus-player-name-hint');
       assert.match(await badge.getAttribute('title'), /CTR 63\.4\/100/);
       assert.match(await badge.getAttribute('title'), /Medium confidence/);
@@ -73,7 +73,7 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       assert.equal(state.cards.length, 0, 'Hover/focus uses the saved summary without another request');
       const svgBadge = page.locator('#qa-svg-cue [data-plus-svg-cue]');
       assert.equal(await svgBadge.locator('[data-ctr-badge] circle').count(), 4, 'Uses the normal CTR stamp rings');
-      assert.equal((await svgBadge.locator('[data-ctr-badge]').innerText()).replace(/\s+/g, ''), 'CTR63/100');
+      assert.equal((await svgBadge.locator('[data-ctr-badge]').innerText()).replace(/\s+/g, ''), 'CTR63');
       assert.match(await svgBadge.locator('title').textContent(), /CTR 63\.4\/100/);
       assert.equal(await page.locator('#qa-foreign-long .plus-player-name-hint').count(), 0, 'Crowded foreignObject omits badge without truncating the name');
       assert.match(await page.locator('#qa-foreign-long').innerText(), /Alexandra Extremelylongfictionalname/);

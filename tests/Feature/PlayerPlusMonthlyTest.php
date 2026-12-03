@@ -288,6 +288,12 @@ class PlayerPlusMonthlyTest extends TestCase
             ->assertSee('name="recurring_consent"', false)->assertSee('automatic monthly payments');
         app(PlayerPlusService::class)->receive($this->itn($root));
         $order = $this->get(route('player-plus.orders.show', $root))->assertOk()->assertSee('Stop automatic renewal');
+        $orders = $this->get(route('player-plus.orders.index'))->assertOk()->assertSee('Payment completed')
+            ->assertSee('Automatically renews')->assertSee('View membership / cancel renewal');
+        if (getenv('CT_PLUS_QA_HTML') === '1') {
+            \Illuminate\Support\Facades\File::ensureDirectoryExists(storage_path('framework/testing'));
+            file_put_contents(storage_path('framework/testing/player-plus-monthly-orders.html'), $orders->getContent());
+        }
         Role::findOrCreate('super-user', 'web');
         $admin = User::factory()->create()->assignRole('super-user');
         $settings = $this->actingAs($admin)->get(route('settings.index'))->assertOk()->assertSee('Monthly price per player (R)')
