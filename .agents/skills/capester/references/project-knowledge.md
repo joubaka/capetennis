@@ -415,6 +415,13 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   deducts completed refunds only; Trials orders appear once. See
   `docs/event-format-capabilities.md` and `EventFormatCapabilitiesTest`.
 
+- Cavaliers draw nomination rankings and automatic-placement suggestions use the
+  exact saved private selected roster for authorized roster readers, filtered to
+  eligible draw registrations while retaining original list positions. A saved
+  empty list is authoritative; only an absent draft or a viewer without private
+  roster access uses published nominations. Reading rankings never reseeds or
+  publishes the draw. See `FlexibleMonradPlacement`, `FlexibleMonradTest` and
+  `docs/draw-knowledge/catalogue.md` (automatic starting-position seeding).
 - Cavaliers nomination reports share saved private rosters rather than publish
   them. Explain the next five available candidates outside selected/reserves
   (excluding declines and no-response players), plus all eligible Inter-Districts

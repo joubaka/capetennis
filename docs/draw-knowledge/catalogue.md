@@ -7,6 +7,18 @@ list order, or (for Super Users) the draw's validated saved CTR pool. The mixed
 choice keeps the first sixteen eligible nominees in nomination order and orders
 only the remaining players by CTR. Nomination order uses the exact event and
 division's unarchived roster positions, with nomination ID as the stable fallback.
+For Cavaliers trials, authorized private-roster readers (Super Users or assigned
+administrators with the admin role) instead use the saved selected list from
+the nominations workspace, including changes not yet published. This uses the
+exact event/division/player IDs and only eligible draw registrations. Preserve
+the original saved-list position before filtering eligibility; the draw-relative
+rank is separate. An existing empty saved list is authoritative, while absence
+of a saved list retains the published-nomination fallback. Other draw readers
+retain the published source; public draw data never includes private placement
+suggestions. Reading the list never publishes nominations or reseeds an existing
+draw. The ranking dialog identifies which source is in use. Regression:
+`FlexibleMonradTest::test_cavaliers_draw_rankings_use_the_saved_selected_roster_without_publishing_or_reseeding`
+and `FlexibleMonradTest::test_cavaliers_private_nomination_ranking_is_withheld_from_other_draw_readers_and_public_payloads`.
 Bracket positions separate the top two seeds into opposite halves and the top
 four into separate quarters; empty opening positions become byes. This changes
 only the editable draft and supports Undo; saving, fixture generation and
@@ -92,6 +104,14 @@ limit. This preference is stored in that browser per draw and applies to browser
 printing. It only filters the seed map already authorized by the server; it
 does not change saved seeds, starting positions or public visibility. Guests
 cannot reveal seeds omitted from their response by choosing All.
+The individual event draw list exposes the same preference through each
+Flexible Monrad row's **Actions → Show/hide seeds**. Its modal opens the stored
+choice for that draw and writes the same `ct-draw-seeds:<drawId>` browser key;
+Cancel or Escape does not save. Invalid custom limits are rejected, unavailable
+storage reports an error, and closing returns focus to the visible Actions
+button. This local display choice is available on locked draws because it
+does not call the organiser's publication endpoint. Regression:
+`HeadOfficeDrawOverviewTest`, `tests/Frontend/head-office-seed-display.test.cjs`.
 
 The visibility switch requires a saved draft and the existing draw-publication
 capability, a current revision and an unlocked draw. Its dedicated service changes

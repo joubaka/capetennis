@@ -127,7 +127,7 @@
           @endif
         </div>
       </div></details>
-      <div class="draws-column-headings" aria-hidden="true"><span>Division</span><span>Draw format</span><span>Matches</span><span>Venue</span><span class="draws-actions-label">Manage draw</span></div>
+      <div class="draws-column-headings" aria-hidden="true"><span>Division</span><span>Draw format</span><span>Matches</span><span>Venue</span><span class="draws-actions-label">Actions</span></div>
     @endif
     @forelse($event->draws as $draw)
       @include('backend.headOffice.partials.individual-draw-row')
@@ -182,4 +182,6 @@
     </details>
   @endif
 
+  <p id="draw-seed-display-feedback" class="small mt-3" role="status" aria-live="polite"></p>
+  @include('backend.headOffice.partials.draw-seed-display-modal')
 </div>

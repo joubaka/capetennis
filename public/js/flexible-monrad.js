@@ -243,7 +243,9 @@
     $('fm-rankings-value-heading').textContent = ctr ? pool : 'Nomination position';
     $('fm-rankings-note').textContent = ctr
       ? `Highest comparable saved CTR first.${savedCtrQualifier()} Players without comparable CTR follow nomination / registration order and have no CTR rank. All CTR ratings remain provisional.`
-      : 'Rank is the nomination order among eligible players in this draw. Nomination position is the original stored list number, where recorded. Missing nominations follow registration order and have no rank.';
+      : config.placement?.nomination_source === 'saved_private_roster'
+        ? 'Uses the saved selected list on the nominations page, including changes not yet published. Rank includes only eligible players in this draw; nomination position is their number in that saved list. Players outside the selected list follow registration order and have no rank. Existing draw positions and seeds stay unchanged.'
+        : 'Rank is the nomination order among eligible players in this draw. Nomination position is the original stored list number, where recorded. Missing nominations follow registration order and have no rank.';
     $('fm-rankings-view').classList.toggle('ct-super-admin-control', ctr);
     const body = $('fm-rankings-body');
     body.replaceChildren();

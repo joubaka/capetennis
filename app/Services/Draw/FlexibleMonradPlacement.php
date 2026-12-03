@@ -4,6 +4,8 @@ namespace App\Services\Draw;
 
 use App\Models\{Draw, EventNomination};
 use App\Services\Performance\{BallRatingContext, PlayerAbilitySnapshotStore, SuggestedCtrPresentation};
+use App\Support\EventTypePresentation;
+use Illuminate\Support\Facades\DB;
 
 /** Private placement suggestions only; saving and generating use the existing draw services. */
 class FlexibleMonradPlacement
@@ -33,6 +35,25 @@ class FlexibleMonradPlacement
             ->unique('player_id')->values();
         $nominationRanks = $nominations->pluck('player_id')->flip();
         $nominationPositions = $nominations->pluck('roster_position', 'player_id');
+        $nominationSource = 'published_nominations';
+        $actor = auth()->user();
+        // The Cavaliers nominations workspace edits a private selected roster.
+        // Only its own authorized readers may use that newer order before publication.
+        if (EventTypePresentation::template($draw->event) === 'cavaliers_trials'
+            && (int) $draw->categoryEvent?->event_id === (int) $draw->event_id
+            && ($actor?->hasRole('super-user') || ($actor?->hasRole('admin') && $actor->is_event_admin($draw->event_id)))) {
+            $roster = DB::table('cavaliers_trial_roster_drafts')->where('event_id', $draw->event_id)
+                ->where('category_event_id', $draw->category_event_id)->first(['selected']);
+            if ($roster) {
+                $selected = collect(json_decode($roster->selected, true, flags: JSON_THROW_ON_ERROR));
+                $nominationPositions = $selected->mapWithKeys(fn ($id, $index) => [(int) $id => $index + 1]);
+                $eligiblePlayerIds = $registrations->filter(fn ($registration) => $registration->players->count() === 1)
+                    ->map(fn ($registration) => (int) $registration->players->first()->id)->all();
+                $nominationRanks = $selected->filter(fn ($id) => in_array((int) $id, $eligiblePlayerIds, true))
+                    ->values()->flip();
+                $nominationSource = 'saved_private_roster';
+            }
+        }
         $pool = app(BallRatingContext::class)->stage($draw);
         $canUseCtr = auth()->user()?->hasRole('super-user') ?? false;
         $snapshot = $canUseCtr ? app(PlayerAbilitySnapshotStore::class)->current() : [];
@@ -61,7 +82,7 @@ class FlexibleMonradPlacement
             $status = 'different_components';
             $rows = $rows->map(fn ($row) => array_replace($row, ['score' => null, 'rating_label' => null, 'rating_explanation' => null, 'ctr_unavailable_reason' => 'different_components']));
         }
-        return ['pool' => $pool, 'canUseCtr' => $canUseCtr, 'ctr_status' => $status,
+        return ['pool' => $pool, 'canUseCtr' => $canUseCtr, 'ctr_status' => $status, 'nomination_source' => $nominationSource,
             'snapshot_issue' => $canUseCtr ? self::snapshotIssue($snapshot['reason'] ?? null) : null,
             'snapshot_as_of' => $canUseCtr ? ($snapshot['snapshot_as_of'] ?? null) : null,
             'using_saved_update' => $canUseCtr && empty($snapshot['reason']) && !empty($snapshot['snapshot_stale']),

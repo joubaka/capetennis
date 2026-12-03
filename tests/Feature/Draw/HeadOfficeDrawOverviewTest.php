@@ -83,12 +83,36 @@ class HeadOfficeDrawOverviewTest extends TestCase
         $this->assertStringContainsString(route('backend.draw.roundrobin.show', 42).'#print', $html);
         $this->assertStringContainsString(route('flexible-monrad.publish', 42), $html);
         $this->assertStringContainsString('data-revision="7"', $html);
-        $this->assertStringContainsString('draw-publish-button draws-button-primary', $html);
+        $this->assertStringContainsString('dropdown-item toggle-publish', $html);
         $this->assertStringContainsString('>Publish</span>', $html);
         $this->assertStringNotContainsString(route('draw.toggle.publish', 42), $html);
         $this->assertStringNotContainsString('Publication in draw editor', $html);
         $this->assertStringContainsString('Custom Monrad', $html);
         $this->assertStringContainsString('12 matches', $html);
+        $this->assertSame(1, substr_count($html, '>Manage draw</a>'));
+        $this->assertStringNotContainsString('Continue setup</a>', $html);
+        $this->assertStringNotContainsString('>Open draw ', $html);
+        $this->assertStringContainsString('aria-label="Actions for U/10 Boys"', $html);
+    }
+
+    public function test_seed_display_action_is_local_to_flexible_draws_and_available_when_locked(): void
+    {
+        Gate::before(fn (?User $user) => true);
+        $draw = $this->draw(true);
+        $draw->locked = true;
+        $before = $draw->getAttributes();
+        $html = view('backend.headOffice.partials.individual-draw-row', compact('draw'))->render();
+        $this->assertStringContainsString('data-draw-seed-display="42"', $html);
+        $this->assertStringContainsString('data-draw-name="U/10 Boys">Show/hide seeds', $html);
+        $this->assertSame($before, $draw->getAttributes());
+        $legacy = view('backend.headOffice.partials.individual-draw-row', ['draw' => $this->draw()])->render();
+        $this->assertStringNotContainsString('data-draw-seed-display=', $legacy);
+        $modal = view('backend.headOffice.partials.draw-seed-display-modal')->render();
+        $this->assertStringContainsString('id="draw-seed-display-dialog"', $modal);
+        $this->assertStringContainsString('value="all">All available seeds', $modal);
+        $this->assertStringContainsString('value="custom">Choose a limit', $modal);
+        $this->assertStringContainsString('public visibility setting stay unchanged', $modal);
+        if ($snapshot = getenv('DRAW_SEED_DISPLAY_SNAPSHOT')) file_put_contents($snapshot, $html.$modal.'<p id="draw-seed-display-feedback" role="status"></p>');
     }
 
     public function test_legacy_draw_retains_settings_and_publication_routes(): void
@@ -103,7 +127,7 @@ class HeadOfficeDrawOverviewTest extends TestCase
         $this->assertStringContainsString('aria-label="Publish U/10 Boys"', $html);
         $this->assertStringContainsString('12 results left', $html);
         $this->assertStringContainsString('data-progress-ready="0"', $html);
-        $this->assertMatchesRegularExpression('/class="btn draws-button draws-button-primary progress-draw"[^>]*disabled/', $html);
+        $this->assertMatchesRegularExpression('/class="dropdown-item progress-draw"[^>]*disabled/', $html);
     }
 
     public function test_progress_action_enables_automatically_when_the_last_round_robin_result_exists(): void
@@ -181,7 +205,7 @@ class HeadOfficeDrawOverviewTest extends TestCase
         }
     }
 
-    public function test_published_draw_uses_secondary_unpublish_action(): void
+    public function test_published_draw_retains_unpublish_action_in_the_menu(): void
     {
         Gate::before(fn (?User $user) => true);
         $draw = $this->draw();
@@ -189,7 +213,7 @@ class HeadOfficeDrawOverviewTest extends TestCase
 
         $html = view('backend.headOffice.partials.individual-draw-row', compact('draw'))->render();
 
-        $this->assertStringContainsString('draw-publish-button draws-button-secondary', $html);
+        $this->assertStringContainsString('dropdown-item toggle-publish', $html);
         $this->assertStringContainsString('aria-label="Unpublish U/10 Boys"', $html);
         $this->assertStringContainsString('>Unpublish</span>', $html);
     }
@@ -231,7 +255,7 @@ class HeadOfficeDrawOverviewTest extends TestCase
         $this->assertStringContainsString('Draw settings', $html);
         $this->assertStringContainsString('data-format="Custom Monrad"', $html);
         $this->assertStringContainsString('id="draw-select-42"', $html);
-        $this->assertStringContainsString('aria-label="More actions for U/10 Boys"', $html);
+        $this->assertStringContainsString('aria-label="Actions for U/10 Boys"', $html);
         $this->assertStringContainsString('<svg', $html);
     }
 

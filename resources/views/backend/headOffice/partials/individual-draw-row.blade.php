@@ -93,17 +93,18 @@
       </span>
   </div>
   <div class="draw-overview-actions">
+    <div class="dropdown">
+      <button type="button" class="btn draws-button draw-more-button dropdown-toggle" data-bs-toggle="dropdown"
+              aria-expanded="false" aria-label="Actions for {{ $draw->drawName }}">Actions</button>
+      <ul class="dropdown-menu dropdown-menu-end">
+    <li><a class="dropdown-item" href="{{ $drawUrl }}">Manage draw</a></li>
+    <li><a class="dropdown-item" href="{{ route('backend.event-venue-schedule.index', ['event' => $draw->event_id, 'draw_ids' => [$draw->id]]) }}">@include('backend.headOffice.partials.draw-icon', ['icon' => 'calendar']) <span>Schedule</span></a></li>
     @can('event.manage', $draw->event)
-      @if(!$draw->setup_complete)<a data-draw-guide-open class="btn draws-button draw-open-button" href="{{ route('draw.guide.show', [$draw->event_id, $draw]) }}">Continue setup</a>@endif
-    @endcan
-    <a class="btn draws-button draw-open-button" href="{{ $drawUrl }}">Open draw @include('backend.headOffice.partials.draw-icon', ['icon' => 'arrow'])</a>
-    <a class="btn draws-button draw-schedule-button" href="{{ route('backend.event-venue-schedule.index', ['event' => $draw->event_id, 'draw_ids' => [$draw->id]]) }}">@include('backend.headOffice.partials.draw-icon', ['icon' => 'calendar']) <span>Schedule</span></a>
-    @can('event.manage', $draw->event)
-      <a class="btn draws-button draws-button-secondary" href="{{ route('backend.event-venue-schedule.calendar', ['event' => $draw->event_id, 'draw_id' => $draw->id, 'date' => 'all']) }}">Schedule by day</a>
+      <li><a class="dropdown-item" href="{{ route('backend.event-venue-schedule.calendar', ['event' => $draw->event_id, 'draw_id' => $draw->id, 'date' => 'all']) }}">Schedule by day</a></li>
     @endcan
     @if($draw->hasRoundRobinProgression())
       @can('progress', $draw)
-        <button type="button" class="btn draws-button draws-button-primary progress-draw"
+        <li><button type="button" class="dropdown-item progress-draw"
                 data-url="{{ route('backend.draw.progress', $draw) }}"
                 data-review-url="{{ route('backend.draw.progress-review', $draw) }}"
                 data-draw-name="{{ $draw->drawName }}"
@@ -113,11 +114,11 @@
                 aria-label="{{ $progressReady ? 'Review and progress' : 'Cannot progress' }} {{ $draw->drawName }}: {{ $progressHelp }}">
           <i class="ti ti-player-track-next" aria-hidden="true"></i>
           <span>{{ $progressLabel }}</span>
-        </button>
+        </button></li>
       @endcan
     @endif
     @can('publish', $draw)
-      <button type="button" class="btn draws-button draw-publish-button {{ $draw->published ? 'draws-button-secondary' : 'draws-button-primary' }} toggle-publish"
+      <li><button type="button" class="dropdown-item toggle-publish"
               data-url="{{ $publishUrl }}" data-draw-name="{{ $draw->drawName }}"
               data-published="{{ $draw->published ? '1' : '0' }}"
               @if($isFlexible) data-revision="{{ $publishRevision }}" @endif
@@ -126,34 +127,35 @@
               aria-label="{{ $draw->published ? 'Unpublish' : 'Publish' }} {{ $draw->drawName }}">
         <i class="ti ti-{{ $draw->published ? 'eye-off' : 'eye' }}" aria-hidden="true"></i>
         <span>{{ $draw->published ? 'Unpublish' : 'Publish' }}</span>
-      </button>
+      </button></li>
     @endcan
     @can('publish', $draw)
       @if($scheduleState['saved'] > 0 || $hasPublicTimes)
-        <button type="button"
-                class="btn draws-button {{ $draw->oop_published ? 'draws-button-secondary' : 'draw-schedule-button' }} toggle-schedule-publication"
+        <li><button type="button"
+                class="dropdown-item toggle-schedule-publication"
                 data-url="{{ route('draw.toggle.publish.schedule', $draw) }}"
                 data-draw-name="{{ $draw->drawName }}"
                 data-draw-published="{{ $timesVisible ? '1' : '0' }}"
                 data-published="{{ $hasPublicTimes && !$needsSchedulePublication ? '1' : '0' }}" data-action="{{ $needsSchedulePublication ? 'publish' : 'unpublish' }}">
           <i class="ti ti-clock" aria-hidden="true"></i>
           <span>{{ $needsSchedulePublication ? ($hasPublicTimes ? 'Publish updates' : 'Publish times') : 'Unpublish times' }}</span>
-        </button>
+        </button></li>
         @if($hasPublicTimes && $needsSchedulePublication)
-          <button type="button" class="btn draws-button draws-button-secondary toggle-schedule-publication" data-url="{{ route('draw.toggle.publish.schedule', $draw) }}" data-draw-name="{{ $draw->drawName }}" data-draw-published="{{ $timesVisible ? '1' : '0' }}" data-published="1" data-action="unpublish">Unpublish times</button>
+          <li><button type="button" class="dropdown-item toggle-schedule-publication" data-url="{{ route('draw.toggle.publish.schedule', $draw) }}" data-draw-name="{{ $draw->drawName }}" data-draw-published="{{ $timesVisible ? '1' : '0' }}" data-published="1" data-action="unpublish">Unpublish times</button></li>
         @endif
       @endif
     @endcan
-    <div class="dropdown">
-      <button type="button" class="btn draws-button draw-more-button" data-bs-toggle="dropdown"
-              aria-expanded="false" aria-label="More actions for {{ $draw->drawName }}">@include('backend.headOffice.partials.draw-icon', ['icon' => 'dots'])</button>
-      <ul class="dropdown-menu dropdown-menu-end">
         @can('event.manage', $draw->event)
-          @if($draw->setup_complete)<li><a data-draw-guide-open class="dropdown-item" href="{{ route('draw.guide.show', [$draw->event_id, $draw]) }}">Review setup</a></li>@endif
+          <li><a data-draw-guide-open class="dropdown-item" href="{{ route('draw.guide.show', [$draw->event_id, $draw]) }}">Setup guide</a></li>
         @endcan
         <li><a class="dropdown-item" href="{{ $drawUrl }}#settings"><i class="ti ti-settings me-2" aria-hidden="true"></i>Draw settings</a></li>
         <li><a class="dropdown-item" href="{{ $drawUrl }}#groups">Players</a></li>
         <li><a class="dropdown-item" href="{{ $drawUrl }}#print">Print this draw</a></li>
+        @if($isFlexible)
+          @can('view', $draw)
+            <li><button type="button" class="dropdown-item" data-draw-seed-display="{{ $draw->id }}" data-draw-name="{{ $draw->drawName }}">Show/hide seeds</button></li>
+          @endcan
+        @endif
         @if($draw->published || $draw->oop_published)<li><a class="dropdown-item" href="{{ $draw->usesFlexibleMonrad() ? route('public.flexible-monrad.show', $draw) : route('public.roundrobin.show', $draw) }}" target="_blank" rel="noopener">{{ $draw->published ? 'Open public draw' : 'Preview times on front page' }}</a></li>@endif
         @can('super-user')
           <li><hr class="dropdown-divider"></li>

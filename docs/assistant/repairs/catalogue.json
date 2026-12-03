@@ -2,6 +2,19 @@
   "version": 1,
   "repairs": [
     {
+      "id": "RK-099",
+      "title": "Draw nomination ranking differs from the saved Cavaliers selected list",
+      "scope": "Private Flexible Monrad nomination ordering for Cavaliers trials; exact event and division only.",
+      "symptoms": "The nominations workspace includes or reorders an eligible registered player, but the draw ranking omits them or follows the older list.",
+      "cause": "The nominations workspace reads the saved private selected roster, while draw placement previously read only published event nomination rows and roster positions.",
+      "fix": "FlexibleMonradPlacement reads the exact saved selected roster for readers authorized by the Cavaliers roster boundary: Super Users or assigned event administrators with the admin role. Filter by eligible single-player draw registrations using player IDs, retain the original selected-list index and separately derive draw-relative rank. An existing empty selection remains authoritative. Only absence of a draft retains the published fallback. Other readers retain the published source, and public draw payloads omit placement data. The ranking dialog explains the source; existing saved seeds and positions change only through explicit placement actions.",
+      "verification": "On 3 December 2026, focused placement projection and Cavaliers ranking regressions passed locally against isolated ct_testing: 3 tests and 53 assertions. Frontend placement and ranking tests passed: 16 tests. The repair library checks passed: 3 tests and 797 assertions. Coverage includes selected-player additions/reordering, eligible filtering, original position gaps, exact event/division isolation, empty-versus-absent draft behavior, assigned-admin/Super-User access, lower-role/public privacy, and unchanged nomination/roster/draw records. Local evidence does not establish deployment or live-data correction.",
+      "limits": "Guide only. No republishing nominations, automatic reseeding, fixture replacement, registration change, identity linking, payment, mail or live-data correction is authorized. Rankings include only eligible registrations already available to the draw; a private roster entry does not grant admission or player ownership.",
+      "assistant_action": "guide_only",
+      "sources": ["app/Services/Draw/FlexibleMonradPlacement.php", "app/Http/Controllers/Backend/CavaliersTrialRosterController.php", "docs/draw-knowledge/catalogue.md"],
+      "tests": ["tests/Feature/Draw/FlexibleMonradTest.php", "tests/Frontend/flexible-monrad-rankings.test.cjs", "tests/Unit/Assistant/AssistantRepairLibraryTest.php"]
+    },
+    {
       "id": "RK-098",
       "title": "Cancelled registration checkout retains an unpaid entry",
       "scope": "Ordinary payer cancellation and explicitly supervised unresolved PayFast cancellation; future canonical closure only, not historical orphan repair.",

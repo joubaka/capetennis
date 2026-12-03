@@ -51,4 +51,10 @@ test('rendering labels the exact pool and suggested scores, uses text nodes, and
   assert.equal(nodes['fm-rankings-body'].children[0].children[0].textContent, 1);
   assert.equal(nodes['fm-rankings-body'].children[0].children[2].textContent, '17');
   assert.equal(nodes['fm-rankings-body'].children[1].children[2].textContent, 'Not recorded');
+  c.config.placement.nomination_source = 'saved_private_roster';
+  vm.runInContext('renderPlacementRankings()', c);
+  assert.match(nodes['fm-rankings-note'].textContent, /saved selected list on the nominations page/);
+  assert.match(nodes['fm-rankings-note'].textContent, /changes not yet published/);
+  assert.match(nodes['fm-rankings-note'].textContent, /Existing draw positions and seeds stay unchanged/);
+  assert.equal(JSON.stringify(c.draft), before);
 });

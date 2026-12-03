@@ -25,6 +25,7 @@ window.headOfficeDraws = {
 };
 </script>
 <script src="{{ asset('js/head-office-draws.js') }}?v={{ filemtime(public_path('js/head-office-draws.js')) }}"></script>
+<script src="{{ asset('js/head-office-seed-display.js') }}?v={{ filemtime(public_path('js/head-office-seed-display.js')) }}"></script>
 <script src="{{ asset('js/draw-progression.js') }}?v={{ filemtime(public_path('js/draw-progression.js')) }}"></script>
 <script>
 $(document).ready(function () {

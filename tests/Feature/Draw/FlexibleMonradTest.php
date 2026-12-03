@@ -115,6 +115,93 @@ class FlexibleMonradTest extends TestCase
         $this->assertDatabaseCount('flexible_monrad_draws', 0);
     }
 
+    public function test_cavaliers_draw_rankings_use_the_saved_selected_roster_without_publishing_or_reseeding(): void
+    {
+        [$draw, $draft, $registrations] = $this->setupDraw();
+        $draw->event->update(['eventType' => 5]);
+        $draw->unsetRelation('event');
+        $players = Player::factory()->count(5)->create();
+        foreach ($registrations as $index => $registration) $registration->players()->sync([$players[$index]->id]);
+        foreach ([0, 1, 3] as $index => $playerIndex) {
+            \App\Models\EventNomination::forceCreate(['event_id' => $draw->event_id,
+                'category_event_id' => $draw->category_event_id, 'player_id' => $players[$playerIndex]->id, 'roster_position' => $index + 1]);
+        }
+        $selected = [$players[2]->id, $players[4]->id, $players[0]->id, $players[1]->id];
+        $saved = ['event_id' => $draw->event_id, 'category_event_id' => $draw->category_event_id,
+            'revision' => (string) \Illuminate\Support\Str::uuid(), 'selected' => json_encode($selected), 'reserves' => '[]'];
+        DB::table('cavaliers_trial_roster_drafts')->insert($saved);
+        $foreignEvent = Event::factory()->create();
+        $foreignCategory = CategoryEvent::factory()->create(['event_id' => $draw->event_id]);
+        DB::table('cavaliers_trial_roster_drafts')->insert([
+            array_replace($saved, ['event_id' => $foreignEvent->id, 'selected' => json_encode(array_reverse($selected))]),
+            array_replace($saved, ['category_event_id' => $foreignCategory->id, 'selected' => json_encode(array_reverse($selected))]),
+        ]);
+        $service = app(FlexibleMonradService::class);
+        $service->save($draw, $draft, 0);
+        $service->generate($draw, 1);
+        $recordBefore = $draw->fresh()->flexibleMonrad->getAttributes();
+        $nominationsBefore = DB::table('event_nominations')->orderBy('id')->get()->toJson();
+        $rostersBefore = DB::table('cavaliers_trial_roster_drafts')->orderBy('event_id')->orderBy('category_event_id')->get()->toJson();
+        $projection = $this->getJson(route('flexible-monrad.live', $draw))->assertOk()->json('placement');
+        $this->assertSame('saved_private_roster', $projection['nomination_source']);
+        $rows = collect($projection['players'])->keyBy('id');
+        $this->assertSame([3, 4, 1, null], $registrations->map(fn ($registration) => $rows[$registration->id]['nomination_position'])->all());
+        $this->assertSame([1, 2, 0, null], $registrations->map(fn ($registration) => $rows[$registration->id]['nomination'])->all());
+        $this->assertSame($recordBefore, $draw->fresh()->flexibleMonrad->getAttributes());
+        $this->assertSame($nominationsBefore, DB::table('event_nominations')->orderBy('id')->get()->toJson());
+        $this->assertSame($rostersBefore, DB::table('cavaliers_trial_roster_drafts')->orderBy('event_id')->orderBy('category_event_id')->get()->toJson());
+        $this->assertFalse((bool) $draw->fresh()->published);
+        // A saved empty selection must not revive the older published selection.
+        DB::table('cavaliers_trial_roster_drafts')->where('event_id', $draw->event_id)
+            ->where('category_event_id', $draw->category_event_id)->update(['selected' => '[]']);
+        $empty = $this->getJson(route('flexible-monrad.live', $draw))->assertOk()->json('placement');
+        $this->assertSame('saved_private_roster', $empty['nomination_source']);
+        $this->assertSame([null, null, null, null], array_column($empty['players'], 'nomination'));
+        DB::table('cavaliers_trial_roster_drafts')->where('event_id', $draw->event_id)
+            ->where('category_event_id', $draw->category_event_id)->delete();
+        $fallback = $this->getJson(route('flexible-monrad.live', $draw))->assertOk()->json('placement');
+        $this->assertSame('published_nominations', $fallback['nomination_source']);
+        $fallbackRows = collect($fallback['players'])->keyBy('id');
+        $this->assertSame([0, 1, null, 2], $registrations->map(fn ($registration) => $fallbackRows[$registration->id]['nomination'])->all());
+    }
+
+    public function test_cavaliers_private_nomination_ranking_is_withheld_from_other_draw_readers_and_public_payloads(): void
+    {
+        [$draw, $draft, $registrations] = $this->setupDraw();
+        $draw->event->update(['eventType' => 5]);
+        $draw->unsetRelation('event');
+        $players = Player::factory()->count(4)->create();
+        foreach ($registrations as $index => $registration) {
+            $registration->players()->sync([$players[$index]->id]);
+            \App\Models\EventNomination::forceCreate(['event_id' => $draw->event_id,
+                'category_event_id' => $draw->category_event_id, 'player_id' => $players[$index]->id, 'roster_position' => $index + 1]);
+        }
+        DB::table('cavaliers_trial_roster_drafts')->insert(['event_id' => $draw->event_id,
+            'category_event_id' => $draw->category_event_id, 'revision' => (string) \Illuminate\Support\Str::uuid(),
+            'selected' => json_encode($players->reverse()->pluck('id')->all()), 'reserves' => '[]']);
+        $admin = auth()->user();
+        $service = app(FlexibleMonradService::class);
+        $service->save($draw, $draft, 0);
+        $service->generate($draw, 1);
+        $service->publish($draw, 2, true);
+        $projection = app(\App\Services\Draw\FlexibleMonradPlacement::class);
+        foreach ([User::factory()->create(), User::factory()->create()->assignRole('admin')] as $actor) {
+            $this->actingAs($actor);
+            $result = $projection->forDraw($draw, $service->state($draw)['players']);
+            $this->assertSame('published_nominations', $result['nomination_source']);
+            $this->assertSame(0, collect($result['players'])->keyBy('id')[$registrations[0]->id]['nomination']);
+        }
+        Role::firstOrCreate(['name' => 'super-user', 'guard_name' => 'web']);
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        $this->mock(\App\Services\Performance\PlayerAbilitySnapshotStore::class)->shouldReceive('current')->once()->andReturn([]);
+        $superUser = $projection->forDraw($draw, $service->state($draw)['players']);
+        $this->assertSame('saved_private_roster', $superUser['nomination_source']);
+        $this->assertSame(3, collect($superUser['players'])->keyBy('id')[$registrations[0]->id]['nomination']);
+        $this->actingAs($admin)->getJson(route('public.flexible-monrad.live', $draw))->assertOk()->assertJsonPath('placement', null);
+        auth()->logout();
+        $this->getJson(route('public.flexible-monrad.live', $draw))->assertOk()->assertJsonPath('placement', null);
+    }
+
     public function test_workflow_finishes_only_after_all_placement_results_are_recorded(): void
     {
         [$draw, $draft] = $this->setupDraw();
