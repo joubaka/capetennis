@@ -42,6 +42,7 @@
   let meritCandidates = [];
   let previewRequest = null;
   const skippedCandidates = new Set();
+  const orderSortables = new Map();
 
   function setStatus(message, error = false) {
     status.textContent = message;
@@ -124,16 +125,38 @@
       : 'Private · The event page is hidden for this division.';
     for (const key of Object.keys(limits)) {
       const list = element(`[data-list="${key}"]`);
+      list.setAttribute('aria-busy', String(busy));
+      if (typeof Sortable !== 'undefined' && !orderSortables.has(key)) {
+        orderSortables.set(key, new Sortable(list, {
+          animation: 150,
+          handle: '[data-roster-drag]',
+          draggable: '[data-roster-player]',
+          dataIdAttr: 'data-roster-player',
+          onEnd: () => saveDroppedOrder(key),
+        }));
+      }
+      orderSortables.get(key)?.option('disabled', busy || stale);
       list.replaceChildren();
       element(`[data-count="${key}"]`).textContent = `${draft[key].length} / ${limits[key]}`;
       element(`[data-empty="${key}"]`).hidden = draft[key].length !== 0;
       draft[key].forEach((player, index) => {
         const row = document.createElement('li');
         row.className = 'list-group-item d-flex gap-2 align-items-baseline px-2 py-1';
+        row.dataset.rosterPlayer = String(player.id);
         if (draft.registration_statuses?.[player.id] === 'not_registered') row.classList.add('bg-label-warning');
         const content = document.createElement('div');
         content.className = 'd-flex flex-grow-1 flex-wrap gap-1 align-items-center justify-content-between';
         const name = playerSummary(player, meritCandidates.find(({ id }) => id === player.id));
+        if (orderSortables.has(key)) {
+          const handle = document.createElement('span');
+          handle.dataset.rosterDrag = '';
+          handle.className = 'ti ti-grip-vertical align-self-center';
+          handle.title = 'Drag to reorder and save';
+          handle.setAttribute('aria-hidden', 'true');
+          handle.style.cursor = busy || stale ? 'default' : 'grab';
+          handle.style.touchAction = 'none';
+          row.append(handle);
+        }
         const actions = document.createElement('div');
         actions.className = 'd-flex flex-wrap gap-1';
         const opposite = key === 'selected' ? 'reserves' : 'selected';
@@ -740,6 +763,47 @@
     const controls = [...row.querySelectorAll('[data-roster-actions] button')];
     const direction = controls[offset < 0 ? 0 : 1];
     (direction.disabled ? controls.find((control) => !control.disabled) : direction)?.focus();
+  }
+
+  async function saveDroppedOrder(key) {
+    if (!draft || busy || stale) { render(); return; }
+    const ids = orderSortables.get(key).toArray().map(Number);
+    const players = draft[key];
+    if (ids.length === players.length && ids.every((id, index) => id === players[index]?.id)) return;
+    if (ids.length !== players.length || new Set(ids).size !== players.length || ids.some(id => !players.some(player => player.id === id))) {
+      render();
+      return;
+    }
+    const proposed = { ...draft, [key]: ids.map(id => players.find(player => player.id === id)) };
+    const previous = draft;
+    draft = proposed;
+    busy = true;
+    searchVersion++;
+    closeSwap();
+    render();
+    setStatus('Saving nomination order…');
+    try {
+      const { revision, registration_statuses } = await request(division.selectedOptions[0].dataset.draftUrl, {
+        method: 'PUT',
+        body: JSON.stringify({ revision: proposed.revision,
+          ...Object.fromEntries(['selected', 'reserves', 'declined', 'no_response'].map(name => [name, proposed[name].map(({ id }) => id)])),
+        }),
+      });
+      if (typeof revision !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(revision)) throw new Error('The save could not be confirmed.');
+      draft = { ...proposed, revision, registration_statuses: registration_statuses || proposed.registration_statuses };
+      dirty = false;
+      setStatus('Nomination order saved.');
+    } catch (error) {
+      draft = previous;
+      stale = error.status !== 422;
+      reload.classList.toggle('d-none', !stale);
+      const outcome = error.status === 409 ? 'The saved draft changed. Reload it before continuing.'
+        : stale ? 'The save outcome is unconfirmed. Reload the saved draft before continuing.' : 'Order rejected. Your previous draft is unchanged.';
+      setStatus(`${error.message} ${outcome}`, true);
+    } finally {
+      busy = false;
+      render();
+    }
   }
 
   function showSwap(key, index, opposite) {

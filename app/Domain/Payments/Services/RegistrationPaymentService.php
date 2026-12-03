@@ -68,6 +68,96 @@ class RegistrationPaymentService
         return $cancelled;
     }
 
+    /** Close the payer's complete unpaid checkout, including its participation draft. */
+    public function cancelCheckout(RegistrationOrder $order, User $payer, ?User $actor = null): RegistrationOrder
+    {
+        $actor ??= $payer;
+        return DB::transaction(function () use ($order, $payer, $actor): RegistrationOrder {
+            $locked = RegistrationOrder::with('items')->lockForUpdate()->findOrFail($order->id);
+            abort_unless((int) $locked->user_id === (int) $payer->id, 403);
+            abort_unless((int) $actor->id === (int) $payer->id || $actor->fresh()?->hasRole('super-user'), 403);
+            if ($locked->payfast_handed_off_at) {
+                throw ValidationException::withMessages(['payment' => 'This checkout has already been sent to PayFast and cannot be cancelled while payment is resolving.']);
+            }
+            if (!in_array($locked->status, [null, 'pending', 'cancelled'], true)
+                || $this->hasSettlementEvidence($locked, false)
+                || \App\Models\RegistrationManualReceipt::where('order_id', $locked->id)->exists()
+                || \App\Models\TrialPaymentProof::where('order_id', $locked->id)->whereIn('status', ['pending', 'verified'])->exists()
+                || $locked->paymentRecovery()->exists()) {
+                throw ValidationException::withMessages(['payment' => 'This checkout has payment or lifecycle evidence and needs review before cancellation.']);
+            }
+            $total = (int) round((float) $locked->total_fee * 100);
+            if ($locked->items->isEmpty() || $total <= 0
+                || (int) round((float) $locked->items->sum('item_price') * 100) !== $total
+                || !is_finite((float) $locked->wallet_reserved) || !is_finite((float) $locked->payfast_amount_due)
+                || (float) $locked->wallet_reserved < 0 || (float) $locked->payfast_amount_due < 0
+                || ($locked->status !== 'cancelled' && (int) round(((float) $locked->wallet_reserved + (float) $locked->payfast_amount_due) * 100) !== $total)
+                || $locked->items->contains(fn ($item) => !is_numeric($item->item_price) || !is_finite((float) $item->item_price) || (float) $item->item_price < 0)
+                || $locked->items->map(fn ($item) => $item->category_event_id.':'.$item->registration_id)->unique()->count() !== $locked->items->count()) {
+                throw ValidationException::withMessages(['payment' => 'This checkout contains inconsistent items or amounts and needs review.']);
+            }
+            $eventIds = [];
+            $hasEntry = false;
+            foreach ($locked->items as $item) {
+                $category = \App\Models\CategoryEvent::lockForUpdate()->find($item->category_event_id);
+                $registration = Registration::lockForUpdate()->find($item->registration_id);
+                $entries = CategoryEventRegistration::where('registration_id', $item->registration_id)
+                    ->where('category_event_id', $item->category_event_id)->lockForUpdate()->get();
+                if (!$category || !$registration || (int) $item->user_id !== (int) $locked->user_id
+                    || $registration->players()->count() !== 1 || !$registration->players()->where('players.id', $item->player_id)->exists()
+                    || $entries->count() > 1 || $entries->contains(fn ($entry) => (int) $entry->user_id !== (int) $locked->user_id)
+                    || RegistrationOrderItems::where('registration_id', $item->registration_id)->where('category_event_id', $item->category_event_id)
+                        ->where('order_id', '!=', $locked->id)->exists()
+                    || $registration->draws()->exists()
+                    || $this->hasFixtureParticipation((int) $registration->id)) {
+                    throw ValidationException::withMessages(['payment' => 'This checkout has inconsistent ownership or participation and needs review.']);
+                }
+                $hasEntry = $hasEntry || $entries->isNotEmpty();
+                $eventIds[] = (int) $category->event_id;
+            }
+            if (count(array_unique($eventIds)) !== 1) {
+                throw ValidationException::withMessages(['payment' => 'A checkout spanning multiple events needs review.']);
+            }
+            // Repeated cancellation is harmless, but is not a historical orphan repair.
+            if ($locked->status === 'cancelled') {
+                if ($hasEntry || (float) $locked->wallet_reserved !== 0.0 || (float) $locked->payfast_amount_due !== 0.0) {
+                    throw ValidationException::withMessages(['payment' => 'This cancelled checkout has remaining records that need review.']);
+                }
+                return $locked;
+            }
+            $invitationCount = 0;
+            foreach ([\App\Models\MastersInvitation::class, \App\Models\InterprovincialTrialInvitation::class] as $model) {
+                foreach ($model::where('order_id', $locked->id)->lockForUpdate()->get() as $invitation) {
+                    $invitationCount++;
+                    $matched = $locked->items->contains(fn ($item) => (int) $item->registration_id === (int) $invitation->registration_id
+                        && (int) $item->category_event_id === (int) $invitation->category_event_id && (int) $item->player_id === (int) $invitation->player_id);
+                    if ($invitationCount > 1 || !$matched || (int) $invitation->event_id !== $eventIds[0]
+                        || (int) $invitation->batch?->event_id !== $eventIds[0]
+                        || $invitation->paid_at || $invitation->withdrawn_at || $invitation->status !== 'accepted_pending_payment') {
+                        throw ValidationException::withMessages(['payment' => 'This checkout invitation needs review.']);
+                    }
+                }
+            }
+            $cancelled = $this->cancelPayment($locked);
+            app(\App\Services\Masters\MastersInvitationService::class)->resetCancelledPayment($cancelled, $actor);
+            app(\App\Services\InterprovincialTrials\InvitationService::class)->resetCancelledPayment($cancelled, $payer);
+            app(\App\Domain\Entries\Services\EntryService::class)->removeUnpaidCheckoutEntries($cancelled);
+            activity('registration-payment')->performedOn($cancelled)->causedBy($actor)
+                ->withProperties(['order_id' => $cancelled->id, 'payer_id' => $payer->id])
+                ->log('Unpaid registration checkout cancelled; reservation and entry drafts released');
+            return $cancelled->fresh('items');
+        }, 3);
+    }
+
+    private function hasFixtureParticipation(int $registrationId): bool
+    {
+        return \App\Models\Fixture::where(function ($query) use ($registrationId): void {
+            foreach (['registration1_id', 'registration2_id', 'hint_registration1_id', 'hint_registration2_id', 'winner_registration'] as $field) {
+                if (\Illuminate\Support\Facades\Schema::hasColumn('fixtures', $field)) $query->orWhere($field, $registrationId);
+            }
+        })->exists();
+    }
+
     public function preparePayfastHandoff(
         RegistrationOrder $order,
         User $payer,
@@ -180,9 +270,7 @@ class RegistrationPaymentService
             $locked = RegistrationOrder::query()->lockForUpdate()->findOrFail($order->id);
             $payer = User::query()->findOrFail($locked->user_id);
             $released = $this->releaseUnresolvedPayfastHandoff($locked, $operator, $evidenceReference);
-            $cancelled = $this->cancelPayment($released);
-            app(\App\Services\Masters\MastersInvitationService::class)->resetCancelledPayment($cancelled, $payer);
-            app(\App\Services\InterprovincialTrials\InvitationService::class)->resetCancelledPayment($cancelled, $payer);
+            $cancelled = $this->cancelCheckout($released, $payer, $operator);
             activity('registration-payment')->performedOn($cancelled)->causedBy($operator)
                 ->withProperties(['order_id' => $cancelled->id, 'payer_id' => $payer->id, 'evidence_reference' => $evidenceReference])
                 ->log('supervised unresolved PayFast checkout cancelled');
@@ -306,12 +394,12 @@ class RegistrationPaymentService
         }
     }
 
-    private function hasSettlementEvidence(RegistrationOrder $order): bool
+    private function hasSettlementEvidence(RegistrationOrder $order, bool $includeCancelled = true): bool
     {
         if ((int) $order->pay_status === 1 || (bool) $order->payfast_paid
             || (bool) $order->wallet_debited || filled($order->payfast_pf_payment_id)
             || filled($order->wallet_transaction_id)
-            || $order->status === 'cancelled') {
+            || ($includeCancelled && $order->status === 'cancelled')) {
             return true;
         }
         if (Transaction::query()->where('custom_int5', $order->id)

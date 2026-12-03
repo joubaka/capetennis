@@ -57,6 +57,27 @@ Refund state records the reversal; original paid history remains an audit record
 - Log: `PlatformAuditLogger::log(REFUND_ISSUED, $cer, before: $before, after: $after)`.
 - If no withdrawal exists, surface as a `data:cleanup-refund-without-withdrawal` candidate, not a silent fix.
 
+### Unpaid registration cancellation
+
+Payer cancellation closes the complete checkout through
+`RegistrationPaymentService::cancelCheckout()`: validate the current payer,
+financial evidence, exact basket/entry relationships and participation, then
+cancel the order, release reservations, reset applicable invitations and remove
+only its unpaid entry drafts inside one transaction. Supervised unresolved
+PayFast cancellation keeps its separate operator/evidence checks and uses the
+same complete closure after releasing the handoff. The low-level
+`cancelPayment()` remains a payment-state operation for its other canonical
+callers; it must not silently acquire entry-deletion semantics.
+
+Paid, receipted, EFT-protected, refunded, withdrawn, competing or inconsistent
+records remain protected. Cancellation neither debits nor refunds a wallet.
+Repeating a completely closed cancellation is harmless. A previously cancelled
+order with surviving entries remains a review case: neither a GET nor the
+expiry sweep may treat its label alone as authority for historical cleanup.
+Verify `RegistrationCheckoutCancellationTest`, `RegistrationWalletCheckoutTest`
+and `PayfastCheckoutRecoveryTest`; these procedures do not authorize live data
+changes or provider actions.
+
 ### Wallet Balance
 
 - Wallet balance = `SUM(credit transactions) - SUM(debit transactions)` — never stored as a column.

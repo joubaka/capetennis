@@ -48,6 +48,15 @@ and `head-office-day-publication.test.cjs` protect the day controls and refresh.
 
 ## Navigation
 
+On the Cavaliers public event page, Super User links on unpublished draw badges
+open the canonical `public.roundrobin.show` viewer route, not the backend
+workspace. Generated Flexible Monrad draws then use their normal read-only
+public preview. Keep the existing role/event authorization and unpublished
+labels; the link does not publish a draw or expose it to guests. Ungenerated
+Monrad drafts retain the separate existing workspace fallback because their
+public viewer requires a generated graph. Covered by
+`EventTypeRenderedJourneyTest::test_cavaliers_unpublished_draw_badges_open_the_normal_public_preview_only_for_super_users`.
+
 Individual event draws precede event information and documents. Team and Trials
 mobile draw lists precede event information too. Existing responsive draw IDs stay
 unique. Incoming `#event-draws-match-times` or `#event-draws-mobile` is resolved to

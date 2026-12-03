@@ -328,14 +328,21 @@ class RegistrationWalletCheckoutTest extends TestCase
             'user_id' => $user->id,
             'wallet_reserved' => 125,
             'payfast_amount_due' => 25,
+            'total_fee' => 150,
             'pay_status' => false,
             'payfast_paid' => false,
             'wallet_debited' => false,
         ]);
+        $player = Player::factory()->create();
+        $registration = Registration::create([]);
+        $registration->players()->attach($player);
+        $entry = \App\Models\CategoryEventRegistration::create(['registration_id' => $registration->id,
+            'category_event_id' => $categoryEvent->id, 'user_id' => $user->id, 'payment_status_id' => 0, 'status' => 'active']);
         $item = new RegistrationOrderItems();
         $item->forceFill([
             'order_id' => $order->id,
             'category_event_id' => $categoryEvent->id,
+            'registration_id' => $registration->id, 'player_id' => $player->id, 'user_id' => $user->id,
             'item_price' => 150,
         ])->save();
 
@@ -348,6 +355,7 @@ class RegistrationWalletCheckoutTest extends TestCase
             'wallet_reserved' => 0,
             'payfast_amount_due' => 0,
         ]);
+        $this->assertSoftDeleted('category_event_registrations', ['id' => $entry->id]);
     }
 
     public function test_events_index_redirects_to_the_working_home_page(): void

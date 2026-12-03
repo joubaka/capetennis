@@ -67,6 +67,9 @@ class PayfastCheckoutRecoveryTest extends TestCase
 
     public function test_super_user_can_cancel_verified_closed_attempt_without_recreating_records_or_debiting_wallet(): void
     {
+        $item = $this->order->items()->sole();
+        $entry = \App\Models\CategoryEventRegistration::create(['registration_id' => $item->registration_id,
+            'category_event_id' => $item->category_event_id, 'user_id' => $this->payer->id, 'payment_status_id' => 0, 'status' => 'active']);
         $this->actingAs($this->operator)->get(route('backend.payfast-handoffs.events'))
             ->assertOk()->assertSee($this->event->name);
         $other = $this->unresolvedOrder(Event::factory()->create(['name' => 'Other isolated event']));
@@ -81,6 +84,8 @@ class PayfastCheckoutRecoveryTest extends TestCase
         $this->assertSame(0.0, $this->order->fresh()->wallet_reserved);
         $this->assertSame(0.0, $this->order->fresh()->payfast_amount_due);
         $this->assertSame('cancelled', $this->order->fresh()->status);
+        $this->assertSoftDeleted('category_event_registrations', ['id' => $entry->id]);
+        $this->assertDatabaseHas('activity_log', ['description' => 'Unpaid registration checkout cancelled; reservation and entry drafts released', 'causer_id' => $this->operator->id]);
         $this->assertDatabaseCount('registration_orders', $orderCount);
         $this->assertDatabaseCount('registration_order_items', $itemCount);
         $this->assertDatabaseCount('wallet_transactions', 0);
@@ -201,7 +206,11 @@ class PayfastCheckoutRecoveryTest extends TestCase
     private function unresolvedOrder(Event $event): RegistrationOrder
     {
         $order = RegistrationOrder::create(['user_id' => $this->payer->id, 'wallet_reserved' => 40, 'payfast_amount_due' => 160, 'total_fee' => 200, 'pay_status' => false, 'payfast_paid' => false, 'wallet_debited' => false, 'status' => 'pending', 'payfast_handed_off_at' => now()->subHour()]);
-        (new RegistrationOrderItems())->forceFill(['order_id' => $order->id, 'registration_id' => 1000 + $order->id, 'category_event_id' => CategoryEvent::factory()->create(['event_id' => $event->id])->id, 'player_id' => 3000 + $order->id, 'user_id' => $this->payer->id, 'item_price' => 200])->save();
+        $player = \App\Models\Player::factory()->create();
+        $registration = \App\Models\Registration::create([]);
+        $registration->players()->attach($player);
+        $category = CategoryEvent::factory()->create(['event_id' => $event->id]);
+        (new RegistrationOrderItems())->forceFill(['order_id' => $order->id, 'registration_id' => $registration->id, 'category_event_id' => $category->id, 'player_id' => $player->id, 'user_id' => $this->payer->id, 'item_price' => 200])->save();
 
         return $order->fresh('items');
     }

@@ -154,23 +154,35 @@ class EventTypeRenderedJourneyTest extends TestCase
         return ['individual base' => [EventType::INDIVIDUAL], 'team base' => [EventType::TEAM]];
     }
 
-    public function test_cavaliers_unpublished_draw_badges_open_the_workspace_only_for_super_users(): void
+    public function test_cavaliers_unpublished_draw_badges_open_the_normal_public_preview_only_for_super_users(): void
     {
         $event = $this->event(5, 'Cavaliers Trials', 'individual', EventType::INDIVIDUAL);
         $category = CategoryEvent::factory()->create(['event_id' => $event->id]);
-        $draws = collect(['round_robin', 'custom_monrad'])->map(function ($workflow) use ($event, $category) {
+        $draws = collect(['round_robin', 'monrad'])->map(function ($workflow) use ($event, $category) {
             $draw = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $category->id,
                 'drawName' => 'Synthetic unpublished '.$workflow, 'published' => false, 'locked' => false]);
             $draw->settings()->create(['workflow' => $workflow]);
             return $draw;
         });
+        $super = User::factory()->create()->assignRole(Role::findOrCreate('super-user', 'web'));
+        $this->actingAs($super);
+        $monrad = $draws[1];
+        $slots = [];
+        foreach (['aa', 'ab', 'ba', 'bb'] as $path) {
+            $registration = Registration::factory()->create();
+            $registration->categoryEvents()->attach($category->id, ['status' => 'registered', 'payment_status_id' => 1]);
+            $slots[$path] = ['type' => 'player', 'id' => $registration->id];
+        }
+        $service = app(\App\Services\Draw\FlexibleMonradService::class);
+        $service->save($monrad, ['size' => 4, 'slots' => $slots], 0);
+        $service->generate($monrad->fresh(), 1);
+        $savedMonrad = $monrad->fresh()->flexibleMonrad->toArray();
         $foreignEvent = $this->event(1, 'Individual', 'individual', EventType::INDIVIDUAL);
         $foreignDraw = Draw::factory()->create(['event_id' => $foreignEvent->id, 'drawName' => 'Foreign unpublished badge', 'published' => false]);
         $admin = User::factory()->create()->assignRole(Role::findOrCreate('admin', 'web'));
         EventAdmin::create(['event_id' => $event->id, 'user_id' => $admin->id]);
         $unrelated = User::factory()->create()->assignRole('admin');
         EventAdmin::create(['event_id' => $foreignEvent->id, 'user_id' => $unrelated->id]);
-        $super = User::factory()->create()->assignRole(Role::findOrCreate('super-user', 'web'));
         $before = $this->rowCounts();
         foreach ([null, User::factory()->create(), $unrelated, $admin] as $actor) {
             auth()->forgetGuards();
@@ -179,18 +191,29 @@ class EventTypeRenderedJourneyTest extends TestCase
                 ->assertDontSee('data-unpublished-draw-open', false)->assertDontSee($foreignDraw->drawName);
             foreach ($draws as $draw) {
                 $actor?->id === $admin->id ? $response->assertSee($draw->drawName.' - Not published') : $response->assertDontSee($draw->drawName);
+                if ($actor?->id !== $admin->id) $this->get(route('public.roundrobin.show', $draw))->assertForbidden();
             }
         }
         $this->actingAs($unrelated)->get(route('backend.draw.roundrobin.show', $draws[0]))->assertForbidden();
         $response = $this->actingAs($super)->get(route('events.show', $event))->assertOk()
             ->assertSee('data-unpublished-draw-open', false)->assertDontSee($foreignDraw->drawName);
         foreach ($draws as $draw) {
-            $response->assertSee('href="'.route('backend.draw.roundrobin.show', $draw).'" class="badge bg-danger ct-super-admin-control" data-unpublished-draw-open', false);
-            $this->get(route('backend.draw.roundrobin.show', $draw))->assertOk();
+            $response->assertSee('href="'.route('public.roundrobin.show', $draw).'" class="badge bg-danger ct-super-admin-control" data-unpublished-draw-open', false);
+            $preview = $this->get(route('public.roundrobin.show', $draw));
+            if ($draw->usesFlexibleMonrad()) {
+                $preview->assertRedirect(route('public.flexible-monrad.show', $draw));
+                $public = $this->get(route('public.flexible-monrad.show', $draw))->assertOk()->assertViewIs('backend.draw.flexible-monrad');
+                $this->assertTrue($public->viewData('config')['readOnly']);
+                $this->assertFalse($public->viewData('config')['canEdit']);
+                $this->assertFalse($public->viewData('config')['canScore']);
+            } else {
+                $preview->assertOk()->assertViewIs('frontend.roundrobin.show');
+            }
             $this->assertFalse((bool) $draw->fresh()->published);
         }
         $this->assertSame($before, $this->rowCounts());
-        $this->assertDatabaseCount('flexible_monrad_draws', 0);
+        $this->assertDatabaseCount('flexible_monrad_draws', 1);
+        $this->assertSame($savedMonrad, $monrad->fresh()->flexibleMonrad->toArray());
     }
 
     public function test_legacy_interpro_draw_scoring_documents_and_draft_event_access_remain_event_scoped(): void

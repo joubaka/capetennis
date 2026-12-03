@@ -632,7 +632,7 @@ class RegistrationPaymentController extends Controller
     $eventId = optional($order->items->first()?->category_event)->event_id;
 
     try {
-      app(RegistrationPaymentService::class)->cancelPayment($order);
+      app(RegistrationPaymentService::class)->cancelCheckout($order, auth()->user());
     } catch (ValidationException $exception) {
       if ($order->payfast_handed_off_at !== null) {
         return redirect()
@@ -642,9 +642,6 @@ class RegistrationPaymentController extends Controller
 
       throw $exception;
     }
-    app(\App\Services\Masters\MastersInvitationService::class)->resetCancelledPayment($order, auth()->user());
-    app(\App\Services\InterprovincialTrials\InvitationService::class)->resetCancelledPayment($order, auth()->user());
-
     Log::info('HYBRID PAYMENT CANCELLED', [
       'order_id' => $orderId,
       'user_id'  => auth()->id(),

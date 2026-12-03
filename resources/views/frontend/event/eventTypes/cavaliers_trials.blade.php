@@ -193,7 +193,7 @@
                     @endcan
                     @else
                     @if(auth()->user()?->hasRole('super-user') && (int) $draw->event_id === (int) $event->id && auth()->user()->can('view', $draw))
-                    <a href="{{ route('backend.draw.roundrobin.show', $draw) }}" class="badge bg-danger ct-super-admin-control" data-unpublished-draw-open title="Open unpublished draw workspace">{{$draw->drawName}} - Not published</a>
+                    <a href="{{ route('public.roundrobin.show', $draw) }}" class="badge bg-danger ct-super-admin-control" data-unpublished-draw-open title="Preview unpublished draw as a normal user">{{$draw->drawName}} - Not published</a>
                     @else
                     <div class="badge bg-danger">{{$draw->drawName}} - Not published</div>
                     @endif
