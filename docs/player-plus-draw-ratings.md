@@ -114,8 +114,21 @@ is collected. Registration alone does not unlock ongoing real ratings. Paused
 sales stay labelled coming soon. Existing linked entitled viewers keep their
 normal scoped overview. The guest preview leaves existing player links unchanged.
 
+Signed-in viewers without draw Plus access also receive a compact “Click here”
+beside an actual assigned opponent of their verified linked player. The server
+adds only that opponent's public identity binding to the eligible fixture choice;
+it does not preload ratings or require Plus to establish the family link. Own,
+unrelated and both-linked matchups receive no inline action. The control requires
+an exact displayed match key or fixture ID, excludes winner endpoints, and opens
+the same preview POST for that pair. It shares the top prompt's once-off budget
+and subscription message. The top matchup chooser remains available. Native SVG
+controls use spare space only and fall back to the top prompt if they cannot fit
+without crowding names or scores. Personalized draw responses remain private and
+uncacheable.
+
 The preview excludes unpublished/private events and draws, cancelled or mismatched
 divisions, team/doubles contexts, schedule previews and native PDFs; CSS excludes
 it from printing. Bracket names, lines and schedule lanes remain unchanged.
 See `PublishedDrawPlusDemoTest`, the guest-markup cases in
-`PlusDrawRatingBadgeTest`, and `tests/Browser/plus-draw-demo.cjs`.
+`PlusDrawRatingBadgeTest`, `tests/Browser/plus-draw-demo.cjs`, and
+`tests/Browser/plus-draw-demo-inline.cjs`.
