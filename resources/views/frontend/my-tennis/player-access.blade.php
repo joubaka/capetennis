@@ -12,7 +12,7 @@
     <h2 class="h5">My players</h2>
     @forelse($players as $player)
       <div class="border-bottom py-3">
-        <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><a class="fw-semibold" href="{{ route('my.tennis', ['player' => $player->id]) }}">{{ $player->full_name }}</a><span class="badge bg-label-primary">{{ ($relationshipKinds[$player->id] ?? null) === 'staff_preview' ? 'Staff preview' : (($relationshipKinds[$player->id] ?? null) === 'self' ? 'Player account' : 'Family access') }}</span><span class="badge bg-label-secondary">{{ in_array($player->id, $plusIds) ? 'Plus active' : 'No Plus' }}</span></div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><a class="fw-semibold" href="{{ route('my.tennis', ['player' => $player->id]) }}">{{ $player->full_name }}</a><span class="badge bg-label-primary">{{ $staff && ($relationshipKinds[$player->id] ?? null) === 'staff_preview' ? 'Staff preview' : (($relationshipKinds[$player->id] ?? null) === 'self' ? 'Player account' : 'Family access') }}</span><span class="badge bg-label-secondary">{{ in_array($player->id, $plusIds) ? 'Plus active' : 'No Plus' }}</span></div>
         @if(in_array($player->id, $shareableIds))
           <details><summary class="py-2">Share access with another parent or family member</summary>
             <form method="post" action="{{ route('player-access.store') }}" class="mt-2">@csrf

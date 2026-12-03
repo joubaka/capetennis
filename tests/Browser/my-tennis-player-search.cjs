@@ -28,10 +28,12 @@ assert.match(source, /route\('backend.user.players.store', \$accountUser, false\
           const second = url.searchParams.get('page') === '2';
           return route.fulfill({ json: { results: q === 'empty' ? [] : second ? [{ id: 22, text: 'Second page Example · s***@example.test · profile #22' }] : Array.from({ length: 20 }, (_, i) => ({ id: i + 1, text: `Fictional Player ${i + 1} · f***@example.test · profile #${i + 1}` })), pagination: { more: q !== 'empty' && !second } } });
         }
-        if (url.pathname === '/link') {
+        if (url.pathname === '/link' || url.pathname === '/preview') {
           assert.equal(route.request().method(), 'POST');
           assert.equal(route.request().headers()['x-csrf-token'], 'synthetic');
-          assert.deepEqual(route.request().postDataJSON(), { player_id: 2 });
+          assert.deepEqual(route.request().postDataJSON(), url.pathname === '/preview'
+            ? { player_id: 2, reason: 'Technical profile inspection', technical_preview: true }
+            : { player_id: 2 });
           return route.fulfill({ json: { message: 'Player linked successfully' } });
         }
         const file = path.resolve(root, 'public', '.' + url.pathname);
@@ -73,6 +75,8 @@ assert.match(source, /route\('backend.user.players.store', \$accountUser, false\
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `No page overflow at ${width}`);
       const runLink = () => page.evaluate(() => window.MyTennisPlayerSearch.link({ url: '/link', csrf: 'synthetic', playerId: 2 }).then(() => 'success', error => error.message));
       assert.equal(await runLink(), 'success');
+      assert.equal(await page.evaluate(() => window.MyTennisPlayerSearch.link({ url: '/preview', csrf: 'synthetic', playerId: 2,
+        reason: 'Technical profile inspection', technicalPreview: true }).then(() => 'success')), 'success');
       await page.route('**/link', route => route.fulfill({ status: 422, json: { message: 'Player already linked' } }));
       assert.equal(await runLink(), 'Player already linked');
       await page.route('**/link', route => route.fulfill({ status: 419, body: 'Expired' }));

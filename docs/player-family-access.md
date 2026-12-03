@@ -4,6 +4,9 @@ Family linking is free and specific to one existing player. Separate accounts
 may access the same player and that player's active Plus membership. Linking
 does not transfer purchases, receipts, wallets, checkout ownership or subscription
 cancellation rights from the payer. It does not grant access to siblings.
+Shared Plus retains the existing bounded My Tennis public-opponent and comparison
+views; it grants neither other players' private profiles nor unrestricted inline
+draw ratings, which retain their separate badge authorization rules.
 
 A player has at most two distinct parent or family accounts in total, including
 ordinary legacy links and adult family access. A pivot and legacy owner for the

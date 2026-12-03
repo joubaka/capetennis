@@ -2724,16 +2724,16 @@ Route::get('ranking-review/{campaign}', [\App\Http\Controllers\Frontend\RankingR
 // Public round-robin draw view
 Route::get('flexible-monrad/demo', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'demo'])->name('flexible-monrad.demo');
 Route::post('flexible-monrad/demo-preview', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'demoPreview'])->middleware('throttle:60,1')->name('flexible-monrad.demo-preview');
-Route::get('flexible-monrad/{draw}', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'publicShow'])->name('public.flexible-monrad.show');
-Route::get('flexible-monrad/{draw}/live', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'publicLiveState'])->name('public.flexible-monrad.live');
+Route::get('flexible-monrad/{draw}', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'publicShow'])->middleware(\App\Http\Middleware\PrivateDrawPlayerOverview::class)->name('public.flexible-monrad.show');
+Route::get('flexible-monrad/{draw}/live', [\App\Http\Controllers\Backend\FlexibleMonradController::class, 'publicLiveState'])->middleware(\App\Http\Middleware\PrivateDrawPlayerOverview::class)->name('public.flexible-monrad.live');
 Route::get('players/{player}/public-profile', \App\Http\Controllers\Frontend\PublicPlayerProfileController::class)
   ->middleware(['signed', 'throttle:60,1'])->name('public.player.profile');
 Route::get('roundrobin/{draw}', [PublicRoundRobinController::class, 'show'])
-  ->name('public.roundrobin.show');
+  ->middleware(\App\Http\Middleware\PrivateDrawPlayerOverview::class)->name('public.roundrobin.show');
 
 // Public bracket view (AJAX loaded, no auth required)
 Route::get('roundrobin/{draw}/main-bracket', [PublicRoundRobinController::class, 'mainBracket'])
-  ->name('public.roundrobin.main-bracket');
+  ->middleware(\App\Http\Middleware\PrivateDrawPlayerOverview::class)->name('public.roundrobin.main-bracket');
 
 // Allow convenor, superadmin, and superuser roles to access score entry and management
 Route::middleware(['auth', 'role:convenor|admin|super-user|score-keeper'])->group(function () {

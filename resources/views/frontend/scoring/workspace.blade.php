@@ -55,6 +55,9 @@
   .scoring-filter-label { color: var(--ct-muted, #66788a); font-size: .72rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
   .scoring-select { min-height: 44px; font-weight: 600; color: var(--ct-ink, #172e45); }
   .scoring-status-strip { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+  .scoring-queue-toolbar > .scoring-status-strip { flex: 1; }
+  .scoring-status-strip .scoring-filter-unscheduled { margin-inline-start: auto; border: 2px solid #d97706 !important; }
+  .scoring-filter-unscheduled:focus-visible { outline: 2px solid var(--ct-ink, #172e45); outline-offset: 2px; }
   .scoring-operator { border-top: 1px solid var(--ct-border, #e1e8ee); }
   .scoring-operator .operator-summary { min-height: 52px; padding: .7rem 1rem; }
   .operator-change { margin-left: auto; color: var(--ct-accent, #14796e); font-size: .82rem; font-weight: 700; }
@@ -372,11 +375,11 @@
     <div class="scoring-queue-toolbar mb-3">
       <div class="scoring-status-strip" role="group" aria-label="Filter match queue">
         <a href="{{ request()->fullUrlWithQuery(['queue' => 'uncompleted']) }}" role="button" class="btn {{ $queueFilter === 'uncompleted' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="uncompleted" aria-pressed="{{ $queueFilter === 'uncompleted' ? 'true' : 'false' }}">Uncompleted matches</a>
-        @if(!$venueRestricted && $scheduleSource === 'working')
-        <a href="{{ request()->fullUrlWithQuery(['queue' => 'unscheduled', 'venue' => null, 'date' => null, 'all_venues' => 1]) }}" role="button" class="btn {{ $queueFilter === 'unscheduled' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="unscheduled" aria-pressed="{{ $queueFilter === 'unscheduled' ? 'true' : 'false' }}">Unscheduled matches</a>
-        @endif
         <a href="{{ request()->fullUrlWithQuery(['queue' => 'completed']) }}" role="button" class="btn {{ $queueFilter === 'completed' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="completed" aria-pressed="{{ $queueFilter === 'completed' ? 'true' : 'false' }}">Completed matches</a>
         <a href="{{ request()->fullUrlWithQuery(['queue' => 'all']) }}" role="button" class="btn {{ $queueFilter === 'all' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter" data-score-filter="all" aria-pressed="{{ $queueFilter === 'all' ? 'true' : 'false' }}">All matches</a>
+        @if(!$venueRestricted && $scheduleSource === 'working')
+        <a href="{{ request()->fullUrlWithQuery(['queue' => 'unscheduled', 'venue' => null, 'date' => null, 'all_venues' => 1]) }}" role="button" class="btn {{ $queueFilter === 'unscheduled' ? 'btn-primary' : 'btn-outline-primary' }} scoring-filter scoring-filter-unscheduled" data-score-filter="unscheduled" aria-pressed="{{ $queueFilter === 'unscheduled' ? 'true' : 'false' }}">Unscheduled matches</a>
+        @endif
       </div>
     </div>
 

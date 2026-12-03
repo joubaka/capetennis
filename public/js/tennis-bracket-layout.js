@@ -26,7 +26,7 @@
     if (player.lucky_loser) label.append(element('span', 'fm-player-ll', ' (LL)', doc));
     if (player.seed) label.append(element('span', 'fm-player-seed', ' [' + player.seed + ']', doc));
     label.title = String(player.name || name);
-    if (root.CTPlayerRatings && Number(player.id) > 0 && player.publicRegistration === false) label.insertAdjacentHTML('beforeend', root.CTPlayerRatings.marker({registrationId:player.id}, {drawId:player.ratingDrawId}));
+    if (root.CTPlayerRatings && Number(player.id) > 0) label.insertAdjacentHTML('beforeend', root.CTPlayerRatings.marker({registrationId:player.id}, {drawId:player.ratingDrawId}));
     return label;
   }
 

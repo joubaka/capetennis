@@ -23,7 +23,7 @@ test('completion filters include delayed, unscheduled and playing matches withou
     ['voided', 'completed', 'completed']
   ].map(([id, scoreState, scoreTiming]) => Object.assign(element({scoreState, scoreTiming, scoreUnscheduled: id === 'unscheduled' ? 'true' : 'false'}), {id}));
   const buttons = ['uncompleted', 'unscheduled', 'completed', 'all'].map(scoreFilter => element({scoreFilter}));
-  assert.deepEqual([...source.matchAll(/data-score-filter="([^"]+)"/g)].map(match => match[1]), ['uncompleted', 'unscheduled', 'completed', 'all']);
+  assert.deepEqual([...source.matchAll(/data-score-filter="([^"]+)"/g)].map(match => match[1]), ['uncompleted', 'completed', 'all', 'unscheduled']);
   const ids = Object.fromEntries(['score-visible-count', 'score-visible-label', 'score-filter-empty'].map(id => [id, element()]));
   const context = vm.createContext({document: {
     querySelectorAll(selector) { return selector === '[data-score-filter]' ? buttons : cards; },

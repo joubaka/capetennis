@@ -13,16 +13,18 @@ class PlayerRatingBadgeService
     private array $regionalPlayers = [];
     private ?bool $allAge = null;
 
-    public static function visible(): bool
+    public static function visible(Draw|CategoryEvent|Category|null $context = null): bool
     {
-        return ((bool) auth()->user()?->hasRole('super-user') || app(RegionalRatingAccess::class)->visible()) && !request()->routeIs(
+        return ((bool) auth()->user()?->hasRole('super-user') || app(RegionalRatingAccess::class)->visible()
+            || ($context instanceof Draw && app(PlusDrawRatingAccess::class)->scope($context)['players'] !== [])) && !request()->routeIs(
             'event.draw.get.pdf', 'headoffice.printDrawsPdf', 'headoffice.printDrawsData', 'headoffice.drawPack'
         );
     }
 
     public function forPlayer(int $playerId, Draw|CategoryEvent|Category|null $context = null): ?array
     {
-        if (!self::visible() || $playerId < 1) { return null; }
+        if (!self::visible($context) || $playerId < 1) { return null; }
+        if (!auth()->user()?->hasRole('super-user') && $context instanceof Draw) return $this->plusDrawRating($playerId, $context);
         $regional = !auth()->user()?->hasRole('super-user');
         if ($regional) {
             if (!$context instanceof CategoryEvent) return null;
@@ -89,6 +91,28 @@ class PlayerRatingBadgeService
         }
 
         return $rating;
+    }
+
+    private function plusDrawRating(int $playerId, Draw $draw): ?array
+    {
+        if (!in_array($playerId, app(PlusDrawRatingAccess::class)->scope($draw)['players'], true)) return null;
+        $stage = app(PlusDrawRatingAccess::class)->scope($draw)['stage'];
+        if ($stage === null) return null;
+        $snapshot = app(PlayerAbilitySnapshotStore::class)->current();
+        if (!array_key_exists('reason', $snapshot) || $snapshot['reason'] !== null) return null;
+        $raw = $snapshot['ball_ratings'][$stage]['ratings'][$playerId] ?? null;
+        if (!$raw || !is_numeric($raw['score'] ?? null) || !is_finite((float) $raw['score']) || $raw['score'] < 0 || $raw['score'] > 100) return null;
+        $rating = AbilityConfidenceDisplay::normalize($raw + ['rating_scope' => 'ball']);
+        $score = round((float) $raw['score'], 1);
+        $suggested = SuggestedCtrPresentation::isSuggested($rating);
+        $title = BallRatingModel::LABELS[$stage].' singles rating: '.number_format($score, 1).'/100. Only results in this ball level contribute. Evidence confidence: '.$rating['confidence_label'].'.';
+        if ($suggested) $title .= ' '.SuggestedCtrPresentation::EXPLANATION;
+        // Explicit display-only projection: never send baseline/source/private history from the saved artifact.
+        return ['score' => $score, 'label' => number_format($score, 1), 'display_label' => ($suggested ? 'Suggested CTR ' : '').number_format($score, 1),
+            'title' => $title, 'rating_scope' => 'ball', 'ball_type' => $stage, 'comparable' => (bool) ($raw['comparable'] ?? false),
+            'confidence_label' => $rating['confidence_label'], 'confidence_band' => $rating['confidence_label'],
+            'historical_connection' => !empty($raw['historical_connection']), 'evidence_basis' => ($raw['evidence_basis'] ?? null) === 'finish_only' ? 'finish_only' : null,
+            'suggested' => $suggested];
     }
 
     private function contextCohort(Draw|CategoryEvent|Category $context): ?string

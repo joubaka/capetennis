@@ -54,6 +54,7 @@ class AppServiceProvider extends ServiceProvider
     $this->app->scoped(\App\Services\Performance\PendingBankRefundCount::class);
     $this->app->scoped(\App\Services\Draw\CtrCertificationStatus::class);
     $this->app->scoped(\App\Services\Performance\PlayerRatingBadgeService::class);
+    $this->app->scoped(\App\Services\Performance\PlusDrawRatingAccess::class);
     $this->app->scoped(\App\Services\Performance\PlayerAbilitySnapshotStore::class);
     $this->app->scoped(\App\Services\Performance\PlayerAbilityRefreshState::class);
     $this->app->scoped(\App\Services\OutboundMailHistory::class);

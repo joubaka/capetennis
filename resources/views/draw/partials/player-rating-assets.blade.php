@@ -1,4 +1,4 @@
-@if(\App\Services\Performance\PlayerRatingBadgeService::visible())
+@if(\App\Services\Performance\PlayerRatingBadgeService::visible($draw ?? null))
 <style>@media print { .player-rating-badge { display:none !important; } }</style>
 @php
     // Use the same component for server-rendered badges and badges for dynamically loaded rows; only escaped data is substituted in JS.

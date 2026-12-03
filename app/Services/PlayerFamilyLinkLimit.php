@@ -24,10 +24,11 @@ class PlayerFamilyLinkLimit
         $ids = $this->linkedAccountIds($player, $lock);
         $relationships = PlayerFamilyRelationship::where('player_id', $player->id)->whereIn('user_id', $ids)->whereNull('revoked_at')
             ->when($lock, fn ($q) => $q->lockForUpdate())->get()->keyBy('user_id');
+        $existingUserIds = User::whereKey($ids)->when($lock, fn ($q) => $q->lockForUpdate())->pluck('id');
         $previewIds = $relationships->where('kind', 'staff_preview')->pluck('user_id');
         $technical = User::whereKey($previewIds)->whereHas('roles', fn ($q) => $q->whereIn('name', ['admin', 'super-user']))
             ->when($lock, fn ($q) => $q->lockForUpdate())->pluck('id');
-        return $ids->reject(fn ($id) => ($relationships->get($id)?->kind === 'self') || $technical->contains($id))->values();
+        return $ids->reject(fn ($id) => ($relationships->get($id)?->kind === 'self' && $existingUserIds->contains($id)) || $technical->contains($id))->values();
     }
 
     /** Caller holds the player's row lock; locking reads avoid a stale transaction snapshot. */

@@ -69,6 +69,14 @@ class PlayerFamilyLinkLimitTest extends TestCase
         $this->assertSame($audits, DB::table('audit_events')->whereIn('action', ['player.access-email-confirmed', 'player.family-access-granted'])->count());
         $this->assertSame('pending', $thirdInvite->fresh()->status);
         $this->assertNull($thirdInvite->fresh()->email_confirmed_at);
+        $confirmationUrl = route('player-access.confirm', ['access' => $thirdInvite, 'token' => $this->proof($thirdInvite)]);
+        $this->from($confirmationUrl)->post(route('player-access.confirm.store', $thirdInvite), ['token' => $this->proof($thirdInvite)])
+            ->assertRedirect($confirmationUrl)->assertSessionHasErrors('player_id');
+        $fullConfirmation = $this->get($confirmationUrl)->assertOk()->assertSee('at most two parent or family accounts');
+        if (getenv('CT_FAMILY_QA_HTML') === '1') {
+            \Illuminate\Support\Facades\File::ensureDirectoryExists(storage_path('framework/testing/family-access-qa'));
+            file_put_contents(storage_path('framework/testing/family-access-qa/confirmation-full.html'), $fullConfirmation->getContent());
+        }
         $request = $service->create($third, $player, 'request');
         $service->confirm($third, $request, $this->proof($request));
         $this->actingAs($mom)->postJson(route('player-access.decide', $request), ['decision' => 'approve'])
@@ -144,6 +152,8 @@ class PlayerFamilyLinkLimitTest extends TestCase
         $this->assertFull(fn () => app(PlayerRelationshipAccess::class)->link($staff, $dad, $other, 'Reviewed family relationship'));
         $missing = Player::factory()->create(['userId' => 999999999]);
         $mom->players()->attach($missing);
+        PlayerFamilyRelationship::create(['player_id' => $missing->id, 'user_id' => 999999999, 'kind' => 'self',
+            'basis' => 'staff_review', 'verified_by' => $staff->id]);
         $this->assertFull(fn () => app(PlayerRelationshipAccess::class)->link($staff, $dad, $missing, 'Reviewed family relationship'));
     }
 
@@ -224,9 +234,12 @@ class PlayerFamilyLinkLimitTest extends TestCase
         $mom = User::factory()->create();
         $dad = User::factory()->create();
         $third = User::factory()->create();
-        $attributes = ['name' => 'Fictional', 'surname' => 'Quick Duplicate', 'dateOfBirth' => '2014-03-02', 'gender' => 1];
+        $attributes = ['name' => 'Fictional', 'surname' => 'Quick Duplicate', 'dateOfBirth' => '2014-03-02', 'gender' => 1,
+            'email' => 'fictional-duplicate@example.test'];
         $keep = Player::factory()->create($attributes + ['userId' => $mom->id]);
         $remove = Player::factory()->create($attributes + ['userId' => $dad->id]);
+        $registrationId = DB::table('registrations')->insertGetId(['created_at' => now(), 'updated_at' => now()]);
+        DB::table('player_registrations')->insert(['registration_id' => $registrationId, 'player_id' => $keep->id, 'created_at' => now(), 'updated_at' => now()]);
         $pairs = [['first_id' => $keep->id, 'second_id' => $remove->id]];
         $service = app(PlayerDuplicateService::class);
         $review = $service->quickMergeBatchAnalysis($pairs);
