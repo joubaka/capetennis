@@ -1459,6 +1459,8 @@ Route::delete(
   // Individual schedule
 // Individual schedule
   Route::get('events/{event}/venue-schedule/calendar', [EventVenueScheduleController::class, 'calendar'])->name('backend.event-venue-schedule.calendar');
+  Route::match(['get', 'post'], 'events/{event}/venue-schedule/rain-delay', [\App\Http\Controllers\Backend\RainDelayController::class, 'show'])->name('backend.event-venue-schedule.rain-delay');
+  Route::post('events/{event}/venue-schedule/rain-delay/apply', [\App\Http\Controllers\Backend\RainDelayController::class, 'apply'])->name('backend.event-venue-schedule.rain-delay.apply');
   Route::get('events/{event}/venue-schedule/calendar/audit', [EventVenueScheduleController::class, 'auditSchedule'])->name('backend.event-venue-schedule.calendar.audit');
   Route::match(['get', 'post'], 'events/{event}/venue-schedule/calendar/edit-day', [EventVenueScheduleController::class, 'editDay'])->name('backend.event-venue-schedule.calendar.edit-day');
   Route::match(['get', 'post'], 'events/{event}/venue-schedule/calendar/full-day', [EventVenueScheduleController::class, 'fullDay'])->name('backend.event-venue-schedule.calendar.full-day');

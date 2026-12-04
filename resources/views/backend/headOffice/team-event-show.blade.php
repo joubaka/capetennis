@@ -290,6 +290,9 @@
                   @endcan
                   <a class="btn btn-sm btn-outline-primary" href="{{ route('backend.event-venue-schedule.index', ['event' => $draw->event_id, 'draw_ids' => [$draw->id]]) }}"><i class="ti ti-calendar me-1"></i>Schedule</a>
                   @can('event.manage', $event)
+                    @if($hasOrderOfPlay && !$draw->locked)<a class="btn btn-sm btn-outline-primary" href="{{ route('backend.event-venue-schedule.rain-delay', ['event' => $event->id, 'draw_id' => $draw->id]) }}">Rain delay</a>@endif
+                  @endcan
+                  @can('event.manage', $event)
                     <a class="btn btn-sm btn-outline-secondary" href="#draw-day-publication-{{ $draw->id }}" onclick="document.getElementById('publication-draw-{{ $draw->id }}').open = true; document.getElementById('draw-day-publication-{{ $draw->id }}').open = true">Schedule by day</a>
                   @endcan
                   <span class="event-draw-card-toggle small text-primary"><span class="event-draw-card-expand">Open workspace</span><span class="event-draw-card-collapse">Close workspace</span><i class="ti ti-chevron-down" aria-hidden="true"></i></span>

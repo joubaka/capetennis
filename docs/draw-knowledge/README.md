@@ -1,5 +1,8 @@
 # Draw knowledge library
 
+For exact venue/day delays and reviewed future-booking clearance, see
+[Venue rain delays](rain-delays.md).
+
 For the Schedule page's full-draw, three-day feed-in preset, see
 [Three-day feed-in trials schedule](three-day-feed-in-scheduling.md).
 

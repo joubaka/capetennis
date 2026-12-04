@@ -13,6 +13,26 @@ use Illuminate\Support\Facades\Schema;
 
 final class EventVenueScheduleService
 {
+    /** Read the canonical dependency/possible-participant graph without generating fixtures. */
+    public function rainDelayNodes(Event $event): array
+    {
+        return ScheduleGraphSnapshot::run([], function () use ($event) {
+            $draft = json_decode((string) DB::table('event_venue_schedule_drafts')->where('event_id', $event->id)->value('options'), true) ?: [];
+            $nodes = [];
+            foreach ($event->draws()->with(['settings', 'drawFixtures.orderOfPlay', 'drawFixtures.fixtureResults', 'drawFixtures.registration1.players', 'drawFixtures.registration2.players', 'groups', 'flexibleMonrad'])->get() as $draw) {
+                if ($draw->isTeamDraw()) {
+                    $nodes += app(UnifiedTeamScheduleService::class)->nodes($draw, $draft['round_progression'] ?? 'team_ready');
+                } else {
+                    foreach ($this->nodesForDraw($draw, Carbon::now(), 90) as $id => $node) {
+                        $node['dependencies'] = array_map(fn ($id) => 'individual:'.$id, $node['dependencies']);
+                        $nodes['individual:'.$id] = $node;
+                    }
+                }
+            }
+            return $nodes;
+        });
+    }
+
     public function preservePreviewOptions(array $options, array $preview, ?array $move = null): array
     {
         $moves = collect($preview['matches'])->map(fn ($row) => ['fixture_key'=>$row['fixture_key'], 'scheduled_at'=>$row['scheduled_at'], 'venue_id'=>(int) $row['venue_id'], 'court'=>(string) $row['court']]);

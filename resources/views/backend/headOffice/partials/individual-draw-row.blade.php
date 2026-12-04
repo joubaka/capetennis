@@ -104,6 +104,9 @@
       @can('update', $draw)</button>@endcan
   </div>
   <div class="draw-overview-actions">
+    @can('event.manage', $draw->event)
+      @if($scheduleState['saved'] > 0 && !$draw->locked)<a class="btn btn-outline-primary" href="{{ route('backend.event-venue-schedule.rain-delay', ['event' => $draw->event_id, 'draw_id' => $draw->id]) }}">Rain delay</a>@endif
+    @endcan
     <div class="dropdown">
       <button type="button" class="btn draws-button draw-more-button dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside"
               aria-expanded="false" aria-label="Actions for {{ $draw->drawName }}">Actions</button>
