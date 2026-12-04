@@ -1,9 +1,9 @@
 @extends('layouts/contentNavbarLayout')
 @section('title', 'My Player Plus orders')
 @section('content')
-<div class="container-xxl container-p-y pp-journey ct-player-workspace" style="max-width:900px">
+<div class="container-xxl container-p-y pp-journey ct-player-workspace">
   @include('frontend.player-plus.styles')
-  <x-player-workspace-header :workspace="$workspace ?? null" title="My Player Plus orders" eyebrow="Player Plus · Your memberships" subtitle="Your successful purchases, current checkouts and admin activations appear here. Sponsoring a player does not grant access to their private ratings.">
+  <x-player-workspace-header compact :workspace="$workspace ?? null" title="My Player Plus orders" eyebrow="Player Plus · Your memberships" subtitle="Your successful purchases, current checkouts and admin activations appear here. Sponsoring a player does not grant access to their private ratings.">
     <x-slot:navigation><nav class="d-flex flex-wrap gap-2" aria-label="Player Plus navigation"><a class="btn btn-outline-primary" href="{{ route('my.tennis', ['player' => $workspace['player']->id ?? null]) }}">My Tennis</a><a class="btn btn-outline-primary" href="{{ route('player-plus.index', ['player' => $workspace['player']->id ?? null]) }}">Player memberships</a></nav></x-slot:navigation>
   </x-player-workspace-header>
   <p class="small text-muted">To stop future payments, open a subscription order and select <strong>Stop automatic renewal</strong>. Check for PayFast confirmation; paid access keeps its original expiry. Once-off wallet purchases do not renew.</p>

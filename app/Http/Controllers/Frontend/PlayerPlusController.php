@@ -44,10 +44,20 @@ class PlayerPlusController extends Controller
     {
         $filters = $request->validate(['search' => ['nullable', 'string', 'min:3', 'max:100']]);
         $search = trim($filters['search'] ?? '');
+        if ($request->query->has('search') && mb_strlen($search) < 3) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['search' => 'Type at least 3 characters to search.']);
+        }
         $players = $search === '' ? $entitlements->linkedPlayers($request->user()) : Player::query()->where(function ($query) use ($search) {
             $query->where('name', 'like', '%'.$search.'%')->orWhere('surname', 'like', '%'.$search.'%');
         });
-        $players = $players->orderBy('surname')->orderBy('name')->paginate(20)->withQueryString();
+        $players = $players->select(['players.id', 'name', 'surname', 'dateOfBirth'])->orderBy('surname')->orderBy('name')->orderBy('players.id')->paginate(20)->withQueryString();
+        if ($request->header('X-Player-Plus-Picker') === '1') {
+            return response()->json(['results' => $players->getCollection()->map(fn (Player $player) => [
+                'id' => (int) $player->id, 'text' => $player->full_name.' · Profile #'.$player->id
+                    .($player->dateOfBirth ? ' · Born '.substr($player->dateOfBirth, 0, 4) : ''),
+                'url' => route('player-plus.player', $player),
+            ])->values(), 'pagination' => ['more' => $players->hasMorePages()]])->header('Cache-Control', 'private, no-store');
+        }
         if ($request->header('X-Player-Plus-Search') === '1') {
             return response()->json(['html' => view('frontend.player-plus.player-search-results', compact('players', 'search'))->render(),
                 'total' => $players->total()])->header('Cache-Control', 'private, no-store');

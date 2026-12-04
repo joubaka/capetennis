@@ -1,62 +1,83 @@
-/* Progressive enhancement of the existing, bounded sponsorship player search. */
+/* Bounded sponsorship picker; selecting an identity never creates a player link or order. */
 (() => {
   'use strict';
-  const form = document.querySelector('[data-plus-player-search]');
-  if (!form || !window.fetch || !window.AbortController) return;
-  const input = form.querySelector('[name="search"]');
-  const results = document.querySelector('[data-plus-search-results]');
-  const status = document.querySelector('[data-plus-search-status]');
-  let timer, pending, sequence = 0;
-
-  function formUrl() {
-    const url = new URL(form.action, location.href);
-    new FormData(form).forEach((value, key) => { if (String(value).trim()) url.searchParams.set(key, String(value).trim()); });
-    return url;
+  function boot() {
+    const form = document.querySelector('[data-plus-player-search]');
+    const picker = document.querySelector('[data-plus-player-picker]');
+    const wrapper = document.querySelector('[data-plus-player-picker-wrap]');
+    const status = document.querySelector('[data-plus-search-status]');
+    const $ = window.jQuery;
+    if (!form || !picker || !wrapper || !status || !$?.fn?.select2 || !window.fetch || !window.AbortController) return;
+    let sequence = 0, pending;
+    const urls = new Map();
+    $(picker).select2({
+      width:'100%', placeholder:'Type a player name…', allowClear:true, minimumInputLength:3, maximumInputLength:100,
+      dropdownCssClass:'plus-player-picker-dropdown',
+      language:{
+        inputTooShort:() => 'Type at least 3 characters to search.',
+        noResults:() => 'No players found.',
+        errorLoading:() => 'Unable to search players. Please try again.',
+      },
+      ajax:{
+        delay:300,
+        data:params => ({search:(params.term || '').trim(), page:params.page || 1}),
+        transport(params, success, failure) {
+          const current = ++sequence;
+          pending?.abort();
+          const term = (params.data.search || '').trim();
+          if ([...term].length < 3) {
+            status.textContent = 'Type at least 3 characters to search.';
+            success({results:[],pagination:{more:false}});
+            return {abort() {}};
+          }
+          const controller = new AbortController(); pending = controller;
+          const url = new URL(form.action, location.href);
+          url.searchParams.set('search', term); url.searchParams.set('page', String(params.data.page));
+          status.textContent = 'Searching players…'; picker.setAttribute('aria-busy', 'true');
+          fetch(url, {headers:{Accept:'application/json','X-Player-Plus-Picker':'1'}, credentials:'same-origin', cache:'no-store', signal:controller.signal})
+            .then(async response => {
+              const data = await response.json();
+              if (current !== sequence) return;
+              if (!response.ok || !Array.isArray(data.results) || typeof data.pagination?.more !== 'boolean') throw new Error('unavailable');
+              const results = data.results.map(item => {
+                if (!Number.isSafeInteger(item.id) || item.id < 1 || typeof item.text !== 'string' || typeof item.url !== 'string') throw new Error('unavailable');
+                const target = new URL(item.url, location.href);
+                const expected = new URL(picker.dataset.playerUrl.replace('__PLAYER__', String(item.id)), location.href);
+                if (target.origin !== location.origin || target.href !== expected.href) throw new Error('unavailable');
+                urls.set(String(item.id), target.href);
+                return {id:item.id,text:item.text};
+              });
+              status.textContent = results.length ? 'Choose a player to continue.' : 'No players found.';
+              success({results,pagination:data.pagination});
+            })
+            .catch(error => {
+              if (error.name === 'AbortError' || current !== sequence) return;
+              status.textContent = 'Unable to search players. Please try again, or use the full search form.';
+              form.querySelector('[name="search"]').value = term;
+              form.hidden = false;
+              failure(error);
+            })
+            .finally(() => { if (current === sequence) picker.removeAttribute('aria-busy'); });
+          return {abort() { controller.abort(); if (current === sequence) { ++sequence; picker.removeAttribute('aria-busy'); } }};
+        },
+        processResults:data => data,
+      },
+    });
+    $(picker).on('select2:select', event => {
+      const target = urls.get(String(event.params.data.id));
+      if (target) window.location.assign(target);
+    });
+    $(picker).on('select2:close', () => {
+      ++sequence; pending?.abort(); picker.removeAttribute('aria-busy');
+    });
+    $(picker).on('select2:open', () => {
+      $('.select2-container--open .select2-search__field').off('input.plusPlayerPicker').on('input.plusPlayerPicker', function () {
+        ++sequence; pending?.abort(); picker.removeAttribute('aria-busy');
+        if ([...this.value.trim()].length < 3) status.textContent = 'Type at least 3 characters to search.';
+      });
+    });
+    form.hidden = true; wrapper.hidden = false;
   }
-
-  async function load(url, updateHistory = true) {
-    clearTimeout(timer);
-    const current = ++sequence;
-    pending?.abort(); pending = new AbortController();
-    const search = (url.searchParams.get('search') || '').trim();
-    if (search.length > 0 && search.length < 3) {
-      results.removeAttribute('aria-busy');
-      status.textContent = 'Type at least 3 characters to search.';
-      return;
-    }
-    status.textContent = 'Searching players…'; results.setAttribute('aria-busy', 'true');
-    try {
-      const response = await fetch(url, {headers:{'Accept':'application/json','X-Player-Plus-Search':'1'}, credentials:'same-origin', cache:'no-store', signal:pending.signal});
-      const data = await response.json();
-      if (current !== sequence) return;
-      if (!response.ok || typeof data.html !== 'string' || !Number.isInteger(data.total)) throw new Error('unavailable');
-      results.innerHTML = data.html;
-      status.textContent = data.total ? `${data.total} ${data.total === 1 ? 'player' : 'players'} found.` : 'No players found.';
-      if (updateHistory) history.pushState(null, '', url);
-    } catch (error) {
-      if (error.name !== 'AbortError' && current === sequence) {
-        status.textContent = 'Unable to search players. Please try again. ';
-        const fallback=document.createElement('a'); fallback.href=url; fallback.textContent='Open full search page'; status.append(fallback);
-      }
-    } finally { if (current === sequence) results.removeAttribute('aria-busy'); }
-  }
-  input.addEventListener('input', () => {
-    clearTimeout(timer); pending?.abort(); ++sequence; results.removeAttribute('aria-busy');
-    const value=input.value.trim();
-    if (value && value.length < 3) { status.textContent='Type at least 3 characters to search.'; return; }
-    timer=setTimeout(() => load(formUrl()), 300);
-  });
-  form.addEventListener('submit', event => { event.preventDefault(); load(formUrl()); });
-  form.querySelector('[data-plus-linked-players]').addEventListener('click', event => {
-    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault(); input.value=''; load(new URL(event.currentTarget.href));
-  });
-  results.addEventListener('click', event => {
-    const link=event.target.closest('a');
-    if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const url=new URL(link.href);
-    if (url.origin !== location.origin || url.pathname !== new URL(form.action).pathname || !url.searchParams.has('page')) return;
-    event.preventDefault(); load(url);
-  });
-  window.addEventListener('popstate', () => { input.value=new URL(location.href).searchParams.get('search') || ''; load(new URL(location.href), false); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, {once:true});
+  else boot();
 })();
