@@ -294,6 +294,69 @@ class FlexibleMonradTest extends TestCase
         $this->assertFalse(app(\App\Services\Draw\DrawWorkflow::class)->forDraw($draw->fresh())['generated']);
     }
 
+    public function test_scoring_one_match_preserves_other_on_court_matches_and_refreshed_workspace(): void
+    {
+        [$draw, $draft, $registrations] = $this->setupDraw();
+        foreach ($registrations as $index => $registration) {
+            $registration->players()->attach(Player::factory()->create(['name' => 'Fictional Court Player', 'surname' => 'Example '.($index + 1)])->id);
+        }
+        $service = app(FlexibleMonradService::class);
+        $service->save($draw, $draft, 0);
+        $record = $service->generate($draw, 1);
+        $service->publish($draw, $record->revision, true);
+        $venue = new \App\Models\Venue();
+        $venue->forceFill(['name' => 'Fictional on-court venue'])->save();
+        $draw->event->venues()->attach($venue->id, ['num_courts' => 2]);
+        $fixtures = collect(['main_a', 'main_b'])->map(fn ($key) => Fixture::findOrFail($record->fixture_map[$key]));
+        foreach ($fixtures as $index => $fixture) {
+            \App\Models\OrderOfPlay::create(['fixture_id' => $fixture->id, 'draw_id' => $draw->id, 'venue_id' => $venue->id,
+                'court' => (string) ($index + 1), 'time' => now()->toDateString().' 12:00:00']);
+            $this->postJson(route('frontend.scoring.fixtures.playing', [$draw->event, $fixture]), ['playing' => true])
+                ->assertOk()->assertJsonPath('status', 'playing');
+            $this->assertSame(2, (int) $fixture->fresh()->match_status);
+        }
+        $workspaceUrl = route('frontend.scoring.workspace', ['event' => $draw->event_id, 'venue' => $venue->id]);
+        $page = $this->get($workspaceUrl)->assertOk();
+        $page->assertSee('Yes, mark off court')->assertSee('Keep on court')->assertSee('mark-off-court-description');
+        if ($path = getenv('CT_COURT_STATUS_QA_HTML')) {
+            \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($path));
+            file_put_contents($path, $page->getContent());
+        }
+        [$scored, $other] = $fixtures->all();
+        $this->putJson(route('flexible-monrad.score', [$draw, $scored]), ['revision' => $record->fresh()->revision, 'sets' => [[6, 2]]])->assertOk();
+        $this->assertSame(1, (int) $scored->fresh()->match_status);
+        $this->assertSame(2, (int) $other->fresh()->match_status);
+        $this->assertSame(0, $other->fixtureResults()->count());
+        $html = $this->get($workspaceUrl)->assertOk()->getContent();
+        $dom = new \DOMDocument(); @$dom->loadHTML($html); $xpath = new \DOMXPath($dom);
+        $this->assertSame(1, $xpath->query('//article[@data-score-fixture="'.$other->id.'" and @data-score-state="playing"]')->length);
+        $this->assertSame(1, $xpath->query('//article[@data-score-fixture="'.$scored->id.'" and @data-score-state="completed"]')->length);
+        $service->reconcileWithdrawals($draw, $record->fresh()->revision);
+        $this->assertSame(2, (int) $other->fresh()->match_status, 'Repeated reconciliation preserves an unchanged active match');
+    }
+
+    public function test_reconciliation_clears_on_court_when_participants_change_or_match_closes_automatically(): void
+    {
+        [$draw, $draft] = $this->setupDraw();
+        $service = app(FlexibleMonradService::class);
+        $service->save($draw, $draft, 0); $record = $service->generate($draw, 1);
+        $final = Fixture::findOrFail($record->fixture_map['main_final']);
+        $final->update(['match_status' => 2]);
+        $service->reconcileWithdrawals($draw, $record->fresh()->revision);
+        $this->assertSame(0, (int) $final->fresh()->match_status, 'An unresolved future pairing cannot stay on court');
+        $fixture = Fixture::findOrFail($record->fixture_map['main_a']);
+        $originalPlayer = $fixture->registration1_id;
+        $fixture->update(['registration1_id' => null, 'match_status' => 2]);
+        $service->reconcileWithdrawals($draw, $record->fresh()->revision);
+        $this->assertSame($originalPlayer, $fixture->fresh()->registration1_id);
+        $this->assertSame(0, (int) $fixture->fresh()->match_status, 'A changed pairing must not retain its old on-court flag');
+        $fixture->update(['match_status' => 2]);
+        $this->withdrawRegistration($draw, $originalPlayer);
+        $service->reconcileWithdrawals($draw, $record->fresh()->revision);
+        $this->assertSame(3, (int) $fixture->fresh()->match_status, 'A withdrawal walkover must close the active match');
+        $this->assertSame(0, $fixture->fixtureResults()->count());
+    }
+
     private function setupDraw(): array
     {
         $event = Event::factory()->create();

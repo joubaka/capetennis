@@ -678,8 +678,17 @@ final class FlexibleMonradService
             $fixture = $fixtures[$record->fixture_map[$key]];
             if ($match['automatic']) $automatic[$key] = $match['automatic'];
             if ($fixture->fixtureResults->isNotEmpty() || $fixture->isWalkover()) continue;
+            $status = in_array($match['automatic'], ['challenge_skipped', 'challenge_disabled'], true) ? 5 : ($match['resolved'] ? 3 : 0);
+            // Rebuilding other paths must not take an unchanged, active match off court.
+            if ($status === 0 && ! $match['automatic']
+                && (int) $fixture->match_status === \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL
+                && $fixture->registration1_id && $fixture->registration2_id
+                && (int) $fixture->registration1_id !== (int) $fixture->registration2_id
+                && [(int) $fixture->registration1_id, (int) $fixture->registration2_id] === array_map('intval', $match['players'])) {
+                $status = \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL;
+            }
             $fixture->fill(['registration1_id' => $match['players'][0], 'registration2_id' => $match['players'][1],
-                'winner_registration' => $match['winner'], 'match_status' => in_array($match['automatic'], ['challenge_skipped', 'challenge_disabled'], true) ? 5 : ($match['resolved'] ? 3 : 0)]);
+                'winner_registration' => $match['winner'], 'match_status' => $status]);
             $changed = $fixture->isDirty() || $changed;
             $fixture->save();
         }

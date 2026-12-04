@@ -43,16 +43,29 @@
     },
     {
       "id": "RK-096",
-      "title": "Partial team match disappears from uncompleted scoring queue",
-      "scope": "Venue scoring completion filters and retained legacy team results; no scoring rules or schedule changes.",
-      "symptoms": "A canonical best-of-three rubber with one saved set appears completed and loses Playing now; disabled JavaScript shows completed cards under Uncompleted.",
-      "cause": "The screen and counter used existence of result rows as completion although canonical scoring allows partial sets. Initial card visibility depended entirely on JavaScript.",
-      "fix": "Use TeamFixture::isResolvedForScoring for cards and counts. Canonical tied rubbers use TeamRubberResultService outcome completion; legacy rows retain final-result semantics. Keep partial scores and Continue score, with no on/off-court action while saved sets exist. Validate the queue query and render selected links, cards, prerequisites, counts and empty state on the server; JavaScript enhances the same filters. Preserve venue/event authorization and schedule publication.",
-      "verification": "On 2026-12-02 the isolated affected Plus/scoring suites and repair-library checks passed 105 tests; the final three scoring regressions also passed 29 assertions after adding Continue score and retained editing checks. Two JavaScript completion-filter tests passed. Coverage includes partial-to-complete scoring, retained legacy history and server-rendered filters. Syntax, routes and Blade compilation passed. Production and rendered scoring-browser evidence remain separate.",
+      "title": "On-court or partial matches disappear from the scoring queue",
+      "scope": "Venue scoring and Monrad on-court state, team completion filters; no schedule changes.",
+      "symptoms": "A partial team rubber disappears from Uncompleted or Playing now; scoring one Monrad match clears another court. Off-court clicks must require confirmation.",
+      "cause": "Completion used result-row existence instead of canonical outcome. Separately, Monrad reconciliation assigned pending to all unresolved unscored fixtures, overwriting unrelated playing state.",
+      "fix": "Use TeamFixture::isResolvedForScoring for cards/counts; retain partial scores and Continue score without on/off actions while sets exist. Render validated queue filters/counts server-side. Preserve Monrad STATUS_PARTIAL only for unresolved nonautomatic matches with two known distinct unchanged ordered participants; changed/unknown pairings and automatic closures reset. Off-court confirmation defaults to Keep on court. Only Yes, mark off court posts the captured fixture once; cancel/close/Escape send no match request. Preserve event/venue authorization and publication.",
+      "verification": "Earlier team/filter checks passed 105 tests, final regressions 3/29 and frontend checks 2. On 2026-12-04 Monrad/venue suites passed 133/1697, final focused checks 2/23 and challenges 19/690 (tests/assertions). Local browser checks passed at 320/390/768/1440: cancel/Escape/close do not post; yes posts once for the selected match and other courts stay playing. Browser requests were intercepted; PHPUnit verified server state. No production verification.",
       "limits": "Guide only; no production, publication, score mutation or deployment authority. Do not infer completion from scheduled time or change historical results to repair a filter.",
       "assistant_action": "guide_only",
-      "sources": ["app/Models/TeamFixture.php", "app/Http/Controllers/Frontend/VenueScoringController.php", "docs/draw-knowledge/odd-player-playoffs.md"],
-      "tests": ["tests/Feature/Draw/VenueScoringWorkspaceTest.php", "tests/Feature/Draw/UnscheduledScoringPrerequisitesTest.php", "tests/Feature/TeamDraw/TeamScoringRulesWorkflowTest.php", "tests/Frontend/scoring-upcoming-filter.test.cjs"]
+      "sources": [
+        "app/Models/TeamFixture.php",
+        "app/Http/Controllers/Frontend/VenueScoringController.php",
+        "docs/draw-knowledge/odd-player-playoffs.md",
+        "app/Services/Draw/FlexibleMonradService.php",
+        "docs/draw-knowledge/catalogue.md"
+      ],
+      "tests": [
+        "tests/Feature/Draw/VenueScoringWorkspaceTest.php",
+        "tests/Feature/Draw/UnscheduledScoringPrerequisitesTest.php",
+        "tests/Feature/TeamDraw/TeamScoringRulesWorkflowTest.php",
+        "tests/Frontend/scoring-upcoming-filter.test.cjs",
+        "tests/Feature/Draw/FlexibleMonradTest.php",
+        "tests/Browser/scoring-court-status.cjs"
+      ]
     },
     {
       "id": "RK-095",

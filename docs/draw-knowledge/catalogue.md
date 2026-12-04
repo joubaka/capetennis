@@ -1,5 +1,28 @@
 # Draw questions and verified solutions
 
+## Keep unrelated matches on court after scoring
+
+Flexible Monrad reconciliation must retain `STATUS_PARTIAL` for an unresolved,
+nonautomatic match only when both distinct players are known and their ordered
+registration IDs are unchanged. Saving another match's result must not reset
+that active court. Changed participants, unknown future pairings and automatic
+closures must still clear obsolete playing state. Do not bulk-restore historical
+flags from audit history without an organiser's review.
+
+In the venue workspace, removing an on-court flag requires the explicit
+**Yes, mark off court** action. **Keep on court**, Escape and closing the dialog
+send no match request. Confirmation defaults to cancellation and captures only
+the selected fixture; saving a completed result needs no separate off-court step.
+
+Sources: `FlexibleMonradService::resolve()` and
+`resources/views/frontend/scoring/workspace.blade.php`. Regression coverage:
+`tests/Feature/Draw/FlexibleMonradTest.php` and
+`tests/Browser/scoring-court-status.cjs`. To generate fictional browser input,
+set `CT_COURT_STATUS_QA_HTML` to a private local HTML path while running the
+on-court regression; the browser harness reads
+`storage/framework/testing/court-status-workspace.html` and intercepts all
+requests. Local verification does not establish deployment or live state.
+
 ## Automatic starting-position seeding
 
 The Flexible Monrad editor can replace draft starting positions using nomination

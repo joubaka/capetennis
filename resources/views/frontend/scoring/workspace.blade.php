@@ -613,12 +613,36 @@
   </div>
 </div>
 
+<div class="modal fade" id="mark-off-court-modal" tabindex="-1" aria-labelledby="mark-off-court-title" aria-describedby="mark-off-court-description" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="mark-off-court-title">Mark this match off court?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Keep match on court"></button>
+      </div>
+      <div class="modal-body">
+        <p class="fw-semibold" id="mark-off-court-match"></p>
+        <p class="mb-0" id="mark-off-court-description">This match will return to Awaiting court. Other on-court matches will stay on court.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" id="mark-off-court-cancel">Keep on court</button>
+        <button type="button" class="btn btn-warning" id="mark-off-court-confirm">Yes, mark off court</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   const venueStorageKey = 'cape-tennis.scoring.venue.{{ $event->id }}';
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
   const modalElement = document.getElementById('score-entry-modal');
   const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+  const offCourtElement = document.getElementById('mark-off-court-modal');
+  const offCourtModal = bootstrap.Modal.getOrCreateInstance(offCourtElement);
+  const offCourtConfirm = document.getElementById('mark-off-court-confirm');
+  let pendingOffCourt = null;
+  let offCourtOpener = null;
   const form = document.getElementById('score-entry-form');
   const error = document.getElementById('score-entry-error');
   const clearButton = document.getElementById('score-clear');
@@ -633,6 +657,35 @@ document.addEventListener('DOMContentLoaded', function () {
   const scoreGuidance = document.getElementById('score-entry-guidance');
   let active = null;
   let workspaceRequestSequence = 0;
+
+  function updatePlaying(toggleButton, playing) {
+    toggleButton.disabled = true;
+    return request(toggleButton.dataset.playingUrl, 'POST', {playing: playing, participant_revision: toggleButton.dataset.participantRevision || undefined})
+      .then(async function (result) {
+        await refreshWorkspace(window.location.href);
+        showWorkspaceNotice(result.message, playing ? 'success' : 'warning');
+      })
+      .catch(function (failure) {
+        showWorkspaceError(failure.message);
+        if (toggleButton.isConnected) toggleButton.disabled = false;
+      });
+  }
+
+  offCourtElement.addEventListener('shown.bs.modal', function () {
+    document.getElementById('mark-off-court-cancel').focus();
+  });
+  offCourtElement.addEventListener('hidden.bs.modal', function () {
+    pendingOffCourt = null;
+    if (offCourtOpener?.isConnected) offCourtOpener.focus();
+    offCourtOpener = null;
+  });
+  offCourtConfirm.addEventListener('click', function () {
+    const button = pendingOffCourt;
+    if (!button?.isConnected || button.disabled) return;
+    pendingOffCourt = null;
+    offCourtModal.hide();
+    updatePlaying(button, false);
+  });
 
   function venueNeedsDecidingPoint(match, sets) {
     return match?.scoreFormat === 'timed' && match.engine !== 'team'
@@ -870,17 +923,14 @@ document.addEventListener('DOMContentLoaded', function () {
     const toggleButton = event.target.closest('.js-toggle-match');
     if (toggleButton) {
       const playing = toggleButton.dataset.playing === 'true';
-      if (!playing && !confirm('Mark these players off court? The match will return to Awaiting court.')) return;
-      toggleButton.disabled = true;
-      request(toggleButton.dataset.playingUrl, 'POST', {playing: playing, participant_revision: toggleButton.dataset.participantRevision || undefined})
-        .then(async function (result) {
-          await refreshWorkspace(window.location.href);
-          showWorkspaceNotice(result.message, playing ? 'success' : 'warning');
-        })
-        .catch(function (failure) {
-          showWorkspaceError(failure.message);
-          toggleButton.disabled = false;
-        });
+      if (!playing) {
+        pendingOffCourt = toggleButton;
+        offCourtOpener = toggleButton;
+        document.getElementById('mark-off-court-match').textContent = Array.from(toggleButton.closest('.match-card').querySelectorAll('.match-player')).map(player => player.textContent.trim()).join(' vs ');
+        offCourtModal.show();
+        return;
+      }
+      updatePlaying(toggleButton, true);
     }
   });
 
