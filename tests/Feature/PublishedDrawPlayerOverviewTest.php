@@ -172,8 +172,8 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $context = $this->context();
         $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->andReturn($this->snapshot($context));
         $this->mockHistory($context, [$this->savedMatch($context, 'match:1')]);
-        $this->mock(\App\Services\Performance\PublishedPlayerRecentResults::class)
-            ->shouldReceive('forPlayer')->once()
+        $recent = $this->mock(\App\Services\Performance\PublishedPlayerRecentResults::class);
+        $recent->shouldReceive('forPlayer')->once()
             ->withArgs(fn (Player $player, string $stage) => (int) $player->id === $context['target']->id && $stage === 'standard')
             ->andReturn([['date' => '2026-11-30', 'date_label' => 'Result updated',
                 'event' => 'Public event <script>private()</script>', 'opponent' => 'Fictional opponent <b>name</b>',
@@ -186,6 +186,10 @@ class PublishedDrawPlayerOverviewTest extends TestCase
                     'opponent' => 'Fourth Example', 'score' => '6-1 6-4', 'outcome' => 'Win'],
                 ['date' => '2026-11-26', 'date_label' => 'Event date', 'event' => 'Fifth public event',
                     'opponent' => 'Fifth Example', 'score' => '2-6 4-6', 'outcome' => 'Loss']]);
+        $recent->shouldReceive('forPlayer')->once()
+            ->withArgs(fn (Player $player, string $stage) => (int) $player->id === $context['own']->id && $stage === 'standard')
+            ->andReturn([['date' => '2026-11-30', 'date_label' => 'Event date', 'event' => 'Selected player public event',
+                'opponent' => 'Selected player opponent', 'score' => '7-5 6-3', 'outcome' => 'Win']]);
         $response = $this->actingAs($context['actor'])->getJson($this->cardUrl($context))->assertOk();
         $html = $response->json('html');
         foreach (['Latest public results', '2026-11-30', 'Result updated', '6-2 6-4', 'Win',
@@ -194,6 +198,10 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         }
         $this->assertStringNotContainsString('NEVER_RENDER_THIS', $html);
         $this->assertStringNotContainsString('<script>private()', $html);
+        $this->assertStringContainsString('data-plus-results-player="target"', $html);
+        $this->assertStringContainsString('data-plus-results-player="selected"', $html);
+        $this->assertStringContainsString('Selected player public event', $html);
+        $this->assertStringContainsString('Selected player opponent', $html);
         if (getenv('CT_PLUS_DRAW_QA_HTML') === '1') {
             $directory = storage_path('framework/testing/plus-draw-overview');
             File::ensureDirectoryExists($directory);
@@ -237,6 +245,44 @@ class PublishedDrawPlayerOverviewTest extends TestCase
             $page = $this->get(route('public.roundrobin.show', $context['draw']))->assertOk();
             File::put($directory.'/page.html', $page->getContent());
         }
+    }
+
+    public function test_both_result_panels_use_only_the_exact_draw_ball_pool(): void
+    {
+        $context = $this->context();
+        $recent = $this->mock(\App\Services\Performance\PublishedPlayerRecentResults::class);
+        foreach (['red' => 'Red Ball U8', 'orange' => 'Orange Ball U9', 'standard' => 'U13 Girls'] as $pool => $label) {
+            foreach ([$context['target'], $context['own']] as $player) {
+                $recent->shouldReceive('forPlayer')->once()
+                    ->withArgs(fn (Player $candidate, string $stage) => (int) $candidate->id === $player->id && $stage === $pool)
+                    ->andReturn([]);
+            }
+            $context['category']->update(['name' => $label]);
+            $html = $this->actingAs($context['actor'])->getJson($this->cardUrl($context))->assertOk()->json('html');
+            $this->assertSame(1, substr_count($html, 'data-plus-results-player="target"'));
+            $this->assertSame(1, substr_count($html, 'data-plus-results-player="selected"'));
+            $this->assertSame(2, substr_count($html, 'No recent published results available in this ball level.'));
+        }
+    }
+
+    public function test_same_player_and_unselected_super_preview_show_only_one_public_result_panel(): void
+    {
+        $context = $this->context();
+        $recent = $this->mock(\App\Services\Performance\PublishedPlayerRecentResults::class);
+        $recent->shouldReceive('forPlayer')->once()
+            ->withArgs(fn (Player $player, string $stage) => (int) $player->id === $context['own']->id && $stage === 'standard')->andReturn([]);
+        $recent->shouldReceive('forPlayer')->once()
+            ->withArgs(fn (Player $player, string $stage) => (int) $player->id === $context['target']->id && $stage === 'standard')->andReturn([]);
+        $sameUrl = route('public.draw.player-overview', ['draw' => $context['draw'], 'player' => $context['own']->id, 'selected_player' => $context['own']->id]);
+        $html = $this->actingAs($context['actor'])->getJson($sameUrl)->assertOk()->json('html');
+        $this->assertSame(1, substr_count($html, 'data-plus-results-player="target"'));
+        $this->assertStringNotContainsString('data-plus-results-player="selected"', $html);
+        Role::findOrCreate('super-user', 'web');
+        $context['actor']->assignRole('super-user');
+        $previewUrl = route('public.draw.player-overview', ['draw' => $context['draw'], 'player' => $context['target']->id, 'preview' => 1]);
+        $html = $this->getJson($previewUrl)->assertOk()->json('html');
+        $this->assertSame(1, substr_count($html, 'data-plus-results-player="target"'));
+        $this->assertStringNotContainsString('data-plus-results-player="selected"', $html);
     }
 
     public function test_context_badges_read_one_saved_snapshot_and_only_allowlisted_exact_pool_summaries(): void
@@ -318,6 +364,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $other = Player::factory()->create();
         PlayerPlusAccessOverride::create(['player_id' => $other->id, 'mode' => 'grant', 'starts_at' => now()->subDay(), 'ends_at' => now()->addYear()]);
         $this->mock(PlayerAbilitySnapshotStore::class)->shouldNotReceive('current');
+        $this->mock(\App\Services\Performance\PublishedPlayerRecentResults::class)->shouldNotReceive('forPlayer');
         $this->actingAs($context['actor']);
         $this->getJson($this->cardUrl($context, ['selected_player' => $other->id]))->assertForbidden();
         $this->getJson(route('public.draw.player-overview', ['draw' => $context['draw'], 'player' => $context['target']->id]))->assertForbidden();

@@ -5,7 +5,9 @@
   <div class="plus-player-ratings">
     @foreach(['target_rating' => $card['name'], 'own_rating' => $card['selected_name']] as $key => $name)
       @if($name)
-      @php($rating = $card[$key])
+      @php
+        $rating = $card[$key];
+      @endphp
       <section class="plus-player-rating-tile"><h4>{{ $key === 'target_rating' ? 'Player rating' : 'Your selected player: '.$name }}</h4>
         @if($rating)
           <p class="plus-player-score">{{ $rating['suggested'] ? 'Suggested '.$card['rating_label'] : $card['rating_label'] }} <strong>{{ number_format($rating['score'], 1) }}</strong></p>
@@ -36,18 +38,28 @@
   </section>
   @endif
   <section><h4>Latest public results · {{ $card['pool'] ?? 'this ball level' }}</h4>
-    @if(empty($card['recent_results']))<p>No recent published results available in this ball level.</p>
+    @php
+      $resultPanels = [['key' => 'target', 'name' => $card['name'], 'rows' => $card['recent_results']]];
+      if($card['selected_name'] && !$card['same_player']) $resultPanels[] = ['key' => 'selected', 'name' => $card['selected_name'], 'rows' => $card['selected_recent_results'] ?? []];
+    @endphp
+    <div class="plus-player-results-grid">
+    @foreach($resultPanels as $panel)
+    <section class="plus-player-results-panel" data-plus-results-player="{{ $panel['key'] }}"><h5>{{ $panel['name'] }}</h5>
+    @if(empty($panel['rows']))<p>No recent published results available in this ball level.</p>
     @else
       <ul class="plus-player-meetings">
-        @foreach($card['recent_results'] as $result)
+        @foreach($panel['rows'] as $result)
           <li @class(['plus-player-result-win' => $result['outcome'] === 'Win', 'plus-player-result-loss' => $result['outcome'] === 'Loss'])><div class="plus-player-result-main"><span class="plus-player-result-event">Against {{ $result['opponent'] }}</span><strong class="plus-player-result-score">{{ $result['score'] }}</strong></div>
             <div class="plus-player-result-meta"><span class="plus-player-outcome">{{ $result['outcome'] }}</span><span>{{ $result['event'] }}</span></div>
             <small><time>{{ $result['date'] }}</time> · {{ $result['date_label'] }}</small>
           </li>
         @endforeach
       </ul>
-      <p class="plus-player-note">Up to five latest available public results in this ball level. Unpublished results are excluded.</p>
     @endif
+    </section>
+    @endforeach
+    </div>
+    <p class="plus-player-note">Up to five latest available public results per player in this ball level. Unpublished results are excluded.</p>
   </section>
   <details class="plus-player-explanation"><summary>How to read these ratings</summary><p class="plus-player-note">Ratings estimate playing strength; confidence describes the supporting evidence, not a guaranteed outcome. Suggested ratings have limited, older or indirect evidence and need more recorded singles results. All ratings remain provisional.</p></details>
 </article>

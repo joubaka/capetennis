@@ -245,7 +245,14 @@ const recentCardFixture = JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'rec
       await dialog.locator('[data-plus-player-card]').waitFor();
       const recent = dialog.locator('section').filter({has:page.getByRole('heading', {name:/Latest public results/})});
       assert.equal(await dialog.locator('[data-plus-card-body]').evaluate(el => el.scrollTop), 0, 'New card starts at its identity and ratings');
-      assert.equal(await recent.locator('li').count(), 5, 'Five actual HTTP-rendered public result rows');
+      const targetResults = recent.locator('[data-plus-results-player="target"]');
+      const selectedResults = recent.locator('[data-plus-results-player="selected"]');
+      assert.equal(await targetResults.locator('li').count(), 5, 'Five public results for the viewed player');
+      assert.equal(await selectedResults.locator('li').count(), 1, 'Selected player has their own public results');
+      assert.match(await selectedResults.innerText(), /Selected player opponent/);
+      const panelBoxes = await Promise.all([targetResults.boundingBox(), selectedResults.boundingBox()]);
+      if (width >= 768) assert.ok(Math.abs(panelBoxes[0].y - panelBoxes[1].y) < 1 && panelBoxes[1].x > panelBoxes[0].x, 'Results compare side by side on wider screens');
+      else assert.ok(panelBoxes[1].y > panelBoxes[0].y, 'Both result panels stack on phones');
       assert.equal(await recent.locator('li.plus-player-result-win').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(239, 248, 241)', 'Wins have a faded green background');
       assert.equal(await recent.locator('li.plus-player-result-loss').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 240, 240)', 'Losses have a faded red background');
       for (const text of ['6-2 6-4', '4-6 3-6', '6-3 7-5', 'Win', 'Loss', 'Alexandra Extremelylongfictionalopponentname']) assert.ok((await recent.innerText()).includes(text));

@@ -74,6 +74,8 @@ class PublishedDrawPlayerOverview
             'difference' => $comparable ? round($target['score'] - $own['score'], 1) : null,
             'same_player' => $selected && (int) $selected->id === $targetId,
             'recent_results' => $stage ? app(PublishedPlayerRecentResults::class)->forPlayer((new Player)->forceFill(['id' => $targetId]), $stage) : [],
+            'selected_recent_results' => $selected && $stage && (int) $selected->id !== $targetId
+                ? app(PublishedPlayerRecentResults::class)->forPlayer($selected, $stage) : [],
             'meetings' => $selected && $stage && (int) $selected->id !== $targetId ? $this->meetings($selected, $targetId, $stage) : null];
     }
 
