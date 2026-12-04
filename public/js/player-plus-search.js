@@ -12,6 +12,7 @@
     const urls = new Map();
     $(picker).select2({
       width:'100%', placeholder:'Type a player name…', allowClear:true, minimumInputLength:3, maximumInputLength:100,
+      dropdownParent:$(wrapper),
       dropdownCssClass:'plus-player-picker-dropdown',
       language:{
         inputTooShort:() => 'Type at least 3 characters to search.',

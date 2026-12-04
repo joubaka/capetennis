@@ -20,8 +20,9 @@
     #player-plus-page .plus-page-intro p { color:#536873;max-width:60ch;line-height:1.6; }
     #player-plus-page .plus-player-choice { background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:clamp(1rem,3vw,1.5rem);margin-top:1.5rem; }
     #player-plus-page .plus-player-choice .list-group-item { border-color:#dce5ef;overflow-wrap:anywhere; }
-    #player-plus-page .plus-player-picker { max-width:36rem;margin-bottom:1rem; }
-    #player-plus-page .plus-player-picker .select2-container { max-width:100%; }
+    #player-plus-page .plus-player-picker { position:relative;max-width:36rem;margin-bottom:1rem;min-width:0; }
+    #player-plus-page .plus-player-picker>.select2-container { width:100%!important;max-width:100%;min-width:0; }
+    #player-plus-page .plus-player-picker .select2-dropdown { max-width:100%;box-sizing:border-box; }
     #player-plus-page .plus-player-picker .select2-selection--single { min-height:44px;display:flex;align-items:center; }
     #player-plus-page .plus-player-picker .select2-selection__rendered { white-space:normal;overflow-wrap:anywhere;line-height:1.4;padding-top:7px;padding-bottom:7px; }
     #player-plus-page .plus-player-picker .select2-selection__arrow { top:9px; }

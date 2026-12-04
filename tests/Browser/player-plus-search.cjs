@@ -7,7 +7,7 @@ const data=name=>JSON.parse(fs.readFileSync(path.join(fixture,name+'.json'),'utf
 (async()=>{
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{
-  for(const width of [320,390,768,1440]){
+  for(const width of process.env.CT_PLUS_SEARCH_QA_WIDTHS ? process.env.CT_PLUS_SEARCH_QA_WIDTHS.split(',').map(Number) : [320,390,768,1440]){
    const page=await browser.newPage({viewport:{width,height:950}}),requests=[],errors=[];
    let mode='ok',delayTerm='';
    page.on('pageerror',error=>errors.push(error.message));
@@ -62,6 +62,7 @@ const data=name=>JSON.parse(fs.readFileSync(path.join(fixture,name+'.json'),'utf
     assert.equal(await form.locator('[name="search"]').inputValue(),'error-'+errorMode,'Fallback retains the attempted search');
    }
    mode='ok';await input.fill('Special');await options.filter({hasText:'Special <script>'}).waitFor();
+   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))console.log(JSON.stringify(await page.evaluate(()=>({viewport:innerWidth,width:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('body *')].map(el=>({tag:el.tagName,cls:el.className,id:el.id,right:el.getBoundingClientRect().right,width:el.getBoundingClientRect().width,scroll:el.scrollWidth,text:el.textContent.slice(0,90)})).filter(el=>el.right>innerWidth+1&&el.width>0).sort((a,b)=>b.right-a.right).slice(0,18)})),null,2));
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Phone page has no horizontal overflow');
    const selection=await picker.getByRole('combobox').boundingBox();assert.ok(selection.height>=44,'Picker has a usable touch target');
    await page.screenshot({path:path.join(fixture,`select2-picker-${width}.png`)});

@@ -27,6 +27,9 @@ const fixture = name => fs.readFileSync(path.join(root, `storage/framework/testi
         await page.addScriptTag({ content: script });
         const choices = page.locator('[data-plus-plan-choices]');
         const annual = page.locator('[data-plus-plan="annual_recurring"]');
+        assert.equal(await page.locator('[data-plus-choose="annual"]').count(), 0, 'No wallet option without enough available funds');
+        assert.equal(await page.locator('[data-plus-wallet-alternative]').count(), 0);
+        assert.equal(await page.locator('[data-plus-plan="annual"]').count(), 0);
         assert.equal(await choices.isVisible(), true);
         assert.equal(await annual.isVisible(), false);
         await page.locator('[data-plus-choose="annual_recurring"]').click();
@@ -37,6 +40,11 @@ const fixture = name => fs.readFileSync(path.join(root, `storage/framework/testi
         await annual.locator('[name="confirm"]').check();
         await annual.locator('[name="recurring_consent"]').check();
         assert.equal(await annual.evaluate(form => form.checkValidity()), true);
+        assert.match(await annual.locator('.pp-plan-note').innerText(), /Renews at R[\d.]+ every year.*until cancelled/);
+        assert.equal(await annual.locator('.pp-plan-note').innerText().then(text => text.length < 150), true, 'Renewal summary stays concise');
+        await annual.getByRole('link', { name: 'How to cancel' }).click();
+        assert.equal(await page.locator('#pp-renewal-help').evaluate(el => el.open), true, 'Cancellation instructions open when requested');
+        await page.locator('#pp-renewal-help summary').click();
         await page.locator('[data-plus-step-back]').click();
         assert.equal(await choices.isVisible(), true);
         assert.equal(await annual.locator('[name="confirm"]').isChecked(), false);
@@ -57,7 +65,7 @@ const fixture = name => fs.readFileSync(path.join(root, `storage/framework/testi
         if (name === 'player-active') {
           const returnLink = page.getByRole('link', { name: /Back to My Tennis/ });
           assert.equal(await returnLink.isVisible(), true);
-          assert.equal(new URL(await returnLink.getAttribute('href')).searchParams.get('tab'), 'rating');
+          assert.equal(new URL(await returnLink.getAttribute('href')).searchParams.get('tab'), 'pathway');
           assert.equal(await page.locator('[data-plus-stepper]').count(), 0, 'members bypass purchase steps');
         }
       }
@@ -69,6 +77,15 @@ const fixture = name => fs.readFileSync(path.join(root, `storage/framework/testi
       for (const name of ['wallet', 'wallet-insufficient']) {
         await page.setContent(fixture(name), { waitUntil: 'networkidle' });
         const wallet = page.locator('[data-plus-plan="annual"]');
+        if (name === 'wallet-insufficient') {
+          assert.equal(await wallet.count(), 0, 'Unavailable wallet form is omitted server-side');
+          assert.equal(await page.locator('[data-plus-choose="annual"]').count(), 0);
+          assert.equal(await page.locator('[data-plus-wallet-alternative]').count(), 0);
+          await page.addScriptTag({ content: script });
+          await page.locator('[data-plus-choose="annual_recurring"]').click();
+          assert.equal(await page.locator('[data-plus-wallet-alternative]').count(), 0, 'Stepper cannot restore an unavailable wallet switch');
+          continue;
+        }
         assert.equal(await wallet.isVisible(), true, 'no-JS wallet review fallback');
         assert.equal(await wallet.locator('[name="recurring_consent"]').count(), 0);
         await page.addScriptTag({ content: script });

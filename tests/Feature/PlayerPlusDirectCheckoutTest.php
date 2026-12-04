@@ -34,6 +34,33 @@ class PlayerPlusDirectCheckoutTest extends TestCase
             'terms_version' => PlayerPlusController::TERMS_VERSION, 'plan' => 'annual_recurring', 'quoted_price_cents' => $price];
     }
 
+    public function test_short_reviews_retain_named_player_exact_renewal_and_separate_unchecked_consents(): void
+    {
+        SiteSetting::set(PlayerPlusService::MONTHLY_ENABLED_SETTING, '1');
+        SiteSetting::set(PlayerPlusService::MONTHLY_PRICE_SETTING, '6900');
+        $payer = User::factory()->create();
+        $player = Player::factory()->create(['userId' => $payer->id]);
+        $response = $this->actingAs($payer)->get(route('player-plus.player', $player))->assertOk();
+        $document = new \DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        foreach (['annual_recurring' => ['699.00', 'year'], 'monthly' => ['69.00', 'month']] as $plan => [$price, $frequency]) {
+            $form = $xpath->query('//form[@data-plus-plan="'.$plan.'"]')->item(0);
+            $this->assertNotNull($form);
+            foreach ([$player->full_name, 'R'.$price, 'due now', 'every '.$frequency, 'until cancelled'] as $detail) {
+                $this->assertStringContainsString($detail, $form->textContent);
+            }
+            $this->assertSame(2, $xpath->query('.//input[@type="checkbox" and @required and not(@checked)]', $form)->length);
+            $this->assertSame(1, $xpath->query('.//input[@name="confirm" and @required and not(@checked)]', $form)->length);
+            $this->assertSame(1, $xpath->query('.//input[@name="recurring_consent" and @required and not(@checked)]', $form)->length);
+            $this->assertStringContainsString($plan === 'monthly'
+                ? 'automatic monthly payments of R'.$price.' via PayFast until I cancel.'
+                : 'automatic payments of R'.$price.' every year via PayFast until I cancel.', $form->textContent);
+        }
+        $this->assertDatabaseCount('player_plus_orders', 0);
+        $this->assertDatabaseCount('player_plus_memberships', 0);
+    }
+
     private function start(?Player $player = null, ?User $payer = null): PlayerPlusOrder
     {
         return app(PlayerPlusService::class)->start($player ?? Player::factory()->create(), $payer ?? User::factory()->create(),

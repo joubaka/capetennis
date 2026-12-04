@@ -6,6 +6,12 @@
   const forms = [...page.querySelectorAll('[data-plus-plan]')];
   const steps = [...page.querySelectorAll('[data-plus-step]')];
   const backStep = page.querySelector('[data-plus-step-back]');
+  page.querySelectorAll('a[href="#pp-renewal-help"]').forEach(link => {
+    link.addEventListener('click', () => {
+      const help = document.getElementById('pp-renewal-help');
+      if (help) help.open = true;
+    });
+  });
   let pendingButton;
   let pendingLabel;
   forms.forEach(form => {

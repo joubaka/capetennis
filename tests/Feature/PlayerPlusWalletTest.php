@@ -98,6 +98,9 @@ class PlayerPlusWalletTest extends TestCase
         $hold = RegistrationOrder::create(['user_id' => $payer->id, 'wallet_reserved' => 301.01, 'wallet_debited' => false, 'status' => 'pending']);
         DB::table('registration_orders')->where('id', $hold->id)->update(['created_at' => now()->subDays(2)]);
         $this->assertSame(69899, app(PlayerPlusService::class)->walletAvailableCents($payer));
+        $this->actingAs($payer)->get(route('player-plus.player', $player))->assertOk()
+            ->assertDontSee('data-plus-choose="annual"', false)->assertDontSee('data-plus-wallet-alternative', false)
+            ->assertDontSee('data-plus-plan="annual"', false);
         $this->actingAs($payer)->postJson(route('player-plus.store', $player), $this->data())->assertUnprocessable();
         $this->assertDatabaseCount('player_plus_orders', 0);
         $this->assertSame(1000.0, $payer->wallet()->first()->balance);
@@ -161,7 +164,10 @@ class PlayerPlusWalletTest extends TestCase
     public function test_review_shows_own_wallet_only_and_does_not_require_recurring_consent(): void
     {
         $payer = User::factory()->create(); $player = Player::factory()->create();
-        $empty = $this->actingAs($payer)->get(route('player-plus.player', $player))->assertOk()->assertSee('Your available wallet funds do not cover this purchase.');
+        $empty = $this->actingAs($payer)->get(route('player-plus.player', $player))->assertOk()
+            ->assertDontSee('data-plus-choose="annual"', false)->assertDontSee('data-plus-wallet-alternative', false)
+            ->assertDontSee('data-plus-plan="annual"', false)->assertDontSee('once-off wallet options')
+            ->assertDontSee('Available wallet funds');
         if (getenv('CT_PLUS_QA_HTML') === '1') {
             \Illuminate\Support\Facades\File::ensureDirectoryExists(storage_path('framework/testing'));
             file_put_contents(storage_path('framework/testing/player-plus-wallet-insufficient.html'), $empty->getContent());
@@ -176,6 +182,23 @@ class PlayerPlusWalletTest extends TestCase
             file_put_contents(storage_path('framework/testing/player-plus-wallet.html'), $response->getContent());
         }
         $this->assertDatabaseCount('player_plus_orders', 0);
+    }
+
+    public function test_wallet_option_requires_the_full_current_annual_price_in_available_funds(): void
+    {
+        $player = Player::factory()->create();
+        foreach ([0, 698.99, 699] as $amount) {
+            $payer = User::factory()->create();
+            if ($amount > 0) $this->funds($payer, $amount);
+            $response = $this->actingAs($payer)->get(route('player-plus.player', $player))->assertOk();
+            foreach (['data-plus-choose="annual"', 'data-plus-wallet-alternative', 'data-plus-plan="annual"'] as $control) {
+                if ($amount >= 699) $response->assertSee($control, false);
+                else $response->assertDontSee($control, false);
+            }
+        }
+        $this->assertDatabaseCount('player_plus_orders', 0);
+        $this->assertDatabaseCount('player_plus_memberships', 0);
+        $this->assertSame(0, WalletTransaction::where('type', 'debit')->count());
     }
 
     public function test_failure_after_debit_rolls_back_ledger_membership_order_and_audit(): void

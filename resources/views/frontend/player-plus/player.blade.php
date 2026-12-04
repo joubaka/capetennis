@@ -7,7 +7,7 @@
     .pp-player .pp-plan-choice .pp-choice-price{font-size:1.35rem;font-weight:700;color:#004177;overflow-wrap:anywhere}
     .pp-player .pp-plan-choices .pp-plan-choice:last-of-type{margin-bottom:1.25rem}
     .pp-player .pp-plan-choice .pp-choice-terms{font-size:.9rem}
-    .pp-player .pp-purchase .pp-plan-note{padding:.75rem 1rem;background:#f1f5fa;border-left:3px solid #004177;border-radius:6px}
+    .pp-player .pp-purchase .pp-plan-note{padding:.6rem .75rem;background:#f1f5fa;border-left:3px solid #004177;border-radius:6px}
     .pp-player .pp-plan-choices{padding:1.5rem;border:1px solid #dce5ef;border-radius:16px;background:#fff}.pp-player .pp-plan-choices h2{color:#172e45;font-size:1.5rem}.pp-player .pp-plan-choice{display:flex;flex-direction:column;gap:.5rem;text-align:left;width:100%;padding:1.25rem;margin:1rem 0;background:#eef4fa;border:1px solid #9ab4cf;border-radius:12px;color:#172e45;min-height:44px}.pp-player .pp-plan-choice:hover{border-color:#004177;background:#e5eff8}.pp-player .pp-plan-choice>span:last-child{align-self:flex-start;background:#ff9f43;border-radius:7px;padding:.5rem 1rem;color:#172e45;font-weight:700}.pp-player [hidden]{display:none!important}.pp-player .pp-purchase [data-plus-change-plan]{width:auto;margin:0 0 1rem}
   </style>
   <style>
@@ -48,6 +48,7 @@
       || (($adminAccess ?? null)?->mode === 'grant' && $adminAccess->starts_at->lte(now()) && $adminAccess->ends_at->isFuture())
       || ($membership && $membership->starts_at->lte(now()) && $membership->ends_at->isFuture());
     $showCheckout = !$membershipStatusOnly && $enabled && \App\Services\Performance\PlayerPlusService::monthlyReady();
+    $canPayWithWallet = ($walletAvailableCents ?? 0) >= $priceCents;
     $ordersUrl = route('player-plus.orders.index', ['player' => $workspace['player']->id ?? null]);
     $myTennisUrl = route('my.tennis', [
       'player' => ($linked || $canViewRating) ? $player->id : null,
@@ -55,7 +56,7 @@
     ]);
   @endphp
   <x-player-workspace-header class="pp-membership-header" :title="'Player Plus for '.$player->full_name" eyebrow="Cape Tennis · Player Plus">
-    @if($showCheckout)<p>Choose a plan, then review the price and renewal terms before paying.</p>@endif
+    @if($showCheckout)<p>Choose a plan and review your payment.</p>@endif
     <p class="small">Profile #{{ $player->id }} @if($player->dateOfBirth) · Born {{ substr($player->dateOfBirth, 0, 4) }} @endif</p>
     <x-slot:navigation>
       <nav class="d-flex flex-wrap gap-2" aria-label="Player Plus navigation">
@@ -74,7 +75,7 @@
     <section class="alert alert-danger pp-error-summary" role="alert" aria-labelledby="pp-error-heading"><h2 class="h6" id="pp-error-heading">Please review your checkout details</h2><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></section>
   @endif
     <section class="pp-checkout" aria-label="Player Plus membership and checkout">
-      @unless($linked)<p class="pp-sponsor-note"><strong>You’re buying Plus for {{ $player->name }}.</strong> Their linked accounts can use the private benefits. You can manage this purchase, but paying does not link this player to your account or give you access to their private information.</p>@endunless
+      @unless($linked)<p class="pp-sponsor-note"><strong>You’re buying Plus for {{ $player->name }}.</strong> Linked accounts receive the private benefits. Paying does not link this player to your account or grant private access.</p>@endunless
       @if($purchaseBlocked ?? false)
         <p class="alert alert-info">A new purchase for this player is not currently available. The linked account holder or existing payer can review their own access and orders, or contact Cape Tennis support.</p>
       @elseif(($adminAccess ?? null)?->mode === 'suspended')
@@ -94,17 +95,15 @@
       @endif
       @if($showCheckout)
           <aside class="pp-status" aria-label="Before you buy">
-            <h2>Before you buy</h2>
-            <p>Plus covers {{ $player->full_name }} only. Ratings and progress depend on suitable published results, so some information may not be available yet. Buying Plus does not guarantee a rating or selection.</p>
-            <p class="small mb-0"><a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">What’s included, payment terms &amp; help</a></p>
+            <h2>For one player</h2>
+            <p>Ratings need suitable published results. A rating or selection is not guaranteed. <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">Benefits &amp; purchase details</a></p>
           </aside>
           <section class="pp-plan-choices" data-plus-plan-choices hidden aria-labelledby="pp-plan-heading">
             <h2 id="pp-plan-heading" tabindex="-1">Choose a plan</h2>
             <p>For {{ $player->full_name }} · One named player</p>
             <button type="button" class="pp-plan-choice" data-plus-choose="annual_recurring"><strong>Annual · PayFast</strong><span class="pp-choice-price">R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} due now</span><span class="pp-choice-terms">Then R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} every year until cancelled.</span><span>Continue <span aria-hidden="true">→</span></span></button>
-            <button type="button" class="pp-plan-choice" data-plus-choose="annual"><strong>12 months · Wallet</strong><span class="pp-choice-price">R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} due now</span><span class="pp-choice-terms">No automatic renewal. Available wallet funds: R{{ \App\Services\Performance\PlayerPlusService::amount($walletAvailableCents ?? 0) }}.</span><span>Review wallet payment <span aria-hidden="true">→</span></span></button>
+            @if($canPayWithWallet)<button type="button" class="pp-plan-choice" data-plus-choose="annual"><strong>12 months · Wallet</strong><span class="pp-choice-price">R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} due now</span><span class="pp-choice-terms">No automatic renewal. Available: R{{ \App\Services\Performance\PlayerPlusService::amount($walletAvailableCents) }}.</span><span>Review wallet payment <span aria-hidden="true">→</span></span></button>@endif
             @if($monthlyEnabled)<button type="button" class="pp-plan-choice" data-plus-choose="monthly"><strong>Monthly · PayFast</strong><span class="pp-choice-price">R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} due now</span><span class="pp-choice-terms">Then R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} every month until cancelled.</span><span>Continue <span aria-hidden="true">→</span></span></button>@endif
-            <p class="small">Eligible results are needed; buying Plus does not guarantee a rating. <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">Purchase details &amp; payment support</a></p>
           </section>
           <form method="post" action="{{ route('player-plus.store', $player) }}" class="pp-purchase" data-plus-plan="annual_recurring" aria-labelledby="pp-annual-heading">
             @csrf
@@ -115,17 +114,18 @@
             <button type="button" class="btn btn-outline-primary" data-plus-change-plan hidden>← Change plan</button>
             <h2 id="pp-annual-heading" tabindex="-1">Review &amp; pay · Annual Player Plus</h2>
             <p>For {{ $player->full_name }}</p>
-            <p class="pp-plan-price">R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} <span>due now for one player</span></p>
-            <p class="pp-plan-note"><strong>Renews at R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} every year</strong> through PayFast until you cancel. To stop future payments, open My Plus orders and select Stop automatic renewal. Check that cancellation is confirmed. Access continues until the end of the paid period.</p>
-            <button type="button" class="btn btn-outline-primary" data-plus-choose="annual" hidden data-plus-wallet-alternative>Pay once from wallet instead · No automatic renewal</button>
+            <p class="pp-plan-price">R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} <span>due now · 12 months</span></p>
+            <p class="pp-plan-note"><strong>Renews at R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} every year</strong> via PayFast until cancelled. <a href="#pp-renewal-help">How to cancel</a></p>
+            @if($canPayWithWallet)<button type="button" class="btn btn-outline-primary" data-plus-choose="annual" hidden data-plus-wallet-alternative>Pay once from wallet instead · No automatic renewal</button>@endif
             <fieldset class="pp-consents"><legend>Confirm your purchase</legend>
-              <label class="pp-consent" for="pp-annual-confirm"><input id="pp-annual-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-annual-confirm-error" @enderror><span>I have read the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> and agree to buy Player Plus for {{ $player->full_name }}.</span></label>
+              <label class="pp-consent" for="pp-annual-confirm"><input id="pp-annual-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-annual-confirm-error" @enderror><span>I agree to the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> for {{ $player->full_name }}.</span></label>
               @error('confirm')<p class="pp-field-error" id="pp-annual-confirm-error">{{ $message }}</p>@enderror
-              <label class="pp-consent" for="pp-annual-recurring"><input id="pp-annual-recurring" type="checkbox" name="recurring_consent" value="1" required @error('recurring_consent') aria-invalid="true" aria-describedby="pp-annual-recurring-error" @enderror><span>I authorise R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} now and automatic annual payments of R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} through PayFast until I cancel.</span></label>
+              <label class="pp-consent" for="pp-annual-recurring"><input id="pp-annual-recurring" type="checkbox" name="recurring_consent" value="1" required @error('recurring_consent') aria-invalid="true" aria-describedby="pp-annual-recurring-error" @enderror><span>I authorise R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} now and automatic payments of R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} every year via PayFast until I cancel.</span></label>
               @error('recurring_consent')<p class="pp-field-error" id="pp-annual-recurring-error">{{ $message }}</p>@enderror
             </fieldset>
             <button class="btn btn-primary">Continue to PayFast · R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }}</button>
           </form>
+          @if($canPayWithWallet)
           <form method="post" action="{{ route('player-plus.store', $player) }}" class="pp-purchase" data-plus-plan="annual" aria-labelledby="pp-wallet-heading">
             @csrf
             <input type="hidden" name="request_token" value="{{ $token }}">
@@ -137,42 +137,42 @@
             <h2 id="pp-wallet-heading" tabindex="-1">Review &amp; pay · Wallet</h2>
             <p>For {{ $player->full_name }}</p>
             <p class="pp-plan-price">R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} <span>due now for 12 months</span></p>
-            <p class="pp-plan-note"><strong>One wallet payment for 12 months.</strong> No automatic renewal or future wallet debit. Available wallet funds: <strong>R{{ \App\Services\Performance\PlayerPlusService::amount($walletAvailableCents ?? 0) }}</strong>. Funds reserved for other checkouts are excluded.</p>
-            @if(($walletAvailableCents ?? 0) < $priceCents)<p class="alert alert-info">Your available wallet funds do not cover this purchase. Choose the PayFast plan or add wallet funds before paying.</p>@endif
+            <p class="pp-plan-note">No automatic renewal. Available wallet funds: <strong>R{{ \App\Services\Performance\PlayerPlusService::amount($walletAvailableCents) }}</strong>, after reservations.</p>
             <fieldset class="pp-consents"><legend>Confirm your wallet purchase</legend>
-              <label class="pp-consent" for="pp-wallet-confirm"><input id="pp-wallet-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-wallet-confirm-error" @enderror><span>I have read the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> and agree to buy Player Plus for {{ $player->full_name }}.</span></label>
+              <label class="pp-consent" for="pp-wallet-confirm"><input id="pp-wallet-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-wallet-confirm-error" @enderror><span>I agree to the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> for {{ $player->full_name }}.</span></label>
               @error('confirm')<p class="pp-field-error" id="pp-wallet-confirm-error">{{ $message }}</p>@enderror
               <label class="pp-consent" for="pp-wallet-consent"><input id="pp-wallet-consent" type="checkbox" name="wallet_consent" value="1" required @error('wallet_consent') aria-invalid="true" aria-describedby="pp-wallet-consent-error" @enderror><span>I authorise a once-off R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }} debit from my wallet for 12 months. There is no automatic renewal.</span></label>
               @error('wallet_consent')<p class="pp-field-error" id="pp-wallet-consent-error">{{ $message }}</p>@enderror
             </fieldset>
-            <button class="btn btn-primary" @disabled(($walletAvailableCents ?? 0) < $priceCents)>Pay from wallet · R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }}</button>
+            <button class="btn btn-primary">Pay from wallet · R{{ \App\Services\Performance\PlayerPlusService::amount($priceCents) }}</button>
           </form>
+          @endif
           @if($monthlyEnabled)
             <form method="post" action="{{ route('player-plus.store', $player) }}" class="pp-purchase" data-plus-monthly-purchase data-plus-plan="monthly" aria-labelledby="pp-monthly-heading">
               @csrf
               <button type="button" class="btn btn-outline-primary" data-plus-change-plan hidden>← Change plan</button>
               <h2 id="pp-monthly-heading" tabindex="-1">Review &amp; pay · Monthly Player Plus</h2>
               <p>For {{ $player->full_name }}</p>
-              <p class="pp-plan-price">R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} <span>due now for one player</span></p>
-              <p class="pp-plan-note"><strong>Renews at R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} every month</strong> through PayFast until you cancel. To stop future payments, open My Plus orders and select Stop automatic renewal. Check that cancellation is confirmed. Access continues until the end of the paid period.</p>
+              <p class="pp-plan-price">R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} <span>due now · 1 month</span></p>
+              <p class="pp-plan-note"><strong>Renews at R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} every month</strong> via PayFast until cancelled. <a href="#pp-renewal-help">How to cancel</a></p>
               <input type="hidden" name="request_token" value="{{ $token }}">
               <input type="hidden" name="terms_version" value="{{ $termsVersion }}">
               <input type="hidden" name="plan" value="monthly">
               <input type="hidden" name="quoted_price_cents" value="{{ $monthlyPriceCents }}">
               <fieldset class="pp-consents"><legend>Confirm your purchase</legend>
-                <label class="pp-consent" for="pp-monthly-confirm"><input id="pp-monthly-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-monthly-confirm-error" @enderror><span>I have read the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> and agree to buy Player Plus for {{ $player->full_name }}.</span></label>
+                <label class="pp-consent" for="pp-monthly-confirm"><input id="pp-monthly-confirm" type="checkbox" name="confirm" value="1" required @error('confirm') aria-invalid="true" aria-describedby="pp-monthly-confirm-error" @enderror><span>I agree to the <a href="{{ route('player-plus.terms', ['player' => $workspace['player']->id ?? null]) }}">purchase details</a> for {{ $player->full_name }}.</span></label>
                 @error('confirm')<p class="pp-field-error" id="pp-monthly-confirm-error">{{ $message }}</p>@enderror
-                <label class="pp-consent" for="pp-monthly-recurring"><input id="pp-monthly-recurring" type="checkbox" name="recurring_consent" value="1" required @error('recurring_consent') aria-invalid="true" aria-describedby="pp-monthly-recurring-error" @enderror><span>I authorise a payment of R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} now and automatic monthly payments of R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} through PayFast until I cancel.</span></label>
+                <label class="pp-consent" for="pp-monthly-recurring"><input id="pp-monthly-recurring" type="checkbox" name="recurring_consent" value="1" required @error('recurring_consent') aria-invalid="true" aria-describedby="pp-monthly-recurring-error" @enderror><span>I authorise R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} now and automatic monthly payments of R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }} via PayFast until I cancel.</span></label>
                 @error('recurring_consent')<p class="pp-field-error" id="pp-monthly-recurring-error">{{ $message }}</p>@enderror
               </fieldset>
               <button class="btn btn-primary">Continue to PayFast · R{{ \App\Services\Performance\PlayerPlusService::amount($monthlyPriceCents) }}</button>
             </form>
           @else
-            <p class="pp-plan-availability">Monthly purchases are currently unavailable. Annual PayFast and once-off wallet options are available above.</p>
+            <p class="pp-plan-availability">Monthly purchases are currently unavailable. @if($canPayWithWallet)Annual PayFast and once-off wallet options are available above.@else Annual PayFast is available above.@endif</p>
           @endif
       @endif
     </section>
-  <x-player-plus-renewal-help />
+  <x-player-plus-renewal-help id="pp-renewal-help" />
   @if($showCheckout)
     <script src="{{ asset('assets/js/player-plus-stepper.js') }}?v={{ filemtime(public_path('assets/js/player-plus-stepper.js')) }}" defer></script>
   @endif
