@@ -223,4 +223,3 @@ class FeedInReadyFirstScheduleTest extends TestCase
             ->mapWithKeys(fn ($table) => [$table => DB::table($table)->orderBy('id')->get()->toJson()])->all();
     }
 }
-
