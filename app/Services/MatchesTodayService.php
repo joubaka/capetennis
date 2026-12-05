@@ -110,7 +110,7 @@ final class MatchesTodayService
                         $participants = $fixture instanceof Fixture
                             ? [$fixture->registration1?->displayName() ?: 'Opponent to be confirmed', $fixture->registration2?->displayName() ?: 'Opponent to be confirmed']
                             : collect(['home', 'away'])->map(fn ($side) => collect($fixture->lineup_display[$side]['players'] ?? [])->pluck('name')->join(' / '))->all();
-                        $url = route($fixture instanceof TeamFixture ? 'frontend.fixtures.show' : 'frontend.showDraw', $fixture->draw_id).'#fixture-'.$fixture->id;
+                        $url = $this->publicDrawUrl($fixture);
                         $groups[$player->id] ??= ['id' => (int) $player->id, 'name' => $player->full_name, 'matches' => []];
                         $groups[$player->id]['matches'][] = ['key' => $row['fixture_key'], 'fixture_id' => (int) $fixture->id,
                             'event' => $event->name, 'draw' => $fixture->draw->drawName, 'participants' => $participants,
@@ -139,6 +139,16 @@ final class MatchesTodayService
             'fixtureResults', 'venue', 'team1', 'team2'])->whereIn('id', $teamIds)
             ->whereHas('draw', fn ($query) => $query->where('event_id', $event->id))->get();
         return $individual->concat($team);
+    }
+
+    private function publicDrawUrl(Fixture|TeamFixture $fixture): string
+    {
+        if ($fixture instanceof TeamFixture) return route('frontend.fixtures.draw', $fixture->draw_id);
+        $draw = $fixture->draw;
+        $route = $draw->usesFlexibleMonrad() ? 'public.flexible-monrad.show'
+            : (in_array($draw->settings?->workflow, ['round_robin', 'round_robin_playoffs', 'round_robin_round_robin', 'playoffs'], true)
+                ? 'public.roundrobin.show' : 'frontend.showDraw');
+        return route($route, $draw->id).'#fixture-'.$fixture->id;
     }
 
     private function workingQueues(Event $event, Collection $venueIds, CarbonImmutable $start, CarbonImmutable $end): ?Collection

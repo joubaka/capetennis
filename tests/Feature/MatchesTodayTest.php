@@ -260,8 +260,10 @@ class MatchesTodayTest extends TestCase
         foreach ($data['players'] as $player) {
             $this->assertSame('on_court', $player['matches'][0]['status']);
             $this->assertNotNull($player['matches'][0]['alert_token']);
+            $this->assertSame(route('frontend.fixtures.draw', $draw), $player['matches'][0]['url']);
         }
         $this->assertNotContains($players[2]->id, array_column($data['players'], 'id'));
+        $this->actingAs($actor)->get($data['players'][0]['matches'][0]['url'])->assertOk()->assertViewIs('frontend.fixtures.team-fixtures');
         $tie->update(['status' => \App\Models\TeamTie::STATUS_DRAFT, 'published_at' => null]);
         $this->assertSame([], $this->read($actor)['players']);
     }
@@ -394,5 +396,67 @@ class MatchesTodayTest extends TestCase
         $this->assertNull($this->read($actor)['players'][0]['matches'][0]['ahead'], 'In-progress status cannot release a queue slot even when a full set exists.');
         $partial->update(['match_status' => 1, 'winner_registration' => $partial->registration1_id]);
         $this->assertSame('Ready to play', $this->read($actor)['players'][0]['matches'][0]['status_label']);
+    }
+
+    public function test_view_draw_links_open_the_public_round_robin_and_playoff_pages_directly(): void
+    {
+        foreach (['round_robin', 'round_robin_playoffs', 'round_robin_round_robin', 'playoffs'] as $workflow) {
+            [$actor, , $draw, $venue] = $this->context();
+            $draw->settings()->update(['workflow' => $workflow]);
+            $fixture = $this->fixture($draw, $venue, '2026-12-05 09:00:00', Player::factory()->create(['userId' => $actor->id]));
+            $match = $this->read($actor)['players'][0]['matches'][0];
+            $this->assertSame(route('public.roundrobin.show', $draw).'#fixture-'.$fixture->id, $match['url']);
+            $response = $this->actingAs($actor)->get(strtok($match['url'], '#'))->assertOk()->assertViewIs('frontend.roundrobin.show');
+            $response->assertSee('data-draw-family-focus', false);
+            $draw->update(['published' => false]);
+            $this->assertSame([], $this->read($actor)['players']);
+            $this->get(strtok($match['url'], '#'))->assertForbidden();
+        }
+    }
+
+    public function test_view_draw_link_retains_the_frontend_bracket_for_legacy_draws(): void
+    {
+        [$actor, , $draw, $venue] = $this->context();
+        $draw->settings()->update(['workflow' => null]);
+        $fixture = $this->fixture($draw, $venue, '2026-12-05 09:00:00', Player::factory()->create(['userId' => $actor->id]));
+        $match = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame(route('frontend.showDraw', $draw).'#fixture-'.$fixture->id, $match['url']);
+        $this->actingAs($actor)->get(strtok($match['url'], '#'))->assertOk()->assertViewIs('frontend.draw.show');
+    }
+
+    public function test_view_draw_link_opens_the_actual_generated_flexible_monrad_public_page(): void
+    {
+        [$actor, $event, $draw, $venue] = $this->context();
+        $draw->update(['published' => false]);
+        $draw->settings()->update(['workflow' => 'custom_monrad']);
+        $admin = User::factory()->create();
+        $event->admins()->attach($admin);
+        $this->actingAs($admin);
+        $slots = [];
+        foreach (['aa', 'ab', 'ba', 'bb'] as $index => $path) {
+            $player = Player::factory()->create(['userId' => $index === 0 ? $actor->id : null]);
+            $registration = Registration::factory()->create();
+            $registration->players()->attach($player);
+            $registration->categoryEvents()->attach($draw->category_event_id, ['status' => 'registered', 'payment_status_id' => 1]);
+            $slots[$path] = ['type' => 'player', 'id' => $registration->id];
+        }
+        $service = app(\App\Services\Draw\FlexibleMonradService::class);
+        $service->save($draw, ['size' => 4, 'slots' => $slots], 0);
+        $record = $service->generate($draw, 1);
+        $draw->update(['published' => true]);
+        $fixture = Fixture::findOrFail($record->fixture_map['main_a']);
+        OrderOfPlay::create(['fixture_id' => $fixture->id, 'draw_id' => $draw->id, 'venue_id' => $venue,
+            'court' => '1', 'time' => '2026-12-05 09:00:00', 'duration_minutes' => 45]);
+        DB::table('published_schedule_assignments')->insert(['event_id' => $event->id, 'draw_id' => $draw->id,
+            'fixture_kind' => 'individual', 'fixture_id' => $fixture->id, 'scheduled_at' => '2026-12-05 09:00:00',
+            'venue_id' => $venue, 'court' => '1', 'duration' => 45, 'published_at' => now()]);
+        $this->actingAs($actor);
+        $match = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame(route('public.flexible-monrad.show', $draw).'#fixture-'.$fixture->id, $match['url']);
+        $response = $this->get(strtok($match['url'], '#'))->assertOk()->assertViewIs('backend.draw.flexible-monrad');
+        $response->assertSee('id="fm-config"', false)->assertSee('"readOnly":true', false);
+        $draw->update(['published' => false]);
+        $this->assertSame([], $this->read($actor)['players']);
+        $this->get(strtok($match['url'], '#'))->assertForbidden();
     }
 }

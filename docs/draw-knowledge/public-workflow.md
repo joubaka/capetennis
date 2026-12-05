@@ -11,6 +11,14 @@ staff previews, and never grants CTR or scoring access. Team notifications
 require an actual public lineup assignment, not roster membership or a possible
 feeder slot.
 
+Personal match links open the canonical public draw directly: Flexible Monrad
+uses `public.flexible-monrad.show`, configured round-robin/playoff draws use
+`public.roundrobin.show`, and team fixtures use `frontend.fixtures.draw` so a
+convenor still lands on the front-end team page. Preserve the fixture fragment
+only where family focus supports it. The legacy `frontend.showDraw` print view
+is a fallback for legacy individual formats, not modern draw links; never send
+these buttons to a scorer workspace.
+
 Cards use explicit text and decorative icons alongside status colours: green
 for On court, teal for Ready to play, blue for a waiting queue position, and
 muted grey for completed matches. Waiting and scheduled cards show Coming up.
