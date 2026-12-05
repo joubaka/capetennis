@@ -111,7 +111,8 @@ class FlexibleMonradPrintResultsTest extends TestCase
         $this->assertSame('Alex Example', $layout['boards'][0]['endpoints'][0]['name']);
         $this->assertSame(['Alex Example', 'Sam Example'], array_column($layout['positions'], 'name'));
         $walkover = (new FlexibleMonradPdfLayout)->build($this->state(['automatic' => 'walkover', 'winner' => 2]));
-        $this->assertSame('W/O - Walkover', $walkover['boards'][0]['cards'][0]['note']);
+        $this->assertNull($walkover['boards'][0]['cards'][0]['note']);
+        $this->assertSame(['', 'W/O'], $walkover['boards'][0]['cards'][0]['scores']);
         $this->assertSame('Sam Example', $walkover['boards'][0]['endpoints'][0]['name']);
         $skipped = (new FlexibleMonradPdfLayout)->build($this->state(['challenge_status' => 'skipped', 'skip_reason' => 'already played']));
         $this->assertSame('Skipped - positions unchanged', $skipped['boards'][0]['endpoints'][0]['name']);
@@ -148,9 +149,9 @@ class FlexibleMonradPrintResultsTest extends TestCase
     public function test_walkover_retirement_pending_absence_and_bye_labels_use_this_match_only(): void
     {
         $cases = [
-            [['players' => [1, 2], 'winner' => 2, 'walkover' => true], ['Alex Example (W/O)', 'Sam Example'], 'W/O - Walkover'],
+            [['players' => [1, 2], 'winner' => 2, 'walkover' => true], ['Alex Example (W/O)', 'Sam Example'], null],
             [['players' => [1, 2], 'winner' => 2, 'sets' => [[3, 2]], 'retired' => true, 'retired_registration_id' => 1], ['Alex Example (RET)', 'Sam Example'], 'RET - Retired'],
-            [['players' => [null, 2], 'winner' => 2, 'automatic' => 'walkover', 'withdrawn_players' => [1, null]], ['Alex Example (W/O)', 'Sam Example'], 'W/O - Walkover'],
+            [['players' => [null, 2], 'winner' => 2, 'automatic' => 'walkover', 'withdrawn_players' => [1, null]], ['Alex Example (W/O)', 'Sam Example'], null],
             [['players' => [1, 2], 'pending_withdrawal_players' => [1, null]], ['Alex Example (LW)', 'Sam Example'], null],
             [['players' => [null, 2], 'winner' => 2, 'automatic' => 'walkover', 'byes' => [true, false]], ['Bye', 'Sam Example'], 'Bye - no match played'],
         ];
@@ -163,6 +164,27 @@ class FlexibleMonradPrintResultsTest extends TestCase
             $this->assertSame($labels, array_column($card['participants'], 'label'));
             $this->assertSame($note, $card['note']);
             $this->assertSame($before, $state);
+        }
+    }
+
+    public function test_walkover_outcome_uses_the_winners_score_slot_in_either_player_order(): void
+    {
+        foreach ([1, 2] as $winner) {
+            foreach ([false, true] as $automatic) {
+                $match = ['players' => [1, 2], 'winner' => $winner];
+                if ($automatic) {
+                    $match['automatic'] = 'walkover';
+                    $match['players'][$winner === 1 ? 1 : 0] = null;
+                    $match['withdrawn_players'] = $winner === 1 ? [null, 2] : [1, null];
+                } else {
+                    $match['walkover'] = true;
+                }
+                $state = $this->state($match);
+                $card = (new FlexibleMonradPdfLayout)->build($state)['boards'][0]['cards'][0];
+                $this->assertSame($winner === 1 ? ['W/O', ''] : ['', 'W/O'], $card['scores']);
+                $this->assertNull($card['note']);
+                $this->assertSame($winner, $card['winner']);
+            }
         }
     }
 

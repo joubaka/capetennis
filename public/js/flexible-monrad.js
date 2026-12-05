@@ -599,10 +599,10 @@
       else if (match.skip_reason) note = match.skip_reason.includes('already played') ? 'Not played · players have already met'
         : match.skip_reason.includes('Position 3 did not change') ? 'Not needed · position 3 unchanged' : 'Not played · player unavailable';
       else if (match.challenge_status === 'pending') {note = challengePendingNote(match); noteClass = 'fm-pending-result';}
-      else if (match.walkover) note = 'W/O · walkover';
+      else if (match.walkover) note = '';
       else if (match.retired_registration_id) note = 'RET · ' + name(match.retired_registration_id, {}) + ' retired';
       else if (match.automatic) note = match.automatic === 'walkover'
-        ? (match.withdrawn_players?.some(Boolean) ? 'W/O · opponent advances' : match.byes?.some(Boolean) ? 'Bye · opponent advances' : 'W/O · no score played')
+        ? (match.withdrawn_players?.some(Boolean) ? '' : match.byes?.some(Boolean) ? 'Bye · opponent advances' : '')
         : 'Closed · no active players';
       const knownWinner = match.winner && match.players.some(player => player && Number(player) === Number(match.winner));
       matches[key] = {...match, raw:match, note, noteClass, winner:knownWinner ? match.winner : null,
@@ -641,6 +641,11 @@
       },
       decorateMatch:(card, projected, key) => {
         const match = projected.raw;
+        if (match.winner && !match.displayOnly && !match.previous_result && !match.retired_registration_id
+          && (match.walkover || (match.automatic === 'walkover' && (match.withdrawn_players?.some(Boolean) || !match.byes?.some(Boolean))))) {
+          const winnerRow = card.querySelector('.fm-slot.winner');
+          if (winnerRow) winnerRow.append(el('strong', 'fm-player-score', 'W/O'));
+        }
         if (Number.isInteger(Number(match.id)) && Number(match.id) > 0 && !match.displayOnly) {
           card.dataset.familyFixture = String(match.id);
           card.id = 'fixture-' + match.id;

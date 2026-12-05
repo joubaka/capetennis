@@ -50,6 +50,10 @@ final class FlexibleMonradPdfLayout
                     $this->participantLabel($match, 0, $players, $matches),
                     $this->participantLabel($match, 1, $players, $matches),
                 ];
+                $walkoverScore = !empty($match['winner']) && empty($match['displayOnly']) && empty($match['previous_result'])
+                    && empty($match['retired']) && empty($match['retired_registration_id'])
+                    && (!empty($match['walkover']) || (($match['automatic'] ?? null) === 'walkover'
+                        && (!empty(array_filter($match['withdrawn_players'] ?? [])) || empty(array_filter($match['byes'] ?? [])))));
                 $cards[] = [
                     'key' => $key,
                     'x' => $position['x'],
@@ -59,15 +63,17 @@ final class FlexibleMonradPdfLayout
                     'width' => self::CARD_WIDTH,
                     'number' => !empty($match['displayOnly']) ? null : (isset($match['challenge_positions']) ? $match['number'].' · '.implode(' v ', $match['challenge_positions']) : $match['number']),
                     'participants' => array_map(fn ($slot) => ['label' => $participantLabels[$slot], 'style' => $this->participantStyle($match, $slot, $players), 'width' => $this->pillWidth($participantLabels[$slot])], $slotOrder),
-                    'scores' => array_map(fn ($slot) => collect($match['sets'] ?? [])->pluck($slot)->implode(' '), $slotOrder),
+                    'scores' => array_map(fn ($slot) => $walkoverScore
+                        ? ((int) ($match['players'][$slot] ?? 0) === (int) $match['winner'] ? 'W/O' : '')
+                        : collect($match['sets'] ?? [])->pluck($slot)->implode(' '), $slotOrder),
                     'winner' => $match['winner'] ?? null,
                     'player_ids' => array_map(fn ($slot) => $match['players'][$slot] ?? null, $slotOrder),
                     'schedule' => $this->scheduleLabel($match['schedule'] ?? null),
-                    'note' => !empty($match['previous_result']) ? 'Previous result stands - match '.($match['previous_result']['number'] ?? '') : (!empty($match['displayOnly']) ? 'Bye - no match played' : (($match['retired'] ?? false) ? 'RET - Retired' : (($match['walkover'] ?? false) ? 'W/O - Walkover' : (isset($match['skip_reason']) ? (str_contains($match['skip_reason'], 'already played') ? 'Skipped - already played' : 'Skipped - player unavailable') : match ($match['automatic'] ?? null) {
+                    'note' => $walkoverScore ? null : (!empty($match['previous_result']) ? 'Previous result stands - match '.($match['previous_result']['number'] ?? '') : (!empty($match['displayOnly']) ? 'Bye - no match played' : (($match['retired'] ?? false) ? 'RET - Retired' : (($match['walkover'] ?? false) ? 'W/O - Walkover' : (isset($match['skip_reason']) ? (str_contains($match['skip_reason'], 'already played') ? 'Skipped - already played' : 'Skipped - player unavailable') : match ($match['automatic'] ?? null) {
                         'walkover' => !empty(array_filter($match['byes'] ?? [])) ? 'Bye - no match played' : 'W/O - Walkover',
                         'void' => 'Closed - no active players',
                         default => null,
-                    })))),
+                    }))))),
                 ];
             }
 
