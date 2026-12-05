@@ -15,6 +15,10 @@
 #matches-today .matches-today-match--waiting {
   --match-accent: #4676bb; --match-badge-bg: #e4edfc; --match-status-color: #1d4f91; --match-card-bg: #f8faff;
 }
+#matches-today .matches-today-match--estimated {
+  --match-accent: #a46c15; --match-badge-bg: #fff0d5; --match-status-color: #754706; --match-card-bg: #fffcf5;
+}
+#matches-today .matches-today-detail { color: #58636d; }
 #matches-today .matches-today-match--completed {
   --match-accent: #b8c0c6; --match-badge-bg: #e8ecf0; --match-status-color: #515c67; --match-card-bg: #f7f8fa;
   padding: .65rem .85rem;

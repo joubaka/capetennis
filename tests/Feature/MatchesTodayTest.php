@@ -57,6 +57,12 @@ class MatchesTodayTest extends TestCase
             'payload' => ['fixture_type' => 'individual', 'venue_id' => $fixture->orderOfPlay->venue_id]]);
     }
 
+    private function court(Fixture $fixture, string $label): void
+    {
+        $fixture->orderOfPlay()->update(['court' => $label]);
+        DB::table('published_schedule_assignments')->where('fixture_kind', 'individual')->where('fixture_id', $fixture->id)->update(['court' => $label]);
+    }
+
     private function read(User $actor): array
     {
         // Each read represents a fresh polling request, including publication caches.
@@ -89,10 +95,11 @@ class MatchesTodayTest extends TestCase
         $data = $this->read($actor);
         $this->assertCount(3, $data['players'], json_encode($data));
         foreach ($data['players'] as $player) {
-            $this->assertSame('scheduled', $player['matches'][0]['status']);
+            $this->assertSame('estimated', $player['matches'][0]['status']);
             $this->assertSame('08:00', $player['matches'][0]['time']);
             $this->assertNull($player['matches'][0]['ahead']);
             $this->assertNull($player['matches'][0]['alert_token']);
+            $this->assertSame(1, $player['matches'][0]['estimate']['scheduled_courts']);
         }
     }
 
@@ -458,5 +465,109 @@ class MatchesTodayTest extends TestCase
         $draw->update(['published' => false]);
         $this->assertSame([], $this->read($actor)['players']);
         $this->get(strtok($match['url'], '#'))->assertForbidden();
+    }
+
+    public function test_untracked_queue_estimates_groups_using_six_courts_scheduled_today_across_draws(): void
+    {
+        [$actor, $event, $draw, $venue] = $this->context();
+        // Configured physical capacity must not substitute for courts in today's programme.
+        $event->venues()->attach($venue, ['num_courts' => 12]);
+        $draw->venues()->attach($venue, ['num_courts' => 12]);
+        $sibling = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $draw->category_event_id,
+            'published' => true, 'oop_published' => true]);
+        foreach (range(1, 6) as $court) {
+            $closed = $this->fixture($court <= 4 ? $draw : $sibling, $venue, '2026-12-05 08:00:00');
+            $this->court($closed, (string) $court);
+            $closed->update(['match_status' => 3, 'winner_registration' => $closed->registration1_id]);
+        }
+        // Yesterday's seventh court and another venue's eighth court do not count here.
+        $yesterday = $this->fixture($draw, $venue, '2026-12-04 08:00:00');
+        $this->court($yesterday, '7');
+        $otherVenue = DB::table('venues')->insertGetId(['name' => 'Other Fictional Club']);
+        $elsewhere = $this->fixture($draw, $otherVenue, '2026-12-05 08:00:00');
+        $this->court($elsewhere, '8');
+        $player = Player::factory()->create(['userId' => $actor->id]);
+        $expected = [];
+        foreach (range(0, 12) as $index) {
+            $own = in_array($index, [0, 5, 6, 11, 12], true);
+            $fixture = $this->fixture($draw, $venue, sprintf('2026-12-05 14:%02d:00', $index), $own ? $player : null);
+            if ($own) $expected[$fixture->id] = (intdiv($index, 6) + 1) * 6;
+        }
+        $matches = $this->read($actor)['players'][0]['matches'];
+        $this->assertCount(5, $matches);
+        foreach ($matches as $match) {
+            $band = $expected[$match['fixture_id']];
+            $this->assertSame('estimated', $match['status']);
+            $this->assertSame(['scheduled_courts' => 6, 'within_matches' => $band], $match['estimate']);
+            $this->assertSame($band === 6 ? 'Estimated: among the next 6 matches to go on' : 'Estimated: within the next '.$band.' matches to go on', $match['status_label']);
+            $this->assertSame('Based on today’s 6 scheduled courts.', $match['status_detail']);
+            $this->assertNull($match['ahead']);
+            $this->assertNull($match['alert_token']);
+        }
+    }
+
+    public function test_live_marks_override_estimates_with_exact_counts_and_only_actual_calls(): void
+    {
+        [$actor, , $draw, $venue] = $this->context();
+        $first = $this->fixture($draw, $venue, '2026-12-05 08:00:00');
+        $second = $this->fixture($draw, $venue, '2026-12-05 08:45:00');
+        $target = $this->fixture($draw, $venue, '2026-12-05 14:00:00', Player::factory()->create(['userId' => $actor->id]));
+        $estimated = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame('estimated', $estimated['status']);
+        $this->assertSame(3, $estimated['estimate']['within_matches']);
+        $this->assertNull($estimated['alert_token']);
+        $this->mark($first);
+        $live = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame('1 match until you’re on', $live['status_label']);
+        $this->assertSame(1, $live['ahead']);
+        $this->assertNull($live['estimate']);
+        $this->assertNull($live['status_detail']);
+        $this->mark($second);
+        $ready = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame('Ready to play', $ready['status_label']);
+        $this->assertNull($ready['alert_token']);
+        $this->mark($target);
+        $this->assertNotNull($this->read($actor)['players'][0]['matches'][0]['alert_token']);
+        $this->mark($target, 'match_stopped');
+        $this->mark($first, 'match_stopped');
+        $this->mark($second, 'match_stopped');
+        $this->assertSame('estimated', $this->read($actor)['players'][0]['matches'][0]['status']);
+    }
+
+    public function test_unknown_courts_and_private_queue_divergence_do_not_generate_estimates(): void
+    {
+        [$actor, $event, $draw, $venue] = $this->context();
+        $target = $this->fixture($draw, $venue, '2026-12-05 14:00:00', Player::factory()->create(['userId' => $actor->id]));
+        $this->court($target, '   ');
+        $unknown = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame('scheduled', $unknown['status']);
+        $this->assertNull($unknown['estimate']);
+        $this->court($target, '1');
+        $this->assertSame('Estimated: next match to go on', $this->read($actor)['players'][0]['matches'][0]['status_label']);
+        $private = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $draw->category_event_id,
+            'published' => false, 'oop_published' => false]);
+        $hidden = $this->fixture($private, $venue, '2026-12-05 09:00:00');
+        $this->court($hidden, 'Secret court label');
+        $data = $this->read($actor);
+        $this->assertSame('scheduled', $data['players'][0]['matches'][0]['status']);
+        $this->assertNull($data['players'][0]['matches'][0]['estimate']);
+        $this->assertStringNotContainsString('Secret court label', json_encode($data));
+        $hidden->orderOfPlay()->delete();
+        $target->orderOfPlay()->update(['time' => '2026-12-06 14:00:00']);
+        $this->assertNull($this->read($actor)['players'][0]['matches'][0]['estimate']);
+    }
+
+    public function test_scheduled_court_count_deduplicates_labels_and_ignores_blank_rows(): void
+    {
+        [$actor, , $draw, $venue] = $this->context();
+        foreach (['1', ' 1 ', 'A', '', '   '] as $label) {
+            $closed = $this->fixture($draw, $venue, '2026-12-05 08:00:00');
+            $this->court($closed, $label);
+            $closed->update(['match_status' => 3, 'winner_registration' => $closed->registration1_id]);
+        }
+        $this->fixture($draw, $venue, '2026-12-05 14:00:00', Player::factory()->create(['userId' => $actor->id]));
+        $match = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame(['scheduled_courts' => 2, 'within_matches' => 2], $match['estimate']);
+        $this->assertSame('Estimated: among the next 2 matches to go on', $match['status_label']);
     }
 }

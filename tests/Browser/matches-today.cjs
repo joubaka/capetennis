@@ -36,7 +36,7 @@ const report = [];
 (async () => {
   const browser = await chromium.launch(process.env.CT_CHROMIUM_PATH ? {executablePath: process.env.CT_CHROMIUM_PATH} : {channel: 'msedge'});
   try {
-    const cases = process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' || process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' || process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? [] : [
+    const cases = process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY === '1' || process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' || process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' || process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? [] : [
       ...(process.env.CT_MATCHES_TODAY_EXTRA_ONLY === '1' ? [] : [320, 390, 768, 1440].map(width => ({width, standalone: false}))),
       {width: 320, standalone: true}, {width: 390, standalone: true},
     ];
@@ -195,7 +195,7 @@ const report = [];
       await context.close();
     }
     // Real legacy weekly-reminder asset: its delayed login read must not stack over the new call.
-    if (process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
+    if (process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
       const context = await browser.newContext({viewport: {width: 390, height: 860}});
       const page = await context.newPage();
       const errors = [];
@@ -248,7 +248,7 @@ const report = [];
       report.push({viewport: 390, checks: ['actual weekly reminder delayed read', 'fresh deferred reminder', 'single backdrop', 'clean final close']});
       await context.close();
     }
-    if (process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
+    if (process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
       const context = await browser.newContext({viewport: {width: 390, height: 860}});
       const page = await context.newPage();
       const errors = [];
@@ -276,7 +276,7 @@ const report = [];
       report.push({viewport: 390, checks: ['embedded draw suppresses personal poll', 'no iframe on-court duplicate', 'no iframe backdrop']});
       await context.close();
     }
-    if (process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
+    if (process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
       for (const width of [320, 390, 1440]) {
         const context = await browser.newContext({viewport: {width, height: 860}});
         const page = await context.newPage();
@@ -360,7 +360,87 @@ const report = [];
         await context.close();
       }
     }
-    const reportName = process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' ? 'report-presentation.json'
+    if (process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
+      for (const width of [320, 390, 1440]) {
+        const context = await browser.newContext({viewport: {width, height: 860}});
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        const payload = clone(initial);
+        Object.assign(payload.players[0].matches[0], {status: 'estimated', ahead: null,
+          estimate: {scheduled_courts: 6, within_matches: 6}, status_label: 'Estimated: among the next 6 matches to go on',
+          status_detail: 'Based on today’s 6 scheduled courts.', alert_token: null});
+        Object.assign(payload.players[1].matches[0], {status: 'estimated', ahead: null,
+          estimate: {scheduled_courts: 6, within_matches: 12}, status_label: 'Estimated: within the next 12 matches to go on',
+          status_detail: 'Based on today’s 6 scheduled courts.', alert_token: null});
+        Object.assign(payload.players[2].matches[0], {estimate: null, status_detail: null, status_label: 'Scheduled · live queue unavailable'});
+        let fail = false;
+        await page.addInitScript(() => {
+          const original = window.setTimeout.bind(window);
+          window.setTimeout = (callback, delay, ...args) => original(callback, [10000, 60000].includes(delay) ? 300 : delay, ...args);
+        });
+        await page.route('**/*', route => {
+          const request = route.request(), url = new URL(request.url());
+          if (url.pathname === endpoint) return route.fulfill(fail ? {status: 503, body: ''} : {json: payload});
+          if (request.isNavigationRequest()) return route.fulfill({contentType: 'text/html', body: html});
+          const asset = path.resolve(pub, '.' + decodeURIComponent(url.pathname));
+          if (asset.startsWith(pub + path.sep) && fs.existsSync(asset) && fs.statSync(asset).isFile()) return route.fulfill({path: asset});
+          return route.fulfill({status: 204, body: ''});
+        });
+        await page.goto('http://localhost/matches-today-estimate-qa', {waitUntil: 'load'});
+        const button = page.locator('[data-matches-today-open]'), modal = page.locator('#matches-today');
+        const call = modal.locator('[data-matches-today-call]');
+        await button.waitFor({state: 'visible'});
+        await page.waitForTimeout(400);
+        assert(!await modal.isVisible(), 'An estimated queue band never automatically calls a player onto court');
+        await button.click();
+        await page.waitForFunction(() => getComputedStyle(document.getElementById('matches-today')).opacity === '1');
+        assert.equal(await modal.locator('[data-match-status="estimated"]').count(), 2);
+        assert.equal(await modal.locator('[data-match-status="scheduled"]').count(), 1);
+        assert.match(await modal.innerText(), /Estimated: among the next 6 matches to go on/);
+        assert.match(await modal.innerText(), /Estimated: within the next 12 matches to go on/);
+        assert(!/Ready to play|On court/.test(await modal.locator('[data-matches-today-list]').innerText()), 'Estimated bands are not live readiness or on-court claims');
+        assert(!await call.isVisible());
+        assert(await modal.locator('.modal-body').evaluate(node => node.scrollWidth <= node.clientWidth + 1), `Estimated labels do not clip at ${width}`);
+        const estimatedStyles = await modal.locator('[data-match-status="estimated"]').evaluateAll(cards => cards.map(card => ({
+          foreground: getComputedStyle(card.querySelector('.matches-today-status')).color,
+          background: getComputedStyle(card.querySelector('.matches-today-state')).backgroundColor,
+          detail: card.querySelector('.matches-today-detail').textContent,
+        })));
+        for (const row of estimatedStyles) {
+          row.contrast = contrast(row.foreground, row.background);
+          assert(row.contrast >= 4.5, JSON.stringify(row));
+          assert.equal(row.detail, 'Based on today’s 6 scheduled courts.');
+        }
+        await page.screenshot({path: path.join(out, `estimated-fallback-${width}.png`)});
+        fail = true;
+        await modal.getByText('Updates paused. Reconnecting…', {exact: true}).waitFor();
+        assert.equal(await modal.locator('[data-match-status="estimated"]').count(), 0, 'Failed polling clears estimated colours');
+        assert(!/Estimated:|Based on today/.test(await modal.locator('[data-matches-today-list]').innerText()), 'Failed polling clears estimate labels and details');
+        fail = false;
+        await modal.locator('[data-match-status="estimated"]').first().waitFor({state: 'attached'});
+        Object.assign(payload.players[0].matches[0], {status: 'waiting', ahead: 2, estimate: null, status_detail: null, status_label: '2 matches until you’re on'});
+        const firstCard = modal.locator('[data-match-key="individual:101"]');
+        await firstCard.getByText('2 matches until you’re on', {exact: true}).waitFor();
+        assert.equal(await firstCard.getAttribute('data-match-status'), 'waiting');
+        assert.equal(await firstCard.locator('.matches-today-detail').count(), 0, 'Live tracking replaces the fallback explanation');
+        assert(!await call.isVisible(), 'Live waiting counts are not an on-court call either');
+        Object.assign(payload.players[0].matches[0], {status: 'next', ahead: 0, status_label: 'Ready to play'});
+        await firstCard.getByText('Ready to play', {exact: true}).waitFor();
+        assert(!await call.isVisible(), 'Only the actual on-court state triggers a call');
+        Object.assign(payload.players[0].matches[0], {status: 'on_court', ahead: null, status_label: 'On court', alert_token: '2026-12-05.individual-101.estimate-transition'});
+        await call.waitFor({state: 'visible'});
+        assert.match(await call.innerText(), /Daniel Fictional, it’s your turn to go on court!/);
+        await modal.getByRole('button', {name: 'Close matches today', exact: true}).click();
+        await modal.waitFor({state: 'hidden'});
+        await page.waitForFunction(() => !document.body.classList.contains('modal-open') && !document.querySelector('.modal-backdrop'));
+        assert.deepEqual(errors, []);
+        report.push({viewport: width, checks: ['estimated first-six and later-band labels', 'unknown court fallback', 'no estimated readiness or call', 'estimated AA contrast', 'paused neutralization', 'live status override', 'actual on-court call only', 'clean close'], styles: estimatedStyles});
+        await context.close();
+      }
+    }
+    const reportName = process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY === '1' ? 'report-estimate.json'
+      : process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' ? 'report-presentation.json'
       : process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? 'report-iframe.json'
       : process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' ? 'report-reminder.json'
       : process.env.CT_MATCHES_TODAY_EXTRA_ONLY === '1' ? 'report-extra.json' : 'report.json';

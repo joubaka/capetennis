@@ -58,6 +58,10 @@ final class MatchesTodayService
                     && $row['scheduled_at'] < $end->toDateTimeString())->keyBy('fixture_key');
             $ownRows = $rows->filter(fn ($row) => $candidates->contains(fn ($candidate) => (int) $candidate->event_id === (int) $event->id
                 && $candidate->fixture_kind === $row['fixture_kind'] && (int) $candidate->fixture_id === (int) $row['fixture_id']));
+            // Count courts actually present in today's public programme, not a venue's
+            // physical/configured capacity or a speculative number of simultaneous matches.
+            $scheduledCourtCounts = $rows->groupBy('venue_id')->map(fn ($venueRows) => $venueRows->pluck('court')
+                ->map(fn ($label) => trim((string) $label))->filter(fn ($label) => $label !== '')->uniqueStrict()->count());
             $workingAll = $this->workingQueues($event, $ownRows->pluck('venue_id')->unique(), $start, $end);
             if ($workingAll === null) $result['limited'] = true;
             $markedAll = $workingAll === null ? collect() : $this->markedOnCourt($workingAll, $start);
@@ -100,10 +104,16 @@ final class MatchesTodayService
                         $onCourt = !$resolved && $knownPair && $aligned && $marked->has($row['fixture_key']);
                         $position = $waiting->search(fn ($waitingMatch) => $this->key($waitingMatch) === $row['fixture_key']);
                         $ahead = !$resolved && !$onCourt && !$fixture->scoring_blocked && $tracking && $position !== false ? $position : null;
+                        $courtCount = (int) ($scheduledCourtCounts[$venueId] ?? 0);
+                        $estimatedWithin = !$resolved && !$onCourt && $knownPair && !$fixture->scoring_blocked && $aligned && !$tracking
+                            && $position !== false && $courtCount > 0 ? (intdiv($position, $courtCount) + 1) * $courtCount : null;
                         $status = $resolved ? 'completed' : ($onCourt ? 'on_court' : ($ahead === 0 ? 'next' : ($ahead !== null ? 'waiting' : 'scheduled')));
+                        if ($estimatedWithin !== null) $status = 'estimated';
                         $label = match ($status) {
                             'completed' => 'Completed', 'on_court' => 'On court', 'next' => 'Ready to play',
                             'waiting' => $ahead.' '.($ahead === 1 ? 'match' : 'matches').' until you’re on',
+                            'estimated' => $estimatedWithin === 1 ? 'Estimated: next match to go on'
+                                : ($position < $courtCount ? 'Estimated: among the next ' : 'Estimated: within the next ').$estimatedWithin.' matches to go on',
                             default => $fixture->scoring_blocked || ($fixture instanceof Fixture && (!$fixture->registration1_id || !$fixture->registration2_id))
                                 ? 'Waiting for opponent' : 'Scheduled · live queue unavailable',
                         };
@@ -117,6 +127,8 @@ final class MatchesTodayService
                             'scheduled_at' => $row['scheduled_at'], 'time' => CarbonImmutable::parse($row['scheduled_at'])->format('H:i'),
                             'venue' => $row['venue_name'] ?: 'Venue to be confirmed', 'url' => $url,
                             'status' => $status, 'status_label' => $label, 'ahead' => $ahead,
+                            'estimate' => $estimatedWithin === null ? null : ['scheduled_courts' => $courtCount, 'within_matches' => $estimatedWithin],
+                            'status_detail' => $estimatedWithin === null ? null : 'Based on today’s '.$courtCount.' scheduled '.($courtCount === 1 ? 'court' : 'courts').'.',
                             // Once per match/day, even if stopped and restarted or corrected.
                             'alert_token' => $onCourt ? $start->toDateString().':'.$event->id.':'.$row['fixture_key'].':'.$player->id : null];
                     }

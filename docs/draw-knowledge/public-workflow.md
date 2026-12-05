@@ -20,8 +20,9 @@ is a fallback for legacy individual formats, not modern draw links; never send
 these buttons to a scorer workspace.
 
 Cards use explicit text and decorative icons alongside status colours: green
-for On court, teal for Ready to play, blue for a waiting queue position, and
-muted grey for completed matches. Waiting and scheduled cards show Coming up.
+for On court, teal for Ready to play, blue for a live waiting queue position,
+amber for a fallback estimate, and muted grey for completed matches. Waiting,
+estimated and scheduled cards show Coming up.
 Within each player, display active/ready matches first and completed matches
 last, retaining time order within each priority. This is presentation sorting
 only; it never changes the convenor's queue or the server's match counts.
@@ -29,13 +30,24 @@ only; it never changes the convenor's queue or the server's match counts.
 `MatchesTodayService` reads published times and venues, while its queue estimate
 uses the convenor's working venue/day order through `VenueMatchOrder` and the
 shared `VenueQueueState` eligibility rule. Count waiting matches ahead across
-the event's draws sharing that venue; do not divide by court capacity. Exclude
-active, resolved, automatic and unready matches from the waiting count. A current
-explicit convenor on-court marker is required for live queue estimates. Partial
+the event's draws sharing that venue; exact live counts do not divide by court
+capacity. Exclude active, resolved, automatic and unready matches from the waiting
+count. A current
+explicit convenor on-court marker is required for exact live queue counts. Partial
 score rows alone do not establish that marker.
-Zero waiting matches ahead is labelled **Ready to play**. Today's date scopes
-the list; the scheduled clock time does not gate readiness, even if that time
+With live tracking, zero waiting matches ahead is labelled **Ready to play**.
+Today's date scopes the list; the scheduled clock time does not gate readiness, even if that time
 is still in the afternoon. Readiness never marks a match on court automatically.
+
+Without current on-court tracking, an aligned queue can show a clearly labelled
+fallback estimate. Count distinct nonblank courts in today's canonical published
+schedule for the same event and venue across draws, not the venue's physical
+capacity or unused configured courts. At six scheduled courts, positions 1–6
+show **Estimated: among the next 6 matches to go on**; positions 7–12 show an
+estimate within the next 12 matches. Base later bounds on whole court-sized
+groups. No known scheduled courts means no fallback estimate. These estimates
+never produce Ready to play, On court, or the large court-call alert. Private
+schedule divergence and hidden queue contributors still suppress estimates.
 
 Public and working schedules must align before a numerical estimate or personal
 on-court call is shown. Hidden queue contributors or private slot changes must

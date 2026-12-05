@@ -260,9 +260,12 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
 - The shared profile's Matches today popup uses actual linked-player assignments
   on today's public schedule, independently of Plus and the selected player.
   `MatchesTodayService` counts eligible waiting matches in the convenor's venue
-  order, without dividing by courts or gating readiness on the clock time.
-  Zero ahead means Ready to play. Require explicit current on-court tracking and
-  public/working slot alignment for counts/calls; suppress unreliable estimates.
+  order, without gating readiness on the clock time. Exact live counts do not
+  divide by courts; zero ahead means Ready to play. Exact counts/calls require
+  current explicit on-court tracking and public/working slot alignment.
+  With no tracking, aligned queues may show a labelled estimate in groups sized
+  by distinct courts on today's published event/venue schedule. Estimates never
+  trigger Ready to play or a court call; unknown courts/private divergence suppress them.
   Verified closed fixtures may lack released bookings; unresolved private moves
   and partial scores must not use that exception.
   See `docs/draw-knowledge/public-workflow.md` and `MatchesTodayTest`.

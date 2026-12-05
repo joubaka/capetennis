@@ -35,8 +35,8 @@
   function blocked() {
     return transition || otherTransitions.size > 0 || !!document.querySelector('.modal.show:not(#matches-today), .modal.showing:not(#matches-today), .offcanvas.show, .offcanvas.showing, dialog[open]');
   }
-  const statusRank = {on_court: 0, next: 1, waiting: 2, scheduled: 2, completed: 3};
-  const statusIcon = {on_court: '●', next: '▶', waiting: '◷', scheduled: '◷', completed: '✓'};
+  const statusRank = {on_court: 0, next: 1, waiting: 2, scheduled: 2, estimated: 2, completed: 3};
+  const statusIcon = {on_court: '●', next: '▶', waiting: '◷', scheduled: '◷', estimated: '◷', completed: '✓'};
   function displayMatches(matches) {
     // Presentation order only: preserve the server's queue and its original payload.
     return matches.map((match, index) => ({match, index})).sort((left, right) =>
@@ -55,12 +55,13 @@
         const card = text('article', '', `matches-today-match matches-today-match--${status}`);
         card.dataset.matchKey = match.key;
         card.dataset.matchStatus = status;
-        if (status === 'waiting' || status === 'scheduled') card.append(text('p', 'Coming up', 'matches-today-eyebrow'));
+        if (status === 'waiting' || status === 'scheduled' || status === 'estimated') card.append(text('p', 'Coming up', 'matches-today-eyebrow'));
         const badge = text('div', '', 'matches-today-state');
         const icon = text('span', statusIcon[status], 'matches-today-state-icon');
         icon.setAttribute('aria-hidden', 'true');
         badge.append(icon, text('p', match.status_label, 'matches-today-status'));
         card.append(badge);
+        if (match.status_detail) card.append(text('p', match.status_detail, 'matches-today-detail small mb-2'));
         card.append(text('p', match.participants.filter(Boolean).join(' vs '), 'matches-today-participants mb-1'));
         card.append(text('p', `${match.time} · ${match.venue}`, 'matches-today-time mb-1'));
         card.append(text('p', `${match.event} · ${match.draw}`, 'small text-muted mb-2'));
@@ -111,6 +112,8 @@
       card.querySelector('.matches-today-state-icon').textContent = '◷';
       const eyebrow = card.querySelector('.matches-today-eyebrow');
       if (eyebrow) eyebrow.hidden = true;
+      const detail = card.querySelector('.matches-today-detail');
+      if (detail) detail.hidden = true;
     });
     message.hidden = false;
     message.textContent = 'Updates paused. Reconnecting…';
