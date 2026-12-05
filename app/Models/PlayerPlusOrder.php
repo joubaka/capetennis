@@ -92,6 +92,14 @@ class PlayerPlusOrder extends Model
 
     protected static function booted(): void
     {
+        static::created(fn (self $order) => app(\App\Services\Performance\PlayerPlusCheckoutLog::class)->order('checkout_created', $order, true));
+        static::updated(function (self $order): void {
+            $log = app(\App\Services\Performance\PlayerPlusCheckoutLog::class);
+            if ($order->wasChanged('payfast_handed_off_at') && $order->payfast_handed_off_at) $log->order('handoff_prepared', $order, true);
+            if ($order->wasChanged('status') && in_array($order->status, ['expired', 'cancelled'], true)) $log->order('checkout_'.$order->status, $order, true);
+            if ($order->wasChanged('activated_at') && $order->activated_at) $log->order('membership_activated', $order, true);
+            if ($order->wasChanged('reconciliation_reason') && filled($order->reconciliation_reason)) $log->order('payment_reconciliation_required', $order, true);
+        });
         static::updating(function (self $order): void {
             if ($order->isDirty(['price_cents', 'plan', 'subscription_order_id', 'recurring_consented_at', 'super_user_test', 'test_authorized_by'])) throw new \LogicException('Player Plus checkout price, plan, consent and test provenance are immutable.');
         });

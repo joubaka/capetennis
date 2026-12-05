@@ -30,10 +30,15 @@ class PayfastCallbackTelemetry
             'unverified_order_id' => $this->identifier($form['custom_int5'] ?? null),
         ];
         $request->attributes->set('payfast_callback_correlation_id', $context['correlation_id']);
+        $plus = ($form['custom_str5'] ?? null) === 'PlayerPlus';
+        if ($plus) app(\App\Services\Performance\PlayerPlusCheckoutLog::class)->callback('callback_ingress', $context);
         $this->write('payfast.callback.ingress', $context);
         try {
             $response = $next($request);
         } catch (Throwable $exception) {
+            if ($plus) app(\App\Services\Performance\PlayerPlusCheckoutLog::class)->callback('callback_outcome', $context + [
+                'inferred_http_status' => $exception instanceof HttpExceptionInterface ? $exception->getStatusCode() : 500,
+            ]);
             $this->write('payfast.callback.outcome', $context + [
                 // The outer exception handler has not rendered a wire response yet.
                 'inferred_http_status' => $exception instanceof HttpExceptionInterface ? $exception->getStatusCode() : 500,
@@ -42,6 +47,7 @@ class PayfastCallbackTelemetry
             throw $exception;
         }
         $this->write('payfast.callback.outcome', $context + ['http_status' => $response->getStatusCode()]);
+        if ($plus) app(\App\Services\Performance\PlayerPlusCheckoutLog::class)->callback('callback_outcome', $context + ['http_status' => $response->getStatusCode()]);
 
         return $response;
     }

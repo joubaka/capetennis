@@ -83,13 +83,21 @@ had been played. This supersedes the earlier Flexible Monrad challenge rule
 that skipped a repeated meeting while retaining current positions. It does not
 change the separate ordinary or Interpro round-robin playoff policies.
 
-Show **Previously met · previous result stands**, the original match reference
+On the draw, show **Previous result · First result stands**, the original match reference
 and its scores aligned to the destination player order. The destination is a
 resolved, read-only carried result; it is not a second played match. Keep the
 original fixture and set rows as the sole played/rating evidence. A walkover,
 retirement, incomplete result, or another draw's meeting cannot supply a
 completed played score. Recompute provenance from current canonical results
 rather than trusting a browser-supplied winner or score.
+
+The convenor's Completed cards must also use the canonical projected player
+names in destination order before participant IDs are persisted. Resolve names
+only from the owning draw's projected players; never fill raw fixture IDs or
+copy scores merely to repair labels. Keep carried matches resolved, read-only
+and excluded from the next-on-court queue. See
+`FlexibleMonradCarriedParticipantLabelsTest` for all-age/gender and isolation
+coverage.
 
 Owning boundaries: `EventCompetitionAbsenceService`, `FlexibleMonradService`,
 `FlexibleMonradProgression`, `ScoringMatchPresentation`,

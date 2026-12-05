@@ -164,6 +164,7 @@ class PlayerPlusController extends Controller
             $canClose = $canRestart = false;
         }
         $returnedFromCancel = $request->query('checkout') === 'cancelled';
+        if ($returnedFromCancel) app(\App\Services\Performance\PlayerPlusCheckoutLog::class)->order('browser_cancel_return', $order);
         $statusUrl = route('player-plus.orders.show', $returnedFromCancel ? ['order' => $order, 'checkout' => 'cancelled'] : $order);
         $form = null;
         return response()->view('frontend.player-plus.order', compact('order', 'form', 'subscription', 'canClose', 'canRestart', 'returnedFromCancel', 'retrySalesOpen', 'statusUrl', 'testCheckoutAllowed') + ['workspace' => app(\App\Services\PlayerWorkspaceContext::class)->forPlayer($request->user(), $order->player)])->header('Cache-Control', 'private, no-store');
@@ -186,12 +187,15 @@ class PlayerPlusController extends Controller
     private function launch(PlayerPlusOrder $order, PlayerPlusService $service)
     {
         $form = $service->form($order);
-        return response()->view('frontend.player-plus.launch', compact('order', 'form'))->header('Cache-Control', 'private, no-store');
+        $response = response()->view('frontend.player-plus.launch', compact('order', 'form'))->header('Cache-Control', 'private, no-store');
+        app(\App\Services\Performance\PlayerPlusCheckoutLog::class)->order('launch_response_prepared', $order);
+        return $response;
     }
 
     public function paymentReturn(Request $request, PlayerPlusOrder $order)
     {
         $status = $this->returnStatus($request, $order);
+        app(\App\Services\Performance\PlayerPlusCheckoutLog::class)->order('browser_success_return', $order);
         if ($status['state'] !== 'pending') return redirect()->to($status['destination'])->header('Cache-Control', 'private, no-store');
         $order->load('player');
         return response()->view('frontend.player-plus.order', ['order' => $order, 'form' => null, 'returnFlow' => true,

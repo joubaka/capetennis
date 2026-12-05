@@ -49,7 +49,8 @@ final class ScoringMatchPresentation
                     // Legacy pending fixtures can contain only their source
                     // labels, before a complete generated graph is available.
                     $graph = $record?->graph ?? [];
-                    $completeGraph = isset($graph['players'], $graph['positions'], $graph['nodes'])
+                    $completeGraph = (int) $record?->draw_id === (int) $match->draw_id
+                        && isset($graph['players'], $graph['positions'], $graph['nodes'])
                         && !array_diff(array_keys($record->fixture_map ?? []), array_keys($graph['nodes']));
                     if ($completeGraph && $key !== false) {
                         $monradStates[$match->draw_id] ??= app(\App\Services\Draw\FlexibleMonradService::class)->state($match->draw);
@@ -79,6 +80,18 @@ final class ScoringMatchPresentation
                                 ? 'Previously met · previous result stands (match '.$prior['number'].') · '
                                     .collect($prior['sets'])->map(fn ($set) => implode('–', $set))->implode(' ')
                                 : 'Original result unavailable or changed · review required';
+                            if ($noMatch) {
+                                // A read-only carry can precede persisted fixture participants.
+                                // Use the canonical destination order, never its source match order.
+                                $pair = array_map('intval', $projection['players'] ?? []);
+                                $players = collect($monradStates[$match->draw_id]['players'])->keyBy('id');
+                                if (count($pair) === 2 && count(array_unique($pair)) === 2
+                                    && !array_diff($pair, array_map('intval', $graph['players']))
+                                    && collect($pair)->every(fn ($id) => $id > 0 && trim((string) ($players->get($id)['name'] ?? '')) !== '')) {
+                                    $match->setAttribute('scoring_assigned_pair', $pair);
+                                    $match->setAttribute('scoring_participant_labels', array_map(fn ($id) => $players->get($id)['name'], $pair));
+                                }
+                            }
                         }
                     }
                 } elseif (in_array($match->stage, ['PC2', 'PC4'], true)

@@ -20,6 +20,45 @@ Player Plus uses its own recorded five-minute checkout window, separate from eve
 
 My Player Plus orders includes verified successful purchases and unexpired pending checkouts, filtered before pagination, with separate admin activations for currently linked players. Expired, unsuccessful or unverified completed attempts remain stored for audit and authorized direct detail access. The detail view displays **Payment verified** only with canonical verified settlement and a complete, increasing purchased term. Inconsistent paid or activation flags and missing or invalid term dates display **Payment needs review** without modifying payment history, access or billing. Subscription rows show renewal or cancellation confirmation status and link to the existing order cancellation controls; once-off purchases state that they do not renew. Stopping renewal still requires the payer's explicit confirmation and PayFast acknowledgement. `PlayerPlusLaunchTest` covers list filtering, missing-schema empty states and these detail display guards.
 
+### Checkout diagnostics
+
+After deployment, file-only daily `storage/logs/player-plus-checkouts-YYYY-MM-DD.log`
+records the last observed checkout stage, retained for 30 days. Search the exact
+`order_id` (or `unverified_order_id` for transport observations). Before an order
+exists, `unverified_player_id` and the per-request `correlation_id` join request
+ingress to its outcome. These identifiers are support correlations, not access
+authorization. No public diagnostics endpoint or new database table is added.
+
+- `request_ingress` / `request_outcome`: create, pay or close request and its HTTP
+  outcome. Exceptions retain their class and inferred status, never private error
+  messages or submitted form values. An inferred status precedes Laravel's final
+  exception rendering; a redirect is not payment success.
+- `checkout_created`, `handoff_prepared`: committed saved checkout and preparation
+  of its five-minute PayFast window. `launch_response_prepared` means Cape Tennis
+  rendered its launch response. None proves the browser received the page,
+  submitted the form or reached PayFast. Cape Tennis cannot observe the provider's
+  internal payment screens or bank authentication.
+- `browser_cancel_return` / `browser_success_return`: an authorized payer visited
+  the corresponding return URL. Both are explicitly unverified navigation signals;
+  they prove neither cancellation at PayFast nor settlement. Manual URL visits and
+  repeated refreshes can produce these observations.
+- `callback_ingress` / `callback_outcome`: the shared early callback middleware
+  received a form labelled `PlayerPlus` and observed its HTTP outcome. Identifiers
+  remain unverified; HTTP 200 alone is not settlement. The shared
+  `payfast-callbacks-YYYY-MM-DD.log` carries the same correlation ID.
+- `membership_activated`, `payment_reconciliation_required`, `checkout_expired` /
+  `checkout_cancelled`: committed order transitions, recorded only after commit.
+  Rollbacks do not produce these stage records. Financial proof remains in the
+  canonical receipt, ledger, membership and audit records, not this diagnostic log.
+
+The allowlisted context contains internal IDs, saved price/plan/status and stage
+times, plus bounded transport references/outcomes. Never add contacts, complete
+payloads, signatures, credentials, subscription tokens or arbitrary error/reason
+text. Logging failures are ignored so they cannot change payment behavior; missing
+logs are therefore not proof that a step did not happen. Existing attempts cannot
+be reconstructed retrospectively by deploying the logger. Focused coverage:
+`PlayerPlusCheckoutTelemetryTest` and `PayfastCallbackTransportTest`.
+
 The player detail lists orders, payer, stored amount, verified payment reference and subscription billing/cancellation state. **Resolve this order** allows a super user to close a consistent unpaid checkout through the canonical payment cancellation service. It rejects active payment windows, receipts, settlement or activation evidence. The payer can then start a new purchase. Original checkout/handoff evidence is retained.
 
 **Stop automatic renewal / retry cancellation** invokes the existing PayFast subscription cancellation service only on explicit confirmed submission. Every admin attempt and successful confirmation records the actual actor/reason. A failed confirmation remains pending; automatic charges may continue until PayFast confirms. Stopping billing preserves already paid access. No provider tokens are displayed.
