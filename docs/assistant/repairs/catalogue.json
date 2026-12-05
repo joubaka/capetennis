@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repairs": [
-    {"id":"RK-100","title":"Player Plus order visibility and review","scope":"Payer Plus orders and expiry.","symptoms":"Stale flags or missing term dates.","cause":"Activation flag used as proof; old list expectations.","fix":"Follow docs/player-plus-management.md; preserve stored evidence.","verification":"Three SQLite regressions passed: 60 assertions (2026-12-03).","limits":"Guide only; no live or financial writes.","assistant_action":"guide_only","sources":["docs/player-plus-management.md"],"tests":["tests/Feature/PlayerPlusLaunchTest.php"]},
+    {"id":"RK-100","title":"Plus orders and diagnostics","scope":"Plus orders and expiry.","symptoms":"Stale flags, missing terms, or expiry also logged cancelled.","cause":"Unverified flags or intermediate expiry status.","fix":"See docs/player-plus-management.md. Preserve evidence; log closure after commit only if final status matches.","verification":"Visibility: 60 assertions (2026-12-03). File-backed synthetic checkout: 604 assertions (2026-12-05), including expiry, cancellation, callbacks and sink failure.","limits":"Guide only; no live writes or provider-arrival proof.","assistant_action":"guide_only","sources":["docs/player-plus-management.md"],"tests":["tests/Feature/PlayerPlusLaunchTest.php","tests/Feature/PlayerPlusCheckoutFileLogTest.php"]},
     {
       "id": "RK-099",
       "title": "Draw nomination ranking differs from the saved Cavaliers selected list",
@@ -1118,16 +1118,16 @@
     },
     {
       "id": "RK-034",
-      "title": "Nightly player ratings miss the host scheduler invocation",
-      "scope": "Scheduled current CTR snapshots, 12-month rating history builds and Player Plus membership notifications.",
-      "symptoms": "Saved rating timestamps stop advancing overnight while a manually requested refresh can still complete. Compare the host cron and Laravel due times in the same timezone.",
-      "cause": "Laravel evaluates daily jobs on their exact scheduled minute. An offset five-minute host cron skipped the top-of-hour rating jobs.",
-      "fix": "Align daily entries in the console kernel to minutes the host cron reaches. The ordered Player Plus derived-data pipeline starts at 03:02 SAST, then resumes bounded batches between 03:07 and 06:57. It replaces independent midnight, history and daytime pending fits; current CTR precedes monthly history and active-Plus match/event reconstructions. Preserve timezone, overlap and private context checks. Notifications remain separate at 08:32 for the documented :02, :07 cadence. Inspect schedules without executing notification jobs. See docs/player-plus-nightly-refresh.md.",
-      "verification": "On 2026-11-15 independent pipeline, command-runner and history-refresh checks passed 26 tests with 161 assertions, covering order, canonical active entitlements, bounded retries, context changes, partial continuation, locks and honest status. A fictional isolated local run completed without changing match sources. Notification schedule verification dispatched no mail. Infrastructure, deployment and delivery remain unverified.",
-      "limits": "Guide only. Verify the current host cron before choosing minutes. This record does not authorize deployment or a production refresh.",
+      "title": "Saved CTR disappears during daytime play or misses its nightly refresh",
+      "scope": "Saved current CTR display and overnight calculation; strict history and builder validation remain separate.",
+      "symptoms": "Badges return empty ratings with a pending update, or saved timestamps stop advancing overnight.",
+      "cause": "Exact evidence-context checks treated normal daytime changes as display revocation. Separately, an offset host cron can miss daily jobs on another minute.",
+      "fix": "Keep the 03:02 SAST pipeline and bounded 03:07-06:57 continuation. Current CTR stays at its saved value during daytime scores, result updates and same-pool schedule progression. PlayerAbilitySnapshotStore separates display validity from strict published/freshCurrent validation. Preserve live access, publication, identity, event and ball-pool checks. History/builders remain exact. Verify current cron ticks; notifications remain separate. See docs/player-plus-nightly-refresh.md.",
+      "verification": "Daytime display, snapshot, source-context and ball-pipeline suites passed 47 tests/336 assertions in isolated SQLite on 2026-12-05. Covers retained numeric scores and strict identity, publication, pool and writer gates. Local tests do not establish deployment or host cron execution.",
+      "limits": "Guide only; no authority to refresh production, deploy, alter sources or publish.",
       "assistant_action": "guide_only",
-      "sources": ["app/Console/Kernel.php", "app/Services/Performance/PlayerPlusDerivedRefresh.php", "docs/player-plus-nightly-refresh.md"],
-      "tests": ["tests/Unit/PlayerRatingScheduleTest.php", "tests/Unit/PlayerPlusScheduleTest.php", "tests/Feature/PlayerPlusDerivedRefreshTest.php", "tests/Feature/PlayerPlusDerivedCommandRunnerTest.php", "tests/Feature/PlayerRatingHistoryRefreshTest.php"]
+      "sources": ["app/Console/Kernel.php", "app/Services/Performance/PlayerPlusDerivedRefresh.php", "app/Services/Performance/PlayerAbilitySnapshotStore.php", "docs/player-plus-nightly-refresh.md"],
+      "tests": ["tests/Unit/PlayerRatingScheduleTest.php", "tests/Unit/PlayerPlusScheduleTest.php", "tests/Feature/PlayerPlusDerivedRefreshTest.php", "tests/Feature/PlayerPlusDerivedCommandRunnerTest.php", "tests/Feature/PlayerRatingHistoryRefreshTest.php", "tests/Feature/PlayerAbilityDaytimeDisplayTest.php"]
     },
     {
       "id": "RK-035",

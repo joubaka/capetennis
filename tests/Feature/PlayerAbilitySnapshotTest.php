@@ -259,7 +259,8 @@ class PlayerAbilitySnapshotTest extends TestCase
         $this->assertNotNull((new PlayerAbilitySnapshotStore)->current()['reason']);
         $this->save();
         \App\Models\CategoryEventRegistration::factory()->create(['category_event_id' => $field->id]);
-        $this->assertNotNull((new PlayerAbilitySnapshotStore)->current()['reason']);
+        $this->assertNull((new PlayerAbilitySnapshotStore)->current()['reason'], 'New entrants wait for the overnight calculation.');
+        $this->assertNotNull((new PlayerAbilitySnapshotStore)->freshCurrent()['reason']);
         $this->save();
         \App\Models\CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => $field->category_id]);
         $this->assertNotNull((new PlayerAbilitySnapshotStore)->current()['reason']);

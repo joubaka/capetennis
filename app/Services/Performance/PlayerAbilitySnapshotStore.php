@@ -55,10 +55,15 @@ class PlayerAbilitySnapshotStore
     public function freshCurrent(): array
     {
         $this->loaded = null;
-        return $this->current();
+        return $this->readCurrent(true);
     }
 
     public function current(): array
+    {
+        return $this->readCurrent();
+    }
+
+    private function readCurrent(bool $strict = false): array
     {
         if ($this->loaded !== null) { return $this->loaded; }
         $pending = ['cohorts' => [], 'names' => [], 'reason' => 'Ability update pending. A saved snapshot is not yet available.',
@@ -108,7 +113,7 @@ class PlayerAbilitySnapshotStore
             $pending['reason'] = 'Ability update pending: the saved snapshot is unreadable.';
             return $this->loaded = $pending;
         }
-        try { $validPublication = $this->published($manifest); } catch (\Throwable) { $validPublication = false; }
+        try { $validPublication = $strict ? $this->published($manifest) : $this->displayPublished($manifest); } catch (\Throwable) { $validPublication = false; }
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $row->as_of) || $row->as_of > $today || !$validPublication) {
             $pending['reason'] = 'Saved ability estimates are withheld because their source publication or context changed.';
             return $this->loaded = $pending;
@@ -207,9 +212,25 @@ class PlayerAbilitySnapshotStore
 
     protected function publishedFresh(array $manifest): bool
     {
+        return $this->validatePublication($manifest);
+    }
+
+    /** Saved daytime estimates may lag results, never publication, identity or playing pool. */
+    public function displayPublished(array $manifest): bool
+    {
+        return app(PlayerRatingReadScope::class)->remember('display-manifest:'.static::class.':'.hash('sha256', serialize($manifest)),
+            fn () => $this->validatePublication($manifest, true));
+    }
+
+    private function validatePublication(array $manifest, bool $display = false): bool
+    {
         if (!empty($manifest['historical_identity_recoveries']) && !is_array($manifest['historical_recovery_sources'] ?? null)) { return false; }
         foreach ($manifest as $table => $captured) {
             if ($table === 'finish_context') {
+                if ($display) {
+                    if (!$this->displayFinishContext($captured, $manifest)) return false;
+                    continue;
+                }
                 if (!is_array($captured) || !is_array($captured['event_ids'] ?? null)
                     || $this->canonicalRecoveryContext($captured) !== $this->canonicalRecoveryContext($this->finishContext($captured['event_ids']))) return false;
                 continue;
@@ -219,6 +240,10 @@ class PlayerAbilitySnapshotStore
                 continue;
             }
             if ($table === 'all_age_format_context') {
+                if ($display) {
+                    if (!$this->displayFormatContext($captured, $manifest)) return false;
+                    continue;
+                }
                 if (!is_array($captured) || !isset($captured['event_ids'], $captured['draw_ids'], $captured['fixture_ids'])
                     || $this->canonicalRecoveryContext($captured) !== $this->canonicalRecoveryContext($this->formatContext($captured['event_ids'], $captured['draw_ids'], $captured['fixture_ids']))) { return false; }
                 continue;
@@ -249,7 +274,9 @@ class PlayerAbilitySnapshotStore
                         if ($table === 'category_events') {
                             $new = $new->whereIn('category_id', $old->pluck('category_id')->all());
                         }
-                        if ($old->pluck('id')->map(fn ($v) => (int) $v)->sort()->values()->all() !== $new->pluck('id')->map(fn ($v) => (int) $v)->sort()->values()->all()) { return false; }
+                        $oldIds = $old->pluck('id')->map(fn ($v) => (int) $v)->sort()->values()->all();
+                        $newIds = $new->pluck('id')->map(fn ($v) => (int) $v)->sort()->values()->all();
+                        if ($display && $table === 'category_event_registrations' ? array_diff($oldIds, $newIds) !== [] : $oldIds !== $newIds) { return false; }
                     }
                 }
             }
@@ -272,6 +299,9 @@ class PlayerAbilitySnapshotStore
                     $current = isset($rows[$old['id']]) ? (array) $rows[$old['id']] : null;
                     if (!$current) { return false; }
                     foreach ($old as $key => $value) {
+                        if ($display && $table === 'team_ties' && $key === 'status'
+                            && in_array($value, ['published', 'completed'], true) && in_array($current[$key], ['published', 'completed'], true)) continue;
+                        if ($display && $table === 'team_fixtures' && in_array($key, ['scheduled_at', 'venue_id', 'court_label'], true)) continue;
                         if ($table === 'team_ties' && $key === 'published_at' && !$value) { continue; }
                         // Adding a publication is allowed; revoking a captured positive gate is not.
                         if ($table === 'events' && in_array($key, ['published', 'results_published'], true) && !$value) { continue; }
@@ -281,6 +311,125 @@ class PlayerAbilitySnapshotStore
             }
         }
         return true;
+    }
+
+    private function displayFinishContext(mixed $captured, array $manifest): bool
+    {
+        if (!is_array($captured) || !is_array($captured['event_ids'] ?? null)
+            || !is_array($captured['draws'] ?? null) || !is_array($captured['registrations'] ?? null)
+            || !is_array($captured['results'] ?? null)) return false;
+        $current = $this->finishContext($captured['event_ids']);
+        foreach (['draws', 'registrations'] as $group) {
+            $rows = array_column($current[$group], null, 'id');
+            foreach ($captured[$group] as $row) {
+                if (!isset($row['id']) || !isset($rows[$row['id']]) || $row != $rows[$row['id']]) return false;
+            }
+        }
+        // New finishing rows and changed positions wait for the overnight fit.
+        // Captured identities remain bound to their exact event and division.
+        $resultIdentity = fn ($row) => json_encode([(int) $row['event_id'], (int) $row['category_id'], (int) $row['registration_id']], JSON_THROW_ON_ERROR);
+        $results = array_count_values(array_map($resultIdentity, $current['results']));
+        foreach (array_count_values(array_map($resultIdentity, $captured['results'])) as $identity => $count)
+            if (($results[$identity] ?? 0) !== $count) return false;
+        if (!$this->displayFormatContext($captured['ball_context'] ?? null, $manifest)) return false;
+        // A newly added draw may change the playing pool of finishing evidence in
+        // its division, even when that draw is not itself published yet.
+        return $this->displayFinishPools($captured, $manifest) === $this->displayFinishPools($current, $manifest);
+    }
+
+    private function displayFinishPools(array $context, array $manifest): array
+    {
+        $manifest['finish_context']['draws'] = $context['draws'];
+        $pools = $this->displayPools($context['ball_context'], $manifest);
+        $categories = array_column($manifest['categories'] ?? [], null, 'id');
+        $events = array_column($manifest['events'] ?? [], null, 'id');
+        $byField = [];
+        foreach ($context['draws'] as $draw) {
+            $field = (int) ($draw['category_event_id'] ?? 0);
+            $byField[$field] = array_merge($byField[$field] ?? [], $pools['draw:'.$draw['id']] ?? []);
+        }
+        foreach ($manifest['category_events'] ?? [] as $field) {
+            if (!isset($byField[$field['id']])) {
+                $category = $categories[$field['category_id']] ?? null;
+                $event = $events[$field['event_id']] ?? null;
+                $byField[$field['id']] = [BallRatingModel::forMatch(['category' => $category['name'] ?? '', 'event_name' => $event['name'] ?? null])];
+            }
+        }
+        foreach ($byField as &$stages) { $stages = array_values(array_unique($stages, SORT_REGULAR)); sort($stages); } unset($stages);
+        ksort($byField);
+        return $byField;
+    }
+
+    private function displayFormatContext(mixed $captured, array $manifest): bool
+    {
+        if (!is_array($captured) || !is_array($captured['event_ids'] ?? null)
+            || !is_array($captured['draw_ids'] ?? null) || !is_array($captured['fixture_ids'] ?? null)
+            || !is_array($captured['courts'] ?? null) || !is_array($captured['allocations'] ?? null)
+            || !is_array($captured['schedules'] ?? null)) return false;
+        $current = $this->formatContext($captured['event_ids'], $captured['draw_ids'], $captured['fixture_ids']);
+        $current['_team_schedules'] = DB::table('team_fixtures')->whereIn('id', array_column($manifest['team_fixtures'] ?? [], 'id'))->limit(50001)->get()->keyBy('id')->map(fn ($row) => (array) $row)->all();
+        return $this->displayPools($captured, $manifest) === $this->displayPools($current, $manifest);
+    }
+
+    /** Interpret only saved/captured metadata; never calculate ratings on a page request. */
+    private function displayPools(array $context, array $manifest): array
+    {
+        $events = array_column($manifest['events'] ?? [], null, 'id');
+        $fields = array_column($manifest['category_events'] ?? [], null, 'id');
+        $categories = array_column($manifest['categories'] ?? [], null, 'id');
+        $draws = array_column($manifest['draws'] ?? [], null, 'id');
+        foreach ($manifest['finish_context']['draws'] ?? [] as $draw) $draws[$draw['id']] ??= $draw;
+        $courts = [];
+        foreach ($context['courts'] as $court) $courts[$court['event_id'].'|'.$court['venue_id'].'|'.$court['label']] = $court['ball_type'];
+        $allocations = []; $schedules = [];
+        foreach ($context['allocations'] as $row) $allocations[$row['draw_id']][] = $row;
+        foreach ($context['schedules'] as $row) $schedules[$row['fixture_id']][] = $row;
+        $pool = function (array $draw, mixed $ball = null) use ($events, $fields, $categories): ?string {
+            $field = $fields[$draw['category_event_id'] ?? 0] ?? null;
+            if ($field && (int) $field['event_id'] !== (int) $draw['event_id']) throw new \UnexpectedValueException('Foreign rating field.');
+            $category = $categories[$field['category_id'] ?? 0]['name'] ?? $draw['drawName'] ?? '';
+            $event = $events[$draw['event_id']]['name'] ?? null;
+            return $ball === null ? BallRatingModel::forMatch(['category' => $category, 'event_name' => $event])
+                : BallRatingModel::forCourt((string) $ball, $category, $event);
+        };
+        $pools = [];
+        foreach ($context['draw_ids'] as $id) {
+            if (!isset($draws[$id])) throw new \UnexpectedValueException('Missing captured draw.');
+            $draw = $draws[$id]; $assigned = [];
+            foreach ($allocations[$id] ?? [] as $allocation) {
+                $assigned[] = $pool($draw, $courts[$draw['event_id'].'|'.$allocation['venue_id'].'|'.$allocation['court_label']] ?? null);
+            }
+            $assigned = array_values(array_unique($assigned ?: [$pool($draw)], SORT_REGULAR)); sort($assigned);
+            $pools['draw:'.$id] = $assigned;
+        }
+        $fixtures = array_column($manifest['fixtures'] ?? [], null, 'id');
+        foreach ($context['fixture_ids'] as $id) {
+            $fixture = $fixtures[$id] ?? null;
+            if (!$fixture || !isset($draws[$fixture['draw_id']])) throw new \UnexpectedValueException('Missing captured fixture.');
+            $draw = $draws[$fixture['draw_id']]; $scheduled = []; $contexts = [];
+            foreach ($schedules[$id] ?? [] as $schedule) {
+                if ((int) $schedule['draw_id'] !== (int) $draw['id']) throw new \UnexpectedValueException('Foreign match schedule.');
+                $contexts[json_encode([$schedule['draw_id'], $schedule['venue_id'], $schedule['court'], $schedule['time']], JSON_THROW_ON_ERROR)] = true;
+                if (count($contexts) > 1) throw new \UnexpectedValueException('Conflicting match schedules.');
+                $ball = $courts[$draw['event_id'].'|'.$schedule['venue_id'].'|'.$schedule['court']] ?? null;
+                $scheduled = array_merge($scheduled, $ball === null ? $pools['draw:'.$draw['id']] : [$pool($draw, $ball)]);
+            }
+            $scheduled = array_values(array_unique($scheduled ?: $pools['draw:'.$draw['id']], SORT_REGULAR)); sort($scheduled);
+            $pools['fixture:'.$id] = $scheduled;
+        }
+        // Team sources carry their venue directly rather than through order_of_plays.
+        foreach ($manifest['team_fixtures'] ?? [] as $team) {
+            if (!isset($draws[$team['draw_id']])) throw new \UnexpectedValueException('Missing captured team draw.');
+            $draw = $draws[$team['draw_id']];
+            // Context court declarations are evaluated at the same venue for each side of the comparison.
+            $schedule = array_key_exists('_team_schedules', $context) ? ($context['_team_schedules'][$team['id']] ?? null) : $team;
+            if (!$schedule) throw new \UnexpectedValueException('Missing captured team fixture.');
+            $venue = $schedule['venue_id']; $court = $schedule['court_label'];
+            $ball = $courts[$draw['event_id'].'|'.$venue.'|'.$court] ?? null;
+            $pools['team:'.$team['id']] = $ball === null ? $pools['draw:'.$draw['id']] : [$pool($draw, $ball)];
+        }
+        ksort($pools);
+        return $pools;
     }
 
     private function canonicalRecoveryContext(mixed $value): mixed

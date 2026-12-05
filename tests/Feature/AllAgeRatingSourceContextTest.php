@@ -35,7 +35,8 @@ class AllAgeRatingSourceContextTest extends TestCase
         $this->assertNull((new PlayerAbilitySnapshotStore)->current()['reason']);
         DB::table('event_venue_courts')->insert(['event_id' => $event->id, 'venue_id' => 1, 'label' => '1', 'ball_type' => 'red', 'active' => true]);
         $this->assertFalse($store->published($manifest));
-        $this->assertStringContainsString('withheld', (new PlayerAbilitySnapshotStore)->current()['reason']);
+        $this->assertNull((new PlayerAbilitySnapshotStore)->current()['reason'], 'An unrelated court declaration does not change a saved playing pool.');
+        $this->assertStringContainsString('withheld', (new PlayerAbilitySnapshotStore)->freshCurrent()['reason']);
     }
 
     public function test_ball_changes_and_new_draw_allocations_invalidate_exact_format_manifest(): void

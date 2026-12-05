@@ -126,6 +126,11 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   outcomes. Verify current host ticks before changing the 03:02 SAST start;
   local schedule tests never establish production cron execution. See
   `docs/player-plus-nightly-refresh.md` and `PlayerPlusDerivedRefreshTest`.
+  User decision (2026-12-05): keep the saved current CTR visible throughout
+  daytime scoring, result updates and schedule progression; new evidence waits
+  for the overnight refresh. Separate display validity from strict builder and
+  history freshness, preserving immediate publication, identity, event and
+  ball-pool safeguards. See the same overnight guide for the exact boundary.
 - Super User preview access does not include a player in the active Plus nightly
   audience. Missing or stale match graphs for non-entitled previews must explain
   separate administrator generation, not promise overnight processing. Never

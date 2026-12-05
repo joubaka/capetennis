@@ -26,7 +26,17 @@ class PlayerPlusCheckoutLog
                 'expires_at' => $order->expires_at?->toIso8601String(),
                 'observation' => str_starts_with($stage, 'browser_') ? 'unverified_browser_navigation' : 'server_state'];
             if ($afterCommit) {
-                $order->getConnection()->afterCommit(fn () => $this->write($stage, $context));
+                $order->getConnection()->afterCommit(function () use ($stage, $context, $order): void {
+                    try {
+                        // Canonical expiry first cancels reservations, then saves expired in
+                        // the same transaction. Do not report its intermediate cancelled state.
+                        if (in_array($stage, ['checkout_cancelled', 'checkout_expired'], true)
+                            && $order->newQuery()->whereKey($context['order_id'])->value('status') !== $context['status']) return;
+                        $this->write($stage, $context);
+                    } catch (Throwable) {
+                        // Final-state lookup is diagnostic only and must also fail open.
+                    }
+                });
             } else {
                 $this->write($stage, $context);
             }

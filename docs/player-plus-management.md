@@ -48,6 +48,9 @@ authorization. No public diagnostics endpoint or new database table is added.
   `payfast-callbacks-YYYY-MM-DD.log` carries the same correlation ID.
 - `membership_activated`, `payment_reconciliation_required`, `checkout_expired` /
   `checkout_cancelled`: committed order transitions, recorded only after commit.
+  Closure stages also check the final committed status: canonical expiry's
+  intermediate reservation cancellation must not appear as a separate checkout
+  cancellation. A genuine final cancellation still records `checkout_cancelled`.
   Rollbacks do not produce these stage records. Financial proof remains in the
   canonical receipt, ledger, membership and audit records, not this diagnostic log.
 

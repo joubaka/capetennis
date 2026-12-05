@@ -6,6 +6,15 @@ path is one ordered overnight pipeline, starting at **03:02 Africa/Johannesburg*
 This is the first documented host cron tick after 03:00, not evidence that the
 hosting scheduler is installed or running.
 
+The saved current CTR is the day's rating: ordinary daytime score entry,
+finishing-result updates and schedule progression must not remove it or trigger
+a new calculation. New evidence waits for the next overnight calculation.
+Display validity remains separate from build freshness: revoked publication,
+changed player identity or event relationships, and changed or ambiguous ball
+pools must still fail closed. Offline builders and dependent history retain
+their exact source-context checks; a readable saved CTR does not establish that
+a new reconstruction may use changed inputs.
+
 ## Order and audience
 
 1. Refresh the canonical current ability snapshot.
