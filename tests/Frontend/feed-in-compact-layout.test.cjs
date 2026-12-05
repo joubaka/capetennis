@@ -28,21 +28,21 @@ function render(options={}) {
   return {board,result};
 }
 
-test('compact feed-in rendering removes the terminal tail without changing global or default geometry',()=>{
+test('modest feed-in rendering retains the right-hand result without changing global or default geometry',()=>{
   const original={...layout.dimensions};
   const legacy=render();
-  const compact=render({metrics:{width:210,column:226,trailing:0},singletonEndpointBelow:true});
+  const compact=render({metrics:{width:210,column:236,trailing:0,endpointGap:100}});
   assert.equal(legacy.result.width,1880);
-  assert.equal(compact.result.width,1340);
+  assert.equal(compact.result.width,1710);
+  assert.equal(compact.result.height,legacy.result.height,'The normal bracket height stays unchanged');
   assert.deepEqual(layout.dimensions,original);
   assert.equal(render().result.width,1880,'A later unrelated renderer still receives the original geometry');
   const cards=compact.board.children.filter(node=>node.className==='fm-match');
   assert(cards.every(card=>card.style.width==='210px'));
   const endpoint=compact.board.children.find(node=>node.dataset.terminalFrom);
   const final=compact.result.positions.get('m5');
-  assert.equal(endpoint.style.left,final.x+'px');
-  assert(Number.parseFloat(endpoint.style.top)>=final.bottom+64,'Winner gets explicit space below final');
-  assert(compact.result.height>=Number.parseFloat(endpoint.style.top)+64);
+  assert.equal(Number.parseFloat(endpoint.style.left),final.x+210+100);
+  assert.equal(Number.parseFloat(endpoint.style.top),final.middle-32,'Winner stays to the right at the original vertical alignment');
   assert(compact.board.children[0].children[0].d.includes('H 210 V'),'SVG bracket width follows the same per-render card width');
 });
 
@@ -51,29 +51,32 @@ test('multiple terminal challenges retain adjacent endpoints instead of stacking
   const matches={a:{number:1,round:1,sources:[{type:'player',label:'A'},{type:'player',label:'B'}],players:[null,null]},
     b:{number:2,round:1,sources:[{type:'player',label:'C'},{type:'player',label:'D'}],players:[null,null]}};
   const result=layout.renderScene(board,[{title:'Challenge play-offs',matches:['a','b'],roundLabels:['Starting pairs']}],matches,
-    {metrics:{width:210,column:226,trailing:0},singletonEndpointBelow:true},doc);
+    {metrics:{width:210,column:236,trailing:0,endpointGap:100}},doc);
   const endpoints=board.children.filter(node=>node.dataset.terminalFrom);
   assert.equal(endpoints.length,2);
   endpoints.forEach(endpoint=>{
     const position=result.positions.get(endpoint.dataset.terminalFrom);
-    assert.equal(Number.parseFloat(endpoint.style.left),position.x+210+130);
+    assert.equal(Number.parseFloat(endpoint.style.left),position.x+210+100);
+    assert.equal(Number.parseFloat(endpoint.style.top),position.middle-32);
     assert(!endpoint.className.includes('endpoint-below'));
   });
 });
 
-test('a singleton winner stays immediately below its final, moving only to avoid a same-column card',()=>{
+test('singleton main-draw and placement results keep the same right-hand connector route',()=>{
   const doc=documentStub(),board=doc.createElement('div');
   const match=(number,round,sources)=>({number,round,sources,players:[null,null]});
   const direct=()=>({type:'player',label:'Fictional entrant'});
   const matches={a:match(1,1,[direct(),direct()]),b:match(2,1,[direct(),direct()]),
     final:match(3,2,[{type:'winner',match:'a'},{type:'winner',match:'b'}])};
   const result=layout.renderScene(board,[{title:'Main draw',matches:Object.keys(matches),roundLabels:['Semifinals','Final']}],matches,
-    {metrics:{width:210,column:226,trailing:0},singletonEndpointBelow:true},doc);
+    {metrics:{width:210,column:236,trailing:0,endpointGap:100}},doc);
   const endpoint=board.children.find(node=>node.dataset.terminalFrom==='final');
-  assert.equal(Number.parseFloat(endpoint.style.top),result.positions.get('final').bottom+64,'No unnecessary section-bottom gap');
+  assert.equal(Number.parseFloat(endpoint.style.left),result.positions.get('final').x+310);
+  assert.equal(Number.parseFloat(endpoint.style.top),result.positions.get('final').middle-32);
   const collisionBoard=doc.createElement('div');
   const collision=layout.renderScene(collisionBoard,[{title:'Main draw',matches:['a','b'],roundLabels:['Round']}],matches,
-    {metrics:{width:210,column:226,trailing:0},singletonEndpointBelow:true,showEndpoint:(_,key)=>key==='a'},doc);
+    {metrics:{width:210,column:236,trailing:0,endpointGap:100},showEndpoint:(_,key)=>key==='a'},doc);
   const moved=collisionBoard.children.find(node=>node.dataset.terminalFrom==='a');
-  assert.equal(Number.parseFloat(moved.style.top),collision.positions.get('b').bottom+64,'A lower card reserves its own space');
+  assert.equal(Number.parseFloat(moved.style.left),collision.positions.get('a').x+310);
+  assert.equal(Number.parseFloat(moved.style.top),collision.positions.get('a').middle-32,'Other cards never move a result underneath the bracket');
 });

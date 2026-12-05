@@ -105,16 +105,10 @@
         });
       });
       const terminalKeys = terminalWinnerKeys(Object.fromEntries(entries)).filter(key => !options.showEndpoint || options.showEndpoint(matches[key], key));
-      let sectionHeight = result.height;
       terminalKeys.forEach(key => {
         const match = matches[key], position = result.positions.get(key);
-        const below = options.singletonEndpointBelow === true && terminalKeys.length === 1;
         const label = options.endpointLabel?.(match, section) || (match.position === 1 ? 'Champion' : (match.position ? 'Position '+match.position : 'Winner'));
-        let endpointTop = below ? position.bottom + 64 : null;
-        if (below) [...result.positions.values()].filter(other => other.x === position.x).sort((a,b) => a.top-b.top).forEach(other => {
-          if (endpointTop < other.bottom + 32 && endpointTop + 64 > other.top - metrics.slotHeight) endpointTop = other.bottom + 64;
-        });
-        const endpoint = createEndpoint(position, label, doc, metrics, endpointTop);
+        const endpoint = createEndpoint(position, label, doc, metrics);
         endpoint.dataset.terminalFrom = key;
         const name = endpoint.querySelector('.fm-winner-name');
         const winner = match.players.find(player => player && Number(player.id) === Number(match.winner));
@@ -122,19 +116,12 @@
         if (identity) name.append(identity);
         else name.append(element('span', 'fm-pending-result', 'Awaiting result', doc));
         board.append(endpoint);
-        if (below) {
-          const right = position.x + metrics.width, centre = position.x + metrics.width / 2;
-          lines.push([right, position.middle, right, endpointTop - 8],
-            [right, endpointTop - 8, centre, endpointTop - 8], [centre, endpointTop - 8, centre, endpointTop]);
-          sectionHeight = Math.max(sectionHeight, endpointTop + 64);
-          width = Math.max(width, position.x + metrics.width);
-        } else {
-          lines.push([position.x+metrics.width, position.middle, position.x+metrics.width+120, position.middle]);
-          width = Math.max(width, position.x+metrics.width*2+140);
-        }
+        const endpointGap = metrics.endpointGap ?? 130;
+        lines.push([position.x+metrics.width, position.middle, position.x+metrics.width+endpointGap-10, position.middle]);
+        width = Math.max(width, position.x+metrics.width*2+endpointGap+10);
       });
       width = Math.max(width, result.width);
-      yOffset = sectionHeight+35;
+      yOffset = result.height+35;
     });
     Object.assign(board.style, {width:width+'px', height:Math.max(yOffset,250)+'px'});
     // Tall multi-section draws flow over pages; never shrink every section to
@@ -194,12 +181,11 @@
     svg.append(path);
     return svg;
   }
-  function createEndpoint(position, label, doc = root.document, metrics = dimensions, belowTop = null) {
+  function createEndpoint(position, label, doc = root.document, metrics = dimensions) {
     const endpoint = doc.createElement('div');
     endpoint.className = 'fm-winner-endpoint';
-    Object.assign(endpoint.style, { left: (belowTop === null ? position.x + metrics.width + 130 : position.x) + 'px',
-      top: (belowTop === null ? position.middle - metrics.slotHeight : belowTop) + 'px', width:metrics.width + 'px' });
-    if (belowTop !== null) endpoint.classList.add('fm-winner-endpoint-below');
+    Object.assign(endpoint.style, { left: position.x + metrics.width + (metrics.endpointGap ?? 130) + 'px',
+      top: position.middle - metrics.slotHeight + 'px', width:metrics.width + 'px' });
     const heading = doc.createElement('span'), name = doc.createElement('strong');
     heading.className = 'fm-winner-label';
     heading.textContent = label;

@@ -23,8 +23,8 @@ let html=shell.replace(/<link[^>]*scoring-draw-embed\.css[^>]*>/g,'')
 const stamp=fs.readFileSync(path.join(root,'storage/app/testing/standard-bracket/rating-stamp.html'),'utf8').replaceAll('98.7','__CTR_SCORE__');
 html=html.replace('<script id="fm-config"','<script>window.CTPlayerRatingConfig='+JSON.stringify({endpoint:'/ratings',drawId:99001,stampTemplates:{standard:{shared:stamp,local:stamp}}})+';</script><script src="/assets/js/player-rating-badges.js"></script><script id="fm-config"');
 const baseline={
-  '/js/tennis-bracket-layout.js':execFileSync('git',['show','HEAD:public/js/tennis-bracket-layout.js'],{cwd:root,encoding:'utf8'}),
-  '/js/flexible-monrad.js':execFileSync('git',['show','HEAD:public/js/flexible-monrad.js'],{cwd:root,encoding:'utf8'}),
+  '/js/tennis-bracket-layout.js':execFileSync('git',['show','7c303f7b814bf6a14ac105b4dcb26706e372f2f9:public/js/tennis-bracket-layout.js'],{cwd:root,encoding:'utf8'}),
+  '/js/flexible-monrad.js':execFileSync('git',['show','7c303f7b814bf6a14ac105b4dcb26706e372f2f9:public/js/flexible-monrad.js'],{cwd:root,encoding:'utf8'}),
 };
 async function evidence(page){
  return page.locator('#fm-board').evaluate(board=>{
@@ -36,7 +36,9 @@ async function evidence(page){
      collision:score&&name?name.getBoundingClientRect().right>score.getBoundingClientRect().left+1:false};});
    return {width:parseFloat(board.style.width),height:parseFloat(board.style.height),cards:cards.length,endpoints:endpoints.length,below:endpoints.filter(el=>el.classList.contains('fm-winner-endpoint-below')).length,
      cardWidth:boxes[0]?.w,fonts:[...new Set(rows.map(row=>row.font))],scores:rows.filter(row=>row.score).length,badges:board.querySelectorAll('[data-ctr-badge]').length,schedules:board.querySelectorAll('.fm-match-schedule').length,
-     nameCount:names.length,scoreCollision:rows.some(row=>row.collision),endpointCollision:tips.some(tip=>boxes.some(box=>overlap(tip,box))),
+     nameCount:names.length,allEndpointsRight:endpoints.every(endpoint=>{const card=cards.find(card=>card.dataset.match===endpoint.dataset.terminalFrom);return card&&parseFloat(endpoint.style.left)>parseFloat(card.style.left)+parseFloat(card.style.width)
+       &&parseFloat(endpoint.style.top)===(Number(card.dataset.slotTop)+Number(card.dataset.slotBottom))/2-32;}),
+     scoreCollision:rows.some(row=>row.collision),endpointCollision:tips.some(tip=>boxes.some(box=>overlap(tip,box))),
      outside:[...boxes,...tips].some(box=>box.x<-.5||box.y<-.5||box.x+box.w>parseFloat(board.style.width)+1||box.y+box.h>parseFloat(board.style.height)+1),
      connectorsOutside:[...board.querySelectorAll('path[data-ct-edge]')].some(edge=>{const b=edge.getBBox();return b.x<-.5||b.y<-.5||b.x+b.width>parseFloat(board.style.width)+1||b.y+b.height>parseFloat(board.style.height)+1;})};
  });
@@ -61,7 +63,8 @@ async function evidence(page){
    await page.locator('#fm-board [data-ctr-badge]').first().waitFor();
    const current=await evidence(page); assert.deepEqual(errors,[]);assert(!current.outside&&!current.endpointCollision&&!current.scoreCollision&&!current.connectorsOutside,JSON.stringify(current));
    assert(current.badges>0&&current.schedules>0&&current.scores>0); assert.deepEqual(current.fonts,['13px']);
-   if(mode==='after'){assert.equal(current.width,1340);assert.equal(Math.round(current.cardWidth),210);assert(current.below>0);}
+   assert(current.allEndpointsRight&&current.below===0,'Every winner/result remains in the normal right-hand position');
+   if(mode==='after'){assert.equal(current.width,1710);assert.equal(Math.round(current.cardWidth),210);}
    else assert.equal(current.width,1880);
    await page.locator('#fm-scroll').evaluate(node=>node.scrollIntoView({block:'start'}));
    await page.screenshot({path:path.join(out,`${mode}-${width}.png`)});
@@ -97,7 +100,7 @@ async function evidence(page){
    await page.waitForFunction(()=>getComputedStyle(document.getElementById('scoring-draw-modal')).opacity==='1');
    const frame=page.frames().find(frame=>frame!==page.mainFrame());
    await frame.locator('#fm-board [data-ctr-badge]').first().waitFor();
-   const current=await evidence(frame);assert.equal(current.width,1340);assert(!current.outside&&!current.scoreCollision&&!current.endpointCollision&&!current.connectorsOutside,JSON.stringify(current));
+   const current=await evidence(frame);assert.equal(current.width,1710);assert(current.allEndpointsRight&&current.below===0);assert(!current.outside&&!current.scoreCollision&&!current.endpointCollision&&!current.connectorsOutside,JSON.stringify(current));
    const scroll=await frame.locator('#fm-scroll').evaluate(node=>{node.scrollLeft=250;node.scrollTop=250;return{x:node.scrollLeft,y:node.scrollTop,needsX:node.scrollWidth>node.clientWidth};});
    assert(scroll.y>0&&(!scroll.needsX||scroll.x>0),'Scorer modal pans both axes where needed; compact desktop draw can fit without horizontal scrolling');
    await page.screenshot({path:path.join(out,`modal-${width}.png`)});report.push({mode:'scorer-modal',viewport:width,...current});await page.close();

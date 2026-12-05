@@ -620,7 +620,7 @@
     });
     bracketLayout.renderScene($('fm-board'), definition, matches, {
       ...(config.workflow === 'feed_in_monrad' ? {
-        metrics:{width:210, column:226, trailing:0}, singletonEndpointBelow:true,
+        metrics:{width:210, column:236, trailing:0, endpointGap:100},
       } : {}),
       connectLosers:true,
       sectionHeading:(board, section, yOffset) => {
