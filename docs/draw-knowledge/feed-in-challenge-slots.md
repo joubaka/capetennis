@@ -20,6 +20,18 @@ and retains its original position source as a tooltip. Pending challenges remain
 unscoreable. A known side must not be hidden merely because the other side is
 pending.
 
+The convenor's court list must use the same canonical ready pair for names,
+ready counts, next-on-court eligibility and call buttons, even while the fixture's
+stored participant IDs are empty. Reading the page must not synchronize fixtures.
+Pending, conflicting, ineligible and automatic outcomes remain uncallable.
+Calling a ready challenge on court rechecks event, draw, sources, assigned venue
+and the displayed pair under the draw writer's lock order. A server-bound
+participant revision covers its ordered pair, draw revision and booking; stale
+or missing evidence requires a refresh. Only that legitimate action may fill
+compatible empty participant IDs and update playing status, without invoking
+global reconciliation or changing any schedule or score. Regression:
+`tests/Feature/Draw/FlexibleMonradReadyParticipantTest.php`.
+
 Scheduling must use the same fixed feed-in source dependencies: only the pair's
 actual feeder paths, rather than the legacy all-base prerequisites. Mixed daily
 planning prefers pairs whose two canonical players are known when they compete
@@ -42,9 +54,10 @@ Carried matches display normal per-player scores and a green
 "Previous result · First result stands" badge, with the source match in its tooltip.
 
 Reading the draw must not change fixtures, revisions, scores, working bookings or
-published snapshots. Later legitimate score entry uses the existing canonical
-resolver, which can persist the newly qualified participants and release bookings
-for automatic carried outcomes. Do not use a blanket withdrawal reconciliation or
+published snapshots. A legitimate on-court action can persist its validated ready
+pair without changing bookings. Later legitimate score entry uses the existing
+canonical resolver, which can persist newly qualified participants and release
+bookings for automatic carried outcomes. Do not use a blanket withdrawal reconciliation or
 manual registration-ID edits simply to populate names.
 
 Regression owners: `tests/Unit/FlexibleMonradLiveChallengeSlotsTest.php`,

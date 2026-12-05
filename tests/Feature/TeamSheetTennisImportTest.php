@@ -88,6 +88,30 @@ class TeamSheetTennisImportTest extends TestCase
         $this->assertSame(3, DB::table('teamsheet_tennis_matches')->where('retracted', true)->count());
     }
 
+    public function test_archived_contributed_sources_allow_unrelated_imports_but_reject_revocation_revision_and_identity_changes(): void
+    {
+        $this->sync([$this->row()]); $this->connect();
+        $evidence = app(TeamSheetTennisEvidence::class);
+        $guard = $evidence->archiveContext(['teamsheet:ts-challenge-1']);
+        $this->sync([$this->row(), $this->row('ts-challenge-2')]);
+        $this->assertTrue($evidence->archivePublished($guard));
+        $row = DB::table('teamsheet_tennis_matches')->where('source_match_id', 'ts-challenge-1')->first();
+        foreach (['retracted' => true, 'reviewed_played_on' => '2026-10-02', 'reviewed_version' => str_repeat('a',64)] as $column => $value) {
+            DB::table('teamsheet_tennis_matches')->where('id', $row->id)->update([$column => $value]);
+            $this->assertFalse($evidence->archivePublished($guard));
+            DB::table('teamsheet_tennis_matches')->where('id', $row->id)->update([$column => $row->$column]);
+        }
+        $link = DB::table('teamsheet_tennis_player_links')->first();
+        DB::table('teamsheet_tennis_player_links')->where('id', $link->id)->update(['player_id' => Player::factory()->create()->id]);
+        $this->assertFalse($evidence->archivePublished($guard));
+        DB::table('teamsheet_tennis_player_links')->where('id', $link->id)->update(['player_id' => $link->player_id]);
+        config(['teamsheet.url' => 'https://different.example']);
+        $this->assertFalse($evidence->archivePublished($guard));
+        config(['teamsheet.url' => 'https://teamsheet.example']);
+        DB::table('teamsheet_tennis_matches')->where('id', $row->id)->update(['payload' => json_encode($this->row('ts-challenge-1', ['sets' => [['side1_games' => 6, 'side2_games' => 3]]]))]);
+        try { $this->assertFalse($evidence->archivePublished($guard)); } catch (\UnexpectedValueException) { $this->addToAssertionCount(1); }
+    }
+
     public function test_failed_partial_changing_or_tampered_snapshot_does_not_replace_prior_results(): void
     {
         $this->sync([$this->row()]);

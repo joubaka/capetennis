@@ -213,7 +213,7 @@ class VenueScoringController extends Controller
         $unscheduledPrerequisites = $unscheduledPrerequisites->reject(fn ($match) => $match->scoring_resolved)->values();
         $completed = $matches->filter(fn ($match) => $match->scoring_resolved)->count();
         $ready = $matches->reject(fn ($match) => $match->scoring_resolved || $match->scoring_blocked)->filter(fn ($match) => $match instanceof Fixture
-            ? ($match->registration1_id && $match->registration2_id)
+            ? app(\App\Services\Scoring\VenueQueueState::class)->hasKnownParticipants($match)
             : ($match->fixturePlayers->isNotEmpty() || ($match->homeTeam && $match->awayTeam)))->count();
         $nextMatches = $matches->filter(fn ($match) =>
             app(\App\Services\Scoring\VenueQueueState::class)->waiting($match)
@@ -381,32 +381,58 @@ class VenueScoringController extends Controller
     public function setFixturePlaying(Request $request, Event $event, Fixture $fixture): JsonResponse
     {
         $this->authorize('event.score', $event);
-        $validated = $request->validate(['playing' => ['sometimes', 'boolean']]);
+        $validated = $request->validate(['playing' => ['sometimes', 'boolean'], 'participant_revision' => ['nullable', 'string', 'size:64']]);
         $playing = array_key_exists('playing', $validated) ? (bool) $validated['playing'] : true;
 
         return DB::transaction(function () use ($request, $event, $fixture, $playing): JsonResponse {
-            $fixture = Fixture::query()->lockForUpdate()->with(['draw', 'fixtureResults', 'orderOfPlay'])->findOrFail($fixture->id);
+            Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $draw = Draw::whereKey($fixture->draw_id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $draw->event_id === (int) $event->id, 404);
+            $record = \App\Models\FlexibleMonradDraw::where('draw_id', $draw->id)->lockForUpdate()->first();
+            $fixtures = Fixture::query()->where('draw_id', $draw->id)
+                ->when(!$record?->graph, fn ($query) => $query->whereKey($fixture->id))
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $fixture = $fixtures->get($fixture->id);
+            abort_unless($fixture && (int) $fixture->draw_id === (int) $draw->id, 409, 'Fixture relationships changed. Reload the court list.');
+            $results = \App\Models\FixtureResult::whereIn('fixture_id', $fixtures->keys())->orderBy('fixture_id')->orderBy('id')->lockForUpdate()->get()->groupBy('fixture_id');
+            foreach ($fixtures as $row) $row->setRelation('fixtureResults', $results->get($row->id, collect()));
+            $fixture->setRelation('draw', $draw);
+            $draw->setRelation('flexibleMonrad', $record);
+            $fixture->setRelation('orderOfPlay', OrderOfPlay::where('fixture_id', $fixture->id)->lockForUpdate()->first());
 
             abort_unless((int) $fixture->draw?->event_id === (int) $event->id, 404);
             abort_if($fixture->draw->locked, 403, 'Draw is locked.');
             $presentation = clone $fixture;
             app(\App\Services\Scoring\ScoringMatchPresentation::class)->prepare(collect([$presentation]));
+            if ($presentation->scoring_requires_participant_revision || $request->filled('participant_revision')) {
+                abort_unless(is_string($presentation->scoring_participant_revision)
+                    && is_string($request->input('participant_revision'))
+                    && hash_equals($presentation->scoring_participant_revision, $request->input('participant_revision')),
+                    409, 'The players or earlier results changed. Reload the court list before calling this match.');
+            }
             abort_if($presentation->scoring_no_match_required || $presentation->scoring_blocked, 422,
                 $presentation->scoring_outcome_label ?? 'This match does not require play.');
-            abort_if($fixture->isResolvedForScoring(), 422, 'A completed match cannot be moved on or off court.');
+            abort_if($presentation->scoring_automatic_walkover || $presentation->scoring_resolved || $fixture->isResolvedForScoring(), 422, 'A completed match cannot be moved on or off court.');
             if ($playing) {
-                abort_unless($fixture->registration1_id && $fixture->registration2_id, 422, 'Both players must be known before the match can start.');
+                abort_unless(app(\App\Services\Scoring\VenueQueueState::class)->hasKnownParticipants($presentation), 422, 'Both players must be known before the match can start.');
             }
 
             $venueId = $fixture->orderOfPlay?->venue_id;
             $this->requireAssignedVenue($request, $event, $venueId === null ? null : (int) $venueId);
 
             $status = $playing ? FixtureState::STATUS_PARTIAL : FixtureState::STATUS_PENDING;
-            if ((int) $fixture->match_status !== $status) {
-                $fixture->update(['match_status' => $status]);
+            $assigningPair = $playing && $presentation->scoring_requires_participant_revision
+                && [(int) $fixture->registration1_id, (int) $fixture->registration2_id] !== $presentation->scoring_assigned_pair;
+            if ((int) $fixture->match_status !== $status || $assigningPair) {
+                $updates = ['match_status' => $status];
+                if ($playing && $presentation->scoring_requires_participant_revision) {
+                    [$updates['registration1_id'], $updates['registration2_id']] = $presentation->scoring_assigned_pair;
+                }
+                $fixture->update($updates);
                 DrawAuditLog::record($fixture->draw_id, $playing ? 'match_started' : 'match_stopped', $fixture->id, [
                     'fixture_type' => 'individual',
                     'venue_id' => $venueId,
+                    'participant_ids' => [(int) $fixture->registration1_id, (int) $fixture->registration2_id],
                 ]);
             }
 

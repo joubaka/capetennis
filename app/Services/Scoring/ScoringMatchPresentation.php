@@ -93,6 +93,34 @@ final class ScoringMatchPresentation
                                 }
                             }
                         }
+                        if (!$noMatch && !$match->scoring_automatic_walkover && isset($projection['challenge_positions']) && $match->fixtureResults->isEmpty()
+                            && !$match->isResolvedForScoring()) {
+                            $match->setAttribute('scoring_requires_participant_revision', true);
+                            $pair = array_map('intval', $projection['players'] ?? []);
+                            $players = collect($monradStates[$match->draw_id]['players'])->keyBy('id');
+                            $assigned = [(int) $match->registration1_id, (int) $match->registration2_id];
+                            $ready = ($projection['challenge_status'] ?? null) === 'ready'
+                                && empty($projection['automatic']) && empty($projection['resolved'])
+                                && !array_filter($projection['pending_withdrawal_players'] ?? [])
+                                && count($pair) === 2 && count(array_unique($pair)) === 2
+                                && !array_diff($pair, array_map('intval', $graph['players']))
+                                && collect($pair)->every(fn ($id) => $id > 0 && ($players->get($id)['eligible'] ?? false)
+                                    && trim((string) ($players->get($id)['name'] ?? '')) !== '')
+                                && (!$assigned[0] || $assigned[0] === $pair[0])
+                                && (!$assigned[1] || $assigned[1] === $pair[1]);
+                            $blocked = !$ready;
+                            if ($ready) {
+                                $match->setAttribute('scoring_assigned_pair', $pair);
+                                $match->setAttribute('scoring_participant_labels', array_map(fn ($id) => $players->get($id)['name'], $pair));
+                                $match->setAttribute('scoring_participant_revision', hash_hmac('sha256', json_encode([
+                                    (int) $match->draw->event_id, (int) $match->draw_id, (int) $match->id,
+                                    (int) $record->revision, $pair, $match->orderOfPlay?->venue_id,
+                                    $match->orderOfPlay?->court, (string) $match->orderOfPlay?->time,
+                                ], JSON_THROW_ON_ERROR), (string) config('app.key')));
+                            } else {
+                                $label = 'Required players or earlier results changed · reload the court list';
+                            }
+                        }
                     }
                 } elseif (in_array($match->stage, ['PC2', 'PC4'], true)
                     && (!empty(PositionChallengeService::metadata($match->draw)[(int) substr($match->stage, 2)]['skipped_source_id'])

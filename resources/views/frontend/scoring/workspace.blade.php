@@ -509,7 +509,7 @@
               <div class="match-actions">
                 @unless($hasScore || $match->fixtureResults->isNotEmpty())
                 <button type="button" class="btn btn-sm {{ $isPlaying ? 'btn-outline-secondary' : 'btn-outline-warning' }} score-action js-toggle-match"
-                        data-playing-url="{{ $playingUrl }}" data-participant-revision="{{ $engine === 'team' ? app(\App\Services\TeamParticipantHistoryService::class)->revision($match) : '' }}" data-score-revision="{{ $engine === 'team' ? app(\App\Services\TeamFixtureScoreService::class)->revision($match) : '' }}"
+                        data-playing-url="{{ $playingUrl }}" data-participant-revision="{{ $engine === 'team' ? app(\App\Services\TeamParticipantHistoryService::class)->revision($match) : ($match->scoring_participant_revision ?? '') }}" data-score-revision="{{ $engine === 'team' ? app(\App\Services\TeamFixtureScoreService::class)->revision($match) : '' }}"
                         data-playing="{{ $isPlaying ? 'false' : 'true' }}"
                         aria-label="Mark {{ $home }} versus {{ $away }} as {{ $isPlaying ? 'off' : 'on' }} court">
                   {{ $isPlaying ? 'Mark off court' : 'Mark as on court' }}

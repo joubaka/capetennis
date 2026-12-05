@@ -131,6 +131,14 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   for the overnight refresh. Separate display validity from strict builder and
   history freshness, preserving immediate publication, identity, event and
   ball-pool safeguards. See the same overnight guide for the exact boundary.
+- Actual retained CTR builds and reconstructed monthly/match history are
+  different records. Daily, weekly, monthly and custom-date movement reports
+  use immutable successful saved builds, exact SAST dates and a single ball
+  pool. Missing dates and changed comparison groups are not zero movement or
+  permission to reconstruct an actual archive. Keep report access Super User
+  only and recheck historical source visibility and identity separately from
+  ordinary registration/finishing lifecycle changes. See
+  `docs/performance/ctr-history-and-movements.md`.
 - Super User preview access does not include a player in the active Plus nightly
   audience. Missing or stale match graphs for non-entitled previews must explain
   separate administrator generation, not promise overnight processing. Never

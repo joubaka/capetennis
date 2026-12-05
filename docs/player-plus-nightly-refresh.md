@@ -15,6 +15,11 @@ pools must still fail closed. Offline builders and dependent history retain
 their exact source-context checks; a readable saved CTR does not establish that
 a new reconstruction may use changed inputs.
 
+Actual successful current-rating builds can also be retained for daily, weekly,
+monthly and custom-date movement reports. This prospective archive is distinct
+from reconstructed monthly history; see
+[saved CTR history and movements](performance/ctr-history-and-movements.md).
+
 ## Order and audience
 
 1. Refresh the canonical current ability snapshot.

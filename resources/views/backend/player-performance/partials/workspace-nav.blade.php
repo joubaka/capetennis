@@ -1,6 +1,7 @@
 <nav class="ctr-workspace-nav d-flex flex-wrap align-items-start gap-2 p-3 border-bottom" aria-label="CTR workspace">
     <a class="btn {{ ($activeRatingView ?? '') === 'ratings' ? 'btn-primary' : 'btn-outline-primary' }}" @if(($activeRatingView ?? '') === 'ratings') aria-current="page" @endif href="{{ route('backend.player-performance.ratings') }}">Rated players</a>
     <a class="btn {{ ($activeRatingView ?? '') === 'directory' ? 'btn-primary' : 'btn-outline-primary' }}" @if(($activeRatingView ?? '') === 'directory') aria-current="page" @endif href="{{ route('backend.player-performance.directory') }}">All players</a>
+    <a class="btn {{ ($activeRatingView ?? '') === 'movements' ? 'btn-primary' : 'btn-outline-primary' }}" @if(($activeRatingView ?? '') === 'movements') aria-current="page" @endif href="{{ route('backend.player-performance.movements') }}">Movements</a>
     <details class="ctr-workspace-tools">
         <summary class="btn btn-outline-secondary">Settings &amp; tools</summary>
         <div class="d-flex flex-wrap gap-2 p-2">

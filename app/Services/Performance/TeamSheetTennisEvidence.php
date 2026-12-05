@@ -37,6 +37,35 @@ class TeamSheetTennisEvidence
         return is_string($context) && preg_match('/^[a-f0-9]{64}$/', $context) && app(TeamSheetTennisImportService::class)->fresh() && hash_equals($context, $this->fingerprint());
     }
 
+    /** Guard only contributed external records; later imports do not erase saved observations. */
+    public function archiveContext(array $sources): array
+    {
+        $ids = array_values(array_map(fn ($source) => substr($source, 10), array_filter($sources, fn ($source) => is_string($source) && str_starts_with($source, 'teamsheet:'))));
+        if (!$ids || count($ids) > TeamSheetTennisImportService::CAP) throw new \UnexpectedValueException('Invalid archived TeamSheet sources.');
+        $rows = DB::table('teamsheet_tennis_matches')->whereIn('source_match_id', $ids)->orderBy('id')->get();
+        if ($rows->count() !== count(array_unique($ids))) throw new \UnexpectedValueException('Missing archived TeamSheet source.');
+        $players = []; $matches = [];
+        foreach ($rows as $row) {
+            $payload = json_decode($row->payload, true, 512, JSON_THROW_ON_ERROR);
+            app(TeamSheetTennisImportService::class)->validateRow($payload);
+            if ($row->source_version !== $payload['source_version']) throw new \UnexpectedValueException('Archived TeamSheet source revision mismatch.');
+            foreach (['side1', 'side2'] as $side) $players[] = (int) $payload[$side]['teamsheet_player_id'];
+            $matches[] = array_intersect_key((array) $row, array_flip(['id', 'source_match_id', 'source_version', 'competition_id', 'retracted', 'reviewed_played_on', 'reviewed_version']));
+        }
+        $links = DB::table('teamsheet_tennis_player_links')->whereIn('teamsheet_player_id', array_unique($players))->orderBy('id')->get(['teamsheet_player_id', 'player_id'])->map(fn ($row) => (array) $row)->all();
+        if (count($links) !== count(array_unique($players))) throw new \UnexpectedValueException('Missing archived TeamSheet identity.');
+        return ['origin' => app(TeamSheetTennisImportService::class)->origin(), 'matches' => $matches, 'links' => $links];
+    }
+
+    public function archivePublished(mixed $context): bool
+    {
+        if (!is_array($context) || !is_array($context['matches'] ?? null) || !is_array($context['links'] ?? null)
+            || !isset($context['origin']) || count($context['matches']) > TeamSheetTennisImportService::CAP
+            || !app(TeamSheetTennisImportService::class)->fresh() || $context['origin'] !== app(TeamSheetTennisImportService::class)->origin()) return false;
+        $now = $this->archiveContext(array_map(fn ($row) => 'teamsheet:'.$row['source_match_id'], $context['matches']));
+        return $context == $now && !collect($now['matches'])->contains(fn ($row) => (bool) $row['retracted']);
+    }
+
     /** Source status for the private management page; no source data creates a player profile. */
     public function status(object $row, array $links): array
     {

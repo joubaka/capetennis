@@ -1118,16 +1118,16 @@
     },
     {
       "id": "RK-034",
-      "title": "Saved CTR disappears during daytime play or misses its nightly refresh",
-      "scope": "Saved current CTR display and overnight calculation; strict history and builder validation remain separate.",
-      "symptoms": "Badges return empty ratings with a pending update, or saved timestamps stop advancing overnight.",
-      "cause": "Exact evidence-context checks treated normal daytime changes as display revocation. Separately, an offset host cron can miss daily jobs on another minute.",
-      "fix": "Keep the 03:02 SAST pipeline and bounded 03:07-06:57 continuation. Current CTR stays at its saved value during daytime scores, result updates and same-pool schedule progression. PlayerAbilitySnapshotStore separates display validity from strict published/freshCurrent validation. Preserve live access, publication, identity, event and ball-pool checks. History/builders remain exact. Verify current cron ticks; notifications remain separate. See docs/player-plus-nightly-refresh.md.",
-      "verification": "Daytime display, snapshot, source-context and ball-pipeline suites passed 47 tests/336 assertions in isolated SQLite on 2026-12-05. Covers retained numeric scores and strict identity, publication, pool and writer gates. Local tests do not establish deployment or host cron execution.",
+      "title": "Saved CTR history, movements and overnight refresh",
+      "scope": "Current CTR, actual build archive and Super User date comparisons.",
+      "symptoms": "Daytime badges disappear, overnight updates stop, or date comparisons lack actual saved history.",
+      "cause": "Mutable context was treated as display revocation; current saves previously replaced history. An offset cron can miss daily jobs.",
+      "fix": "Keep the 03:02 SAST pipeline and bounded overnight continuation; retain daytime CTR without fitting on GET. Archive successful saves atomically and immutably. Compare exact dates within one pool/model/policy/group; missing or changed-group endpoints have no ranked delta. Recheck historical publication/identity/pools without erasing records for normal entry lifecycle. Builders stay strict. See docs/performance/ctr-history-and-movements.md and docs/player-plus-nightly-refresh.md.",
+      "verification": "SQLite regression bundle: 150 tests/913 assertions; final archive/TeamSheet checks: 29/189. Covers actual saved movements, rollback and access guards. No deployment or live migration is established.",
       "limits": "Guide only; no authority to refresh production, deploy, alter sources or publish.",
       "assistant_action": "guide_only",
-      "sources": ["app/Console/Kernel.php", "app/Services/Performance/PlayerPlusDerivedRefresh.php", "app/Services/Performance/PlayerAbilitySnapshotStore.php", "docs/player-plus-nightly-refresh.md"],
-      "tests": ["tests/Unit/PlayerRatingScheduleTest.php", "tests/Unit/PlayerPlusScheduleTest.php", "tests/Feature/PlayerPlusDerivedRefreshTest.php", "tests/Feature/PlayerPlusDerivedCommandRunnerTest.php", "tests/Feature/PlayerRatingHistoryRefreshTest.php", "tests/Feature/PlayerAbilityDaytimeDisplayTest.php"]
+      "sources": ["app/Console/Kernel.php", "app/Services/Performance/PlayerAbilitySnapshotStore.php", "app/Services/Performance/PlayerRatingArchive.php", "app/Services/Performance/PlayerRatingMovements.php", "docs/player-plus-nightly-refresh.md", "docs/performance/ctr-history-and-movements.md"],
+      "tests": ["tests/Unit/PlayerRatingScheduleTest.php", "tests/Unit/PlayerPlusScheduleTest.php", "tests/Feature/PlayerPlusDerivedRefreshTest.php", "tests/Feature/PlayerRatingHistoryRefreshTest.php", "tests/Feature/PlayerAbilityDaytimeDisplayTest.php", "tests/Feature/PlayerRatingMovementsTest.php"]
     },
     {
       "id": "RK-035",

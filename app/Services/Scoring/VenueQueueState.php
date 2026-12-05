@@ -14,7 +14,13 @@ final class VenueQueueState
             && !$match->scoring_resolved && !$match->scoring_blocked
             && (int) $match->match_status !== FixtureState::STATUS_PARTIAL
             && ($match instanceof Fixture ? (bool) $match->orderOfPlay?->time : (bool) $match->scheduled_at)
-            && ($match instanceof Fixture ? (bool) ($match->registration1_id && $match->registration2_id)
+            && ($match instanceof Fixture ? $this->hasKnownParticipants($match)
                 : (bool) ($match->fixturePlayers->isNotEmpty() || ($match->homeTeam && $match->awayTeam)));
+    }
+
+    public function hasKnownParticipants(Fixture $match): bool
+    {
+        $pair = array_map('intval', $match->scoring_assigned_pair ?: [$match->registration1_id, $match->registration2_id]);
+        return count($pair) === 2 && min($pair) > 0 && count(array_unique($pair)) === 2;
     }
 }

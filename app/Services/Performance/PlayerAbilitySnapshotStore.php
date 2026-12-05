@@ -222,10 +222,56 @@ class PlayerAbilitySnapshotStore
             fn () => $this->validatePublication($manifest, true));
     }
 
-    private function validatePublication(array $manifest, bool $display = false): bool
+    /** Minimal historical visibility guard: no mutable entry/finishing lifecycle or raw score evidence. */
+    public function archiveManifest(array $manifest, array $sourceMatches = []): array
+    {
+        $keep = ['events', 'draws', 'eventtypes', 'category_events', 'categories', 'fixtures', 'player_registrations',
+            'team_ties', 'team_fixtures', 'team_fixture_players', 'team_players', 'no_profile_team_players', 'teams', 'event_regions', 'team_regions',
+            'historical_identity_recoveries', 'historical_recovery_sources'];
+        $guard = array_intersect_key($manifest, array_flip($keep));
+        foreach ($guard['teams'] ?? [] as $index => $row) unset($guard['teams'][$index]['name']);
+        foreach ($guard['team_regions'] ?? [] as $index => $row) unset($guard['team_regions'][$index]['region_name']);
+        if (isset($manifest['teamsheet_context'])) $guard['archived_teamsheet_context'] = app(TeamSheetTennisEvidence::class)->archiveContext($sourceMatches);
+        foreach ($guard['team_players'] ?? [] as $index => $row) unset($guard['team_players'][$index]['rank']);
+        foreach ($guard['no_profile_team_players'] ?? [] as $index => $row) unset($guard['no_profile_team_players'][$index]['rank']);
+        $drawIds = array_column($guard['draws'] ?? [], 'id');
+        foreach ($manifest['finish_context']['draws'] ?? [] as $draw) {
+            if (!in_array($draw['id'], $drawIds, true)) { $guard['draws'][] = $draw; $drawIds[] = $draw['id']; }
+        }
+        $guard['archived_format_contexts'] = [];
+        foreach ([$manifest['all_age_format_context'] ?? null, $manifest['finish_context']['ball_context'] ?? null] as $context) {
+            if (!$context) continue;
+            $guard['archived_format_contexts'][] = array_intersect_key($context, array_flip(['event_ids', 'draw_ids', 'fixture_ids']))
+                + ['pools' => $this->displayPools($context, $manifest)];
+        }
+        return $guard;
+    }
+
+    public function archivePublished(array $guard): bool
+    {
+        if (!isset($guard['events'], $guard['draws'], $guard['archived_format_contexts'])) return false;
+        return app(PlayerRatingReadScope::class)->remember('archive-manifest:'.static::class.':'.hash('sha256', serialize($guard)),
+            fn () => $this->validatePublication($guard, true, true));
+    }
+
+    private function validatePublication(array $manifest, bool $display = false, bool $historical = false): bool
     {
         if (!empty($manifest['historical_identity_recoveries']) && !is_array($manifest['historical_recovery_sources'] ?? null)) { return false; }
         foreach ($manifest as $table => $captured) {
+            if ($table === 'archived_teamsheet_context') {
+                if (!$historical || !app(TeamSheetTennisEvidence::class)->archivePublished($captured)) return false;
+                continue;
+            }
+            if ($table === 'archived_format_contexts') {
+                if (!$historical || !is_array($captured)) return false;
+                foreach ($captured as $context) {
+                    if (!is_array($context) || !isset($context['event_ids'], $context['draw_ids'], $context['fixture_ids'], $context['pools'])) return false;
+                    $now = $this->formatContext($context['event_ids'], $context['draw_ids'], $context['fixture_ids']);
+                    $now['_team_schedules'] = DB::table('team_fixtures')->whereIn('id', array_column($manifest['team_fixtures'] ?? [], 'id'))->limit(50001)->get()->keyBy('id')->map(fn ($row) => (array) $row)->all();
+                    if ($context['pools'] !== $this->displayPools($now, $manifest)) return false;
+                }
+                continue;
+            }
             if ($table === 'finish_context') {
                 if ($display) {
                     if (!$this->displayFinishContext($captured, $manifest)) return false;
@@ -262,7 +308,7 @@ class PlayerAbilitySnapshotStore
                 'team_fixture_players' => 'team_fixture_id', 'category_event_registrations' => 'category_event_id',
                 'category_events' => 'event_id', 'team_players', 'no_profile_team_players' => 'team_id', default => null,
             };
-            if ($groupColumn) {
+            if ($groupColumn && (!$historical || $table === 'team_fixture_players')) {
                 $oldGroups = collect($captured)->groupBy($groupColumn);
                 foreach (array_chunk(array_unique(array_column($captured, $groupColumn)), self::PUBLICATION_CHECK_CHUNK) as $groups) {
                     $rows = DB::table($table)->whereIn($groupColumn, $groups)->limit(50001)->get(['id', $groupColumn, ...($table === 'category_events' ? ['category_id'] : [])]);
@@ -534,6 +580,7 @@ class PlayerAbilitySnapshotStore
                 'weighting_rules' => json_encode($this->rules(), JSON_THROW_ON_ERROR), 'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
                 'updated_at' => now(),
             ]);
+            app(PlayerRatingArchive::class)->recordSuccessfulSave($payload, $asOf, $fingerprint, $manifest, $this);
         });
         $this->loaded = null;
     }
