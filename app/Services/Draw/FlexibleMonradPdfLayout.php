@@ -63,11 +63,11 @@ final class FlexibleMonradPdfLayout
                     'winner' => $match['winner'] ?? null,
                     'player_ids' => array_map(fn ($slot) => $match['players'][$slot] ?? null, $slotOrder),
                     'schedule' => $this->scheduleLabel($match['schedule'] ?? null),
-                    'note' => !empty($match['displayOnly']) ? 'Bye - no match played' : (($match['retired'] ?? false) ? 'RET - Retired' : (($match['walkover'] ?? false) ? 'W/O - Walkover' : (isset($match['skip_reason']) ? (str_contains($match['skip_reason'], 'already played') ? 'Skipped - already played' : 'Skipped - player unavailable') : match ($match['automatic'] ?? null) {
+                    'note' => !empty($match['previous_result']) ? 'Previous result stands - match '.($match['previous_result']['number'] ?? '') : (!empty($match['displayOnly']) ? 'Bye - no match played' : (($match['retired'] ?? false) ? 'RET - Retired' : (($match['walkover'] ?? false) ? 'W/O - Walkover' : (isset($match['skip_reason']) ? (str_contains($match['skip_reason'], 'already played') ? 'Skipped - already played' : 'Skipped - player unavailable') : match ($match['automatic'] ?? null) {
                         'walkover' => 'Walkover',
                         'void' => 'Closed - no active players',
                         default => null,
-                    }))),
+                    })))),
                 ];
             }
 
@@ -107,7 +107,7 @@ final class FlexibleMonradPdfLayout
                         : ($section === 'Main draw' ? 'Champion' : (isset($placement[1])
                             ? (($state['challenge_playoffs'] ?? false) ? 'Base position ' : 'Position ').($baseRanks[(int) ($entry['match']['winner'] ?? 0)] ?? $placement[1]) : 'Winner')),
                     'name' => ($entry['match']['challenge_status'] ?? null) === 'disabled' ? 'Not selected - positions unchanged'
-                        : (($entry['match']['challenge_status'] ?? null) === 'skipped' ? 'Skipped - positions unchanged' : (!empty($entry['match']['winner'])
+                        : (($entry['match']['challenge_status'] ?? null) === 'skipped' && empty($entry['match']['previous_result']) ? 'Skipped - positions unchanged' : (!empty($entry['match']['winner'])
                         ? ($players[(int) $entry['match']['winner']]['name'] ?? 'Winner')
                         : '')),
                 ];

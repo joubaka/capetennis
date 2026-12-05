@@ -373,6 +373,10 @@ class VenueScoringController extends Controller
 
             abort_unless((int) $fixture->draw?->event_id === (int) $event->id, 404);
             abort_if($fixture->draw->locked, 403, 'Draw is locked.');
+            $presentation = clone $fixture;
+            app(\App\Services\Scoring\ScoringMatchPresentation::class)->prepare(collect([$presentation]));
+            abort_if($presentation->scoring_no_match_required || $presentation->scoring_blocked, 422,
+                $presentation->scoring_outcome_label ?? 'This match does not require play.');
             abort_if($fixture->isResolvedForScoring(), 422, 'A completed match cannot be moved on or off court.');
             if ($playing) {
                 abort_unless($fixture->registration1_id && $fixture->registration2_id, 422, 'Both players must be known before the match can start.');

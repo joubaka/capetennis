@@ -22,6 +22,14 @@ class MatchResultMail extends Mailable
     }
     public function subjectLine(): string
     {
+        $type = $this->resultNotification->snapshot['result_type'] ?? null;
+        if (in_array($type, ['walkover', 'retired'], true)) {
+            $role = app(MatchResultNotificationService::class)->recipientResultRole($this->resultNotification);
+            $label = $type === 'retired'
+                ? ($role === 'winner' ? 'Win by retirement' : 'Retirement recorded')
+                : ($role === 'winner' ? 'Walkover received' : ($role === 'unavailable' ? 'Walkover given' : 'Walkover recorded'));
+            return $label.' - '.$this->resultNotification->snapshot['event'];
+        }
         return ($this->resultNotification->revision > 1 ? 'Corrected match result' : 'New match result').' - '.$this->resultNotification->snapshot['event'];
     }
     public function body(array $replyTo): string
@@ -30,6 +38,7 @@ class MatchResultMail extends Mailable
             'notification' => $this->resultNotification,
             'replyTo' => $replyTo,
             'linkedParentNames' => app(MatchResultNotificationService::class)->linkedParentNames($this->resultNotification),
+            'resultRole' => app(MatchResultNotificationService::class)->recipientResultRole($this->resultNotification),
         ])->render();
     }
 

@@ -7,6 +7,11 @@ use App\Models\User;
 
 class DrawPolicy
 {
+    public function recordEventAbsence(User $user, Draw $draw): bool
+    {
+        return ! $draw->locked && ! $draw->isTeamDraw() && $this->canManage($user, $draw, false);
+    }
+
     public function appendPositionChallenges(User $user, Draw $draw): bool
     {
         return !$draw->locked && !$draw->isTeamDraw() && $this->canManage($user, $draw, false);

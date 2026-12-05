@@ -280,7 +280,7 @@ migration. See the [Interpro scoring guide](interpro-round-robin-feed-in.md) and
 
 **Question:** Can optional placement challenges avoid rematches?
 
-**Rule:** A previously played pairing suppresses a duplicate optional challenge regardless of side order. A walkover is not a played meeting for this rule. Rolling stages follow current ranks after upsets and may skip an unchanged repeat.
+**Rule:** A previously played pairing suppresses a duplicate optional challenge regardless of side order. In Flexible Monrad, carry its original score and apply its winner to the higher challenge position; this user decision supersedes retaining current positions for that format. Feed-in base repeats also carry the earlier winner through progression. A walkover or retirement is not completed played evidence for this rule. Rolling stages follow current ranks after upsets and may skip an unchanged repeat. See [absence and carried results](monrad-absence-and-carried-results.md); ordinary and Interpro playoff policies remain separate.
 
 **Solution:** `app/Services/Draw/FlexibleMonradProgression.php` checks played-pair evidence and challenge state; compiler options define supported stages.
 
@@ -360,6 +360,10 @@ tuples, qualification, scheduling and preservation requirements.
 **Rule:** A walkover identifies an actual participant as winner, advances required winner/loser paths once and does not invent set scores. RR counts the win; cross-event fixtures and unauthorized users remain rejected. Protected downstream results block unsafe corrections.
 
 **Solution:** Existing match outcome and canonical fixture progression services retain the result kind rather than fabricating games.
+
+Flexible Monrad distinguishes match-only absence from explicit event-administrator
+rest-of-event absence, preserving completed history and financial state. See
+[absence and carried results](monrad-absence-and-carried-results.md).
 
 **Regression:** `tests/Feature/Draw/MatchWalkoverTest.php`.
 

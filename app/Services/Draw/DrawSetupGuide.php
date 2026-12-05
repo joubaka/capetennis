@@ -16,8 +16,8 @@ final class DrawSetupGuide
         $draws = $draws->reject(fn ($draw) => $draw->isTeamDraw());
         if ($draws->isEmpty()) return collect();
         $fixtures = Fixture::whereIn('draw_id', $draws->pluck('id'))
-            ->select(['id', 'draw_id', 'draw_group_id', 'stage', 'registration1_id', 'registration2_id', 'winner_registration', 'match_status'])
-            ->withCount('fixtureResults')->get()->groupBy('draw_id');
+            ->select(['id', 'draw_id', 'draw_group_id', 'stage', 'match_nr', 'registration1_id', 'registration2_id', 'winner_registration', 'match_status'])
+            ->with('fixtureResults')->withCount('fixtureResults')->get()->groupBy('draw_id');
         $schedules = OrderOfPlay::query()->leftJoin('venues', 'venues.id', '=', 'order_of_plays.venue_id')
             ->whereIn('fixture_id', $fixtures->flatten(1)->pluck('id'))
             ->get(['fixture_id', 'time', 'court', 'venue_id', 'venues.name as venue_name'])->keyBy('fixture_id');
@@ -41,18 +41,14 @@ final class DrawSetupGuide
                 if ($graph) {
                     $map = $record->fixture_map ?? [];
                     $byId = $matches->keyBy('id');
-                    $input = [];
                     foreach ($map as $key => $id) {
                         $fixture = $byId->get($id);
                         if (!$fixture) { $warnings[] = 'Generated match records need recovery in the draw workspace.'; continue; }
-                        $input[$key] = ['players' => [$fixture->registration1_id ? (int) $fixture->registration1_id : null,
-                            $fixture->registration2_id ? (int) $fixture->registration2_id : null],
-                            'winner' => $fixture->winner_registration ? (int) $fixture->winner_registration : null, 'played' => $fixture->fixture_results_count > 0];
                     }
                     if (count($map) !== $matches->count() || array_diff(array_keys($graph['nodes'] ?? []), array_keys($map))) $warnings[] = 'Generated match records need review.';
                     if (!$warnings) {
                         try {
-                            $progression = app(FlexibleMonradProgression::class)->resolve($graph, $input, $graph['withdrawn'] ?? []);
+                            $progression = app(FlexibleMonradService::class)->progression($record, $byId, $graph['withdrawn'] ?? []);
                             $playable = collect($progression['matches'])->reject(fn ($match) => $match['automatic'])->map(fn ($match, $key) => $map[$key]);
                         } catch (\LogicException $exception) {
                             $warnings[] = 'Generated match records need recovery in the draw workspace.';

@@ -113,9 +113,9 @@ final class InterproRoundRobinFormat
     }
 
     /** Resolve only after the normal reviewed group progression has been confirmed. */
-    public function resolve(Draw $draw, ?array $standings = null, bool $confirm = false, ?array $onlyFixtureIds = null): int
+    public function resolve(Draw $draw, ?array $standings = null, bool $confirm = false, ?array $onlyFixtureIds = null, bool $notifyResults = false): int
     {
-        return DB::transaction(function () use ($draw, $standings, $confirm, $onlyFixtureIds) {
+        return DB::transaction(function () use ($draw, $standings, $confirm, $onlyFixtureIds, $notifyResults) {
             $draw = Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
             if (!self::selected($draw) || $draw->locked) return 0;
             $config = $draw->settings->playoff_config;
@@ -232,7 +232,9 @@ final class InterproRoundRobinFormat
                     DrawAuditLog::record($draw->id, $draw->event->isInterprovincialTrials() ? 'trials_withdrawal_loss' : 'interpro_withdrawal_loss',
                         $fixture->id, ['registration_id' => $firstOut ? $fixture->registration1_id : $fixture->registration2_id]);
                 }
+                $newWithdrawalResult = $fixture->isDirty('match_status') && in_array((int) $fixture->match_status, [3, 4], true);
                 if ($fixture->isDirty()) $fixture->save();
+                if ($notifyResults && $newWithdrawalResult) app(\App\Services\MatchResultNotificationService::class)->record($fixture);
                 $earlier->push($fixture);
             }
             if ($confirm) $config[0]['trials_confirmed'] = true;

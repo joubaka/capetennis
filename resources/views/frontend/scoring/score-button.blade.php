@@ -21,6 +21,8 @@
                       data-home-registration="{{ $isTeamFixture ? '' : $match->registration1_id }}" data-away-registration="{{ $isTeamFixture ? '' : $match->registration2_id }}"
                       data-deciding-winner="{{ $isTimed && $hasScore ? ($winnerRegistration ?? '') : '' }}"
                       data-walkover-winner="{{ $isWalkover ? $match->winner_registration : '' }}"
+                      data-can-event-absence="{{ auth()->user()?->can('recordEventAbsence', $draw) ? '1' : '0' }}"
+                      data-absence-scope="{{ $isFlexible && in_array($match->retiredRegistrationId() ?? ($isWalkover ? ((int) $match->registration1_id === (int) $match->winner_registration ? (int) $match->registration2_id : (int) $match->registration1_id) : 0), app(\App\Services\Draw\EventCompetitionAbsenceService::class)->ids((int) $draw->event_id), true) ? 'event' : 'match' }}"
                       data-retired-registration="{{ $isRetired ? ($match->winner_registration == $match->registration1_id ? $match->registration2_id : $match->registration1_id) : '' }}"
                       data-match-minutes="{{ $matchTiming['duration_minutes'] ?? '' }}"
                       data-changeover-minutes="{{ $matchTiming['court_gap_minutes'] ?? '' }}"

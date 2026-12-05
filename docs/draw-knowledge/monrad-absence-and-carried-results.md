@@ -1,0 +1,68 @@
+# Flexible Monrad absence and previous results
+
+## Competition absence
+
+A walkover or retirement has two distinct scopes: **This match only** and
+**Rest of this event**. The unavailable player is the walkover loser or the
+retiring player, never the recipient of the walkover. Event scope is a separate
+event-administrator operation, not an extension of venue scoring authority.
+
+Event competition absence must not withdraw a paid registration, create a
+refund or change a payer. Its assigned-match notices use the canonical mail
+pipeline described below. Preserve completed results, including a
+historical walkover received by somebody who had earlier conceded another
+match. Exclude absent players from future winner and loser routes. When both
+future participants are unavailable, do not invent an available winner.
+
+The persisted event marker and its original fixture/actor audit distinguish
+this operation from registration withdrawal and round-robin group voiding.
+Unsupported participation must be rejected rather than silently left active.
+The historical batch preview/apply supports events whose draws all use Flexible
+Monrad; mixed-format events require separate format-specific review. A single
+absence reconciles only affected Flexible Monrad graphs and does not lock
+unrelated ordinary draws.
+Changing a scoring dialog back to match-only must not silently restore an
+event-absent player.
+
+When an absence awards a walkover in a definite assigned matchup, notify both
+the unavailable and receiving sides through the canonical match-result mail
+pipeline. Retain assigned-pair evidence before removing the absent slot;
+unknown feeders, byes, both-unavailable routes and previous-result carries do
+not establish a new notification. See [operational notice rules](../event-email-communications.md#walkover-and-retirement-notices).
+
+## Previous result stands
+
+User decision, 5 December 2026: a repeated pairing in a Flexible Monrad feed-in
+draw uses the earlier decisive played result in that same draw. In position
+challenges the earlier winner takes the higher position, as if that challenge
+had been played. This supersedes the earlier Flexible Monrad challenge rule
+that skipped a repeated meeting while retaining current positions. It does not
+change the separate ordinary or Interpro round-robin playoff policies.
+
+Show **Previously met · previous result stands**, the original match reference
+and its scores aligned to the destination player order. The destination is a
+resolved, read-only carried result; it is not a second played match. Keep the
+original fixture and set rows as the sole played/rating evidence. A walkover,
+retirement, incomplete result, or another draw's meeting cannot supply a
+completed played score. Recompute provenance from current canonical results
+rather than trusting a browser-supplied winner or score.
+
+Owning boundaries: `EventCompetitionAbsenceService`, `FlexibleMonradService`,
+`FlexibleMonradProgression`, `ScoringMatchPresentation`,
+`FlexibleMonradPdfLayout`, and the shared Flexible Monrad scoring/rendering UI.
+
+Regression evidence: the focused absence cases in `FlexibleMonradTest`
+(nine tests, sixty assertions), `FlexibleMonradPreviousResultTest` (feature:
+one test, thirty-eight assertions), and the previous-result/challenge unit
+bundle (sixteen tests, 333 assertions) passed locally on PHP 8.5 using isolated
+SQLite for application tests. Coverage includes scoped authorization and
+rollback, retirement scores, repeated application, ambiguous entrants,
+reversed score order, source corrections/clearing, no duplicate set rows and
+closed absence routes in the scoring queue. `DeploymentConfigTest` passed
+with the exact new migration allowlisted. MySQL contention and browser visual
+QA remain separate.
+
+Local implementation and tests do not establish deployment or live correction.
+Inspect current event results before applying historical absences, especially
+where both players have conceded matches. Keep live data correction separate
+from deployment and public schedule publication.

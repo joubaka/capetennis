@@ -293,6 +293,14 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   records need explicit inspected reconciliation. See
   `docs/draw-knowledge/round-robin-withdrawal.md`, RK-088,
   `InterproRoundRobinFormatTest` and `VenueScoringWorkspaceTest`.
+- Flexible Monrad competition absence is distinct from registration withdrawal:
+  a rest-of-event choice concerns the conceding/retiring player and preserves
+  money and completed history. The 5 December 2026 user decision also applies
+  an earlier same-draw played winner and score to repeated feed-in matches and
+  position challenges, superseding Flexible Monrad's retained-position skip.
+  Keep original match evidence single; other playoff formats retain their own
+  policies. See `docs/draw-knowledge/monrad-absence-and-carried-results.md` and
+  verify the current owning services/tests before applying historical results.
 - The Schedule page's three-day feed-in preset derives every fixture's day/order
   from the generated 16/32-line graph and uses shared court/time planning with a
   three-match daily player limit. Preserve full-programme saving and separate
@@ -592,6 +600,18 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   RK-072, `AutomaticWithdrawalEmailTest` and
   `IndividualWithdrawalMailAuthorizationTest`; local tests do not prove deployment
   or inbox delivery.
+
+- All match-result emails, including assigned-match W/O and RET notices, use
+  the existing pipeline with a thirty-minute delay after saving. Corrections
+  restart that buffer and supersede older pending messages so parents receive
+  the latest saved result; clearing a result cancels its pending notice.
+  Notify the conceding/retiring and receiving sides through canonical player
+  contacts, deduplicating shared addresses. Flexible Monrad must retain and
+  revalidate the definite assigned pair before absence clears its slot; pending
+  feeders, byes, both-absent routes and carried results create no new notices.
+  Preserve publication, event switch, stale-contact and uncertain-delivery
+  safeguards. See `docs/event-email-communications.md` and
+  `WalkoverOperationalNotificationTest`; local queuing is not live delivery.
 
 - Individual PayFast browser returns must report saved order state; reaching a
   success URL is not settlement. Keep the entire callback settlement, receipt,

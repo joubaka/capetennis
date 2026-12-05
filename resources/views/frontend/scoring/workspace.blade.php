@@ -586,7 +586,7 @@
           <select id="score-walkover-winner" class="form-select" disabled>
             <option value="">Choose the winner</option>
           </select>
-          <p class="small text-muted mt-2 mb-0">The selected player advances without set scores. This applies to this match only.</p>
+          <p class="small text-muted mt-2 mb-0">The selected player advances without set scores. Choose how long the other player is unavailable below.</p>
         </div>
         <div id="score-retired-panel" class="mb-3" hidden>
           <label class="form-label" for="score-retired-player">Who retired?</label>
@@ -594,6 +594,11 @@
             <option value="">Choose the player</option>
           </select>
           <p class="small text-muted mt-2 mb-0">Enter the score when play stopped, including any unfinished set. The opponent wins this match.</p>
+        </div>
+        <div id="score-absence-panel" class="mb-3" hidden>
+          <label for="score-absence-scope" class="form-label">Unavailable for</label>
+          <select id="score-absence-scope" class="form-select"><option value="match">This match only</option><option value="event">Rest of this event</option></select>
+          <p class="small text-muted">Applies to the retired player or player conceding the walkover. Completed results remain.</p>
         </div>
         @include('shared.scoring.set-grid', ['scoreGridPrefix' => 'score'])
         <div id="score-deciding-point" class="mt-3" hidden>
@@ -731,6 +736,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function syncResultType() {
     const walkover = active?.engine !== 'team' && resultType.value === 'walkover';
+    document.getElementById('score-absence-panel').hidden = active?.engine !== 'flexible' || resultType.value === 'played';
     const retired = active?.engine !== 'team' && resultType.value === 'retired';
     retiredPanel.hidden = !retired;
     retiredPlayer.disabled = !retired;
@@ -910,6 +916,9 @@ document.addEventListener('DOMContentLoaded', function () {
       resultType.value = active.retiredRegistration ? 'retired' : (active.walkoverWinner ? 'walkover' : 'played');
       walkoverWinner.replaceChildren(new Option('Choose the winner', ''), new Option(active.home, active.homeRegistration), new Option(active.away, active.awayRegistration));
       walkoverWinner.value = active.walkoverWinner || '';
+      document.getElementById('score-absence-scope').querySelector('[value="event"]').hidden = active.canEventAbsence !== '1';
+      document.getElementById('score-absence-scope').value = active.absenceScope || 'match';
+      document.getElementById('score-absence-scope').disabled = active.absenceScope === 'event';
       retiredPlayer.replaceChildren(new Option('Choose the player', ''), new Option(active.home, active.homeRegistration), new Option(active.away, active.awayRegistration));
       retiredPlayer.value = active.retiredRegistration || '';
       syncResultType();
@@ -1008,6 +1017,7 @@ document.addEventListener('DOMContentLoaded', function () {
       const retired = active.engine !== 'team' && resultType.value === 'retired';
       const sets = walkover ? [] : setsFromForm();
       const scorePayload = venueScorePayload(active, sets, decidingWinner.value, walkover ? walkoverWinner.value : undefined, retired ? retiredPlayer.value : undefined);
+      if (active.engine === 'flexible' && (walkover || retired)) scorePayload.absence_scope = document.getElementById('score-absence-scope').value;
       if (active.engine === 'flexible') {
         try {
           await request(active.store, 'PUT', {...scorePayload, revision: Number(active.revision)});

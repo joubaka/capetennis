@@ -96,7 +96,7 @@
   <div id="fm-walkover-panel" hidden>
     <label for="fm-walkover-winner">Walkover winner</label>
     <select id="fm-walkover-winner" class="form-select"></select>
-    <p class="fm-help">Record a walkover without set scores. Both players remain in the draw.</p>
+    <p class="fm-help">Record a walkover without set scores. Choose how long the other player is unavailable below.</p>
   </div>
   @include('shared.scoring.set-grid', ['scoreGridPrefix' => 'fm-score'])
   <div id="fm-retired-panel" hidden>
@@ -105,6 +105,11 @@
     <p class="fm-help">Enter the score when play stopped, including any unfinished set. The opponent wins this match.</p>
   </div>
   <p id="fm-score-error" role="alert"></p>
+  <div id="fm-absence-panel" hidden>
+    <label for="fm-absence-scope">Unavailable for</label>
+    <select id="fm-absence-scope" class="form-select"><option value="match">This match only</option>@can('recordEventAbsence', $draw)<option value="event">Rest of this event</option>@endcan</select>
+    <p class="fm-help">Applies to the retired player or the player conceding the walkover. Completed results remain; future matches advance without them.</p>
+  </div>
   <label id="fm-reset-label" hidden><input type="checkbox" id="fm-reset"> Reset the affected later results listed above</label>
   <div class="fm-dialog-actions"><button type="button" id="fm-score-save" class="fm-primary">Save result</button><button type="button" id="fm-score-delete">Delete result</button></div>
 </dialog>

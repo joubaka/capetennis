@@ -116,7 +116,7 @@ class FlexibleMonradChallengesTest extends TestCase
         }
     }
 
-    public function test_prior_main_and_plate_meetings_in_either_order_skip_without_reordering(): void
+    public function test_prior_main_and_plate_meetings_in_either_order_carry_the_previous_winner(): void
     {
         foreach ([false, true] as $reverse) {
             $graph = ['nodes' => [], 'positions' => [], 'players' => range(1, 6)];
@@ -135,7 +135,7 @@ class FlexibleMonradChallengesTest extends TestCase
             $state = (new FlexibleMonradProgression)->resolve($graph, $fixtures, []);
             foreach ([2, 4] as $upper) {
                 $this->assertSame('skipped', $state['matches']['challenge_'.$upper]['challenge_status']);
-                $this->assertNull($state['matches']['challenge_'.$upper]['winner']);
+                $this->assertSame($upper, $state['matches']['challenge_'.$upper]['winner']);
             }
             $this->assertSame(range(1, 6), array_column($state['positions'], 'player'));
         }

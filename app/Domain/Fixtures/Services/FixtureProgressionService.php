@@ -41,7 +41,7 @@ final class FixtureProgressionService
     {
         $draw = $this->loadDraw($fixture);
         if (\App\Services\Draw\InterproRoundRobinFormat::selected($draw)) {
-            app(\App\Services\Draw\InterproRoundRobinFormat::class)->resolve($draw);
+            app(\App\Services\Draw\InterproRoundRobinFormat::class)->resolve($draw, notifyResults: true);
             return;
         }
         DrawGuard::requireMutable($draw, 'advance progression for');

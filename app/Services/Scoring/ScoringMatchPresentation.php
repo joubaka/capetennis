@@ -13,6 +13,7 @@ final class ScoringMatchPresentation
 {
     public function prepare(Collection $matches): void
     {
+        $monradStates = [];
         foreach ($matches as $match) {
             $noMatch = false;
             $blocked = false;
@@ -36,15 +37,43 @@ final class ScoringMatchPresentation
                 } elseif (PositionChallengeService::skipped($match)) {
                     $noMatch = true;
                     $label = 'Challenge skipped · already played · base positions retained';
-                } elseif ($match->draw->usesFlexibleMonrad() && (int) $match->match_status === 5) {
+                } elseif ($match->draw->usesFlexibleMonrad()) {
                     // Canonical FM synchronization persists skipped/disabled challenges
                     // as status 5 without creating a new played result.
                     $record = $match->draw->flexibleMonrad;
                     $key = array_search((int) $match->id, array_map('intval', $record?->fixture_map ?? []), true);
-                    $noMatch = $record && (int) $record->draw_id === (int) $match->draw_id && $key !== false
-                        && in_array($record->graph['automatic'][$key] ?? null, ['challenge_skipped', 'challenge_disabled'], true);
-                    $blocked = !$noMatch;
-                    $label = $noMatch ? 'No match required · challenge skipped' : 'Challenge state unavailable · review required';
+                    $noMatch = (int) $match->match_status === 5 && $record && (int) $record->draw_id === (int) $match->draw_id && $key !== false
+                        && in_array($record->graph['automatic'][$key] ?? null, ['challenge_skipped', 'challenge_disabled', 'previous_result'], true);
+                    $blocked = (int) $match->match_status === 5 && !$noMatch;
+                    $label = $noMatch ? 'No match required · challenge skipped' : ($blocked ? 'Challenge state unavailable · review required' : null);
+                    // Legacy pending fixtures can contain only their source
+                    // labels, before a complete generated graph is available.
+                    $graph = $record?->graph ?? [];
+                    $completeGraph = isset($graph['players'], $graph['positions'], $graph['nodes'])
+                        && !array_diff(array_keys($record->fixture_map ?? []), array_keys($graph['nodes']));
+                    if ($completeGraph && $key !== false) {
+                        $monradStates[$match->draw_id] ??= app(\App\Services\Draw\FlexibleMonradService::class)->state($match->draw);
+                        $projection = ((array) $monradStates[$match->draw_id]['matches'])[$key] ?? [];
+                        $prior = $projection['previous_result'] ?? null;
+                        if (($projection['resolved'] ?? false)
+                            && in_array($projection['automatic'] ?? null, ['walkover', 'void'], true)) {
+                            // Closed absence/bye routes require no court time,
+                            // even when neither participant remains available.
+                            $noMatch = true;
+                            $blocked = false;
+                            $label = $projection['automatic'] === 'void'
+                                ? 'No match required · both positions unavailable'
+                                : 'No match required · opponent unavailable';
+                        } elseif ($prior || ($record->graph['automatic'][$key] ?? null) === 'previous_result') {
+                            $noMatch = $prior && count($prior['sets'] ?? []) > 0
+                                && ($projection['automatic'] ?? null) === 'previous_result';
+                            $blocked = !$noMatch;
+                            $label = $noMatch
+                                ? 'Previously met · previous result stands (match '.$prior['number'].') · '
+                                    .collect($prior['sets'])->map(fn ($set) => implode('–', $set))->implode(' ')
+                                : 'Original result unavailable or changed · review required';
+                        }
+                    }
                 } elseif (in_array($match->stage, ['PC2', 'PC4'], true)
                     && (!empty(PositionChallengeService::metadata($match->draw)[(int) substr($match->stage, 2)]['skipped_source_id'])
                         || PositionChallengeService::blocked($match))) {

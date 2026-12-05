@@ -437,10 +437,14 @@ final class FlexibleMonradService
         });
     }
 
-    public function score(Draw $draw, int $fixtureId, ?array $sets, int $revision, bool $resetDependents, ?int $decidingPointWinnerId = null, ?int $walkoverWinnerId = null, ?int $retiredRegistrationId = null): FlexibleMonradDraw
+    public function score(Draw $draw, int $fixtureId, ?array $sets, int $revision, bool $resetDependents, ?int $decidingPointWinnerId = null, ?int $walkoverWinnerId = null, ?int $retiredRegistrationId = null, string $absenceScope = 'match'): FlexibleMonradDraw
     {
-        return DB::transaction(function () use ($draw, $fixtureId, $sets, $revision, $resetDependents, $decidingPointWinnerId, $walkoverWinnerId, $retiredRegistrationId) {
+        return DB::transaction(function () use ($draw, $fixtureId, $sets, $revision, $resetDependents, $decidingPointWinnerId, $walkoverWinnerId, $retiredRegistrationId, $absenceScope) {
+            abort_unless(in_array($absenceScope, ['match', 'event'], true)
+                && ($absenceScope !== 'event' || $walkoverWinnerId !== null || $retiredRegistrationId !== null), 422, 'Choose an absence scope for a walkover or retirement.');
+            \App\Models\Event::whereKey($draw->event_id)->lockForUpdate()->firstOrFail();
             $draw = Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
+            if ($absenceScope === 'event') \Illuminate\Support\Facades\Gate::authorize('recordEventAbsence', $draw);
             abort_if($draw->locked, 409, 'The draw is locked.');
             $record = FlexibleMonradDraw::where('draw_id', $draw->id)->firstOrFail();
             $this->revision($record, $revision);
@@ -450,6 +454,14 @@ final class FlexibleMonradService
             $fixtures = $draw->drawFixtures()->with('fixtureResults')->get()->keyBy('id');
             $fixture = $fixtures->get($fixtureId);
             abort_unless($fixture, 404);
+            $projection = $this->progression($record, $fixtures, $this->withdrawn($draw, $record->graph))['matches'][$key];
+            abort_if(($projection['automatic'] ?? null) === 'previous_result', 422,
+                'The previous result stands. Correct the original match instead.');
+            $absent = app(EventCompetitionAbsenceService::class)->ids((int) $draw->event_id);
+            abort_if($absenceScope === 'match' && array_intersect(array_filter([
+                $fixture->retiredRegistrationId(), $fixture->isWalkover()
+                    ? ((int) $fixture->winner_registration === (int) $fixture->registration1_id ? (int) $fixture->registration2_id : (int) $fixture->registration1_id) : null,
+            ]), $absent), 422, 'This player is already unavailable for the rest of the event. Restore their event participation before choosing match only.');
             if ($sets !== null || $walkoverWinnerId !== null || $retiredRegistrationId !== null) {
                 if (isset($record->graph['nodes'][$key]['challenge_positions'])) {
                     $challenge = $this->progression($record, $fixtures, $this->withdrawn($draw, $record->graph))['matches'][$key];
@@ -508,6 +520,12 @@ final class FlexibleMonradService
             if ($old === ($sets ?? []) && (int) $newWinner === (int) $fixture->winner_registration
                 && $fixture->isWalkover() === ($walkoverWinnerId !== null) && $fixture->retiredRegistrationId() === $retiredRegistrationId) {
                 if ($reconciled) $record->increment('revision');
+                if ($absenceScope === 'event') {
+                    app(EventCompetitionAbsenceService::class)->record($fixture,
+                        $retiredRegistrationId ?? ((int) $fixture->registration1_id === $walkoverWinnerId
+                            ? (int) $fixture->registration2_id : (int) $fixture->registration1_id));
+                    return $record->refresh();
+                }
                 return $record;
             }
             $changedWinner = $fixture->winner_registration && (int) $newWinner !== (int) $fixture->winner_registration;
@@ -538,11 +556,21 @@ final class FlexibleMonradService
                     'loser_registration' => !$complete || (int) $a === (int) $b ? null : ($a > $b ? $fixture->registration2_id : $fixture->registration1_id)]);
             }
             $fixture->update(['winner_registration' => $newWinner, 'match_status' => $retiredRegistrationId !== null ? \App\Domain\Draws\Enums\FixtureState::STATUS_RETIRED : ($walkoverWinnerId !== null ? 3 : ($newWinner ? 1 : 0))]);
+            if ($absenceScope === 'event') {
+                app(EventCompetitionAbsenceService::class)->record($fixture,
+                    $retiredRegistrationId ?? ((int) $fixture->registration1_id === $walkoverWinnerId
+                        ? (int) $fixture->registration2_id : (int) $fixture->registration1_id), false);
+            }
             $this->resolve($record);
             $record->increment('revision');
             DrawAuditLog::record($draw->id, 'monrad_score_changed', $fixtureId, ['before' => $old, 'previous_winner' => $previousWinner, 'previous_walkover' => $previousWalkover, 'previous_retired_registration_id' => $previousRetiredRegistrationId, 'after' => $sets, 'walkover_winner_id' => $walkoverWinnerId, 'retired_registration_id' => $retiredRegistrationId, 'deciding_point_winner_id' => $decidingPointWinnerId,
                 'reset_matches' => $changedWinner ? $affected : [], 'reset_results' => $resetResults, 'revision' => $record->revision]);
             app(\App\Services\MatchResultNotificationService::class)->record($fixture);
+            if ($absenceScope === 'event') {
+                $unavailable = $retiredRegistrationId ?? ((int) $fixture->registration1_id === $walkoverWinnerId
+                    ? (int) $fixture->registration2_id : (int) $fixture->registration1_id);
+                app(EventCompetitionAbsenceService::class)->record($fixture, $unavailable);
+            }
             return $record->refresh();
         });
     }
@@ -583,10 +611,14 @@ final class FlexibleMonradService
         // red withdrawal status without making the operational decision itself.
         $progression = $record?->graph ? $this->progression($record, $fixtures, $reconciledWithdrawals) : ['matches' => [], 'positions' => []];
         $matches = [];
+        $eventAbsences = app(EventCompetitionAbsenceService::class)->ids((int) $draw->event_id);
         foreach ($record?->graph['nodes'] ?? [] as $key => $node) {
             $fx = $fixtures->get($record->fixture_map[$key]);
             if (! $fx) continue;
+            $absentPlayer = $fx->retiredRegistrationId() ?? ($fx->isWalkover()
+                ? ((int) $fx->winner_registration === (int) $fx->registration1_id ? (int) $fx->registration2_id : (int) $fx->registration1_id) : null);
             $matches[$key] = $node + $progression['matches'][$key] + ['id' => $fx->id, 'number' => $fx->match_nr, 'walkover' => $fx->isWalkover(), 'retired' => $fx->isRetired(), 'retired_registration_id' => $fx->retiredRegistrationId(),
+                'absence_scope' => in_array($absentPlayer, $eventAbsences, true) ? 'event' : 'match',
                 'pending_withdrawal_players' => array_map(fn ($id) => in_array((int) $id, $pendingWithdrawals, true) ? (int) $id : null,
                     $progression['matches'][$key]['players']),
                 'schedule' => $fx->oop ? ['time' => $fx->oop->time, 'court' => $fx->oop->court, 'venue' => $fx->oop->venue?->name] : null,
@@ -649,10 +681,12 @@ final class FlexibleMonradService
     {
         $active = $this->activeRegistrationIds($draw, $graph['players']);
         // A reconciled withdrawal cannot silently re-enter an already played graph.
-        return array_values(array_unique(array_merge($graph['withdrawn'] ?? [], array_diff($graph['players'], $active))));
+        return array_values(array_unique(array_merge($graph['withdrawn'] ?? [], array_diff($graph['players'], $active),
+            array_intersect($graph['players'], app(EventCompetitionAbsenceService::class)->ids((int) $draw->event_id)))));
     }
 
-    private function progression(FlexibleMonradDraw $record, $fixtures, array $withdrawn): array
+    /** Shared read-only projection for workspaces, scoring and scheduling guides. */
+    public function progression(FlexibleMonradDraw $record, $fixtures, array $withdrawn): array
     {
         $input = [];
         foreach ($record->fixture_map as $key => $id) {
@@ -661,9 +695,16 @@ final class FlexibleMonradService
             $input[$key] = ['players' => [$fixture->registration1_id ? (int) $fixture->registration1_id : null,
                 $fixture->registration2_id ? (int) $fixture->registration2_id : null],
                 'winner' => $fixture->winner_registration ? (int) $fixture->winner_registration : null,
-                'walkover' => $fixture->isWalkover(), 'played' => $fixture->fixtureResults->isNotEmpty() || $fixture->isWalkover()];
+                'walkover' => $fixture->isWalkover(), 'retired' => $fixture->isRetired(),
+                'id' => (int) $fixture->id, 'number' => (int) $fixture->match_nr,
+                'sets' => $fixture->fixtureResults->sortBy('set_nr')->map(fn ($row) => [(int) $row->registration1_score, (int) $row->registration2_score])->values()->all(),
+                'previous_eligible' => (int) $fixture->match_status !== \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL
+                    && $fixture->fixtureResults->isNotEmpty() && (int) $fixture->winner_registration > 0,
+                'played' => $fixture->fixtureResults->isNotEmpty() || $fixture->isWalkover()];
         }
-        return app(FlexibleMonradProgression::class)->resolve($record->graph, $input, $withdrawn);
+        $graph = $record->graph;
+        $graph['carry_previous_results'] = ($record->draft['mode'] ?? null) === 'feed_in_monrad';
+        return app(FlexibleMonradProgression::class)->resolve($graph, $input, $withdrawn);
     }
 
     private function resolve(FlexibleMonradDraw $record): bool
@@ -673,12 +714,27 @@ final class FlexibleMonradService
         $withdrawn = $this->withdrawn($draw, $record->graph);
         $progression = $this->progression($record, $fixtures, $withdrawn);
         $automatic = [];
+        $notificationPairs = [];
+        $notify = [];
         $changed = false;
         foreach ($progression['matches'] as $key => $match) {
             $fixture = $fixtures[$record->fixture_map[$key]];
             if ($match['automatic']) $automatic[$key] = $match['automatic'];
+            if ($match['automatic'] === 'walkover' && !array_filter($match['byes'] ?? [])) {
+                $pair = array_map(fn ($slot) => $match['players'][$slot] ?? $match['withdrawn_players'][$slot] ?? null, [0, 1]);
+                $absent = array_values(array_filter($match['withdrawn_players'] ?? []));
+                if (count(array_unique(array_filter($pair))) === 2 && count($absent) === 1
+                    && in_array($absent[0], $withdrawn, true) && in_array($match['winner'], $pair, true)) {
+                    // Persist the exact resolved pair before clearing the inactive
+                    // side. Pending feeder labels and byes never create recipients.
+                    $notificationPairs[$key] = ['players' => $pair, 'winner' => $match['winner'], 'unavailable' => $absent[0]];
+                    $priorPair = $record->graph['notification_pairs'][$key] ?? null;
+                    if (($record->graph['automatic'][$key] ?? null) !== 'walkover'
+                        || ($priorPair !== null && $priorPair !== $notificationPairs[$key])) $notify[] = $fixture->id;
+                }
+            }
             if ($fixture->fixtureResults->isNotEmpty() || $fixture->isWalkover()) continue;
-            $status = in_array($match['automatic'], ['challenge_skipped', 'challenge_disabled'], true) ? 5 : ($match['resolved'] ? 3 : 0);
+            $status = in_array($match['automatic'], ['challenge_skipped', 'challenge_disabled', 'previous_result'], true) ? 5 : ($match['resolved'] ? 3 : 0);
             // Rebuilding other paths must not take an unchanged, active match off court.
             if ($status === 0 && ! $match['automatic']
                 && (int) $fixture->match_status === \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL
@@ -696,11 +752,13 @@ final class FlexibleMonradService
         $previousAutomatic = $graph['automatic'] ?? [];
         ksort($previousAutomatic);
         ksort($automatic);
-        if (($graph['withdrawn'] ?? []) !== $withdrawn || $previousAutomatic !== $automatic) {
+        if (($graph['withdrawn'] ?? []) !== $withdrawn || $previousAutomatic !== $automatic
+            || ($graph['notification_pairs'] ?? []) !== $notificationPairs) {
             DrawAuditLog::record($draw->id, 'monrad_withdrawals_resolved', null,
                 ['withdrawn' => $withdrawn, 'automatic' => $automatic, 'previous_automatic' => $graph['automatic'] ?? []]);
             $graph['withdrawn'] = $withdrawn;
             $graph['automatic'] = $automatic;
+            $graph['notification_pairs'] = $notificationPairs;
             $record->update(['graph' => $graph]);
             $changed = true;
         }
@@ -712,6 +770,9 @@ final class FlexibleMonradService
             $orders = DB::table('order_of_plays')->whereIn('fixture_id', $closedIds)->delete();
             $schedules = DB::table('schedules')->where('draw_id', $draw->id)->whereIn('fixture_id', $closedIds)->delete();
             $changed = $changed || $flags > 0 || $orders > 0 || $schedules > 0;
+        }
+        foreach ($notify as $fixtureId) {
+            app(\App\Services\MatchResultNotificationService::class)->record(Fixture::findOrFail($fixtureId));
         }
         return $changed;
     }

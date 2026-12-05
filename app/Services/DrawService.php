@@ -1425,7 +1425,7 @@ class DrawService
       return;
     }
     if (\App\Services\Draw\InterproRoundRobinFormat::selected($fixture->draw)) {
-      app(\App\Services\Draw\InterproRoundRobinFormat::class)->resolve($fixture->draw);
+      app(\App\Services\Draw\InterproRoundRobinFormat::class)->resolve($fixture->draw, notifyResults: true);
       return;
     }
     Log::info("➡ [Advance] Starting auto-advance for fixture {$fixture->id}", [

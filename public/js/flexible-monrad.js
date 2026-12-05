@@ -570,7 +570,7 @@
   function challengeExplanation(rolling) {
     return 'Starting positions come from the main draw and placement matches. Each challenge winner takes the higher position; the loser takes the lower one. '
       + (rolling ? 'Read left to right: play the selected starting pairs, then updated 3 vs 4, then 2 vs new 3 only if position 3 changes. ' : '')
-      + 'Only selected matches are played. A match is skipped if these players have already met in this draw or a player is unavailable.';
+      + 'Only selected matches are played. If players already met, the previous result stands and its winner takes the higher position. Unavailable players do not play.';
   }
   function generatedBoard() {
     const selectedMatches = Object.fromEntries(Object.entries(state.matches).filter(([, match]) => match.challenge_status !== 'disabled'));
@@ -583,6 +583,7 @@
       let note = '', noteClass = '';
       if (match.displayOnly) note = match.byes.every(Boolean) ? 'Byes · no match played' : 'Bye · no match played';
       else if (match.pending_withdrawal_players?.some(Boolean)) {note = 'Late withdrawal · admin decision required'; noteClass = 'fm-match-note-alert';}
+      else if (match.previous_result) note = 'Previously met · previous result stands' + (match.previous_result.number ? ' · match ' + match.previous_result.number : '');
       else if (match.skip_reason) note = match.skip_reason.includes('already played') ? 'Not played · players have already met'
         : match.skip_reason.includes('Position 3 did not change') ? 'Not needed · position 3 unchanged' : 'Not played · player unavailable';
       else if (match.challenge_status === 'pending') {note = challengePendingNote(match); noteClass = 'fm-pending-result';}
@@ -639,7 +640,7 @@
         return match.challenge_positions ? `Winner takes position ${match.challenge_positions[0]}` : section.title === 'Main draw' ? 'Champion'
           : placement ? `${state.challenge_playoffs ? 'Base position' : 'Position'} ${base || placement[1]}` : 'Winner';
       },
-      endpointIdentity:match => match.challenge_status === 'skipped' ? el('span', 'fm-pending-result', 'Skipped · positions unchanged') : null,
+      endpointIdentity:match => match.challenge_status === 'skipped' && !match.previous_result ? el('span', 'fm-pending-result', 'Skipped · positions unchanged') : null,
     });
     $('fm-positions').replaceChildren();
     $('fm-results').querySelector('h2').textContent = state.challenge_playoffs && !state.positions_complete
@@ -833,7 +834,7 @@
             match.displayOnly ? 'Bye' : `Match ${match.number}`,
             match.label,
             ...match.players.map((id, i) => matchParticipantLabel(match, i)),
-            match.displayOnly ? 'Bye · no match played' : match.walkover ? 'W/O' : match.automatic === 'walkover' ? 'Walkover' : match.automatic === 'void' ? 'Closed — no active players' : match.sets.map(s => s.join('-')).join(', ') + (match.retired_registration_id ? ' RET' : ''),
+            match.displayOnly ? 'Bye · no match played' : match.walkover ? 'W/O' : match.automatic === 'walkover' ? 'Walkover' : match.automatic === 'void' ? 'Closed — no active players' : match.sets.map(s => s.join('-')).join(', ') + (match.retired_registration_id ? ' RET' : '') + (match.previous_result ? ' · Previous result stands (match ' + match.previous_result.number + ')' : ''),
             match.schedule_hidden !== true && match.schedule?.time ? scheduleLabel(match.schedule, true) : ''
           ]);
       });
@@ -1018,6 +1019,7 @@
   });
   function syncWalkoverEntry() {
     const walkover = $('fm-result-type').value === 'walkover';
+    $('fm-absence-panel').hidden = $('fm-result-type').value === 'played';
     $('fm-score-format').textContent = $('fm-result-type').value === 'retired' ? 'Enter the score when play stopped, including any unfinished set.' : (walkover ? 'Choose the walkover winner. No set scores are recorded.' : (state.score_guidance || `Best of ${state.best_of || 1}: enter completed sets.`));
     $('fm-retired-panel').hidden = $('fm-result-type').value !== 'retired';
     $('fm-walkover-panel').hidden = !walkover;
@@ -1042,6 +1044,8 @@
     $('fm-walkover-winner').value = match.walkover ? match.winner : '';
     $('fm-retired-player').replaceChildren(new Option('Choose the player', ''), ...match.players.map(id => new Option(name(id), id)));
     $('fm-retired-player').value = match.retired_registration_id || '';
+    $('fm-absence-scope').value = match.absence_scope || 'match';
+    $('fm-absence-scope').disabled = match.absence_scope === 'event';
     syncWalkoverEntry();
     $('fm-score-error').textContent = '';
     $('fm-reset').checked = false;
@@ -1135,7 +1139,7 @@
       } else
         state = await request(
           config.urls.score.replace('__FIXTURE__', match.id),
-          { revision: state.revision, sets, walkover_winner_id: walkoverWinner, retired_registration_id: retiredPlayer, reset_dependents: $('fm-reset').checked },
+          { revision: state.revision, sets, walkover_winner_id: walkoverWinner, retired_registration_id: retiredPlayer, absence_scope: !remove && (walkoverWinner || retiredPlayer) ? $('fm-absence-scope').value : 'match', reset_dependents: $('fm-reset').checked },
           'PUT'
         );
       $('fm-score-dialog').close();

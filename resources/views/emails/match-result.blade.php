@@ -4,8 +4,17 @@
 <p>{{ implode(' / ', $notification->snapshot['home_names']) }} versus {{ implode(' / ', $notification->snapshot['away_names']) }}</p>
 @if(($notification->snapshot['result_type'] ?? null) === 'walkover')
 <p>Result: {{ implode(' / ', $notification->snapshot['winner_names']) }} won by walkover (W/O).</p>
+<p>This match does not need to be played.</p>
+@if($resultRole === 'winner')
+<p>{{ implode(' / ', $notification->snapshot['winner_names']) }} received a walkover because {{ implode(' / ', $notification->snapshot['unavailable_names'] ?? []) }} could not play this match.</p>
+@elseif($resultRole === 'unavailable')
+<p>A walkover was given by {{ implode(' / ', $notification->snapshot['unavailable_names'] ?? []) }} to {{ implode(' / ', $notification->snapshot['winner_names']) }}.</p>
+@else
+<p>This address receives updates for both players. {{ implode(' / ', $notification->snapshot['unavailable_names'] ?? []) }} gave the walkover to {{ implode(' / ', $notification->snapshot['winner_names']) }}.</p>
+@endif
 @elseif(($notification->snapshot['result_type'] ?? null) === 'retired')
 <p>Result: {{ collect($notification->snapshot['sets'])->map(fn ($set) => implode('–', $set))->implode(', ') }} RET. {{ implode(' / ', $notification->snapshot['winner_names']) }} won by retirement.</p>
+<p>{{ implode(' / ', $notification->snapshot['unavailable_names'] ?? []) }} retired from this match; {{ implode(' / ', $notification->snapshot['winner_names']) }} wins by retirement.</p>
 @else
 <p>Result: {{ collect($notification->snapshot['sets'])->map(fn ($set) => implode('–', $set))->implode(', ') }}</p>
 @endif

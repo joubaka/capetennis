@@ -13,11 +13,13 @@ final class MatchResultNotificationService
     public function record(Fixture|TeamFixture $fixture): void
     {
         DB::transaction(function () use ($fixture): void {
+            $eventId = $fixture->newQuery()->findOrFail($fixture->id)->draw->event_id;
+            $event = \App\Models\Event::whereKey($eventId)->lockForUpdate()->firstOrFail();
             $fixture = $fixture->newQuery()->lockForUpdate()->findOrFail($fixture->id);
             // Serialize with Event Settings disabling/invalidation. Keep the
             // fresh locking read attached throughout snapshot creation, so an
             // earlier transaction read cannot resurrect the old enabled flag.
-            $event = \App\Models\Event::whereKey($fixture->draw->event_id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $fixture->draw->event_id === (int) $eventId, 409, 'The match moved before notification preparation.');
             $snapshot = $this->snapshot($fixture, $event);
             if (!$snapshot) {
                 if ($fixture->fixtureResults->isEmpty()) $this->invalidate($fixture);
@@ -58,24 +60,69 @@ final class MatchResultNotificationService
             [$players, $imported, $homeNames, $awayNames] = $participants;
             $sets = $fixture->fixtureResults->sortBy('set_nr')->unique('set_nr')->map(fn ($set) => [(int) $set->team1_score, (int) $set->team2_score])->values()->all();
         } else {
+            if ($fixture->isRoundRobinVoided() || (int) $fixture->match_status === 5) return null;
+            if (\App\Services\Draw\InterproRoundRobinFormat::noMatchRequired($fixture)) return null;
+            if (in_array($fixture->stage, ['PC2', 'PC4'], true)
+                && !empty(\App\Services\Draw\PositionChallengeService::metadata($fixture->draw)
+                    [(int) substr($fixture->stage, 2)]['skipped_source_id'])) return null;
             $sets = $fixture->fixtureResults->sortBy('set_nr')->unique('set_nr')->map(fn ($set) => [(int) $set->registration1_score, (int) $set->registration2_score])->values()->all();
-            if (!app(IndividualMatchOutcomeService::class)->winner($fixture)) return null;
+            $automatic = $this->automaticWalkover($fixture);
+            if (!app(IndividualMatchOutcomeService::class)->winner($fixture) && !$automatic) return null;
+            $registrations = $automatic
+                ? \App\Models\Registration::with('players')->findMany($automatic['players'])->keyBy('id')
+                : collect([$fixture->registration1, $fixture->registration2])->filter()->keyBy('id');
+            $pair = $automatic['players'] ?? [(int) $fixture->registration1_id, (int) $fixture->registration2_id];
+            if (count(array_unique(array_filter($pair))) !== 2) return null;
             // Registrations must belong to this event, including doubles participants.
-            foreach ([$fixture->registration1, $fixture->registration2] as $registration) {
+            foreach ($pair as $registrationId) {
+                $registration = $registrations->get($registrationId);
                 if (!$registration || !$registration->categoryEvents()->where('category_events.event_id', $fixture->draw->event_id)->exists()) return null;
             }
-            $players = collect([$fixture->registration1, $fixture->registration2])->flatMap(fn ($registration) => $registration->players->pluck('id'))->unique()->sort()->values()->all();
+            $home = $registrations->get($pair[0]); $away = $registrations->get($pair[1]);
+            if ($home->players->isEmpty() || $away->players->isEmpty()) return null;
+            if (($fixture->isWalkover() || $fixture->isRetired() || $automatic)
+                && ($home->players->count() > 2 || $away->players->count() > 2
+                    || $home->players->count() !== $away->players->count()
+                    || $home->players->pluck('id')->intersect($away->players->pluck('id'))->isNotEmpty())) return null;
+            $players = collect([$home, $away])->flatMap(fn ($registration) => $registration->players->pluck('id'))->unique()->sort()->values()->all();
             $imported = [];
-            $homeNames = $fixture->registration1->players->pluck('full_name')->all();
-            $awayNames = $fixture->registration2->players->pluck('full_name')->all();
+            $homeNames = $home->players->pluck('full_name')->all();
+            $awayNames = $away->players->pluck('full_name')->all();
         }
         if (!$players && !$imported) return null;
         return ['event' => $fixture->draw->event->name, 'draw' => $fixture->draw->drawName, 'draw_id' => $fixture->draw_id,
             'player_ids' => $players, 'imported_ids' => $imported, 'home_names' => $homeNames, 'away_names' => $awayNames,
-            'sets' => $sets] + ($fixture instanceof Fixture && ($fixture->isWalkover() || $fixture->isRetired())
+            'sets' => $sets] + ($fixture instanceof Fixture && ($fixture->isWalkover() || $fixture->isRetired() || $automatic)
                 ? ['result_type' => $fixture->isRetired() ? 'retired' : 'walkover',
                     'retired_registration_id' => $fixture->retiredRegistrationId(),
-                    'winner_names' => (int) $fixture->winner_registration === (int) $fixture->registration1_id ? $homeNames : $awayNames] : []);
+                    'winner_player_ids' => ((int) $fixture->winner_registration === $pair[0] ? $home : $away)->players->pluck('id')->all(),
+                    'unavailable_player_ids' => ((int) $fixture->winner_registration === $pair[0] ? $away : $home)->players->pluck('id')->all(),
+                    'winner_names' => (int) $fixture->winner_registration === $pair[0] ? $homeNames : $awayNames,
+                    'unavailable_names' => (int) $fixture->winner_registration === $pair[0] ? $awayNames : $homeNames,
+                    'automatic_walkover' => $automatic] : []);
+    }
+
+    private function automaticWalkover(Fixture $fixture): ?array
+    {
+        if ($fixture->stage !== 'FM' || (int) $fixture->match_status !== 3 || $fixture->fixtureResults->isNotEmpty()) return null;
+        $record = $fixture->draw->flexibleMonrad;
+        $key = array_search((int) $fixture->id, $record?->fixture_map ?? [], true);
+        $evidence = $key === false ? null : ($record->graph['notification_pairs'][$key] ?? null);
+        if (!$evidence || ($record->graph['automatic'][$key] ?? null) !== 'walkover') return null;
+        $state = app(\App\Services\Draw\FlexibleMonradService::class)->state($fixture->draw);
+        $match = ((array) $state['matches'])[$key] ?? null;
+        if (!$match || ($match['automatic'] ?? null) !== 'walkover' || !empty(array_filter($match['byes'] ?? []))) return null;
+        $pair = array_map(fn ($slot) => $match['players'][$slot] ?? $match['withdrawn_players'][$slot] ?? null, [0, 1]);
+        return $pair === $evidence['players'] && (int) $fixture->winner_registration === (int) $evidence['winner']
+            && in_array((int) $evidence['unavailable'], $record->graph['withdrawn'] ?? [], true) ? $evidence : null;
+    }
+
+    public function recipientResultRole(MatchResultNotification $notification): string
+    {
+        $snapshot = $notification->snapshot;
+        $winner = in_array($notification->recipient, $this->recipients($snapshot['winner_player_ids'] ?? []), true);
+        $unavailable = in_array($notification->recipient, $this->recipients($snapshot['unavailable_player_ids'] ?? []), true);
+        return $winner && $unavailable ? 'both' : ($winner ? 'winner' : 'unavailable');
     }
 
     public function recipients(array $playerIds, array $importedIds = []): array

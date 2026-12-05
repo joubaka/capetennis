@@ -63,6 +63,7 @@ final class InterproDrawWithdrawalService
                     $secondOut = $withdrawn->contains((int) $fixture->registration2_id);
                     $winner = $firstOut && $secondOut ? null : (int) ($firstOut ? $fixture->registration2_id : $fixture->registration1_id);
                     $fixture->update(['match_status' => $winner ? $fixture->withdrawalMatchStatus() : 5, 'winner_registration' => $winner]);
+                    if ($winner) app(\App\Services\MatchResultNotificationService::class)->record($fixture);
                     $progressed = true;
                     DrawAuditLog::record($draw->id, $category->event->isInterprovincialTrials() ? 'trials_withdrawal_loss' : 'interpro_withdrawal_loss',
                         $fixture->id, ['registration_id' => $entry->registration_id]);
@@ -70,7 +71,7 @@ final class InterproDrawWithdrawalService
             } while ($progressed);
             // The canonical topological resolver handles both current and future
             // reachable playoff losses, without recursing through score advancement.
-            app(InterproRoundRobinFormat::class)->resolve($draw);
+            app(InterproRoundRobinFormat::class)->resolve($draw, notifyResults: true);
             $draw->registrations()->detach(app(AlternateReplacementService::class)
                 ->withdrawalIdentities(collect([$draw->id]), collect([(int) $entry->registration_id])));
         });

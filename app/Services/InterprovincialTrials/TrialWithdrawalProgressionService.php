@@ -46,6 +46,7 @@ class TrialWithdrawalProgressionService
                         $winner = (int) ($firstOut ? $fixture->registration2_id : $fixture->registration1_id);
                         $loser = (int) ($firstOut ? $fixture->registration1_id : $fixture->registration2_id);
                         $fixture->update(['match_status' => $fixture->withdrawalMatchStatus(), 'winner_registration' => $winner]);
+                        app(\App\Services\MatchResultNotificationService::class)->record($fixture);
                         if ($fixture->stage !== 'RR') {
                             app(\App\Domain\Fixtures\Services\FixtureProgressionService::class)->advance($fixture, $winner, $loser);
                         }

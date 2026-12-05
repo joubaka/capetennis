@@ -65,14 +65,8 @@ final class DrawWorkflow
                 && !array_diff(array_keys($record->fixture_map), array_keys($record->graph['nodes']));
             if ($generated) {
                 try {
-                    $input = [];
                     $byId = $fixtures->keyBy('id');
-                    foreach ($record->fixture_map as $key => $id) {
-                        $fixture = $byId->get($id);
-                        if (!$fixture) throw new \LogicException('Missing fixture');
-                        $input[$key] = ['players' => [$fixture->registration1_id ? (int) $fixture->registration1_id : null, $fixture->registration2_id ? (int) $fixture->registration2_id : null], 'winner' => $fixture->winner_registration ? (int) $fixture->winner_registration : null, 'played' => $fixture->fixture_results_count > 0];
-                    }
-                    $progression = app(FlexibleMonradProgression::class)->resolve($record->graph, $input, $record->graph['withdrawn'] ?? []);
+                    $progression = app(FlexibleMonradService::class)->progression($record, $byId, $record->graph['withdrawn'] ?? []);
                     $ids = collect($progression['matches'])->reject(fn ($match) => $match['automatic'])->keys()->map(fn ($key) => $record->fixture_map[$key]);
                     $playable = $fixtures->whereIn('id', $ids);
                     $scheduled = $playable->filter(fn ($fixture) => $fixture->orderOfPlay?->time && $fixture->orderOfPlay?->court && $fixture->orderOfPlay?->venue_id)->count();

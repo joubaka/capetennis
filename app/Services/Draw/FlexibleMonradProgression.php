@@ -39,6 +39,13 @@ final class FlexibleMonradProgression
                 'withdrawn_players' => array_column($sources, 'withdrawn_player'),
                 'byes' => array_column($sources, 'bye'),
             ];
+            if ($ready && ! $automatic && ($graph['carry_previous_results'] ?? false)) {
+                $prior = $this->previousResult($players, array_intersect_key($fixtures, $matches), $key);
+                if ($prior) $matches[$key] = array_replace($matches[$key], [
+                    'winner' => $prior['winner'], 'resolved' => true, 'automatic' => 'previous_result',
+                    'previous_result' => $prior, 'sets' => $prior['sets'],
+                ]);
+            }
             unset($visiting[$key]);
         };
         foreach ($graph['nodes'] as $key => $node) if (! isset($node['challenge_positions'])) $resolve($key);
@@ -53,11 +60,12 @@ final class FlexibleMonradProgression
         $complete = ! array_filter($matches, fn ($match) => ! $match['resolved']);
         $playedPairs = [];
         foreach ($graph['nodes'] as $key => $node) {
-            if (isset($node['challenge_positions']) || ! ($fixtures[$key]['played'] ?? false) || ($fixtures[$key]['walkover'] ?? false)) continue;
+            if (isset($node['challenge_positions']) || ! ($fixtures[$key]['played'] ?? false)
+                || ($fixtures[$key]['walkover'] ?? false) || ($fixtures[$key]['retired'] ?? false)) continue;
             $pair = array_filter($fixtures[$key]['players']);
             if (count($pair) !== 2) continue;
             sort($pair);
-            $playedPairs[implode(':', $pair)] = true;
+            $playedPairs[implode(':', $pair)] = $key;
         }
         // JSON key order is not dependency order (the repeat sorts before 3–4).
         $challengeOrder = [];
@@ -126,20 +134,56 @@ final class FlexibleMonradProgression
                     }
                     unset($position);
                 }
-                if (! ($fixture['walkover'] ?? false) && count($pair = array_filter($fixture['players'])) === 2) {
+                if (! ($fixture['walkover'] ?? false) && ! ($fixture['retired'] ?? false) && count($pair = array_filter($fixture['players'])) === 2) {
                     sort($pair);
-                    $playedPairs[implode(':', $pair)] = true;
+                    $playedPairs[implode(':', $pair)] = $key;
                 }
             } else {
                 $match = ['players' => $ready ? $players : [null, null], 'winner' => null,
                     'resolved' => $status === 'skipped', 'automatic' => $status === 'skipped' ? 'challenge_skipped' : null,
                     'vacant' => [false, false], 'withdrawn_players' => [null, null], 'byes' => [false, false]];
+                if ($ready && $reason === 'These players already played each other in this draw.') {
+                    $prior = $this->previousResult($players, $fixtures, $key,
+                        [$playedPairs[implode(':', $pair)]]);
+                    if ($prior) {
+                        $match = array_replace($match, ['winner' => $prior['winner'], 'automatic' => 'previous_result',
+                            'previous_result' => $prior, 'sets' => $prior['sets']]);
+                        $loser = $players[0] === $prior['winner'] ? $players[1] : $players[0];
+                        foreach ($positions as &$position) {
+                            if ((int) $position['position'] === $upper) $position['player'] = $prior['winner'];
+                            if ((int) $position['position'] === $lower) $position['player'] = $loser;
+                        }
+                        unset($position);
+                    }
+                }
             }
             $matches[$key] = $match + ['challenge_status' => $status, 'skip_reason' => $reason];
         }
         $positionsComplete = ! array_filter($matches, fn ($match) => ! $match['resolved']);
         return ['matches' => $matches, 'positions' => $positions, 'base_positions' => $basePositions,
             'positions_complete' => $positionsComplete];
+    }
+
+    /** Original played evidence only: carried projections and walkovers never become a new meeting. */
+    private function previousResult(array $players, array $fixtures, string $destination, ?array $keys = null): ?array
+    {
+        $pair = $players;
+        sort($pair);
+        foreach ($keys ?? array_keys($fixtures) as $key) {
+            $fixture = $fixtures[$key];
+            if ($key === $destination || ! ($fixture['played'] ?? false) || ! ($fixture['previous_eligible'] ?? true) || ($fixture['walkover'] ?? false)
+                || ($fixture['retired'] ?? false) || ! in_array($fixture['winner'] ?? null, $players, true)) continue;
+            if (isset($fixture['number'], $fixtures[$destination]['number'])
+                && $fixture['number'] >= $fixtures[$destination]['number']) continue;
+            $original = $fixture['players'];
+            sort($original);
+            if ($pair !== $original) continue;
+            $reverse = $fixture['players'][0] !== $players[0];
+            return ['key' => $key, 'id' => $fixture['id'] ?? null, 'number' => $fixture['number'] ?? null,
+                'winner' => $fixture['winner'],
+                'sets' => array_map(fn ($set) => $reverse ? array_reverse($set) : $set, $fixture['sets'] ?? [])];
+        }
+        return null;
     }
 
     private function source(array $source, array $matches, array $withdrawn): array
