@@ -43,6 +43,7 @@ class PlayerRatingTopTen
         $requestedSize = $filters['rating_per_page'] ?? self::PER_PAGE;
         $perPage = (is_int($requestedSize) || is_string($requestedSize)) && in_array((string) $requestedSize, array_map('strval', self::PAGE_SIZES), true)
             ? (int) $requestedSize : self::PER_PAGE;
+        $hideSuggested = $result['can_browse'] && in_array($filters['rating_hide_suggested'] ?? false, [true, 1, '1'], true);
         if (!$result['can_browse']) {
             // A member's discovery scope comes from their authorised player,
             // never from submitted list filters or pagination parameters.
@@ -57,7 +58,7 @@ class PlayerRatingTopTen
         foreach (array_keys($ageOptions) as $key) {
             if (preg_match('/^u\d+$/', $key)) $ageOptions[$key] = strtoupper($key).' and younger · born '.($today->year - (int) substr($key, 1)).' or later';
         }
-        $result += ['filters' => ['rating_age' => $age, 'rating_gender' => $gender, 'rating_level' => $level, 'rating_per_page' => $perPage],
+        $result += ['filters' => ['rating_age' => $age, 'rating_gender' => $gender, 'rating_level' => $level, 'rating_per_page' => $perPage, 'rating_hide_suggested' => (int) $hideSuggested],
             'age_options' => $ageOptions, 'summary' => [], 'selected_age' => $selectedAge];
         return $result;
     }
@@ -97,7 +98,9 @@ class PlayerRatingTopTen
                 $score = $rating['score'] ?? null;
                 if (!isset($members[$id]) || ($rating['component'] ?? null) !== $reference || ($rating['comparable'] ?? false) !== true
                     || !is_numeric($score) || !is_finite((float) $score) || $score < 0 || $score > 100) continue;
-                $ratings[$key][(int) $id] = ['score' => round((float) $score, 1), 'confidence' => $rating['confidence_label'] ?? 'Low'];
+                $ratings[$key][(int) $id] = ['score' => round((float) $score, 1), 'confidence' => $rating['confidence_label'] ?? 'Low',
+                    'suggested' => SuggestedCtrPresentation::isSuggested($rating)]
+                    + array_intersect_key($rating, array_flip(['confidence_index', 'confidence_label', 'comparable', 'connection_status', 'historical_connection', 'evidence_basis']));
             }
         }
         $ids = array_values(array_unique(array_merge(...array_values(array_map('array_keys', $ratings ?: [[]])))));
@@ -147,6 +150,7 @@ class PlayerRatingTopTen
                 }
             }
             if ($selected) $players = array_values(array_filter($players, fn ($p) => ($key !== 'overall' || $this->matchesAgeScope($p['age'], $age)) && ($gender === '' || $p['gender'] === $gender)));
+            if ($result['filters']['rating_hide_suggested']) $players = array_values(array_filter($players, fn ($p) => !$p['suggested']));
             $ranked = $this->positions($players);
             if ($selected) {
                 $total = count($ranked);

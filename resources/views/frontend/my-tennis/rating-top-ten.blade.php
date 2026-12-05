@@ -71,10 +71,12 @@
     <div><label for="ctr-rating-gender">Gender</label><select id="ctr-rating-gender" name="rating_gender" class="form-select"><option value="">All genders</option>@foreach(\App\Services\Performance\PlayerRatingProfileDirectory::GENDERS as $value => $label)<option value="{{ $value }}" @selected($ratingTopTen['filters']['rating_gender'] === $value)>{{ $label }}</option>@endforeach</select></div>
     <div><label for="ctr-rating-level">Rating level</label><select id="ctr-rating-level" name="rating_level" class="form-select">@foreach(['red' => 'Red', 'orange' => 'Orange', 'overall' => 'CTR'] as $value => $label)<option value="{{ $value }}" @selected($ratingTopTen['filters']['rating_level'] === $value)>{{ $label }}</option>@endforeach</select></div>
     <div><label for="ctr-rating-per-page">Players per page</label><select id="ctr-rating-per-page" name="rating_per_page" class="form-select">@foreach(\App\Services\Performance\PlayerRatingTopTen::PAGE_SIZES as $size)<option value="{{ $size }}" @selected(($ratingTopTen['filters']['rating_per_page'] ?? \App\Services\Performance\PlayerRatingTopTen::PER_PAGE) === $size)>{{ $size }}</option>@endforeach</select></div>
+    <div><label for="ctr-rating-suggested">Suggested CTR</label><select id="ctr-rating-suggested" name="rating_hide_suggested" class="form-select ct-super-admin-control"><option value="0" @selected(empty($ratingTopTen['filters']['rating_hide_suggested']))>Show all players</option><option value="1" @selected(!empty($ratingTopTen['filters']['rating_hide_suggested']))>Hide Suggested CTR</option></select></div>
     @if($ratingFragment ?? true)<noscript>@endif
     <button type="submit" class="btn btn-primary">Show ratings</button>
     @if($ratingFragment ?? true)</noscript>@endif
   </form>
+  @if($ratingTopTen['filters']['rating_hide_suggested'] ?? false)<p class="small text-muted">This filter applies to the list. Your rating positions above stay unchanged.</p>@endif
   <style>
     .ctr-full-list li { padding:.7rem 0;border-top:1px solid #edf1ef;overflow-wrap:anywhere; }
     .ctr-full-list .ctr-player-row { display:grid;grid-template-columns:2rem minmax(0,1fr) auto;gap:.5rem;align-items:center; }
@@ -89,6 +91,7 @@
           <span class="badge rounded-pill bg-success">Rating: {{ $list['label'] }}</span>
           @if($key === 'overall')<span class="badge rounded-pill bg-light text-dark border text-wrap text-start">Age group: {{ $ratingTopTen['age_options'][$ratingTopTen['filters']['rating_age']] ?? 'All ages' }}</span>@endif
           <span class="badge rounded-pill bg-light text-dark border">{{ \App\Services\Performance\PlayerRatingProfileDirectory::GENDERS[$ratingTopTen['filters']['rating_gender']] ?? 'All genders' }}</span>
+          @if($ratingTopTen['filters']['rating_hide_suggested'] ?? false)<span class="badge rounded-pill bg-light text-dark border">Suggested CTR hidden</span>@endif
         </div>
         <ol class="list-unstyled mb-0">
           @forelse($list['players'] as $member)

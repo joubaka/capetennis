@@ -43,14 +43,25 @@ not establish a new notification. See [operational notice rules](../event-email-
 
 ## Correcting a walkover
 
-For Cavaliers trials, final rankings show a player who conceded an actual
-assigned walkover as **DNF (Did not finish)**, with no numeric finishing position,
-after the ranked players. Retirement alone and receiving a walkover do not cause
-DNF. Structural byes, voided round-robin history and another draw's results do
-not count. The read-only `CavaliersFinalPositions` projection covers Flexible
+For Cavaliers trials, a conceded walkover must not permanently mark a player
+**DNF (Did not finish)** when they returned and completed later matches. User
+clarification, 5 December 2026: DNF concerns the player's last unfinished match,
+not an earlier concession followed by completed play. For mapped Flexible Monrad
+matches, a still-active entrant's genuine completed played descendant can clear
+the earlier concession's DNF evidence. Use canonical graph routing, not fixture
+IDs or scheduled clock times, to establish that continuation. Schedule-readiness
+prerequisites are not player-route evidence; winner/loser source identities must
+match the saved pair. A later terminal concession, explicit event absence or
+withdrawal retains DNF, with no numeric
+finishing position, after the ranked players. Carried results, byes, received
+walkovers and partial or retired outcomes do not establish completed return.
+Retirement alone retains its separate existing policy. Unknown provenance and
+other formats keep their conservative existing handling. The read-only
+`CavaliersFinalPositions` projection covers Flexible
 Monrad state and PDF output and shared standard final positions; it never
-changes scores, routes, seeding or saved event results. Correcting the walkover
-removes its DNF evidence. Regression: `CavaliersFinalPositionsTest`.
+changes scores, routes, seeding, saved event results or later bookings. Correcting
+the walkover also removes its DNF evidence. Regression:
+`CavaliersFinalPositionsTest`.
 
 Real assigned walkovers, including automatic event-absence outcomes whose
 working court booking was released, remain reviewable in Completed under the

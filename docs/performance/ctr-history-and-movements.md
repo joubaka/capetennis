@@ -14,6 +14,40 @@ a separate immutable build. A failed calculation or archive write must not
 replace the coherent saved current rating. No historical day is manufactured
 from today's calculation or the reconstructed monthly history.
 
+### Enriched prospective capture
+
+The additive `2026_12_05_200000_enrich_player_rating_archive.php` migration adds
+nullable versioned scale context to each build and unrounded fitted `strength`
+(double precision) plus compact activity context to each player/pool observation.
+It never changes or backfills existing observations. If only the original archive
+schema exists, successful saves continue retaining the original basic archive;
+exact retries remain unchanged after the enrichment migration is applied.
+
+Version 1 retains each independent pool's component membership, convergence and
+anchor flags, recent-reference membership and IDs, and the calculation's policy
+(including classification) and confidence-policy version. The current unanchored
+solver uses component-centred logistic strength; this is not a fixed calibrated
+scale. Unexpected or unspecified anchor metadata is explicitly marked unspecified.
+No names, contacts, raw match rows or opponent lists are copied into this context.
+Scale context is limited to 2 MiB and 30,000 membership occurrences per build.
+
+Activity retains the player's own accepted-match, recent-match, opponent/event,
+proxy-date and finishing-evidence counters; last direct/eligible activity dates;
+and connection status/age/reference date. Missing metrics remain null rather than
+invented zeroes. The accepted-match and proxy-match histograms count the pool's
+accepted evidence by its confidence date, without storing individual match rows.
+An available empty histogram means no accepted matches; null means unavailable.
+Proxy dates must not establish that a match was actually played during an award
+period. `recent_played` uses the confidence policy's 90-day window, not a weekly
+or monthly count, and rolling-counter subtraction is not period participation.
+Capture bounds accepted matches across all pools at 100,000 and each player's
+activity JSON at 32 KiB. Invalid or oversized enrichment fails the transaction
+instead of truncating data or replacing the last coherent current rating.
+
+These private fields prepare future continuity and activity checks. They neither
+relax the existing movement eligibility rules nor implement a stable-scale mover
+metric, weekly/monthly awards, automatic publication or notifications.
+
 Reports select the latest retained successful build on each exact requested
 SAST calendar date. Daily, weekly and monthly presets compare the selected end
 date with the previous day, seven days earlier or the previous calendar month;
@@ -66,6 +100,9 @@ Owning sources are `PlayerRatingArchive`, `PlayerRatingMovements`, the archive
 guard in `PlayerAbilitySnapshotStore`, and `PlayerRatingMovementsController`.
 The page is **CTR → Movements** for Super Users. The required migration is
 `database/migrations/2026_12_05_190000_create_player_rating_archive.php`, explicitly
-listed in `deploy.config`. Focused regressions live in
+listed in `deploy.config`. Enriched capture additionally requires
+`database/migrations/2026_12_05_200000_enrich_player_rating_archive.php`, also
+explicitly allowlisted. These paths do not authorize production execution.
+Focused regressions live in
 `tests/Feature/PlayerRatingMovementsTest.php`; deployment allowlist checks live
 in `tests/Unit/DeploymentConfigTest.php`.

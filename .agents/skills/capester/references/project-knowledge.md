@@ -52,6 +52,9 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   pass existing evidence metadata without recalculating scores or widening
   access. See `docs/performance/all-age-rating.md` and
   `CtrBadgePresentationTest` for presentation criteria and verification.
+  Super User Explore ratings can optionally hide Suggested CTR using that same
+  canonical classification before list pagination. Default membership and rating
+  scores stay unchanged; personal position summaries retain their full population.
 - Check attached event documents when structured evidence is absent, as required
   by `AGENTS.md`. A selection list or finishing order is not proof of played
   matches. Check the actual document and preserve identity/publication gates.
@@ -139,6 +142,10 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   only and recheck historical source visibility and identity separately from
   ordinary registration/finishing lifecycle changes. See
   `docs/performance/ctr-history-and-movements.md`.
+  Enriched prospective capture retains versioned private per-pool scale membership,
+  unrounded strength, own activity and proxy-date counts; legacy observations stay
+  null and are never backfilled on retry. These records do not establish scale
+  continuity or authorize ranking changed-group deltas. See the same archive guide.
 - Super User preview access does not include a player in the active Plus nightly
   audience. Missing or stale match graphs for non-entitled previews must explain
   separate administrator generation, not promise overnight processing. Never
@@ -334,7 +341,10 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   an earlier same-draw played winner and score to repeated feed-in matches and
   position challenges, superseding Flexible Monrad's retained-position skip.
   Keep original match evidence single; other playoff formats retain their own
-  policies. See `docs/draw-knowledge/monrad-absence-and-carried-results.md` and
+  policies. A prior conceded walkover is not permanent DNF when the active
+  entrant genuinely completed a later canonical routed match; a terminal later
+  concession or explicit event absence remains DNF. See
+  `docs/draw-knowledge/monrad-absence-and-carried-results.md` and
   verify the current owning services/tests before applying historical results.
 - The Schedule page's three-day feed-in preset derives every fixture's day/order
   from the generated 16/32-line graph and uses shared court/time planning with a

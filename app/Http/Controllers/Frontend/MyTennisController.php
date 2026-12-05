@@ -126,7 +126,8 @@ class MyTennisController extends Controller
             'rating_section' => 'nullable|in:history,method,overview',
             'rating_age' => 'nullable|in:u7,u8,u9,u10,u11,u12,u13,u18,other,unknown',
             'rating_gender' => 'nullable|in:boys,girls,unknown', 'rating_level' => 'nullable|in:red,orange,overall,standard',
-            'rating_page' => 'nullable|integer|min:1|max:200', 'rating_per_page' => 'nullable|integer|in:25,50,100,500']);
+            'rating_page' => 'nullable|integer|min:1|max:200', 'rating_per_page' => 'nullable|integer|in:25,50,100,500',
+            'rating_hide_suggested' => 'nullable|boolean']);
     }
 
     private function ratingViewData(Request $request, Player $player, array $history, array $filters): array
@@ -136,7 +137,7 @@ class MyTennisController extends Controller
             'ratingHistory' => $history,
             'matchProgress' => app(\App\Services\Performance\PlayerMatchProgress::class)->forPlayer($request->user(), $player),
             'ratingTopTen' => app(\App\Services\Performance\PlayerRatingTopTen::class)->build($request->user(), $player,
-                array_map(fn ($value) => $value ?? '', array_intersect_key($filters, array_flip(['rating_age', 'rating_gender', 'rating_level', 'rating_page', 'rating_per_page'])))),
+                array_map(fn ($value) => $value ?? '', array_intersect_key($filters, array_flip(['rating_age', 'rating_gender', 'rating_level', 'rating_page', 'rating_per_page', 'rating_hide_suggested'])))),
         ];
     }
 

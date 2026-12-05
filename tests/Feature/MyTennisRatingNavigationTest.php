@@ -96,8 +96,8 @@ class MyTennisRatingNavigationTest extends TestCase
     {
         $player = $this->member();
         $this->mock(PlayerRatingHistoryService::class)->shouldNotReceive('forPlayer');
-        $this->getJson(route('my.tennis.rating', ['player' => $player->id, 'month' => 12, 'scope' => 'invalid', 'scale' => 'invalid', 'page' => 0, 'rating_section' => 'invalid']))
-            ->assertUnprocessable()->assertJsonValidationErrors(['month', 'scope', 'scale', 'page', 'rating_section']);
+        $this->getJson(route('my.tennis.rating', ['player' => $player->id, 'month' => 12, 'scope' => 'invalid', 'scale' => 'invalid', 'page' => 0, 'rating_section' => 'invalid', 'rating_hide_suggested' => 'invalid']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['month', 'scope', 'scale', 'page', 'rating_section', 'rating_hide_suggested']);
         $this->getJson(route('my.tennis', ['player' => $player->id, 'tab' => 'rating', 'month' => -1]))->assertUnprocessable();
         $other = Player::factory()->create();
         PlayerPlusAccessOverride::create(['player_id' => $other->id, 'mode' => 'grant', 'starts_at' => now()->subDay(), 'ends_at' => now()->addDay()]);
@@ -180,6 +180,20 @@ class MyTennisRatingNavigationTest extends TestCase
         $this->app->make(PlayerRatingHistoryService::class)->shouldNotReceive('recordSource');
         foreach (['profile', 'activity'] as $tab) {
             $this->get(route('my.tennis', ['player' => $player->id, 'tab' => $tab]))->assertOk();
+        }
+    }
+
+    public function test_super_user_suggested_filter_survives_full_page_fragment_and_section_navigation(): void
+    {
+        $player = $this->member();
+        \Spatie\Permission\Models\Role::findOrCreate('super-user', 'web');
+        auth()->user()->assignRole('super-user');
+        $this->mock(PlayerRatingHistoryService::class)->shouldReceive('forPlayer')->andReturn(['series' => [], 'reason' => 'Saved history pending.']);
+        $url = route('my.tennis.rating', ['player' => $player->id, 'rating_hide_suggested' => 1]);
+        foreach ([[], ['X-Requested-With' => 'XMLHttpRequest']] as $headers) {
+            $response = $this->get($url, $headers)->assertOk()->assertSee('Hide Suggested CTR');
+            $this->assertSame(1, $response->viewData('ratingTopTen')['filters']['rating_hide_suggested']);
+            $this->assertStringContainsString('rating_hide_suggested=1', $response->getContent());
         }
     }
 

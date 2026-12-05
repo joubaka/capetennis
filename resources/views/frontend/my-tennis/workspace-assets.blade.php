@@ -84,7 +84,7 @@ function mountMyTennisRating() {
   const recordNavigation = (url) => {
     const workspaceUrl = new URL(panel.dataset.ratingWorkspaceUrl || window.location.href, window.location.href);
     const requested = new URL(url, window.location.href);
-    for (const key of ['month', 'scope', 'scale', 'page', 'rating_section', 'rating_age', 'rating_gender', 'rating_level', 'rating_page', 'rating_per_page']) {
+    for (const key of ['month', 'scope', 'scale', 'page', 'rating_section', 'rating_age', 'rating_gender', 'rating_level', 'rating_page', 'rating_per_page', 'rating_hide_suggested']) {
       if (requested.searchParams.has(key)) workspaceUrl.searchParams.set(key, requested.searchParams.get(key));
       else workspaceUrl.searchParams.delete(key);
     }
@@ -198,8 +198,8 @@ function mountMyTennisRating() {
         || (loading && changedControl && key !== changedControl.name);
       if (params.has(key) && preserve) params.set(key, value);
     });
-    const hasRatingList = ['rating_age', 'rating_gender', 'rating_level', 'rating_per_page'].some(key => params.has(key));
-    if (hasRatingList && (!params.has('rating_page') || ['rating_age', 'rating_gender', 'rating_level', 'rating_per_page'].includes(changedControl?.name))) params.set('rating_page', '1');
+    const hasRatingList = ['rating_age', 'rating_gender', 'rating_level', 'rating_per_page', 'rating_hide_suggested'].some(key => params.has(key));
+    if (hasRatingList && (!params.has('rating_page') || ['rating_age', 'rating_gender', 'rating_level', 'rating_per_page', 'rating_hide_suggested'].includes(changedControl?.name))) params.set('rating_page', '1');
     url.search = params.toString();
     return url.toString();
   };

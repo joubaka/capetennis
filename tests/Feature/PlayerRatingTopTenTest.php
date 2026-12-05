@@ -183,12 +183,13 @@ class PlayerRatingTopTenTest extends TestCase
         $player = new \App\Models\Player(['dateOfBirth' => '2014-02-01', 'gender' => 'Male']);
         DB::enableQueryLog();
         $result = app(PlayerRatingTopTen::class)->context($user, $player,
-            ['rating_age' => 'u18', 'rating_gender' => 'female', 'rating_level' => 'red', 'rating_per_page' => 500]);
+            ['rating_age' => 'u18', 'rating_gender' => 'female', 'rating_level' => 'red', 'rating_per_page' => 500, 'rating_hide_suggested' => 1]);
         $this->assertTrue($result['visible']);
         $this->assertFalse($result['can_browse']);
         $this->assertSame($result['selected_age'], $result['filters']['rating_age']);
         $this->assertSame('overall', $result['filters']['rating_level']);
         $this->assertSame(10, $result['filters']['rating_per_page']);
+        $this->assertSame(0, $result['filters']['rating_hide_suggested']);
         $this->assertSame([], $result['lists']);
         $this->assertSame([], DB::getQueryLog());
     }
@@ -245,6 +246,45 @@ class PlayerRatingTopTenTest extends TestCase
         $user = \Mockery::mock(User::class)->makePartial();
         $user->shouldReceive('hasRole')->with('super-user')->andReturnTrue();
         return app(PlayerRatingTopTen::class)->build($user, $selected, $filters);
+    }
+
+    public function test_optional_suggested_filter_uses_canonical_evidence_before_pagination_without_changing_summary(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-01'));
+        foreach (range(1, 32) as $id) $this->player($id, sprintf('Player %02d', $id));
+        DB::table('players')->update(['dateOfBirth' => '2017-01-01', 'gender' => '1']);
+        $snapshot = $this->snapshot(array_combine(range(1, 32), range(99, 68)));
+        foreach (['red', 'orange', 'standard'] as $pool) {
+            foreach ($snapshot['ball_ratings'][$pool]['ratings'] as &$rating) $rating['confidence_label'] = 'High';
+            unset($rating);
+        }
+        $ratings = &$snapshot['ball_ratings']['standard']['ratings'];
+        $ratings[1]['confidence_label'] = 'Low';
+        $ratings[2]['historical_connection'] = true;
+        $ratings[3]['evidence_basis'] = 'finish_only';
+        $ratings[4]['confidence_index'] = 5;
+        $ratings[5]['connection_status'] = 'disconnected';
+        $selected = \App\Models\Player::findOrFail(32);
+        $filters = ['rating_per_page' => 25];
+        $default = $this->build($snapshot, selected: $selected, filters: $filters);
+        $this->assertSame(32, $default['lists']['overall']['pagination']['total']);
+        $first = $this->build($snapshot, selected: $selected, filters: $filters + ['rating_hide_suggested' => 1]);
+        $second = $this->build($snapshot, selected: $selected, filters: $filters + ['rating_hide_suggested' => 1, 'rating_page' => 2]);
+        $this->assertSame(range(6, 30), array_column($first['lists']['overall']['players'], 'id'));
+        $this->assertSame(['page' => 1, 'pages' => 2, 'total' => 27, 'per_page' => 25], $first['lists']['overall']['pagination']);
+        $this->assertSame([31, 32], array_column($second['lists']['overall']['players'], 'id'));
+        $this->assertSame([26, 27], array_column($second['lists']['overall']['players'], 'position'));
+        $this->assertSame($default['summary'], $first['summary']);
+        $this->assertSame($default['summary'], $second['summary']);
+        $html = view('frontend.my-tennis.rating-top-ten', ['ratingTopTen' => $second, 'ratingPlayer' => $selected, 'ratingHistory' => []])->render();
+        $this->assertStringContainsString('Hide Suggested CTR', $html);
+        $this->assertStringContainsString('rating_hide_suggested=1', $html);
+        foreach (['red', 'orange'] as $level) {
+            $other = $this->build($snapshot, selected: $selected, filters: ['rating_level' => $level, 'rating_hide_suggested' => 1]);
+            $this->assertSame(32, $other['lists'][$level]['pagination']['total']);
+        }
+        $this->assertTrue($default['lists']['overall']['players'][1]['suggested']);
+        $this->assertTrue(\App\Services\Performance\SuggestedCtrPresentation::isSuggested($default['lists']['overall']['players'][1]));
     }
 
     public function test_match_comparisons_only_return_requested_public_comparable_ratings(): void
@@ -390,11 +430,11 @@ class PlayerRatingTopTenTest extends TestCase
         $snapshot['ball_ratings']['standard']['ratings'][11]['score'] = $snapshot['ball_ratings']['standard']['ratings'][10]['score'];
         $this->mock(PlayerAbilitySnapshotStore::class)->shouldReceive('current')->times(4)->andReturn($snapshot);
         $normal = app(PlayerRatingTopTen::class)->build($user, $selected);
-        $tampered = app(PlayerRatingTopTen::class)->build($user, $selected, ['rating_age' => '', 'rating_gender' => 'girls', 'rating_level' => 'red', 'rating_page' => 200, 'rating_per_page' => 500]);
+        $tampered = app(PlayerRatingTopTen::class)->build($user, $selected, ['rating_age' => '', 'rating_gender' => 'girls', 'rating_level' => 'red', 'rating_page' => 200, 'rating_per_page' => 500, 'rating_hide_suggested' => 1]);
         $this->assertSame($normal['lists'], $tampered['lists']);
         $this->assertSame($normal['summary'], $tampered['summary']);
         $this->assertSame(['overall'], array_keys($tampered['lists']));
-        $this->assertSame(['rating_age' => 'u11', 'rating_gender' => 'boys', 'rating_level' => 'overall', 'rating_per_page' => 10], $tampered['filters']);
+        $this->assertSame(['rating_age' => 'u11', 'rating_gender' => 'boys', 'rating_level' => 'overall', 'rating_per_page' => 10, 'rating_hide_suggested' => 0], $tampered['filters']);
         $this->assertSame([17, 2, 3, 4, 5, 6, 7, 8, 9, 10], array_column($tampered['lists']['overall']['players'], 'id'));
         $this->assertCount(10, $tampered['lists']['overall']['players']);
         $this->assertSame(14, $tampered['summary']['age']['player']['id']);
@@ -672,7 +712,7 @@ class PlayerRatingTopTenTest extends TestCase
         $this->assertSame(2, $links->length);
         foreach ($links as $index => $link) {
             parse_str(parse_url($link->getAttribute('href'), PHP_URL_QUERY), $query);
-            $this->assertSame(['month' => '3', 'scope' => 'all', 'scale' => 'full', 'rating_age' => 'u9', 'rating_gender' => 'boys', 'rating_level' => 'overall', 'rating_per_page' => '25', 'rating_page' => $index === 0 ? '1' : '3'], $query);
+            $this->assertSame(['month' => '3', 'scope' => 'all', 'scale' => 'full', 'rating_age' => 'u9', 'rating_gender' => 'boys', 'rating_level' => 'overall', 'rating_per_page' => '25', 'rating_hide_suggested' => '0', 'rating_page' => $index === 0 ? '1' : '3'], $query);
         }
 
         DB::table('events')->where('id', 1)->update(['published' => false]);

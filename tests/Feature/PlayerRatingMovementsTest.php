@@ -61,6 +61,123 @@ class PlayerRatingMovementsTest extends TestCase
         return app(PlayerRatingMovements::class)->build($filters + ['to' => '2026-12-05', 'period' => 'daily', 'direction' => 'all']);
     }
 
+    public function test_enriched_archive_retains_private_scale_strength_and_own_activity_for_each_pool(): void
+    {
+        $data = $this->context();
+        [$payload, $manifest] = $this->save($data, '2026-12-04');
+        $id = $data['players'][0]->id;
+        foreach (array_keys(BallRatingModel::LABELS) as $index => $pool) {
+            $match = ['winner' => $id, 'loser' => $data['players'][1]->id, 'source_id' => 'match:'.$pool,
+                'event_id' => $data['event']->id, 'event_name' => 'Fictional '.$pool, 'category' => 'U12 Boys',
+                'cohort' => BallRatingModel::COHORTS[$pool], 'confidence_date' => '2026-12-04',
+                'confidence_date_basis' => 'actual match date', 'ball_type' => $pool];
+            $payload['ball_ratings'][$pool] = (new BallRatingModel)->fit([$match], CarbonImmutable::parse('2026-12-04'))[$pool];
+            $payload['ball_ratings'][$pool]['ratings'][$id]['strength'] = 0.123456789 + $index;
+            $payload['ball_ratings'][$pool]['ratings'][$id]['played'] = 7 + $index;
+            $payload['ball_ratings'][$pool]['policy']['ball_pool'] = $pool;
+        }
+        $archive = app(PlayerRatingArchive::class);
+        $capture = fn () => $archive->recordSuccessfulSave($payload, CarbonImmutable::parse('2026-12-04'), 'enriched-test', $manifest, new PlayerAbilitySnapshotStore);
+        DB::transaction($capture);
+        $build = DB::table('player_rating_builds')->orderByDesc('id')->first();
+        $this->assertSame(PlayerRatingArchive::ENRICHMENT_VERSION, (int) $build->archive_version);
+        $context = json_decode($build->scale_context, true);
+        foreach (array_keys(BallRatingModel::LABELS) as $index => $pool) {
+            $score = DB::table('player_rating_build_scores')->where('build_id', $build->id)->where('ball_pool', $pool)->where('player_id', $id)->first();
+            $this->assertEqualsWithDelta(0.123456789 + $index, $score->strength, 0.0000000001);
+            $activity = json_decode($score->activity_context, true);
+            $this->assertSame(7 + $index, $activity['played']);
+            $this->assertSame(['2026-12-04' => 1], $activity['accepted_matches_by_evidence_date']);
+            $this->assertSame([], $activity['proxy_matches_by_evidence_date']);
+            $this->assertSame('2026-12-04', $activity['last_direct_match']);
+            $this->assertSame($pool, $context['pools'][$pool]['policy']['ball_pool']);
+            $this->assertContains($id, $context['pools'][$pool]['recent_reference_members']);
+            $component = $context['pools'][$pool]['components'][$score->comparison_group];
+            $this->assertContains($id, $component['members']);
+            $this->assertFalse($component['trial_anchored']);
+        }
+        $this->assertStringNotContainsString('Fictional', $build->scale_context);
+        $before = DB::table('player_rating_build_scores')->where('build_id', $build->id)->get();
+        DB::transaction($capture);
+        $this->assertDatabaseCount('player_rating_builds', 2);
+        $this->assertEquals($before, DB::table('player_rating_build_scores')->where('build_id', $build->id)->get());
+        $response = $this->get(route('backend.player-performance.movements', ['to' => '2026-12-04']))->assertOk();
+        $response->assertDontSee('scale_context')->assertDontSee('activity_context')->assertDontSee('accepted_matches_by_evidence_date');
+    }
+
+    public function test_enrichment_schema_rollout_preserves_basic_capture_and_never_backfills_retries(): void
+    {
+        $migration = require database_path('migrations/2026_12_05_200000_enrich_player_rating_archive.php');
+        $migration->down();
+        $data = $this->context(); $this->save($data, '2026-12-04');
+        $migration->up();
+        $this->save($data, '2026-12-04');
+        $old = DB::table('player_rating_builds')->first();
+        $this->assertNull($old->archive_version);
+        $this->assertNull($old->scale_context);
+        $this->assertNull(DB::table('player_rating_build_scores')->first()->strength);
+        $this->assertNull(DB::table('player_rating_build_scores')->first()->activity_context);
+        $this->assertDatabaseCount('player_rating_builds', 1);
+        $this->save($data, '2026-12-05');
+        $this->assertSame(1, (int) DB::table('player_rating_builds')->orderByDesc('id')->first()->archive_version);
+    }
+
+    public function test_proxy_dates_are_identified_and_oversized_activity_is_rejected_atomically(): void
+    {
+        $data = $this->context();
+        [$payload, $manifest] = $this->save($data, '2026-12-04');
+        $pool = &$payload['ball_ratings']['standard'];
+        $pool['history_evidence']['matches'][0]['confidence_date_basis'] = 'event end date';
+        $id = $data['players'][0]->id;
+        unset($pool['ratings'][$id]['strength'], $pool['ratings'][$id]['played']);
+        DB::transaction(fn () => app(PlayerRatingArchive::class)->recordSuccessfulSave($payload, CarbonImmutable::parse('2026-12-04'), 'proxy-test', $manifest, new PlayerAbilitySnapshotStore));
+        $build = DB::table('player_rating_builds')->max('id');
+        $row = DB::table('player_rating_build_scores')->where('build_id', $build)->where('player_id', $id)->first();
+        $activity = json_decode($row->activity_context, true);
+        $this->assertSame(['2026-12-04' => 1], $activity['accepted_matches_by_evidence_date']);
+        $this->assertSame(['2026-12-04' => 1], $activity['proxy_matches_by_evidence_date']);
+        $this->assertNull($activity['played']);
+        $this->assertNull($row->strength);
+        $match = $pool['history_evidence']['matches'][0];
+        $pool['history_evidence']['matches'] = [];
+        for ($day = 0; $day < 2500; $day++) {
+            $pool['history_evidence']['matches'][] = array_replace($match, ['confidence_date' => CarbonImmutable::parse('2000-01-01')->addDays($day)->toDateString()]);
+        }
+        try {
+            DB::transaction(fn () => app(PlayerRatingArchive::class)->recordSuccessfulSave($payload, CarbonImmutable::parse('2026-12-04'), 'large-activity', $manifest, new PlayerAbilitySnapshotStore));
+            $this->fail('Oversized activity accepted');
+        } catch (\OverflowException $e) {
+            $this->assertStringContainsString('player activity', $e->getMessage());
+            $this->assertDatabaseCount('player_rating_builds', 2);
+            $this->assertDatabaseCount('player_rating_build_scores', 4);
+        }
+    }
+
+    public function test_invalid_enrichment_rolls_back_without_changing_the_saved_current_rating(): void
+    {
+        $data = $this->context();
+        [$payload, $manifest] = $this->save($data, '2026-12-04');
+        $before = DB::table('player_ability_snapshots')->first();
+        $payload['built_at'] = '2026-12-05 03:02:00 SAST';
+        $payload['ball_ratings']['standard']['ratings'][$data['players'][0]->id]['strength'] = INF;
+        try {
+            (new PlayerAbilitySnapshotStore)->replace($payload, CarbonImmutable::parse('2026-12-05'), 'invalid-strength', $manifest);
+            $this->fail('Invalid strength accepted');
+        } catch (\UnexpectedValueException|\JsonException $e) {
+            $this->assertDatabaseCount('player_rating_builds', 1);
+            $this->assertEquals($before, DB::table('player_ability_snapshots')->first());
+        }
+        $payload['ball_ratings']['standard']['ratings'][$data['players'][0]->id]['strength'] = 1.0;
+        $component = array_key_first($payload['ball_ratings']['standard']['components']);
+        $payload['ball_ratings']['standard']['components'][$component]['members'] = array_fill(0, PlayerRatingArchive::SCORE_LIMIT * 2 + 1, 1);
+        try {
+            DB::transaction(fn () => app(PlayerRatingArchive::class)->recordSuccessfulSave($payload, CarbonImmutable::parse('2026-12-05'), 'oversized-context', $manifest, new PlayerAbilitySnapshotStore));
+            $this->fail('Oversized membership accepted');
+        } catch (\OverflowException $e) {
+            $this->assertDatabaseCount('player_rating_builds', 1);
+        }
+    }
+
     public function test_successful_saves_are_prospectively_immutable_idempotent_and_atomic(): void
     {
         $data = $this->context();

@@ -15,6 +15,7 @@ function partial(params = new URLSearchParams()) {
   const month = params.get('month') || '0';
   const ratingPage = params.get('rating_page') || '1';
   const pageSize = params.get('rating_per_page') || '25';
+  const hideSuggested = params.get('rating_hide_suggested') || '0';
   const pageParams = new URLSearchParams(params);
   pageParams.set('rating_page', ratingPage === '1' ? '2' : '1');
   return `<button class="active" data-rating-section="explore">Explore ratings</button>
@@ -24,10 +25,12 @@ function partial(params = new URLSearchParams()) {
       <label>Gender <select id="ctr-rating-gender" name="rating_gender">${options([['', 'All genders'], ['girls', 'Girls'], ['boys', 'Boys']], gender)}</select></label>
       <label>Rating level <select id="ctr-rating-level" name="rating_level">${options([['overall', 'Overall CTR'], ['red', 'Red'], ['orange', 'Orange']], level)}</select></label>
       <label>Players per page <select id="ctr-rating-per-page" name="rating_per_page">${options([['25', '25'], ['50', '50'], ['100', '100'], ['500', '500']], pageSize)}</select></label>
+      <label>Suggested CTR <select id="ctr-rating-suggested" name="rating_hide_suggested">${options([['0', 'Show all players'], ['1', 'Hide Suggested CTR']], hideSuggested)}</select></label>
     </form>
     <form action="http://ct-rating.test/rating" data-rating-filters>
       <input type="hidden" name="rating_gender" value="${gender}"><input type="hidden" name="rating_level" value="${level}">
       <input type="hidden" name="rating_per_page" value="${pageSize}">
+      <input type="hidden" name="rating_hide_suggested" value="${hideSuggested}">
       <label>Month <select id="rating-month" name="month">${options([['0', 'January'], ['3', 'April']], month)}</select></label>
     </form><p data-saved-result>Saved ${level} ratings; gender=${gender}; month=${month}</p>
     <h4 tabindex="-1" data-rating-list-focus>Rating positions</h4><p data-rating-page>Page ${ratingPage}</p>
@@ -41,7 +44,8 @@ function partial(params = new URLSearchParams()) {
       const errors = [], requests = [];
       let hold = false, release, fail = false, navigations = 0;
       page.on('pageerror', error => errors.push(error.message));
-      page.on('framenavigated', () => navigations++);
+      // History pushState updates the address without loading another document.
+      page.on('request', request => { if (request.isNavigationRequest()) navigations++; });
       await page.route('http://ct-rating.test/**', async route => {
         const url = new URL(route.request().url());
         if (url.pathname === '/fixture') return route.fulfill({contentType: 'text/html', body: `<!doctype html><html><body style="padding:16px">
@@ -93,11 +97,22 @@ function partial(params = new URLSearchParams()) {
       await page.locator('#ct-loading-dialog[open]').waitFor({state: 'hidden'});
       assert.equal(await page.locator('[data-rating-age-filter]').isVisible(), true);
       assert.equal(await page.locator('#ctr-rating-age').inputValue(), 'u9');
+      await page.locator('#ctr-rating-suggested').selectOption('1');
+      await page.waitForFunction(() => document.querySelector('#ctr-rating-suggested').value === '1' && document.querySelector('#my-tennis-rating').getAttribute('aria-busy') !== 'true');
+      await page.locator('#ct-loading-dialog[open]').waitFor({state: 'hidden'});
+      assert.equal(requests.at(-1).searchParams.get('rating_hide_suggested'), '1');
+      assert.equal(requests.at(-1).searchParams.get('rating_page'), '1');
       await page.locator('#ctr-rating-next').click();
       await page.waitForFunction(() => document.querySelector('[data-rating-page]').textContent === 'Page 2');
       await page.locator('#ct-loading-dialog[open]').waitFor({state: 'hidden'});
       assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-rating-list-focus')), true);
       assert.equal(requests.at(-1).searchParams.get('rating_gender'), 'boys');
+      assert.equal(requests.at(-1).searchParams.get('rating_hide_suggested'), '1');
+      await page.locator('#ctr-rating-suggested').selectOption('0');
+      await page.waitForFunction(() => document.querySelector('[data-rating-page]').textContent === 'Page 1');
+      await page.locator('#ct-loading-dialog[open]').waitFor({state: 'hidden'});
+      assert.equal(requests.at(-1).searchParams.get('rating_hide_suggested'), '0');
+      assert.equal(requests.at(-1).searchParams.get('rating_page'), '1');
       await page.locator('#ctr-rating-per-page').selectOption('500');
       await page.waitForFunction(() => document.querySelector('[data-rating-page]').textContent === 'Page 1');
       await page.locator('#ct-loading-dialog[open]').waitFor({state: 'hidden'});
