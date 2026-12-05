@@ -4,7 +4,7 @@ namespace App\Services\Scheduling;
 
 use App\Models\{Event, Fixture, FixtureResult, FlexibleMonradDraw};
 use App\Domain\Draws\Services\ScheduleAvailability;
-use App\Services\Draw\{FlexibleMonradCompiler, FlexibleMonradService};
+use App\Services\Draw\FlexibleMonradService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\{Cache, DB};
 
@@ -115,9 +115,11 @@ final class DayBatchSlotReview
             throw new \InvalidArgumentException('The draw structure or saved court slots changed. Generate a fresh preview.');
         }
         $preview = $review['preview'];
-        $projection = []; $fixturesById = collect();
+        $projection = []; $fixturesById = collect(); $fixedFeedIn = [];
         foreach ($review['options']['draw_ids'] as $drawId) {
             $record = FlexibleMonradDraw::where('draw_id',$drawId)->lockForUpdate()->firstOrFail();
+            $fixedFeedIn[$drawId] = ($record->draft['mode'] ?? null) === 'feed_in_monrad'
+                && ! ($record->graph['rolling_challenges'] ?? false);
             $fixtures = Fixture::withoutEagerLoads()->where('draw_id',$drawId)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $results = FixtureResult::whereIn('fixture_id',$fixtures->keys())->orderBy('fixture_id')->orderBy('id')->lockForUpdate()->get()->groupBy('fixture_id');
             foreach ($fixtures as $fixture) $fixture->setRelation('fixtureResults', $results->get($fixture->id, collect()));
@@ -140,11 +142,21 @@ final class DayBatchSlotReview
                     throw new \InvalidArgumentException('A selected match has started, completed or closed automatically. Generate a fresh preview.');
                 }
                 $row = $rows[$fixture->id];
-                if (array_map('intval', [$fixture->registration1_id, $fixture->registration2_id]) !== array_map('intval', $match['players'])) {
+                $assigned = array_map('intval', [$fixture->registration1_id, $fixture->registration2_id]);
+                $resolved = array_map('intval', $match['players']);
+                $compatible = $assigned === $resolved;
+                // Fixed feed-in qualification is read-only until the next legitimate
+                // result write. Empty stored slots may use a fully known canonical pair.
+                if (!$compatible && $fixedFeedIn[$drawId] && count($resolved) === 2
+                    && min($resolved) > 0 && count(array_unique($resolved)) === 2) {
+                    $compatible = (!$assigned[0] || $assigned[0] === $resolved[0])
+                        && (!$assigned[1] || $assigned[1] === $resolved[1]);
+                }
+                if (!$compatible) {
                     throw new \InvalidArgumentException('A selected match has conflicting participant assignments. Generate a fresh preview.');
                 }
                 $row['participant_ids'] = $participants[$key] ?? [];
-                foreach (FlexibleMonradCompiler::dependencies($match) as $dependency) {
+                foreach (EventVenueScheduleService::dependenciesForMonradMatch($match, $fixedFeedIn[$drawId]) as $dependency) {
                     $source = $matches[$dependency];
                     if ($source['automatic']) continue;
                     $prior = $rows->get($source['id']);

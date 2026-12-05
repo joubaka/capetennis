@@ -256,6 +256,9 @@ Feed-in Monrad now fills each fixed starting-pair slot independently from its
 canonically settled source, showing **Awaiting player** on an unfinished side.
 Both sources ready the pair without waiting for unrelated placements. This
 format-specific runtime behavior does not remove legacy fixed or rolling gates.
+Fixed feed-in scheduling and reviewed saves use these same actual feeder paths.
+Mixed daily previews prefer known pairs at equal available times, while retaining
+rest, court and daily-limit checks. Regression: `FeedInReadyFirstScheduleTest`.
 See [Automatic feed-in challenge slots](feed-in-challenge-slots.md).
 
 **Solution:** `app/Services/Draw/FlexibleMonradCompiler.php::withRollingChallenges()` derives prerequisites by following position sources. `FlexibleMonradProgression.php` resolves those dependencies independently of serialized key order. Historical live repairs are not a reusable data-update script.

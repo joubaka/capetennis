@@ -20,6 +20,17 @@ and retains its original position source as a tooltip. Pending challenges remain
 unscoreable. A known side must not be hidden merely because the other side is
 pending.
 
+Scheduling must use the same fixed feed-in source dependencies: only the pair's
+actual feeder paths, rather than the legacy all-base prerequisites. Mixed daily
+planning prefers pairs whose two canonical players are known when they compete
+for the same available time, before draw order. It must still respect feeder
+release, court availability, player rest and daily limits. Explicit sequential
+planning and rolling challenge gates retain their separate ordering rules.
+Reviewed-slot saving must revalidate the same dependencies; an empty persisted
+participant slot is compatible with its canonical player, but a conflicting
+nonempty participant or changed source result requires a fresh preview. See
+`FeedInReadyFirstScheduleTest` and `DayBatchLiveResultsTest`.
+
 Existing same-draw previous-result rules still apply when both players are known:
 carry the earlier qualifying decisive played result in destination-player order,
 retain its original match reference, and keep it read-only. Do not create another

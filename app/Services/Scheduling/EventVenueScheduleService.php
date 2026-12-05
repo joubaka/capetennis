@@ -1744,6 +1744,8 @@ final class EventVenueScheduleService
     {
         if (! $draw->isTeamDraw() && $draw->usesFlexibleMonrad()) {
             $matches = app(\App\Services\Scheduling\ScheduleGraphSnapshot::class)->matches($draw);
+            $liveChallengeSlots = ($draw->flexibleMonrad?->draft['mode'] ?? null) === 'feed_in_monrad'
+                && ! ($draw->flexibleMonrad?->graph['rolling_challenges'] ?? false);
             $participants = ScheduleAvailability::participants($matches);
             $keyToId = collect($matches)->mapWithKeys(fn ($match, $key) => [$key => $match['id']])->all();
             $matchNumbers = collect($matches)->mapWithKeys(fn ($match, $key) => [$key => $match['number']])->all();
@@ -1755,10 +1757,17 @@ final class EventVenueScheduleService
                     ? 'Base position '.$source['base_position'] : (isset($source['match'])
                     ? ucfirst((string) $source['type']).' of Match '.($matchNumbers[$source['match']] ?? $source['match'])
                     : (($source['type'] ?? null) === 'bye' ? 'Bye' : 'Unassigned draw position'))))->all();
-                $dependencies = array_map(fn ($dependency) => $keyToId[$dependency], \App\Services\Draw\FlexibleMonradCompiler::dependencies($match));
+                // Fixed feed-in pairs qualify independently. Preserve their actual
+                // feeder ancestry without reinstating the legacy all-base gate.
+                $dependencyKeys = self::dependenciesForMonradMatch($match, $liveChallengeSlots);
+                $dependencies = array_map(fn ($dependency) => $keyToId[$dependency], $dependencyKeys);
                 $nodes[$match['id']] = $this->node($draw, $fixture, $dependencies, $participants[$key] ?? [], (bool) $match['automatic'], (bool) $match['sets'] || $fixture->fixtureResults->isNotEmpty() || (int) $fixture->match_status !== 0,
                     $sourceLabels);
                 $nodes[$match['id']]['challenge_disabled'] = ($match['challenge_status'] ?? null) === 'disabled';
+                if ($liveChallengeSlots) {
+                    $knownPlayers = array_filter($match['players'] ?? [], fn ($id) => is_numeric($id) && (int) $id > 0);
+                    $nodes[$match['id']]['day_unknown_pair_priority'] = count(array_unique($knownPlayers)) === 2 ? 0 : 1;
+                }
             }
             // Placement sections restart fixture round numbers; programme rounds follow graph depth.
             foreach (array_keys($nodes) as $id) $nodes[$id]['venue_round'] = $this->wave($id, $nodes);
@@ -1836,6 +1845,14 @@ final class EventVenueScheduleService
             if ($programme) foreach (array_keys($nodes) as $id) $nodes[$id]['round'] = $nodes[$id]['venue_round'];
         }
         return $nodes;
+    }
+
+    /** Keep allocation and locked review aligned with fixed feed-in slot qualification. */
+    public static function dependenciesForMonradMatch(array $match, bool $fixedFeedIn): array
+    {
+        return $fixedFeedIn && isset($match['challenge_positions'])
+            ? array_values(array_unique(array_column($match['sources'], 'match')))
+            : \App\Services\Draw\FlexibleMonradCompiler::dependencies($match);
     }
 
     private function node(Draw $draw, Fixture $fixture, array $dependencies, array $participants,
@@ -2001,8 +2018,8 @@ final class EventVenueScheduleService
         $leftOrder = $left['fallback_order_key'] ?? $candidate['id'];
         $rightOrder = $right['fallback_order_key'] ?? $best['id'];
         if (! empty($candidate['day_batch'])) {
-            return ([$candidate['time']->timestamp, $candidate['rank_penalty'] ?? 0, $candidate['fairness'], $candidate['draw_priority'], $candidate['tie_priority'] ?? 1, count($candidate['venue_changes'] ?? []), $left['rr_rotation_priority'] ?? 0, $left['play_order'], $leftOrder]
-                <=> [$best['time']->timestamp, $best['rank_penalty'] ?? 0, $best['fairness'], $best['draw_priority'], $best['tie_priority'] ?? 1, count($best['venue_changes'] ?? []), $right['rr_rotation_priority'] ?? 0, $right['play_order'], $rightOrder]) < 0;
+            return ([$candidate['time']->timestamp, $left['day_unknown_pair_priority'] ?? 0, $candidate['rank_penalty'] ?? 0, $candidate['fairness'], $candidate['draw_priority'], $candidate['tie_priority'] ?? 1, count($candidate['venue_changes'] ?? []), $left['rr_rotation_priority'] ?? 0, $left['play_order'], $leftOrder]
+                <=> [$best['time']->timestamp, $right['day_unknown_pair_priority'] ?? 0, $best['rank_penalty'] ?? 0, $best['fairness'], $best['draw_priority'], $best['tie_priority'] ?? 1, count($best['venue_changes'] ?? []), $right['rr_rotation_priority'] ?? 0, $right['play_order'], $rightOrder]) < 0;
         }
         return ([$candidate['tie_priority'] ?? 1, $candidate['rank_penalty'] ?? 0, count($candidate['venue_changes'] ?? []), $candidate['time']->timestamp, $candidate['fairness'], $nodes[$candidate['id']]['wave'],
             $left['play_order'], $leftOrder]
