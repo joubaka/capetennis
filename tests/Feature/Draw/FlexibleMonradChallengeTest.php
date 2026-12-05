@@ -122,9 +122,22 @@ class FlexibleMonradChallengeTest extends TestCase
         $source = $record->graph['nodes'][$target]['sources'][0]['match'];
         $sourceFixture = Fixture::findOrFail($record->fixture_map[$source]);
         $sourceFixture->update(['match_status' => \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL]);
+        $venue = DB::table('venues')->insertGetId(['name' => 'Fictional live slots venue', 'event_id' => $draw->event_id]);
+        $targetId = $record->fixture_map[$target];
+        OrderOfPlay::create(['draw_id' => $draw->id, 'fixture_id' => $targetId, 'venue_id' => $venue,
+            'court' => 1, 'time' => '2026-11-01 08:00:00']);
+        DB::table('schedules')->insert(['draw_id' => $draw->id, 'fixture_id' => $targetId,
+            'venue_id' => $venue, 'time' => '2026-11-01 08:00:00']);
+        DB::table('published_schedule_assignments')->insert(['event_id' => $draw->event_id, 'draw_id' => $draw->id,
+            'fixture_kind' => 'individual', 'fixture_id' => $targetId, 'scheduled_at' => '2026-11-01 08:00:00',
+            'venue_id' => $venue, 'court' => '1', 'duration' => 75, 'published_at' => now()]);
+        $draw->update(['published' => true, 'oop_published' => true]);
         $beforeRevision = $record->revision;
         $beforeFixtures = $draw->drawFixtures()->orderBy('id')->get()->toArray();
         $beforeBookings = OrderOfPlay::where('draw_id', $draw->id)->get()->toArray();
+        $footprint = fn ($table) => hash('sha256', json_encode(DB::table($table)->where('draw_id', $draw->id)->orderBy('id')->get()->all()));
+        $beforeLegacy = $footprint('schedules');
+        $beforePublished = $footprint('published_schedule_assignments');
         $projected = (array) $service->state($draw->fresh())['matches'];
         $this->assertNull($projected[$target]['players'][0]);
         $this->assertNotNull($projected[$target]['players'][1]);
@@ -134,6 +147,11 @@ class FlexibleMonradChallengeTest extends TestCase
         $this->assertSame($beforeRevision, $record->fresh()->revision);
         $this->assertSame($beforeFixtures, $draw->drawFixtures()->orderBy('id')->get()->toArray());
         $this->assertSame($beforeBookings, OrderOfPlay::where('draw_id', $draw->id)->get()->toArray());
+        $this->assertSame($beforeLegacy, $footprint('schedules'));
+        $this->assertSame($beforePublished, $footprint('published_schedule_assignments'));
+        $this->assertSame(1, DB::table('schedules')->where('draw_id', $draw->id)->count());
+        $this->assertSame(1, DB::table('published_schedule_assignments')->where('draw_id', $draw->id)->count());
+        $this->assertTrue((bool) $draw->fresh()->oop_published);
         if (getenv('FEED_IN_SLOT_SNAPSHOT')) {
             $draw->update(['published' => true]);
             @mkdir(storage_path('app/testing'), 0777, true);

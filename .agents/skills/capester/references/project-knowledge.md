@@ -298,6 +298,10 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   exact feeder slots, explicit service-level draw locks and withdrawn-player
   checks. New bookings and publication remain separate. See
   `docs/draw-knowledge/standard-position-challenges.md` and `PositionChallengeTest`.
+- Feed-in Monrad starting-pair challenge slots fill independently from canonical
+  settled source positions; unfinished sides show Awaiting player. Pair readiness
+  excludes partial required ancestry, without changing legacy fixed or rolling
+  gates. See `docs/draw-knowledge/feed-in-challenge-slots.md`.
 - Detailed RR standings use canonical completed outcomes, precise percentages
   and per-opponent evidence; a saved set alone is not a match win. Blank historical
   scoring settings retain their legacy fallback until an explicit scoped

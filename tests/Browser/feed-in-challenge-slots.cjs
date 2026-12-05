@@ -34,6 +34,14 @@ const root=path.resolve(__dirname,'../..'),pub=path.join(root,'public');
    }
   }
   assert(partial&&ready&&carried);assert.deepEqual(errors,[]);
+  if(role==='public'&&width===390){
+   const out=path.join(root,'storage/app/testing/feed-in-challenge-slots');fs.mkdirSync(out,{recursive:true});
+   for(const [label,predicate] of [['partial',m=>m.challenge_status==='pending'&&m.players.filter(Boolean).length===1],['previous-result',m=>m.automatic==='previous_result']]){
+    const key=Object.keys(matches).find(k=>matches[k].challenge_positions&&predicate(matches[k]));
+    const card=page.locator(`#fm-board .fm-match[data-match="${key}"]`);
+    await card.scrollIntoViewIfNeeded();await card.screenshot({path:path.join(out,`${label}-public-390.png`)});
+   }
+  }
   const scrolling=await page.locator('#fm-scroll').evaluate(n=>({width:n.clientWidth,content:n.scrollWidth}));
   assert(scrolling.content>=scrolling.width);
   reports.push({role,width,partial,ready,carried,errors});await page.close();

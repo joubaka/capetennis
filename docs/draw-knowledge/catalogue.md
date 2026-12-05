@@ -252,6 +252,12 @@ migration. See the [Interpro scoring guide](interpro-round-robin-feed-in.md) and
 
 **Rule:** Rolling challenges wait for the base positions and earlier challenge stages that actually feed them. A lower placement match outside those sources must not block them. Original fixed challenge compilation and rolling challenge normalization have different gates; do not remove all prerequisites globally.
 
+Feed-in Monrad now fills each fixed starting-pair slot independently from its
+canonically settled source, showing **Awaiting player** on an unfinished side.
+Both sources ready the pair without waiting for unrelated placements. This
+format-specific runtime behavior does not remove legacy fixed or rolling gates.
+See [Automatic feed-in challenge slots](feed-in-challenge-slots.md).
+
 **Solution:** `app/Services/Draw/FlexibleMonradCompiler.php::withRollingChallenges()` derives prerequisites by following position sources. `FlexibleMonradProgression.php` resolves those dependencies independently of serialized key order. Historical live repairs are not a reusable data-update script.
 
 **Regression:** `tests/Unit/FlexibleMonradRollingChallengesTest.php` checks relevant versus unrelated blockers and legacy gates; `tests/Feature/Draw/FlexibleMonradChallengeTest.php` covers scheduling rolling challenges without lower unplayed positions.

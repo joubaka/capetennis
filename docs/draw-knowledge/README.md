@@ -1,5 +1,8 @@
 # Draw knowledge library
 
+For automatic one-player-at-a-time Feed-in Monrad challenge qualification, see
+[Automatic feed-in challenge slots](feed-in-challenge-slots.md).
+
 For saving reviewed future match slots during live scoring, see
 [Day-batch slots and live results](day-batch-live-results.md).
 
