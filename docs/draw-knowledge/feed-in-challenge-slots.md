@@ -27,6 +27,9 @@ played match or copy set rows. Walkovers, retirements and incomplete results are
 not eligible played-result sources. See
 [Previous result stands](monrad-absence-and-carried-results.md#previous-result-stands).
 
+Carried matches display normal per-player scores and a green
+"Previous result · First result stands" badge, with the source match in its tooltip.
+
 Reading the draw must not change fixtures, revisions, scores, working bookings or
 published snapshots. Later legitimate score entry uses the existing canonical
 resolver, which can persist the newly qualified participants and release bookings

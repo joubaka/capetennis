@@ -578,6 +578,16 @@ ct-interpro-bracket.interpro-board-host { display: block; max-width: 100%; }
   color: #64748b;
 }
 :where(.fm-surface) .fm-match-note-alert { color: #b42318; font-weight: 750; }
+:where(.fm-surface) .fm-match-note-previous {
+  max-width: calc(100% - 12px);
+  padding: 2px 5px;
+  border: 1px solid #a7d8b8;
+  border-radius: 4px;
+  background: #eaf7ee;
+  color: #166534;
+  font-weight: 700;
+  line-height: 1.35;
+}
 :where(.fm-surface) .fm-links {
   position: absolute;
   /* Keep vertical strokes above slot backgrounds, including at fractional zoom. */

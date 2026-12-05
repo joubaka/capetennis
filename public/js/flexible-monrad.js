@@ -597,7 +597,7 @@
       let note = '', noteClass = '';
       if (match.displayOnly) note = match.byes.every(Boolean) ? 'Byes · no match played' : 'Bye · no match played';
       else if (match.pending_withdrawal_players?.some(id => ['LW', 'W'].includes(matchWithdrawalMarker(match, id)))) {note = 'Late withdrawal · admin decision required'; noteClass = 'fm-match-note-alert';}
-      else if (match.previous_result) note = 'Previously met · previous result stands' + (match.previous_result.number ? ' · match ' + match.previous_result.number : '');
+      else if (match.previous_result) {note = 'Previous result · First result stands'; noteClass = 'fm-match-note-previous';}
       else if (match.skip_reason) note = match.skip_reason.includes('already played') ? 'Not played · players have already met'
         : match.skip_reason.includes('Position 3 did not change') ? 'Not needed · position 3 unchanged' : 'Not played · player unavailable';
       else if (match.challenge_status === 'pending') {note = challengePendingNote(match); noteClass = 'fm-pending-result';}
@@ -651,6 +651,10 @@
       },
       decorateMatch:(card, projected, key) => {
         const match = projected.raw;
+        if (match.previous_result) {
+          const badge = card.querySelector('.fm-match-note');
+          badge.title = match.previous_result.number ? 'Result carried from match ' + match.previous_result.number + '. No replay required.' : 'Earlier result carried forward. No replay required.';
+        }
         if (match.winner && !match.displayOnly && !match.previous_result && !match.retired_registration_id
           && (match.walkover || (match.automatic === 'walkover' && (match.withdrawn_players?.some(Boolean) || !match.byes?.some(Boolean))))) {
           const winnerRow = card.querySelector('.fm-slot.winner');
@@ -660,7 +664,7 @@
           card.dataset.familyFixture = String(match.id);
           card.id = 'fixture-' + match.id;
         }
-        if (match.skip_reason) card.querySelector('.fm-match-note').title = match.skip_reason;
+        if (match.skip_reason && !match.previous_result) card.querySelector('.fm-match-note').title = match.skip_reason;
         if (config.canScore && !state.locked && !match.displayOnly && !match.automatic && match.challenge_status !== 'pending' && !match.pending_withdrawal_players?.some(Boolean) && match.players.every(Boolean)) {
           const score = el('button', 'fm-score-button', match.winner ? 'Edit result' : 'Enter result');
           score.type = 'button'; score.disabled = busy;

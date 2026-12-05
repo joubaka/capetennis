@@ -30,7 +30,19 @@ const root=path.resolve(__dirname,'../..'),pub=path.join(root,'public');
    }else if(m.challenge_status==='ready'){
     ready++;assert.equal(card.buttons,role==='admin'?1:0);
    }else if(m.automatic==='previous_result'){
-    carried++;assert.equal(card.buttons,0);assert(card.text.includes('previous result stands'));
+    carried++;assert.equal(card.buttons,0);assert(card.text.includes('Previous result · First result stands'));
+    const resultCard=page.locator(`#fm-board .fm-match[data-match="${key}"]`);
+    const badge=resultCard.locator('.fm-match-note-previous');
+    assert.equal(await badge.count(),1);assert((await badge.getAttribute('title')).includes('match '+m.previous_result.number));
+    assert.equal(await resultCard.locator('.fm-player-score').count(),2);
+    assert.equal(await resultCard.locator('.fm-slot.winner').count(),1);
+    const fits=await badge.evaluate(node=>{
+     const b=node.getBoundingClientRect(),card=node.closest('.fm-match'),c=card.getBoundingClientRect();
+     const overlaps=[...document.querySelectorAll('#fm-board .fm-match')].filter(other=>other!==card).some(other=>{
+      const r=other.getBoundingClientRect();return Math.min(b.right,r.right)>Math.max(b.left,r.left)&&Math.min(b.bottom,r.bottom)>Math.max(b.top,r.top);
+     });
+     return b.left>=c.left&&b.right<=c.right+1&&!overlaps;
+    });assert(fits,'Previous-result badge must fit width and avoid every other match');
    }
   }
   assert(partial&&ready&&carried);assert.deepEqual(errors,[]);
@@ -39,7 +51,9 @@ const root=path.resolve(__dirname,'../..'),pub=path.join(root,'public');
    for(const [label,predicate] of [['partial',m=>m.challenge_status==='pending'&&m.players.filter(Boolean).length===1],['previous-result',m=>m.automatic==='previous_result']]){
     const key=Object.keys(matches).find(k=>matches[k].challenge_positions&&predicate(matches[k]));
     const card=page.locator(`#fm-board .fm-match[data-match="${key}"]`);
-    await card.scrollIntoViewIfNeeded();await card.screenshot({path:path.join(out,`${label}-public-390.png`)});
+    await card.scrollIntoViewIfNeeded();
+    const box=await card.boundingBox(),note=await card.locator('.fm-match-note').boundingBox();
+    await page.screenshot({path:path.join(out,`${label}-public-390.png`),clip:{x:box.x,y:box.y,width:box.width,height:Math.max(box.height+40,(note?.y||box.y)+(note?.height||0)-box.y+4)}});
    }
   }
   const scrolling=await page.locator('#fm-scroll').evaluate(n=>({width:n.clientWidth,content:n.scrollWidth}));
