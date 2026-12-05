@@ -619,6 +619,9 @@
       })};
     });
     bracketLayout.renderScene($('fm-board'), definition, matches, {
+      ...(config.workflow === 'feed_in_monrad' ? {
+        metrics:{width:210, column:226, trailing:0}, singletonEndpointBelow:true,
+      } : {}),
       connectLosers:true,
       sectionHeading:(board, section, yOffset) => {
         if (section.title !== 'Challenge play-offs') return 0;

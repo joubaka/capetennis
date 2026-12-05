@@ -47,6 +47,7 @@
 
   /** The sole browser/print scene renderer. Adapters supply topology and authorized actions. */
   function renderScene(board, sections, matches, options = {}, doc = root.document) {
+    const metrics = {...dimensions, ...options.metrics};
     const positions = new Map(), lines = [];
     let yOffset = 0, width = 500;
     sections.forEach(section => {
@@ -59,17 +60,17 @@
       const rounds = [...new Set(entries.map(([, match]) => Number(match.round)))].sort((a,b) => a-b);
       const result = layout(entries.map(([key, match]) => ({key,
         column: section.independent ? 0 : rounds.indexOf(Number(match.round)), sources:match.sources,
-        slotOrder:match.slotOrder})), yOffset + 96);
+        slotOrder:match.slotOrder})), yOffset + 96, metrics);
       const headings = section.independent ? section.roundLabels.slice(0,1) : section.roundLabels;
       headings.forEach((text, index) => {
         const heading = element('div', 'fm-round-title', text, doc);
-        Object.assign(heading.style, {top:yOffset + 32 + 'px', left:index * dimensions.column + 'px'});
+        Object.assign(heading.style, {top:yOffset + 32 + 'px', left:index * metrics.column + 'px'});
         board.append(heading);
       });
       entries.forEach(([key, match]) => {
         const position = result.positions.get(key);
         positions.set(key, {...position, section:section.title});
-        const card = createMatch(position, match.heading || 'Match ' + match.number, doc);
+        const card = createMatch(position, match.heading || 'Match ' + match.number, doc, metrics);
         Object.assign(card.dataset, {match:key, stage:match.stage || '', round:String(match.round),
           position:match.position ? String(match.position) : '', slotTop:String(position.top), slotBottom:String(position.bottom)});
         position.slotOrder.forEach((slot, visualSlot) => {
@@ -100,14 +101,20 @@
         match.sources.forEach((source, slot) => {
           const from = result.positions.get(String(source.match));
           if (from && (options.connectLosers || source.type === 'winner'))
-            lines.push([from.x+dimensions.width, from.middle, position.x, position.slotOrder.indexOf(slot) ? position.bottom : position.top]);
+            lines.push([from.x+metrics.width, from.middle, position.x, position.slotOrder.indexOf(slot) ? position.bottom : position.top]);
         });
       });
-      terminalWinnerKeys(Object.fromEntries(entries)).forEach(key => {
+      const terminalKeys = terminalWinnerKeys(Object.fromEntries(entries)).filter(key => !options.showEndpoint || options.showEndpoint(matches[key], key));
+      let sectionHeight = result.height;
+      terminalKeys.forEach(key => {
         const match = matches[key], position = result.positions.get(key);
-        if (options.showEndpoint && !options.showEndpoint(match, key)) return;
+        const below = options.singletonEndpointBelow === true && terminalKeys.length === 1;
         const label = options.endpointLabel?.(match, section) || (match.position === 1 ? 'Champion' : (match.position ? 'Position '+match.position : 'Winner'));
-        const endpoint = createEndpoint(position, label, doc);
+        let endpointTop = below ? position.bottom + 64 : null;
+        if (below) [...result.positions.values()].filter(other => other.x === position.x).sort((a,b) => a.top-b.top).forEach(other => {
+          if (endpointTop < other.bottom + 32 && endpointTop + 64 > other.top - metrics.slotHeight) endpointTop = other.bottom + 64;
+        });
+        const endpoint = createEndpoint(position, label, doc, metrics, endpointTop);
         endpoint.dataset.terminalFrom = key;
         const name = endpoint.querySelector('.fm-winner-name');
         const winner = match.players.find(player => player && Number(player.id) === Number(match.winner));
@@ -115,28 +122,36 @@
         if (identity) name.append(identity);
         else name.append(element('span', 'fm-pending-result', 'Awaiting result', doc));
         board.append(endpoint);
-        lines.push([position.x+dimensions.width, position.middle, position.x+dimensions.width+120, position.middle]);
-        width = Math.max(width, position.x+dimensions.width*2+140);
+        if (below) {
+          const right = position.x + metrics.width, centre = position.x + metrics.width / 2;
+          lines.push([right, position.middle, right, endpointTop - 8],
+            [right, endpointTop - 8, centre, endpointTop - 8], [centre, endpointTop - 8, centre, endpointTop]);
+          sectionHeight = Math.max(sectionHeight, endpointTop + 64);
+          width = Math.max(width, position.x + metrics.width);
+        } else {
+          lines.push([position.x+metrics.width, position.middle, position.x+metrics.width+120, position.middle]);
+          width = Math.max(width, position.x+metrics.width*2+140);
+        }
       });
       width = Math.max(width, result.width);
-      yOffset = result.height+35;
+      yOffset = sectionHeight+35;
     });
     Object.assign(board.style, {width:width+'px', height:Math.max(yOffset,250)+'px'});
     // Tall multi-section draws flow over pages; never shrink every section to
     // a single page's height. Fixed preset boards can opt into a height bound.
     board.style.setProperty('--ct-print-scale', Math.min(1, 980/width,
       options.printMaxHeight ? options.printMaxHeight/Math.max(yOffset,250) : 1));
-    board.prepend(createLinks(positions.values(), lines, width, yOffset, doc));
+    board.prepend(createLinks(positions.values(), lines, width, yOffset, doc, metrics));
     return {positions, width, height:yOffset};
   }
 
   // Shared DOM primitives used by the editable Monrad and read-only adapters.
   // They deliberately contain no tournament state, network calls or handlers.
-  function createMatch(position, label, doc = root.document) {
+  function createMatch(position, label, doc = root.document, metrics = dimensions) {
     const match = doc.createElement('div');
     match.className = 'fm-match';
-    Object.assign(match.style, { left: position.x + 'px', top: position.top - dimensions.slotHeight + 'px',
-      width: dimensions.width + 'px', height: position.bottom - position.top + dimensions.slotHeight + 'px' });
+    Object.assign(match.style, { left: position.x + 'px', top: position.top - metrics.slotHeight + 'px',
+      width: metrics.width + 'px', height: position.bottom - position.top + metrics.slotHeight + 'px' });
     const heading = doc.createElement('div');
     heading.className = 'fm-match-head';
     heading.textContent = label;
@@ -165,7 +180,7 @@
     schedule.append(line);
     return schedule;
   }
-  function createLinks(positions, lines, width, height, doc = root.document) {
+  function createLinks(positions, lines, width, height, doc = root.document, metrics = dimensions) {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = doc.createElementNS(ns, 'svg');
     svg.classList.add('fm-links', 'ct-bracket-svg');
@@ -175,15 +190,16 @@
     svg.setAttribute('aria-hidden', 'true');
     const path = doc.createElementNS(ns, 'path');
     path.setAttribute('data-ct-edge', '');
-    path.setAttribute('d', linePath(positions, lines, { raw: true }));
+    path.setAttribute('d', linePath(positions, lines, { raw: true, metrics }));
     svg.append(path);
     return svg;
   }
-  function createEndpoint(position, label, doc = root.document) {
+  function createEndpoint(position, label, doc = root.document, metrics = dimensions, belowTop = null) {
     const endpoint = doc.createElement('div');
     endpoint.className = 'fm-winner-endpoint';
-    Object.assign(endpoint.style, { left: position.x + dimensions.width + 130 + 'px',
-      top: position.middle - dimensions.slotHeight + 'px' });
+    Object.assign(endpoint.style, { left: (belowTop === null ? position.x + metrics.width + 130 : position.x) + 'px',
+      top: (belowTop === null ? position.middle - metrics.slotHeight : belowTop) + 'px', width:metrics.width + 'px' });
+    if (belowTop !== null) endpoint.classList.add('fm-winner-endpoint-below');
     const heading = doc.createElement('span'), name = doc.createElement('strong');
     heading.className = 'fm-winner-label';
     heading.textContent = label;
@@ -213,14 +229,14 @@
     return placed>0;
   }
 
-  function layout(entries, startY = 64) {
+  function layout(entries, startY = 64, metrics = dimensions) {
     const matches = new Map(entries.map(entry => [entry.key, entry]));
     const positions = new Map();
     const visiting = new Set();
     let nextLine = startY;
     const reserveLine = () => {
       const y = nextLine;
-      nextLine += dimensions.lineGap;
+      nextLine += metrics.lineGap;
       return y;
     };
     function position(key) {
@@ -236,18 +252,18 @@
         return feeder && feeder.column < match.column ? position(feeder.key).middle : reserveLine();
       });
       let top = Math.min(...lines), bottom = Math.max(...lines);
-      bottom = Math.max(bottom, top + dimensions.lineGap);
+      bottom = Math.max(bottom, top + metrics.lineGap);
       // Non-standard paths may share a feeder. Keep separate matches in a column readable.
       for (const previous of positions.values()) {
-        if (previous.column === match.column && top <= previous.bottom + dimensions.lineGap / 2 && bottom >= previous.top) {
-          const shift = previous.bottom + dimensions.lineGap - top;
+        if (previous.column === match.column && top <= previous.bottom + metrics.lineGap / 2 && bottom >= previous.top) {
+          const shift = previous.bottom + metrics.lineGap - top;
           top += shift;
           bottom += shift;
         }
       }
-      const result = { column: match.column, x: match.column * dimensions.column, top, bottom, middle: (top + bottom) / 2, slotOrder };
+      const result = { column: match.column, x: match.column * metrics.column, top, bottom, middle: (top + bottom) / 2, slotOrder };
       positions.set(key, result);
-      nextLine = Math.max(nextLine, bottom + dimensions.lineGap);
+      nextLine = Math.max(nextLine, bottom + metrics.lineGap);
       visiting.delete(key);
       return result;
     }
@@ -255,11 +271,12 @@
     [...entries].sort((a, b) => b.column - a.column).forEach(entry => position(entry.key));
     return {
       positions,
-      width: (Math.max(0, ...entries.map(entry => entry.column)) + 1) * dimensions.column,
+      width: Math.max(0, ...entries.map(entry => entry.column)) * metrics.column + metrics.width + (metrics.trailing ?? metrics.column - metrics.width),
       height: Math.max(startY, ...[...positions.values()].map(p => p.bottom)) + 48
     };
   }
   function linePath(positions, connections, viewport = {}) {
+    const metrics = viewport.metrics || dimensions;
     // Draw every edge in the same SVG coordinate system. Mixing CSS borders with
     // centred SVG strokes leaves a half-pixel step (and a grey seam) at the joins.
     // Snap in screen coordinates, not CSS coordinates. At fractional zoom the
@@ -268,7 +285,7 @@
     const pixelX = value => viewport.raw ? value : (Math.round((value + (viewport.x || 0)) * scale) + 0.5) / scale - (viewport.x || 0);
     const pixelY = value => viewport.raw ? value : (Math.round((value + (viewport.y || 0)) * scale) + 0.5) / scale - (viewport.y || 0);
     const paths = [...positions].map(position => {
-      const x = pixelX(position.x), right = pixelX(position.x + dimensions.width);
+      const x = pixelX(position.x), right = pixelX(position.x + metrics.width);
       return `M ${x} ${pixelY(position.top)} H ${right} V ${pixelY(position.bottom)} H ${x}`;
     });
     connections.forEach(([x1, y1, x2, y2]) => {

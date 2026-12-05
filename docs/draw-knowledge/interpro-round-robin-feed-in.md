@@ -8,8 +8,17 @@ legacy Trials, the legacy Plate/Consolation endpoint and planning previews.
 Adapters retain each format's topology and pass authorized interaction callbacks;
 the renderer never creates fixtures or changes results. The editable starting
 position tree retains its placement controls while sharing the same card and
-player-identity primitives. Native geometry remains 220px cards, 260px columns,
-32px player rows and 64px bracket-line spacing. Browser print uses these scenes;
+player-identity primitives. Default native geometry remains 220px cards, 260px
+columns, 32px player rows and 64px bracket-line spacing. Generated Flexible
+Monrad `feed_in_monrad` scenes opt into a per-render compact profile: 210px cards,
+226px columns and unchanged fonts/row spacing. A section with one visible
+terminal result places that result below its final match and reserves vertical
+space; multi-terminal challenge sections retain adjacent results. This reduces
+the six-column 32-player scene from about 1880px to 1340px without changing
+sources, routes or match details. Never mutate shared default dimensions: draft
+setup, other workflows and Interpro adapters retain their existing geometry.
+See `tests/Frontend/feed-in-compact-layout.test.cjs` and the canonical layout tests.
+Browser print uses these scenes;
 tall multi-section draws scale by width and flow across pages, rather than
 shrinking the whole draw to one page's height. Fixed preset boards retain their
 reviewed height bound. Supplementary fixture tables remain tables. Dompdf cannot
