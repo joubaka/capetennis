@@ -139,7 +139,7 @@ final class FlexibleMonradPdfLayout
         }
 
         $positions = collect($state['positions'] ?? [])->map(fn ($position) => [
-            'position' => $position['position'],
+            'position' => ($position['status'] ?? null) === 'dnf' ? 'DNF' : $position['position'],
             'name' => !empty($position['player'])
                 ? ($players[(int) $position['player']]['name'] ?? 'Player')
                 : (!empty($position['bye']) ? 'Bye - no position awarded' : (!empty($position['vacant']) ? 'Unassigned after withdrawal' : '')),

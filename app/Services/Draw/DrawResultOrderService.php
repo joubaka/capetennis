@@ -94,7 +94,7 @@ final class DrawResultOrderService
             $placements = $this->placements->forDraw($draw);
             // A plain ordered list has no position gaps. Do not promote a
             // completed lower group into the still-undecided top positions.
-            if ($placements->isEmpty() || $placements->contains(fn ($row) => $row['status'] !== 'resolved'
+            if ($placements->isEmpty() || $placements->contains(fn ($row) => !in_array($row['status'], ['resolved', 'dnf'], true)
                 && !($draw->hasTopBottomRoundRobin() && $row['status'] === 'bye'))) return collect();
             return $placements->where('status', 'resolved')->sortBy('position')->pluck('registration_id')->values();
         }
@@ -102,6 +102,7 @@ final class DrawResultOrderService
             $state = $this->flexibleMonrad->state($draw);
             if (($state['challenge_playoffs'] ?? false) && ! $state['positions_complete']) return collect();
             $positions = collect($state['positions'] ?? [])
+                ->reject(fn (array $row) => ($row['status'] ?? null) === 'dnf')
                 ->sortBy(fn (array $row) => (int) $row['position'])
                 ->pluck('player')
                 ->filter();
@@ -132,8 +133,12 @@ final class DrawResultOrderService
 
         $group = $draw->groups->first();
 
-        return collect($this->standings->forGroup($group, $draw->drawFixtures))
-            ->pluck('reg_id')
+        $rows = collect($this->standings->forGroup($group, $draw->drawFixtures))
+            ->map(fn ($row) => ['registration_id' => $row['reg_id']]);
+
+        return app(CavaliersFinalPositions::class)->project($draw, $rows)
+            ->reject(fn ($row) => ($row['status'] ?? null) === 'dnf')
+            ->pluck('registration_id')
             ->filter()
             ->values();
     }

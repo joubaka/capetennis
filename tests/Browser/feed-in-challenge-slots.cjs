@@ -1,0 +1,43 @@
+// Real Blade snapshots exported by the isolated feature regression; fictional entrants only.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const root=path.resolve(__dirname,'../..'),pub=path.join(root,'public');
+(async()=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true});const reports=[];
+ try{for(const role of ['admin','public'])for(const width of [320,390,768,1440]){
+  const html=fs.readFileSync(path.join(root,`storage/app/testing/feed-in-live-slots-${role}.html`),'utf8');
+  const config=JSON.parse(html.match(/<script id="fm-config"[^>]*>([\s\S]*?)<\/script>/)[1]);
+  const page=await browser.newPage({viewport:{width,height:850}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>{
+   const url=new URL(route.request().url());
+   if(url.pathname==='/fixture')return route.fulfill({contentType:'text/html',body:html});
+   const file=path.resolve(pub,'.'+decodeURIComponent(url.pathname));
+   if(file.startsWith(pub+path.sep)&&fs.existsSync(file)&&fs.statSync(file).isFile())return route.fulfill({path:file});
+   return route.fulfill({status:204,body:''});
+  });
+  await page.goto('http://localhost/fixture',{waitUntil:'networkidle'});
+  await page.locator('#fm-board .fm-match').first().waitFor();
+  const cards=await page.locator('#fm-board .fm-match').evaluateAll(nodes=>nodes.map(n=>({key:n.dataset.match,text:n.textContent,unknown:[...n.querySelectorAll('.fm-source-name')].map(x=>({text:x.textContent,title:x.title})),buttons:n.querySelectorAll('.fm-score-button').length})));
+  const matches=config.state.matches;let partial=0,ready=0,carried=0;
+  for(const [key,m] of Object.entries(matches).filter(([,m])=>m.challenge_positions)){
+   const card=cards.find(c=>c.key===key);assert(card,`missing ${key}`);
+   const names=m.players.filter(Boolean).map(id=>config.state.players.find(p=>p.id===id)?.name);
+   for(const name of names)assert(card.text.includes(name),`${key} missing ${name}`);
+   if(m.challenge_status==='pending'){
+    partial++;assert(card.text.includes('Awaiting player'));assert.equal(card.buttons,0);
+    assert(card.unknown.some(x=>x.text==='Awaiting player'&&x.title.length>0),`${key} original source tooltip`);
+   }else if(m.challenge_status==='ready'){
+    ready++;assert.equal(card.buttons,role==='admin'?1:0);
+   }else if(m.automatic==='previous_result'){
+    carried++;assert.equal(card.buttons,0);assert(card.text.includes('previous result stands'));
+   }
+  }
+  assert(partial&&ready&&carried);assert.deepEqual(errors,[]);
+  const scrolling=await page.locator('#fm-scroll').evaluate(n=>({width:n.clientWidth,content:n.scrollWidth}));
+  assert(scrolling.content>=scrolling.width);
+  reports.push({role,width,partial,ready,carried,errors});await page.close();
+ }
+ console.log(JSON.stringify(reports,null,2));
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

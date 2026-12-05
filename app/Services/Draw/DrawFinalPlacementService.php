@@ -14,6 +14,11 @@ final class DrawFinalPlacementService
 
     public function forDraw(Draw $draw): Collection
     {
+        return app(CavaliersFinalPositions::class)->project($draw, $this->placements($draw));
+    }
+
+    private function placements(Draw $draw): Collection
+    {
         if (FourthPlacePlayoutService::isChild($draw)) {
             $link = FourthPlacePlayoutService::metadata($draw);
             try { app(FourthPlacePlayoutService::class)->assertCurrent($draw); }

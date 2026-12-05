@@ -92,7 +92,7 @@ final class DrawWorkflow
         if (!$flexible && ($draw->isTwoStageRoundRobin() || $draw->settings?->workflow === 'round_robin_playoffs')) {
             $placements = app(DrawFinalPlacementService::class)->forDraw($draw);
             $resultsComplete = $resultsComplete && $placements->isNotEmpty()
-                && $placements->every(fn ($row) => in_array($row['status'], ['resolved', 'bye'], true));
+                && $placements->every(fn ($row) => in_array($row['status'], ['resolved', 'bye', 'dnf'], true));
             if ($draw->isTwoStageRoundRobin()) $resultsComplete = $resultsComplete && $draw->hasConfirmedSecondRoundRobin();
             else {
                 $enabled = collect($draw->settings?->playoff_config ?? [])->where('enabled', true);

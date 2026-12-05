@@ -43,6 +43,15 @@ not establish a new notification. See [operational notice rules](../event-email-
 
 ## Correcting a walkover
 
+For Cavaliers trials, final rankings show a player who conceded an actual
+assigned walkover as **DNF (Did not finish)**, with no numeric finishing position,
+after the ranked players. Retirement alone and receiving a walkover do not cause
+DNF. Structural byes, voided round-robin history and another draw's results do
+not count. The read-only `CavaliersFinalPositions` projection covers Flexible
+Monrad state and PDF output and shared standard final positions; it never
+changes scores, routes, seeding or saved event results. Correcting the walkover
+removes its DNF evidence. Regression: `CavaliersFinalPositionsTest`.
+
 Real assigned walkovers, including automatic event-absence outcomes whose
 working court booking was released, remain reviewable in Completed under the
 original venue and date. Recover identities from canonical graph evidence;

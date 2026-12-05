@@ -85,6 +85,7 @@ final class FlexibleMonradProgression
                 continue;
             }
             [$upper, $lower] = $node['challenge_positions'];
+            $liveSlots = ($graph['live_challenge_slots'] ?? false) && ! ($graph['rolling_challenges'] ?? false);
             $ready = ($node['rolling_gate'] ?? false)
                 ? ! array_filter($node['prerequisites'] ?? [], fn ($dependency) => ! ($matches[$dependency]['resolved'] ?? false)) : $complete;
             if ($graph['rolling_challenges'] ?? false) {
@@ -102,6 +103,14 @@ final class FlexibleMonradProgression
                 $players = [$ranks[$upper] ?? null, $ranks[$lower] ?? null];
             } else {
                 $sources = array_map(fn ($source) => $this->source($source, $matches, $withdrawn), $node['sources']);
+                if ($liveSlots) {
+                    foreach ($node['sources'] as $slot => $source) {
+                        if (! $this->settledSource($source, $graph, $matches)) {
+                            $sources[$slot] = ['resolved' => false, 'player' => null, 'withdrawn_player' => null, 'bye' => false];
+                        }
+                    }
+                    $ready = $sources[0]['resolved'] && $sources[1]['resolved'];
+                }
                 $players = array_column($sources, 'player');
             }
             $pair = array_filter($players);
@@ -139,7 +148,7 @@ final class FlexibleMonradProgression
                     $playedPairs[implode(':', $pair)] = $key;
                 }
             } else {
-                $match = ['players' => $ready ? $players : [null, null], 'winner' => null,
+                $match = ['players' => ($ready || $liveSlots) ? $players : [null, null], 'winner' => null,
                     'resolved' => $status === 'skipped', 'automatic' => $status === 'skipped' ? 'challenge_skipped' : null,
                     'vacant' => [false, false], 'withdrawn_players' => [null, null], 'byes' => [false, false]];
                 if ($ready && $reason === 'These players already played each other in this draw.') {
@@ -162,6 +171,19 @@ final class FlexibleMonradProgression
         $positionsComplete = ! array_filter($matches, fn ($match) => ! $match['resolved']);
         return ['matches' => $matches, 'positions' => $positions, 'base_positions' => $basePositions,
             'positions_complete' => $positionsComplete];
+    }
+
+    /** A required path must contain terminal outcomes, never a saved partial score. */
+    private function settledSource(array $source, array $graph, array $matches): bool
+    {
+        if (! isset($source['match'])) return true;
+        $key = $source['match'];
+        $match = $matches[$key] ?? [];
+        if (! ($match['resolved'] ?? false) || ! ($match['canonical_settled'] ?? true)) return false;
+        foreach ($graph['nodes'][$key]['sources'] as $ancestor) {
+            if (! $this->settledSource($ancestor, $graph, $matches)) return false;
+        }
+        return true;
     }
 
     /** Original played evidence only: carried projections and walkovers never become a new meeting. */

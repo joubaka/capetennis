@@ -151,9 +151,11 @@
 </section>
 @unless($emptyBracket ?? false)
   @php
-    $knownPlacements = app(\App\Services\Draw\DrawFinalPlacementService::class)->forDraw($draw)->keyBy('position');
+    $allPlacements = app(\App\Services\Draw\DrawFinalPlacementService::class)->forDraw($draw);
+    $knownPlacements = $allPlacements->where('status', '!=', 'dnf')->keyBy('position');
     $trialPlacements = collect(range(1, 12))->map(fn ($position) => $knownPlacements->get($position)
       ?? ['position' => $position, 'name' => 'Awaiting result', 'status' => 'awaiting']);
+    $trialPlacements = $trialPlacements->concat($allPlacements->where('status', 'dnf'));
   @endphp
   @include('draw.partials.final-positions', ['draw' => $draw, 'placements' => $trialPlacements])
 @endunless

@@ -47,7 +47,7 @@
     <div class="ct-final-position-grid">
       @foreach($finalPositions as $placement)
         <div class="ct-final-position is-{{ $placement['status'] }}">
-          <strong>{{ $placement['position'] }}</strong>
+          <strong @if($placement['status'] === 'dnf') title="Did not finish · gave a walkover" @endif>{{ $placement['status'] === 'dnf' ? 'DNF' : $placement['position'] }}</strong>
           <span>{{ $placement['name'] }}</span>
         </div>
       @endforeach

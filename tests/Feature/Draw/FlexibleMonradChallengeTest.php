@@ -112,6 +112,38 @@ class FlexibleMonradChallengeTest extends TestCase
             collect([$draw->category_event_id => $ids]));
     }
 
+    public function test_live_challenge_slots_follow_only_their_settled_sources_without_writing_on_read(): void
+    {
+        $draw = $this->draw();
+        $service = app(FlexibleMonradService::class);
+        $state = $this->finishBase($draw);
+        $record = $draw->fresh()->flexibleMonrad;
+        $target = 'challenge_14';
+        $source = $record->graph['nodes'][$target]['sources'][0]['match'];
+        $sourceFixture = Fixture::findOrFail($record->fixture_map[$source]);
+        $sourceFixture->update(['match_status' => \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL]);
+        $beforeRevision = $record->revision;
+        $beforeFixtures = $draw->drawFixtures()->orderBy('id')->get()->toArray();
+        $beforeBookings = OrderOfPlay::where('draw_id', $draw->id)->get()->toArray();
+        $projected = (array) $service->state($draw->fresh())['matches'];
+        $this->assertNull($projected[$target]['players'][0]);
+        $this->assertNotNull($projected[$target]['players'][1]);
+        $this->assertSame('pending', $projected[$target]['challenge_status']);
+        $this->assertTrue(collect($projected)->contains(fn ($match) => isset($match['challenge_positions'])
+            && count(array_filter($match['players'])) === 2));
+        $this->assertSame($beforeRevision, $record->fresh()->revision);
+        $this->assertSame($beforeFixtures, $draw->drawFixtures()->orderBy('id')->get()->toArray());
+        $this->assertSame($beforeBookings, OrderOfPlay::where('draw_id', $draw->id)->get()->toArray());
+        if (getenv('FEED_IN_SLOT_SNAPSHOT')) {
+            $draw->update(['published' => true]);
+            @mkdir(storage_path('app/testing'), 0777, true);
+            file_put_contents(storage_path('app/testing/feed-in-live-slots-admin.html'),
+                $this->followingRedirects()->get(route('flexible-monrad.show', $draw))->assertOk()->getContent());
+            file_put_contents(storage_path('app/testing/feed-in-live-slots-public.html'),
+                $this->get(route('public.flexible-monrad.show', $draw))->assertOk()->getContent());
+        }
+    }
+
     public function test_challenges_wait_for_all_base_results_skip_played_pairs_and_schedule_after_every_base_match(): void
     {
         $draw = $this->draw();
@@ -162,7 +194,7 @@ class FlexibleMonradChallengeTest extends TestCase
             if ($match['challenge_status'] === 'skipped') {
                 $skippedCount++;
                 $this->assertContains($pair, $playedPairs);
-                $this->assertDatabaseHas('fixtures', ['id' => $match['id'], 'match_status' => 5, 'winner_registration' => null]);
+                $this->assertDatabaseHas('fixtures', ['id' => $match['id'], 'match_status' => 5, 'winner_registration' => $match['winner']]);
                 $this->assertDatabaseMissing('order_of_plays', ['fixture_id' => $match['id']]);
                 $current = $service->state($draw->fresh());
                 $this->putJson(route('flexible-monrad.score', [$draw, $match['id']]), ['revision' => $current['revision'], 'sets' => [[6, 2]]])->assertUnprocessable();
@@ -186,7 +218,8 @@ class FlexibleMonradChallengeTest extends TestCase
         $this->assertCount(16, array_unique(array_column($final['positions'], 'player')));
         $printed = app(\App\Services\Draw\FlexibleMonradPdfLayout::class)->build($final);
         $challengeBoard = collect($printed['boards'])->firstWhere('section', 'Challenge play-offs');
-        $this->assertContains('Skipped - positions unchanged', array_column($challengeBoard['endpoints'], 'name'));
+        $this->assertNotContains('Skipped - positions unchanged', array_column($challengeBoard['endpoints'], 'name'));
+        $this->assertTrue(collect((array) $final['matches'])->contains(fn ($match) => ! empty($match['previous_result'])));
         $this->assertNotContains('Awaiting result', array_column($challengeBoard['endpoints'], 'name'));
         foreach ($challengeBoard['endpoints'] as $endpoint) $this->assertStringStartsWith('Position ', $endpoint['label']);
         if (getenv('FEED_IN_WORKSPACE_SNAPSHOT')) file_put_contents(storage_path('app/testing/feed-in-challenges-final.html'),

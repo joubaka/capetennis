@@ -467,7 +467,7 @@ final class FlexibleMonradService
                     $challenge = $this->progression($record, $fixtures, $this->withdrawn($draw, $record->graph))['matches'][$key];
                     abort_unless(in_array($challenge['challenge_status'], ['ready', 'completed'], true)
                         && ! array_intersect(array_filter($challenge['players']), $this->withdrawn($draw, $record->graph)), 422,
-                        $challenge['skip_reason'] ?? 'Complete every base match before scoring challenge play-offs.');
+                        $challenge['skip_reason'] ?? 'Wait for both challenge players and their required earlier results before entering a score.');
                 }
                 abort_unless($fixture->registration1_id && $fixture->registration2_id && (int) $fixture->registration1_id !== (int) $fixture->registration2_id, 422,
                     'Both active players must qualify before entering a score. Withdrawals advance by walkover.');
@@ -659,7 +659,8 @@ final class FlexibleMonradService
             'reopen_has_schedule' => DB::table('order_of_plays')->where('draw_id', $draw->id)->exists()
                 || DB::table('schedules')->where('draw_id', $draw->id)->exists()
                 || DB::table('published_schedule_assignments')->where('draw_id', $draw->id)->exists(),
-            'players' => $players, 'swappable_registration_ids' => $swappable, 'matches' => (object) $matches, 'positions' => $progression['positions'],
+            'players' => $players, 'swappable_registration_ids' => $swappable, 'matches' => (object) $matches,
+            'positions' => app(CavaliersFinalPositions::class)->project($draw, collect($progression['positions']), 'player')->all(),
             'has_withdrawals' => (bool) $withdrawn,
             'withdrawals_pending' => (bool) array_diff($withdrawn, $record?->graph['withdrawn'] ?? [])];
     }
@@ -689,9 +690,11 @@ final class FlexibleMonradService
     public function progression(FlexibleMonradDraw $record, $fixtures, array $withdrawn): array
     {
         $input = [];
+        $progressionDraw = Draw::with('settings')->findOrFail($record->draw_id);
         foreach ($record->fixture_map as $key => $id) {
             $fixture = $fixtures->get($id);
             abort_unless($fixture, 409, 'A generated fixture is missing. Restore the draw before continuing.');
+            $fixture->setRelation('draw', $progressionDraw);
             $input[$key] = ['players' => [$fixture->registration1_id ? (int) $fixture->registration1_id : null,
                 $fixture->registration2_id ? (int) $fixture->registration2_id : null],
                 'winner' => $fixture->winner_registration ? (int) $fixture->winner_registration : null,
@@ -700,10 +703,14 @@ final class FlexibleMonradService
                 'sets' => $fixture->fixtureResults->sortBy('set_nr')->map(fn ($row) => [(int) $row->registration1_score, (int) $row->registration2_score])->values()->all(),
                 'previous_eligible' => (int) $fixture->match_status !== \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL
                     && $fixture->fixtureResults->isNotEmpty() && (int) $fixture->winner_registration > 0,
+                'canonical_settled' => (int) $fixture->match_status !== \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL
+                    && (int) $fixture->winner_registration > 0
+                    && app(\App\Services\IndividualMatchOutcomeService::class)->winner($fixture) === (int) $fixture->winner_registration,
                 'played' => $fixture->fixtureResults->isNotEmpty() || $fixture->isWalkover()];
         }
         $graph = $record->graph;
         $graph['carry_previous_results'] = ($record->draft['mode'] ?? null) === 'feed_in_monrad';
+        $graph['live_challenge_slots'] = ($record->draft['mode'] ?? null) === 'feed_in_monrad';
         return app(FlexibleMonradProgression::class)->resolve($graph, $input, $withdrawn);
     }
 

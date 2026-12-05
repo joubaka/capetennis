@@ -570,12 +570,14 @@
     if (match.players?.[slot]) return name(match.players[slot], match);
     if (match.withdrawn_players?.[slot]) return name(match.withdrawn_players[slot], match);
     if (match.byes?.[slot]) return 'Bye';
+    if (config.workflow === 'feed_in_monrad' && match.challenge_positions && !match.vacant?.[slot]) return 'Awaiting player';
     return match.vacant?.[slot] ? 'Bye (inactive)' : sourceLabel(match.sources[slot]);
   }
   function challengeStageHeading(round) {
     return ({ 1: 'Step 1 · Starting pairs', 2: 'Step 2 · Updated 3 vs 4', 3: 'Step 3 · 2 vs new 3' })[round] || 'Challenge matches';
   }
   function challengePendingNote(match) {
+    if (config.workflow === 'feed_in_monrad' && !match.rolling_challenge) return 'Waiting for this pair’s placement results';
     if (match.requires_new_third) return 'After 3 vs 4 · only if position 3 changes';
     return match.rolling_gate ? 'Waiting for required earlier results' : 'Waiting for main draw and placement results';
   }
@@ -609,7 +611,7 @@
         slotOrder:state.main_draw_seed_layout && match.section === 'Main draw' ? bracketLayout.mainSlotOrder(match.path) : [0, 1],
         heading:match.displayOnly ? 'Bye' : `Match ${match.number}${match.challenge_positions ? ' · '+match.challenge_positions.join(' v ') : ''}`,
         players:match.players.map(id => id ? {id, name:name(id, match)} : null),
-        sources:match.sources.map((source, slot) => ({...source, label:match.byes?.[slot] ? 'Bye' : match.vacant?.[slot] ? 'Bye (inactive)' : sourceLabel(source)}))};
+        sources:match.sources.map((source, slot) => ({...source, title:sourceLabel(source), label:match.byes?.[slot] ? 'Bye' : match.vacant?.[slot] ? 'Bye (inactive)' : config.workflow === 'feed_in_monrad' && match.challenge_positions ? 'Awaiting player' : sourceLabel(source)}))};
     });
     const definition = [...sections].map(([title, keys]) => {
       const rounds = [...new Set(keys.map(key => Number(matches[key].round)))].sort((a,b) => a-b);
@@ -636,6 +638,11 @@
         const withdrawn = slot === null ? null : match.withdrawn_players?.[slot];
         const id = pending || player?.id || withdrawn;
         const marker = matchWithdrawalMarker(match, id);
+        if (!id && slot !== null && config.workflow === 'feed_in_monrad' && match.challenge_positions && !match.byes?.[slot] && !match.vacant?.[slot]) {
+          const awaiting = el('span', 'fm-slot-name fm-source-name', 'Awaiting player');
+          awaiting.title = sourceLabel(match.sources[slot]);
+          return awaiting;
+        }
         return id ? playerNameNode(id, (slot === null ? 'fm-player-identity-winner' : 'fm-slot-name') + (marker && marker !== 'RET' ? ' fm-player-identity-withdrawal' : ''), match) : null;
       },
       decorateIdentity:(label, player, slot, projected) => {
@@ -654,7 +661,7 @@
           card.id = 'fixture-' + match.id;
         }
         if (match.skip_reason) card.querySelector('.fm-match-note').title = match.skip_reason;
-        if (config.canScore && !state.locked && !match.displayOnly && !match.automatic && !match.pending_withdrawal_players?.some(Boolean) && match.players.every(Boolean)) {
+        if (config.canScore && !state.locked && !match.displayOnly && !match.automatic && match.challenge_status !== 'pending' && !match.pending_withdrawal_players?.some(Boolean) && match.players.every(Boolean)) {
           const score = el('button', 'fm-score-button', match.winner ? 'Edit result' : 'Enter result');
           score.type = 'button'; score.disabled = busy;
           score.addEventListener('click', () => openScore(key));
@@ -675,7 +682,8 @@
       ? 'Provisional positions · challenge play-offs pending' : 'Final positions';
     state.positions.forEach(p => {
       const chip = el('div', 'fm-position');
-      chip.append(el('strong', '', p.position));
+      chip.append(el('strong', '', p.status === 'dnf' ? 'DNF' : p.position));
+      if (p.status === 'dnf') chip.title = 'Did not finish · gave a walkover';
       chip.append(p.player ? playerNameNode(p.player) : el('span', 'fm-source-name' + (!p.bye && !p.vacant ? ' fm-pending-result' : ''), p.bye ? 'Bye · no position awarded' : p.vacant ? 'Unassigned after withdrawal' : 'Awaiting results'));
       $('fm-positions').append(chip);
     });
