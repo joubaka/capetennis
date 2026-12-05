@@ -63,6 +63,9 @@
         card.append(badge);
         if (match.status_detail) card.append(text('p', match.status_detail, 'matches-today-detail small mb-2'));
         card.append(text('p', match.participants.filter(Boolean).join(' vs '), 'matches-today-participants mb-1'));
+        if (status === 'completed' && typeof match.score === 'string' && match.score.trim()) {
+          card.append(text('p', `Result: ${match.score}`, 'matches-today-score'));
+        }
         card.append(text('p', `${match.time} · ${match.venue}`, 'matches-today-time mb-1'));
         card.append(text('p', `${match.event} · ${match.draw}`, 'small text-muted mb-2'));
         // The endpoint owns this relative/same-origin application link.
@@ -114,6 +117,8 @@
       if (eyebrow) eyebrow.hidden = true;
       const detail = card.querySelector('.matches-today-detail');
       if (detail) detail.hidden = true;
+      const result = card.querySelector('.matches-today-score');
+      if (result) result.hidden = true;
     });
     message.hidden = false;
     message.textContent = 'Updates paused. Reconnecting…';

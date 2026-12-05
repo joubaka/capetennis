@@ -96,7 +96,7 @@ final class MatchesTodayService
                     foreach ($venueRows as $row) {
                         $fixture = $targetMap->get($row['fixture_key']);
                         if (!$fixture || !$this->assigned($fixture, (int) $player->id, $team)) continue;
-                        $resolved = (bool) $fixture->scoring_resolved;
+                        $resolved = $this->closed($fixture);
                         if ($fixture->scoring_no_match_required) continue;
                         $knownPair = $fixture instanceof Fixture ? (bool) ($fixture->registration1_id && $fixture->registration2_id)
                             : collect(['home', 'away'])->every(fn ($side) => collect($fixture->lineup_display[$side]['players'] ?? [])
@@ -127,6 +127,7 @@ final class MatchesTodayService
                             'scheduled_at' => $row['scheduled_at'], 'time' => CarbonImmutable::parse($row['scheduled_at'])->format('H:i'),
                             'venue' => $row['venue_name'] ?: 'Venue to be confirmed', 'url' => $url,
                             'status' => $status, 'status_label' => $label, 'ahead' => $ahead,
+                            'score' => $resolved ? $this->completedScore($fixture) : null,
                             'estimate' => $estimatedWithin === null ? null : ['scheduled_courts' => $courtCount, 'within_matches' => $estimatedWithin],
                             'status_detail' => $estimatedWithin === null ? null : 'Based on today’s '.$courtCount.' scheduled '.($courtCount === 1 ? 'court' : 'courts').'.',
                             // Once per match/day, even if stopped and restarted or corrected.
@@ -212,7 +213,7 @@ final class MatchesTodayService
 
     private function aligned(Collection $working, Collection $published, Collection $targets, Collection $closedKeys): bool
     {
-        $relevant = $working->filter(fn ($match) => !$match->scoring_resolved && !$match->scoring_no_match_required);
+        $relevant = $working->filter(fn ($match) => !$this->closed($match) && !$match->scoring_no_match_required);
         foreach ($relevant as $match) {
             $row = $published->get($this->key($match));
             if (!$row || !$this->sameSlot($match, $row) || ($match instanceof Fixture && !$this->validIndividualParticipants($match))) return false;
@@ -251,10 +252,29 @@ final class MatchesTodayService
             && (string) ($team ? $slot?->court_label : $slot?->court) === (string) $row['court'];
     }
 
+    private function completedScore(Fixture|TeamFixture $fixture): ?string
+    {
+        if ($fixture instanceof Fixture) {
+            // Voided group matches are history, not valid played-result evidence.
+            if ($fixture->isRoundRobinVoided()) return 'Void · withdrawn from group';
+            if ($fixture->scoring_no_match_required || $fixture->scoring_automatic_walkover) {
+                return $fixture->scoring_outcome_label ?: null;
+            }
+            // The canonical accessor preserves registration1/registration2 order,
+            // including W/O and the retained set scores followed by RET.
+            return $fixture->score;
+        }
+        if (!app(TeamRubberResultService::class)->outcome($fixture)['complete']) return null;
+        // Same home/away order as the public fixture display and participants above.
+        return $fixture->teamResults->sortBy('set_nr')->unique('set_nr')
+            ->filter(fn ($set) => is_numeric($set->team1_score) && is_numeric($set->team2_score))
+            ->map(fn ($set) => $set->team1_score.'-'.$set->team2_score)->implode(' ');
+    }
+
     private function markedOnCourt(Collection $matches, CarbonImmutable $start): Collection
     {
         $active = $matches->filter(fn ($match) => (int) $match->match_status === FixtureState::STATUS_PARTIAL
-            && !$match->scoring_resolved && !$match->scoring_blocked);
+            && !$this->closed($match) && !$match->scoring_no_match_required && !$match->scoring_blocked);
         if ($active->isEmpty()) return collect();
         // A partial score alone is not a convenor's explicit call to court.
         $audits = DrawAuditLog::query()->whereIn('draw_id', $active->pluck('draw_id')->unique())

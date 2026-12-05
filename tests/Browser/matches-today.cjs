@@ -36,7 +36,8 @@ const report = [];
 (async () => {
   const browser = await chromium.launch(process.env.CT_CHROMIUM_PATH ? {executablePath: process.env.CT_CHROMIUM_PATH} : {channel: 'msedge'});
   try {
-    const cases = process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY === '1' || process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' || process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' || process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? [] : [
+    const onlyScores = process.env.CT_MATCHES_TODAY_SCORES_ONLY === '1';
+    const cases = onlyScores || process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY === '1' || process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' || process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' || process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? [] : [
       ...(process.env.CT_MATCHES_TODAY_EXTRA_ONLY === '1' ? [] : [320, 390, 768, 1440].map(width => ({width, standalone: false}))),
       {width: 320, standalone: true}, {width: 390, standalone: true},
     ];
@@ -195,7 +196,7 @@ const report = [];
       await context.close();
     }
     // Real legacy weekly-reminder asset: its delayed login read must not stack over the new call.
-    if (process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
+    if (!onlyScores && process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
       const context = await browser.newContext({viewport: {width: 390, height: 860}});
       const page = await context.newPage();
       const errors = [];
@@ -248,7 +249,7 @@ const report = [];
       report.push({viewport: 390, checks: ['actual weekly reminder delayed read', 'fresh deferred reminder', 'single backdrop', 'clean final close']});
       await context.close();
     }
-    if (process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
+    if (!onlyScores && process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
       const context = await browser.newContext({viewport: {width: 390, height: 860}});
       const page = await context.newPage();
       const errors = [];
@@ -276,7 +277,7 @@ const report = [];
       report.push({viewport: 390, checks: ['embedded draw suppresses personal poll', 'no iframe on-court duplicate', 'no iframe backdrop']});
       await context.close();
     }
-    if (process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
+    if (!onlyScores && process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
       for (const width of [320, 390, 1440]) {
         const context = await browser.newContext({viewport: {width, height: 860}});
         const page = await context.newPage();
@@ -360,7 +361,7 @@ const report = [];
         await context.close();
       }
     }
-    if (process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
+    if (!onlyScores && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
       for (const width of [320, 390, 1440]) {
         const context = await browser.newContext({viewport: {width, height: 860}});
         const page = await context.newPage();
@@ -439,7 +440,86 @@ const report = [];
         await context.close();
       }
     }
-    const reportName = process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY === '1' ? 'report-estimate.json'
+    if (onlyScores || (!process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY && !process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY
+      && !process.env.CT_MATCHES_TODAY_REMINDER_ONLY && !process.env.CT_MATCHES_TODAY_IFRAME_ONLY && !process.env.CT_MATCHES_TODAY_EXTRA_ONLY)) {
+      for (const width of [320, 390, 1440]) {
+        const context = await browser.newContext({viewport: {width, height: 860}});
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        const payload = clone(initial);
+        const completed = (id, score, time = '08:00') => ({...match(id, 'completed', null, 'Bloemhof'),
+          status_label: 'Completed', participants: ['Daniel Fictional', 'Opponent Example'], time,
+          scheduled_at: `2026-12-05 ${time}:00`, score});
+        payload.players[0].matches = [completed(201, '6-4 4-6 10-8'), completed(202, 'W/O', '08:30'),
+          completed(203, '6-4 1-2 RET', '09:00'), completed(204, null, '09:30'),
+          {...match(205, 'on_court', null, 'Bloemhof'), status_label: 'On court', score: '3-2', alert_token: null}];
+        payload.players[1].matches = [{...completed(301, '4-6 6-2 10-8'), key: 'team:301',
+          participants: ['Home Player / Home Partner', 'Emma Fictional / Away Partner'], venue: 'Paul Roos Gimnasium'}];
+        Object.assign(payload.players[2].matches[0], {status: 'estimated', ahead: null,
+          status_label: 'Estimated: among the next 6 matches to go on', score: '6-0', estimate: {scheduled_courts: 6, within_matches: 6}});
+        let statusCode = 200, fail = false;
+        await page.addInitScript(() => {
+          const original = window.setTimeout.bind(window);
+          window.setTimeout = (callback, delay, ...args) => original(callback, [10000, 60000].includes(delay) ? 300 : delay, ...args);
+        });
+        await page.route('**/*', route => {
+          const request = route.request(), url = new URL(request.url());
+          if (url.pathname === endpoint) return route.fulfill(fail ? {status: 503, body: ''} : {status: statusCode, json: payload});
+          if (request.isNavigationRequest()) return route.fulfill({contentType: 'text/html', body: html});
+          const asset = path.resolve(pub, '.' + decodeURIComponent(url.pathname));
+          if (asset.startsWith(pub + path.sep) && fs.existsSync(asset) && fs.statSync(asset).isFile()) return route.fulfill({path: asset});
+          return route.fulfill({status: 204, body: ''});
+        });
+        await page.goto('http://localhost/matches-today-scores-qa', {waitUntil: 'load'});
+        const button = page.locator('[data-matches-today-open]'), modal = page.locator('#matches-today');
+        await button.waitFor({state: 'visible'});
+        await button.click();
+        await page.waitForFunction(() => getComputedStyle(document.getElementById('matches-today')).opacity === '1');
+        const card = key => modal.locator(`[data-match-key="${key}"]`);
+        assert.equal(await modal.locator('.matches-today-score').count(), 4);
+        assert.equal(await card('individual:201').locator('.matches-today-score').innerText(), 'Result: 6-4 4-6 10-8');
+        assert.equal(await card('individual:202').locator('.matches-today-score').innerText(), 'Result: W/O');
+        assert.equal(await card('individual:203').locator('.matches-today-score').innerText(), 'Result: 6-4 1-2 RET');
+        assert.equal(await card('team:301').locator('.matches-today-score').innerText(), 'Result: 4-6 6-2 10-8');
+        assert.equal(await card('team:301').locator('.matches-today-participants').innerText(), 'Home Player / Home Partner vs Emma Fictional / Away Partner');
+        const scoreStyles = await modal.locator('.matches-today-score').evaluateAll(nodes => nodes.map(node => ({
+          foreground: getComputedStyle(node).color, background: getComputedStyle(node.closest('article')).backgroundColor,
+          fontSize: getComputedStyle(node).fontSize, text: node.textContent,
+        })));
+        for (const row of scoreStyles) {
+          row.contrast = contrast(row.foreground, row.background);
+          assert(row.contrast >= 4.5, JSON.stringify(row));
+          assert(parseFloat(row.fontSize) >= 14, 'Completed result text remains readable at phone widths');
+        }
+        for (const key of ['individual:204', 'individual:205', 'individual:103']) {
+          assert.equal(await card(key).locator('.matches-today-score').count(), 0, `${key}: no invented or in-progress result`);
+        }
+        assert(!/0-0/.test(await modal.locator('[data-matches-today-list]').innerText()), 'A scoreless outcome does not manufacture set scores');
+        assert(await modal.locator('.modal-body').evaluate(node => node.scrollWidth <= node.clientWidth + 1), `No completed-score clipping at ${width}`);
+        await card('individual:201').scrollIntoViewIfNeeded();
+        await page.screenshot({path: path.join(out, `completed-scores-${width}.png`)});
+        await card('individual:203').scrollIntoViewIfNeeded();
+        await page.screenshot({path: path.join(out, `completed-retirement-${width}.png`)});
+        fail = true;
+        await modal.getByText('Updates paused. Reconnecting…', {exact: true}).waitFor();
+        assert.equal(await card('individual:205').locator('.matches-today-score').count(), 0, 'Paused live match still has no completed result');
+        fail = false;
+        payload.players[0].matches[0].score = '6-4 4-6 11-9';
+        await card('individual:201').getByText('Result: 6-4 4-6 11-9', {exact: true}).waitFor({state: 'attached'});
+        assert(!/10-8/.test(await card('individual:201').innerText()), 'A saved correction replaces the earlier completed score');
+        statusCode = 401;
+        await button.waitFor({state: 'hidden'});
+        await modal.waitFor({state: 'hidden'});
+        assert.equal(await modal.locator('.matches-today-score').count(), 0, 'Authentication loss clears all personal scores');
+        await page.waitForFunction(() => !document.body.classList.contains('modal-open') && !document.querySelector('.modal-backdrop'));
+        assert.deepEqual(errors, []);
+        report.push({viewport: width, checks: ['completed multi-set score', 'scoreless walkover', 'retirement keeps actual sets', 'team score follows displayed home-away names', 'no partial or estimated result', 'no invented missing score', 'completed result AA contrast', 'correction polling', 'auth loss clears results', 'clean close'], styles: scoreStyles});
+        await context.close();
+      }
+    }
+    const reportName = onlyScores ? 'report-scores.json'
+      : process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY === '1' ? 'report-estimate.json'
       : process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' ? 'report-presentation.json'
       : process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? 'report-iframe.json'
       : process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' ? 'report-reminder.json'

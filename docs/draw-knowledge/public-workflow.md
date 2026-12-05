@@ -27,6 +27,13 @@ Within each player, display active/ready matches first and completed matches
 last, retaining time order within each priority. This is presentation sorting
 only; it never changes the convenor's queue or the server's match counts.
 
+Completed cards include a read-only result in the same participant order as the
+names above it. Use the canonical individual score accessor and verified team
+rubber outcome: retain set order, W/O, and RET with any recorded retirement score.
+Mark voided history explicitly rather than presenting it as an active result.
+Only a validated terminal outcome can supply a completed score; partial/in-progress
+sets must not be labelled Completed or receive a completed-result line.
+
 `MatchesTodayService` reads published times and venues, while its queue estimate
 uses the convenor's working venue/day order through `VenueMatchOrder` and the
 shared `VenueQueueState` eligibility rule. Count waiting matches ahead across

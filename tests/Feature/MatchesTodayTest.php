@@ -267,10 +267,24 @@ class MatchesTodayTest extends TestCase
         foreach ($data['players'] as $player) {
             $this->assertSame('on_court', $player['matches'][0]['status']);
             $this->assertNotNull($player['matches'][0]['alert_token']);
+            $this->assertNull($player['matches'][0]['score']);
             $this->assertSame(route('frontend.fixtures.draw', $draw), $player['matches'][0]['url']);
         }
         $this->assertNotContains($players[2]->id, array_column($data['players'], 'id'));
         $this->actingAs($actor)->get($data['players'][0]['matches'][0]['url'])->assertOk()->assertViewIs('frontend.fixtures.team-fixtures');
+        $fixture->fixtureResults()->create(['set_nr' => 1, 'team1_score' => 6, 'team2_score' => 2]);
+        // A partial-status fixture is still on court, even when its first set is entered.
+        foreach ($this->read($actor)['players'] as $player) {
+            $this->assertSame('on_court', $player['matches'][0]['status']);
+            $this->assertNull($player['matches'][0]['score']);
+        }
+        $fixture->update(['match_status' => 1]);
+        foreach ($this->read($actor)['players'] as $player) {
+            $this->assertSame('completed', $player['matches'][0]['status']);
+            $this->assertSame('6-2', $player['matches'][0]['score']);
+            $this->assertStringContainsString($players[0]->full_name, $player['matches'][0]['participants'][0]);
+            $this->assertStringContainsString($opponents[0]->full_name, $player['matches'][0]['participants'][1]);
+        }
         $tie->update(['status' => \App\Models\TeamTie::STATUS_DRAFT, 'published_at' => null]);
         $this->assertSame([], $this->read($actor)['players']);
     }
@@ -569,5 +583,95 @@ class MatchesTodayTest extends TestCase
         $match = $this->read($actor)['players'][0]['matches'][0];
         $this->assertSame(['scheduled_courts' => 2, 'within_matches' => 2], $match['estimate']);
         $this->assertSame('Estimated: among the next 2 matches to go on', $match['status_label']);
+    }
+
+    public function test_completed_scores_follow_displayed_participants_for_linked_winners_and_losers(): void
+    {
+        [$actor, , $draw, $venue] = $this->context();
+        $draw->settings()->update(['score_format' => \App\Domain\Draws\Services\TennisScoreFormat::BEST_OF_3_MATCH_TIEBREAK]);
+        $home = Player::factory()->create(['userId' => $actor->id]);
+        $first = $this->fixture($draw, $venue, '2026-12-05 09:00:00', $home);
+        $away = $first->registration2->players->first();
+        $actor->players()->attach($away);
+        foreach ([3 => [10, 8], 1 => [6, 4], 2 => [4, 6]] as $number => [$left, $right]) {
+            $first->fixtureResults()->create(['set_nr' => $number, 'registration1_score' => $left, 'registration2_score' => $right]);
+        }
+        $first->update(['match_status' => 1, 'winner_registration' => $first->registration1_id]);
+        $second = $this->fixture($draw, $venue, '2026-12-05 10:00:00', $home);
+        $second->update(['registration1_id' => $first->registration1_id, 'registration2_id' => $first->registration2_id,
+            'match_status' => 1, 'winner_registration' => $first->registration2_id]);
+        foreach ([[4, 6], [6, 4], [8, 10]] as $index => [$left, $right]) {
+            $second->fixtureResults()->create(['set_nr' => $index + 1, 'registration1_score' => $left, 'registration2_score' => $right]);
+        }
+        $groups = $this->read($actor)['players'];
+        $this->assertCount(2, $groups);
+        foreach ($groups as $group) {
+            $matches = collect($group['matches'])->keyBy('fixture_id');
+            $this->assertSame([$home->full_name, $away->full_name], $matches[$first->id]['participants']);
+            $this->assertSame([$home->full_name, $away->full_name], $matches[$second->id]['participants']);
+            $this->assertSame('6-4 4-6 10-8', $matches[$first->id]['score']);
+            $this->assertSame('4-6 6-4 8-10', $matches[$second->id]['score']);
+            $this->assertSame('completed', $matches[$first->id]['status']);
+            $this->assertSame('completed', $matches[$second->id]['status']);
+        }
+    }
+
+    public function test_walkover_retirement_and_void_results_do_not_invent_played_scores(): void
+    {
+        [$actor, , $draw, $venue] = $this->context();
+        $player = Player::factory()->create(['userId' => $actor->id]);
+        $walkover = $this->fixture($draw, $venue, '2026-12-05 09:00:00', $player);
+        $walkover->update(['match_status' => 3, 'winner_registration' => $walkover->registration1_id]);
+        $retirement = $this->fixture($draw, $venue, '2026-12-05 10:00:00', $player);
+        $retirement->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 3, 'registration2_score' => 2]);
+        $retirement->update(['match_status' => 4, 'winner_registration' => $retirement->registration2_id]);
+        $void = $this->fixture($draw, $venue, '2026-12-05 11:00:00', $player);
+        $void->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 6, 'registration2_score' => 1]);
+        $void->update(['stage' => 'RR', 'round_robin_voided_registration_id' => $void->registration1_id]);
+        $matches = collect($this->read($actor)['players'][0]['matches'])->keyBy('fixture_id');
+        $this->assertSame('W/O', $matches[$walkover->id]['score']);
+        $this->assertSame('3-2 RET', $matches[$retirement->id]['score']);
+        $this->assertSame('Void · withdrawn from group', $matches[$void->id]['score']);
+        $this->assertStringNotContainsString('6-1', $matches[$void->id]['score']);
+        foreach ($matches as $match) $this->assertSame('completed', $match['status']);
+        $this->assertDatabaseCount('fixture_results', 2);
+    }
+
+    public function test_marked_partial_scores_stay_on_court_and_do_not_expose_a_completed_result(): void
+    {
+        [$actor, , $draw, $venue] = $this->context();
+        $draw->settings()->update(['score_format' => \App\Domain\Draws\Services\TennisScoreFormat::ONE_FULL_SET]);
+        $fixture = $this->fixture($draw, $venue, '2026-12-05 09:00:00', Player::factory()->create(['userId' => $actor->id]));
+        $this->mark($fixture);
+        $fixture->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 3, 'registration2_score' => 2]);
+        $match = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame('on_court', $match['status']);
+        $this->assertNull($match['score']);
+        $fixture->fixtureResults()->update(['registration1_score' => 6, 'registration2_score' => 2]);
+        $this->assertNull($this->read($actor)['players'][0]['matches'][0]['score']);
+        $fixture->update(['match_status' => 1, 'winner_registration' => $fixture->registration1_id]);
+        $this->assertSame('6-2', $this->read($actor)['players'][0]['matches'][0]['score']);
+    }
+
+    public function test_private_partial_tracking_and_unpublished_results_do_not_leak_into_public_status(): void
+    {
+        [$actor, $event, $draw, $venue] = $this->context();
+        $target = $this->fixture($draw, $venue, '2026-12-05 14:00:00', Player::factory()->create(['userId' => $actor->id]));
+        $private = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $draw->category_event_id,
+            'published' => false, 'oop_published' => false]);
+        $hidden = $this->fixture($private, $venue, '2026-12-05 09:00:00');
+        $this->mark($hidden);
+        $hidden->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 3, 'registration2_score' => 2]);
+        $match = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame('scheduled', $match['status']);
+        $this->assertNull($match['estimate']);
+        $this->assertNull($match['ahead']);
+        $this->assertNull($match['score']);
+        $target->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 6, 'registration2_score' => 4]);
+        $target->update(['match_status' => 1, 'winner_registration' => $target->registration1_id]);
+        $draw->update(['published' => false]);
+        $this->assertSame([], $this->read($actor)['players']);
+        $draw->update(['published' => true, 'oop_published' => false]);
+        $this->assertSame([], $this->read($actor)['players']);
     }
 }
