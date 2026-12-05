@@ -64,7 +64,7 @@ final class FlexibleMonradPdfLayout
                     'player_ids' => array_map(fn ($slot) => $match['players'][$slot] ?? null, $slotOrder),
                     'schedule' => $this->scheduleLabel($match['schedule'] ?? null),
                     'note' => !empty($match['previous_result']) ? 'Previous result stands - match '.($match['previous_result']['number'] ?? '') : (!empty($match['displayOnly']) ? 'Bye - no match played' : (($match['retired'] ?? false) ? 'RET - Retired' : (($match['walkover'] ?? false) ? 'W/O - Walkover' : (isset($match['skip_reason']) ? (str_contains($match['skip_reason'], 'already played') ? 'Skipped - already played' : 'Skipped - player unavailable') : match ($match['automatic'] ?? null) {
-                        'walkover' => 'Walkover',
+                        'walkover' => !empty(array_filter($match['byes'] ?? [])) ? 'Bye - no match played' : 'W/O - Walkover',
                         'void' => 'Closed - no active players',
                         default => null,
                     })))),
@@ -218,11 +218,13 @@ final class FlexibleMonradPdfLayout
         $id = $match['players'][$slot] ?? null;
         if ($id) {
             $player = $players[(int) $id] ?? null;
-            return Str::limit(($player['name'] ?? 'Player').(!empty($player['withdrawn']) ? (!empty($player['late_withdrawal']) ? ' (LW)' : ' (W)') : ''), 38);
+            $marker = $this->withdrawalMarker($match, (int) $id, $players);
+            return Str::limit(($player['name'] ?? 'Player').($marker ? ' ('.$marker.')' : ''), 38);
         }
         $withdrawn = $match['withdrawn_players'][$slot] ?? null;
         if ($withdrawn) {
-            return Str::limit(($players[(int) $withdrawn]['name'] ?? 'Withdrawn player').' (W)', 38);
+            $marker = $this->withdrawalMarker($match, (int) $withdrawn, $players);
+            return Str::limit(($players[(int) $withdrawn]['name'] ?? 'Withdrawn player').($marker ? ' ('.$marker.')' : ''), 38);
         }
         if (!empty($match['byes'][$slot])) {
             return 'Bye';
@@ -248,7 +250,8 @@ final class FlexibleMonradPdfLayout
         $id = $match['players'][$slot] ?? null;
         $withdrawn = $match['withdrawn_players'][$slot] ?? null;
         $pending = $match['pending_withdrawal_players'][$slot] ?? null;
-        if ($withdrawn || $pending || ($id && !empty($players[(int) $id]['withdrawn']))) {
+        $marker = $this->withdrawalMarker($match, (int) ($id ?: $withdrawn ?: $pending), $players);
+        if ($marker && ($withdrawn || in_array($marker, ['W', 'LW'], true))) {
             return 'withdrawn';
         }
         if ($id) {
@@ -258,6 +261,21 @@ final class FlexibleMonradPdfLayout
         }
 
         return 'source';
+    }
+
+    private function withdrawalMarker(array $match, int $id, $players): ?string
+    {
+        if (!$id || !empty($match['displayOnly']) || !empty($match['previous_result'])) return null;
+        if (!empty($match['walkover']) && in_array($id, array_map('intval', $match['players'] ?? []), true)
+            && (int) ($match['winner'] ?? 0) !== $id) return 'W/O';
+        if ((int) ($match['retired_registration_id'] ?? 0) === $id) return 'RET';
+        if (($match['automatic'] ?? null) === 'walkover'
+            && in_array($id, array_map('intval', $match['withdrawn_players'] ?? []), true)) return 'W/O';
+        if (!empty($match['sets']) && !empty($match['winner'])) return null;
+        if (in_array($id, array_map('intval', $match['pending_withdrawal_players'] ?? []), true)) {
+            return !empty($players[$id]['late_withdrawal']) ? 'LW' : 'W';
+        }
+        return null;
     }
 
     private function pillWidth(string $label): int

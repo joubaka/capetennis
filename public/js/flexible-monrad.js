@@ -27,12 +27,23 @@
     const seed = draft.seeds?.[Number(id)];
     return Number.isInteger(Number(seed)) && Number(seed) > 0 && (viewerSeedLimit === 'all' || Number(seed) <= viewerSeedLimit) ? ` [${Number(seed)}]` : '';
   };
-  const name = id => {
+  function matchWithdrawalMarker(match, id) {
+    if (!match || match.displayOnly || match.previous_result) return null;
+    if (match.walkover && match.players?.includes(Number(id)) && Number(match.winner) !== Number(id)) return 'W/O';
+    if (Number(match.retired_registration_id) === Number(id)) return 'RET';
+    if (match.automatic === 'walkover' && match.withdrawn_players?.includes(Number(id))) return 'W/O';
+    if (match.sets?.length && match.winner) return null;
+    if (match.pending_withdrawal_players?.includes(Number(id))) return playerRecord(id)?.late_withdrawal ? 'LW' : 'W';
+    return null;
+  }
+  const name = (id, match = null) => {
     const player = state.players.find(p => Number(p.id) === Number(id));
-    return player ? player.name + seedSuffix(id) + (player.withdrawn ? ` (${player.late_withdrawal ? 'LW — Late withdrawal' : 'W — Withdrawn'})` : '') : (id ? 'Player unavailable' : 'Awaiting result');
+    const marker = match ? matchWithdrawalMarker(match, id) : null;
+    const suffix = match ? (marker ? ` (${marker})` : '') : (player?.withdrawn ? ` (${player.late_withdrawal ? 'LW — Late withdrawal' : 'W — Withdrawn'})` : '');
+    return player ? player.name + seedSuffix(id) + suffix : (id ? 'Player unavailable' : 'Awaiting result');
   };
   const playerRecord = id => state.players.find(p => Number(p.id) === Number(id));
-  function playerNameNode(id, extraClass = '') {
+  function playerNameNode(id, extraClass = '', match = null) {
     const player = playerRecord(id);
     const profiles = Array.isArray(player?.profiles) ? player.profiles : [];
     const wrapper = bracketLayout.createIdentity({id, name:player?.name ?? name(id),
@@ -47,9 +58,10 @@
       wrapper.title += ' · ' + placementSourceLabel(source) + ' · ' + detail;
       wrapper.setAttribute('aria-label', wrapper.title);
     }
-    if (player?.withdrawn) {
-      const badge = el('span', 'fm-withdrawal-label', player.late_withdrawal ? 'LW' : 'W');
-      badge.title = player.late_withdrawal ? 'Late withdrawal (LW)' : 'Withdrawn (W)';
+    const marker = match ? matchWithdrawalMarker(match, id) : (player?.withdrawn ? (player.late_withdrawal ? 'LW' : 'W') : null);
+    if (marker) {
+      const badge = el('span', 'fm-withdrawal-label', marker);
+      badge.title = marker === 'W/O' ? 'Walkover conceded in this match' : marker === 'RET' ? 'Retired from this match' : (player?.late_withdrawal ? 'Late withdrawal (LW)' : 'Withdrawn (W)');
       badge.setAttribute('aria-label', badge.title);
       wrapper.append(badge);
     }
@@ -555,8 +567,8 @@
       .filter(Boolean).join(' · ');
   }
   function matchParticipantLabel(match, slot) {
-    if (match.players?.[slot]) return name(match.players[slot]);
-    if (match.withdrawn_players?.[slot]) return name(match.withdrawn_players[slot]);
+    if (match.players?.[slot]) return name(match.players[slot], match);
+    if (match.withdrawn_players?.[slot]) return name(match.withdrawn_players[slot], match);
     if (match.byes?.[slot]) return 'Bye';
     return match.vacant?.[slot] ? 'Bye (inactive)' : sourceLabel(match.sources[slot]);
   }
@@ -582,21 +594,21 @@
       sections.get(match.section).push(key);
       let note = '', noteClass = '';
       if (match.displayOnly) note = match.byes.every(Boolean) ? 'Byes · no match played' : 'Bye · no match played';
-      else if (match.pending_withdrawal_players?.some(Boolean)) {note = 'Late withdrawal · admin decision required'; noteClass = 'fm-match-note-alert';}
+      else if (match.pending_withdrawal_players?.some(id => ['LW', 'W'].includes(matchWithdrawalMarker(match, id)))) {note = 'Late withdrawal · admin decision required'; noteClass = 'fm-match-note-alert';}
       else if (match.previous_result) note = 'Previously met · previous result stands' + (match.previous_result.number ? ' · match ' + match.previous_result.number : '');
       else if (match.skip_reason) note = match.skip_reason.includes('already played') ? 'Not played · players have already met'
         : match.skip_reason.includes('Position 3 did not change') ? 'Not needed · position 3 unchanged' : 'Not played · player unavailable';
       else if (match.challenge_status === 'pending') {note = challengePendingNote(match); noteClass = 'fm-pending-result';}
       else if (match.walkover) note = 'W/O · walkover';
-      else if (match.retired_registration_id) note = 'RET · ' + name(match.retired_registration_id) + ' retired';
+      else if (match.retired_registration_id) note = 'RET · ' + name(match.retired_registration_id, {}) + ' retired';
       else if (match.automatic) note = match.automatic === 'walkover'
-        ? (match.withdrawn_players?.some(Boolean) ? 'Late withdrawal · opponent advances' : match.byes?.some(Boolean) ? 'Bye · opponent advances' : 'Walkover · no score played')
+        ? (match.withdrawn_players?.some(Boolean) ? 'W/O · opponent advances' : match.byes?.some(Boolean) ? 'Bye · opponent advances' : 'W/O · no score played')
         : 'Closed · no active players';
       const knownWinner = match.winner && match.players.some(player => player && Number(player) === Number(match.winner));
       matches[key] = {...match, raw:match, note, noteClass, winner:knownWinner ? match.winner : null,
         slotOrder:state.main_draw_seed_layout && match.section === 'Main draw' ? bracketLayout.mainSlotOrder(match.path) : [0, 1],
         heading:match.displayOnly ? 'Bye' : `Match ${match.number}${match.challenge_positions ? ' · '+match.challenge_positions.join(' v ') : ''}`,
-        players:match.players.map(id => id ? {id, name:name(id)} : null),
+        players:match.players.map(id => id ? {id, name:name(id, match)} : null),
         sources:match.sources.map((source, slot) => ({...source, label:match.byes?.[slot] ? 'Bye' : match.vacant?.[slot] ? 'Bye (inactive)' : sourceLabel(source)}))};
     });
     const definition = [...sections].map(([title, keys]) => {
@@ -620,7 +632,8 @@
         const pending = slot === null ? null : match.pending_withdrawal_players?.[slot];
         const withdrawn = slot === null ? null : match.withdrawn_players?.[slot];
         const id = pending || player?.id || withdrawn;
-        return id ? playerNameNode(id, (slot === null ? 'fm-player-identity-winner' : 'fm-slot-name') + (pending || (!player && withdrawn) ? ' fm-player-identity-withdrawal' : '')) : null;
+        const marker = matchWithdrawalMarker(match, id);
+        return id ? playerNameNode(id, (slot === null ? 'fm-player-identity-winner' : 'fm-slot-name') + (marker && marker !== 'RET' ? ' fm-player-identity-withdrawal' : ''), match) : null;
       },
       decorateIdentity:(label, player, slot, projected) => {
         if (Number(player?.id) > 0) label.dataset.familyRegistration = String(player.id);
@@ -842,7 +855,7 @@
             match.displayOnly ? 'Bye' : `Match ${match.number}`,
             match.label,
             ...match.players.map((id, i) => matchParticipantLabel(match, i)),
-            match.displayOnly ? 'Bye · no match played' : match.walkover ? 'W/O' : match.automatic === 'walkover' ? 'Walkover' : match.automatic === 'void' ? 'Closed — no active players' : match.sets.map(s => s.join('-')).join(', ') + (match.retired_registration_id ? ' RET' : '') + (match.previous_result ? ' · Previous result stands (match ' + match.previous_result.number + ')' : ''),
+            match.displayOnly ? 'Bye · no match played' : match.walkover ? 'W/O' : match.automatic === 'walkover' ? (match.byes?.some(Boolean) ? 'Bye · no match played' : 'W/O') : match.automatic === 'void' ? 'Closed — no active players' : match.sets.map(s => s.join('-')).join(', ') + (match.retired_registration_id ? ' RET' : '') + (match.previous_result ? ' · Previous result stands (match ' + match.previous_result.number + ')' : ''),
             match.schedule_hidden !== true && match.schedule?.time ? scheduleLabel(match.schedule, true) : ''
           ]);
       });
@@ -1041,16 +1054,16 @@
     scoreKey = key;
     const match = state.matches[key];
     $('fm-score-title').textContent = `Match ${match.number}`;
-    $('fm-score-players').textContent = match.players.map(name).join(' vs ');
+    $('fm-score-players').textContent = match.players.map(id => name(id, match)).join(' vs ');
     $('fm-score-format').textContent = state.score_guidance || `Best of ${state.best_of || 1}: enter completed sets.`;
     CTSetScoreGrid.populate($('fm-score-dialog').querySelector('[data-set-score-grid]'), {
       names: match.players.map(name), maxSets: state.score_max_sets || state.best_of || 1, scores: match.sets,
       setTypes: state.score_set_types || []
     });
     $('fm-result-type').value = match.retired_registration_id ? 'retired' : (match.walkover ? 'walkover' : 'played');
-    $('fm-walkover-winner').replaceChildren(new Option('Choose the winner', ''), ...match.players.map(id => new Option(name(id), id)));
+    $('fm-walkover-winner').replaceChildren(new Option('Choose the winner', ''), ...match.players.map(id => new Option(name(id, match), id)));
     $('fm-walkover-winner').value = match.walkover ? match.winner : '';
-    $('fm-retired-player').replaceChildren(new Option('Choose the player', ''), ...match.players.map(id => new Option(name(id), id)));
+    $('fm-retired-player').replaceChildren(new Option('Choose the player', ''), ...match.players.map(id => new Option(name(id, match), id)));
     $('fm-retired-player').value = match.retired_registration_id || '';
     $('fm-absence-scope').value = match.absence_scope || 'match';
     $('fm-absence-scope').disabled = match.absence_scope === 'event';

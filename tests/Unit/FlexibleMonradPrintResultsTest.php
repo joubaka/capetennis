@@ -111,7 +111,7 @@ class FlexibleMonradPrintResultsTest extends TestCase
         $this->assertSame('Alex Example', $layout['boards'][0]['endpoints'][0]['name']);
         $this->assertSame(['Alex Example', 'Sam Example'], array_column($layout['positions'], 'name'));
         $walkover = (new FlexibleMonradPdfLayout)->build($this->state(['automatic' => 'walkover', 'winner' => 2]));
-        $this->assertSame('Walkover', $walkover['boards'][0]['cards'][0]['note']);
+        $this->assertSame('W/O - Walkover', $walkover['boards'][0]['cards'][0]['note']);
         $this->assertSame('Sam Example', $walkover['boards'][0]['endpoints'][0]['name']);
         $skipped = (new FlexibleMonradPdfLayout)->build($this->state(['challenge_status' => 'skipped', 'skip_reason' => 'already played']));
         $this->assertSame('Skipped - positions unchanged', $skipped['boards'][0]['endpoints'][0]['name']);
@@ -125,6 +125,45 @@ class FlexibleMonradPrintResultsTest extends TestCase
         $layout = (new FlexibleMonradPdfLayout)->build($state);
         $this->assertNull($layout['boards'][0]['cards'][0]['note']);
         $this->assertSame(['Bye - no position awarded', 'Unassigned after withdrawal'], array_column($layout['positions'], 'name'));
+    }
+
+    public function test_later_withdrawal_does_not_relabel_or_recolour_earlier_played_or_carried_results(): void
+    {
+        $state = $this->state(['players' => [1, 2], 'winner' => 2, 'sets' => [[2, 6], [2, 6]],
+            'pending_withdrawal_players' => [1, null]]);
+        $state['players'][0] += ['withdrawn' => true, 'late_withdrawal' => true];
+        $state['players'][1] += ['withdrawn' => true, 'late_withdrawal' => true];
+        foreach ([false, true] as $carried) {
+            if ($carried) $state['matches']['final']['previous_result'] = ['number' => 47];
+            $before = $state;
+            $card = (new FlexibleMonradPdfLayout)->build($state)['boards'][0]['cards'][0];
+            $this->assertSame(['Alex Example', 'Sam Example'], array_column($card['participants'], 'label'));
+            $this->assertSame(['loser', 'winner'], array_column($card['participants'], 'style'));
+            $this->assertSame(['2 2', '6 6'], $card['scores']);
+            $this->assertSame($carried ? 'Previous result stands - match 47' : null, $card['note']);
+            $this->assertSame($before, $state);
+        }
+    }
+
+    public function test_walkover_retirement_pending_absence_and_bye_labels_use_this_match_only(): void
+    {
+        $cases = [
+            [['players' => [1, 2], 'winner' => 2, 'walkover' => true], ['Alex Example (W/O)', 'Sam Example'], 'W/O - Walkover'],
+            [['players' => [1, 2], 'winner' => 2, 'sets' => [[3, 2]], 'retired' => true, 'retired_registration_id' => 1], ['Alex Example (RET)', 'Sam Example'], 'RET - Retired'],
+            [['players' => [null, 2], 'winner' => 2, 'automatic' => 'walkover', 'withdrawn_players' => [1, null]], ['Alex Example (W/O)', 'Sam Example'], 'W/O - Walkover'],
+            [['players' => [1, 2], 'pending_withdrawal_players' => [1, null]], ['Alex Example (LW)', 'Sam Example'], null],
+            [['players' => [null, 2], 'winner' => 2, 'automatic' => 'walkover', 'byes' => [true, false]], ['Bye', 'Sam Example'], 'Bye - no match played'],
+        ];
+        foreach ($cases as [$match, $labels, $note]) {
+            $state = $this->state($match);
+            foreach ($state['players'] as &$player) $player += ['withdrawn' => true, 'late_withdrawal' => true];
+            unset($player);
+            $before = $state;
+            $card = (new FlexibleMonradPdfLayout)->build($state)['boards'][0]['cards'][0];
+            $this->assertSame($labels, array_column($card['participants'], 'label'));
+            $this->assertSame($note, $card['note']);
+            $this->assertSame($before, $state);
+        }
     }
 
     public function test_disabled_challenge_branches_are_absent_but_selected_pending_and_skipped_matches_remain(): void
