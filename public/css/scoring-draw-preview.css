@@ -1,0 +1,13 @@
+.scoring-draw-fab { position:fixed; z-index:1025; top:var(--scoring-draw-top, 110px); right:max(16px, env(safe-area-inset-right)); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:70px; height:70px; padding:8px; border:2px solid #fff; border-radius:50%; background:#153e55; color:#fff; box-shadow:0 3px 12px #102e4540; font-size:12px; font-weight:700; line-height:1.15; cursor:pointer; }
+.scoring-draw-fab .ti { font-size:22px; }
+.scoring-draw-fab:focus-visible { outline:3px solid #14796e; outline-offset:3px; }
+#scoring-draw-modal { padding:0 !important; }
+#scoring-draw-modal .modal-dialog { width:100vw; max-width:none; height:100dvh; margin:0; }
+#scoring-draw-modal .modal-content { border:0; border-radius:0; }
+#scoring-draw-modal .modal-header { flex-shrink:0; padding:.75rem 1rem; }
+#scoring-draw-modal .btn-close { min-width:44px; min-height:44px; padding:0; margin:0; flex-shrink:0; transform:none; }
+#scoring-draw-modal .modal-content { height:100dvh; min-height:0; background:#fff; }
+.scoring-draw-body { position:relative; flex:1; min-height:0; overflow:hidden; }
+.scoring-draw-status { margin:0; }
+.scoring-draw-frame { width:100%; height:100%; border:0; background:#fff; }
+.scoring-draw-frame[hidden] { display:none; }

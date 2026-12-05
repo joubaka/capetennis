@@ -166,6 +166,7 @@
        data-selected-venue="{{ $selectedVenue?->id }}"
        data-available-venues='@json($venues->pluck('id')->map(fn($id) => (int) $id)->values())'
        data-force-all-venues="{{ request()->boolean('all_venues') ? '1' : '0' }}">
+    @include('frontend.scoring.partials.draw-preview')
     @foreach($playoffProgression as $progressDrawId => $progress)
       @if($progress['pending'] && $progress['total'] > 0 && $progress['completed'] === $progress['total'] && (!$selectedDraw || $selectedDraw->id === $progressDrawId))
         <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2" role="status">
@@ -1090,6 +1091,8 @@ document.addEventListener('DOMContentLoaded', function () {
 @endsection
 
 @section('page-script')
+<link rel="stylesheet" href="{{ asset('css/scoring-draw-preview.css') }}?v={{ filemtime(public_path('css/scoring-draw-preview.css')) }}">
+<script src="{{ asset('js/scoring-draw-preview.js') }}?v={{ filemtime(public_path('js/scoring-draw-preview.js')) }}"></script>
 <script src="{{ asset('assets/vendor/libs/sweetalert2/sweetalert2.js') }}"></script>
 <script src="{{ asset('js/draw-progression.js') }}?v={{ filemtime(public_path('js/draw-progression.js')) }}"></script>
 <script src="{{ asset('js/scoring-playoff-prompt.js') }}?v={{ filemtime(public_path('js/scoring-playoff-prompt.js')) }}"></script>

@@ -9,6 +9,9 @@
   <link rel="stylesheet" href="{{ asset('css/flexible-monrad.css') }}?v={{ filemtime(public_path('css/flexible-monrad.css')) }}">
   @include('draw.partials.bracket-assets')
   @include('draw.partials.player-rating-assets')
+  @if(request()->boolean('scoring_embed'))
+    <link rel="stylesheet" href="{{ asset('css/scoring-draw-embed.css') }}?v={{ filemtime(public_path('css/scoring-draw-embed.css')) }}">
+  @endif
 </head>
 <body class="fm-surface">
 @if(isset($draw))

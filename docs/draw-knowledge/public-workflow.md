@@ -1,5 +1,18 @@
 # Public draws, schedules and fixture navigation
 
+## Scorer full-draw preview
+
+The scoring workspace's floating **View draw** button opens a full-screen modal.
+Each opening requests the current canonical read-only draw with a fresh URL;
+closing it preserves the scoring queue. Flexible Monrad retains its shared full
+bracket and scrolling in both directions. The `scoring_embed` query changes
+presentation only: `PublicTournamentVisibility`, public schedule projection and
+existing rating permissions still own access. Assigned scorers can retain their
+existing draft visibility; embedding never grants private working-schedule or
+broader rating access. See `frontend/scoring/partials/draw-preview.blade.php`,
+`scoring-draw-preview.js`, `FlexibleMonradTest::test_scorer_full_draw_preview_reuses_public_projection_and_remains_read_only`
+and `tests/Browser/scoring-draw-preview.cjs`.
+
 ## Public summary contract
 
 `PublicDrawPresentation::summary()` derives availability, the earliest visible

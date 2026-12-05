@@ -1,0 +1,11 @@
+/* Presentation only: the canonical public controller still owns access and schedule projection. */
+html, body { margin:0 !important; padding:0 !important; background:#fff !important; }
+#layout-menu, #layout-navbar, .content-footer, .layout-overlay, .ct-public-draw-header,
+.fm-public-shell, #fm-schedule-panel, #fm-results, .ct-public-draw-manage,
+[data-plus-draw-overview], [data-plus-demo], [data-family-focus] { display:none !important; }
+.layout-page, .layout-wrapper, .content-wrapper { margin:0 !important; padding:0 !important; min-height:0 !important; }
+.container-p-y { padding:8px !important; width:100% !important; max-width:none !important; }
+.fm-public-panel, .fm-surface .fm-main, .fm-surface .fm-board-wrap { margin:0 !important; padding:0 !important; border:0 !important; border-radius:0 !important; }
+.fm-surface .fm-board-heading { display:none !important; }
+.fm-surface #fm-scroll { height:100dvh; max-height:100dvh; overflow:auto !important; padding:12px !important; overscroll-behavior:contain; touch-action:pan-x pan-y pinch-zoom; -webkit-overflow-scrolling:touch; }
+#round-robin-app { margin:0 !important; }

@@ -66,6 +66,13 @@ pending enclosing registration markers and adjacent server markers, including
 nested profile links, and adds a missing canonical marker for dynamic standings.
 It never appends a second independent CTR circle or SVG cue.
 
+Flexible Monrad Super User identities use a compact shared CTR cue without
+repeated Plus promotional text, leaving room for names and per-player scores.
+The strict server-returned `preview_allowed === true` flag selects this
+presentation only; it does not authorize or expand a rating request. Retain
+the existing focus/click details, Suggested/local qualifiers, confidence and
+ball-pool context. Ordinary Plus and guest presentation retain their own gates.
+
 Owning sources:
 
 - `app/Services/Performance/PlusDrawRatingAccess.php`

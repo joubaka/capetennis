@@ -3,6 +3,9 @@
 @section('title', ($draw->hasHybridRoundRobin() ? 'Round Robin & Playoffs' : ($draw->isTwoStageRoundRobin() ? 'Round Robin → Round Robin' : ($draw->isRoundRobinOnly() ? 'Round Robin' : 'Round Robin & Playoffs'))) . ' — ' . ($draw->drawName ?? 'Draw'))
 
 @section('content')
+@if(request()->boolean('scoring_embed'))
+  <link rel="stylesheet" href="{{ asset('css/scoring-draw-embed.css') }}?v={{ filemtime(public_path('css/scoring-draw-embed.css')) }}">
+@endif
 @php($defaultDrawTab = $defaultDrawTab ?? 'standings')
 <link rel="stylesheet" href="{{ asset('css/public-draw.css') }}?v={{ filemtime(public_path('css/public-draw.css')) }}">
 <link rel="stylesheet" href="{{ asset('assets/css/draw-roundrobin.css') }}?v={{ filemtime(public_path('assets/css/draw-roundrobin.css')) }}">

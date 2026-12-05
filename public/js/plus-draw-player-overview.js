@@ -46,7 +46,9 @@
     if (meta.pool) lines.push(meta.pool);
     if (meta.as_of) lines.push(`Saved rating: ${meta.as_of}${meta.stale ? ' · Update pending' : ''}`);
     else if (meta.stale) lines.push('Saved rating update pending');
-    lines.push('Tap for Plus details: rating, matchup comparison and public results');
+    lines.push(context.preview_allowed === true
+      ? 'Tap for rating details, matchup comparison and public results'
+      : 'Tap for Plus details: rating, matchup comparison and public results');
     return {text: ids.length === 1 ? (scoreFor(ids[0]) === null ? '—' : String(Math.trunc(scoreFor(ids[0])))) : '…',
       suggested: ids.some(id => participants.get(id)?.rating?.suggested || participants.get(id)?.rating?.local), title: lines.join('\n')};
   }
@@ -95,6 +97,9 @@
       if (control && control.dataset.plusTriggerBinding !== bindingKey) { control.remove(); control = null; }
       if (!ids.length) { control?.remove(); return; }
       const ownPlayer = ids.some(id => context.players.some(player => Number(player.id) === id));
+      // This display preference never broadens the server-provided participant scope.
+      const compactRating = context.preview_allowed === true && owner.classList.contains('fm-player-identity');
+      owner.classList.toggle('fm-player-identity-compact-rating', compactRating);
       const cue = ratingCue(element);
       if (!control) {
         const svg = owner.namespaceURI === 'http://www.w3.org/2000/svg';
@@ -136,7 +141,7 @@
         label.classList.add('plus-player-details-label');
         label.textContent = 'Click here';
         copy.append(label);
-        control.append(copy);
+        if (!compactRating) control.append(copy);
         if (svg) (owner.closest('text') || owner.querySelector('text') || owner).after(control);
         else if (owner.classList.contains('fm-player-identity')) owner.append(control);
         else element.after(control);
@@ -144,6 +149,7 @@
       }
       control.classList.toggle('plus-player-details-trigger', !ownPlayer);
       control.classList.toggle('plus-player-static-rating', ownPlayer);
+      control.classList.toggle('plus-player-rating-compact', compactRating);
       if (ownPlayer) {
         delete control.dataset.plusOverviewReady;
         control.dataset.plusStaticRating = '1';

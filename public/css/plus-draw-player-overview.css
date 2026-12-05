@@ -48,6 +48,11 @@ svg .plus-player-details-trigger .player-rating-badge{fill:#123253!important}
 .plus-player-static-rating .plus-player-details-copy{display:none}
 svg .plus-player-static-rating{display:inline;font:10px Arial,sans-serif}
 .fm-player-identity>.plus-player-static-rating{flex:0 0 auto;order:3}
+/* Super User draw overview: keep the shared rating badge, give its name room. */
+.fm-player-identity.fm-player-identity-compact-rating{gap:4px;line-height:1.05}
+.fm-player-identity-compact-rating>.fm-player-link{font-size:13px;line-height:1.05;overflow-wrap:anywhere}
+.fm-player-identity>.plus-player-rating-compact{margin-left:0;gap:0;flex:0 0 auto}
+.plus-player-rating-compact .plus-player-details-copy{display:none}
 @media print{.plus-player-static-rating{display:none!important}}
 
 .plus-player-meetings li.plus-player-result-win{background:#eff8f1}

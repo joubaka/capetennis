@@ -547,6 +547,60 @@ class FlexibleMonradTest extends TestCase
         $this->assertSame(2, (int) $other->fresh()->match_status, 'Repeated reconciliation preserves an unchanged active match');
     }
 
+    public function test_scorer_full_draw_preview_reuses_public_projection_and_remains_read_only(): void
+    {
+        [$draw, $draft, $registrations] = $this->setupDraw();
+        $extra = Registration::factory()->count(28)->create();
+        foreach ($extra as $registration) $registration->categoryEvents()->attach($draw->category_event_id, ['status' => 'registered', 'payment_status_id' => 1]);
+        $registrations = $registrations->concat($extra);
+        $draft = ['size' => 32, 'slots' => []];
+        foreach ($registrations as $index => $registration) {
+            $registration->players()->attach(Player::factory()->create(['name' => 'Fictional Draw Player', 'surname' => sprintf('%02d', $index + 1)])->id);
+            $draft['slots'][strtr(str_pad(decbin($index), 5, '0', STR_PAD_LEFT), ['0' => 'a', '1' => 'b'])] = ['type' => 'player', 'id' => $registration->id];
+        }
+        $service = app(FlexibleMonradService::class);
+        $service->save($draw, $draft, 0);
+        $record = $service->generate($draw, 1);
+        $service->publish($draw, $record->revision, true);
+        $venue = new \App\Models\Venue();
+        $venue->forceFill(['name' => 'Fictional preview venue'])->save();
+        $draw->event->venues()->attach($venue->id, ['num_courts' => 2]);
+        $fixture = Fixture::findOrFail(array_values($record->fixture_map)[0]);
+        \App\Models\OrderOfPlay::create(['fixture_id' => $fixture->id, 'draw_id' => $draw->id, 'venue_id' => $venue->id, 'court' => '1', 'time' => '2026-12-05 09:30:00']);
+        Role::findOrCreate('score-keeper', 'web');
+        $scorer = User::factory()->create()->assignRole('score-keeper');
+        \App\Models\EventConvenor::create(['event_id' => $draw->event_id, 'user_id' => $scorer->id, 'role' => 'score-keeper', 'venue_id' => $venue->id]);
+        $this->actingAs($scorer);
+        $workspace = $this->get(route('frontend.scoring.workspace', ['event' => $draw->event_id, 'draw' => $draw->id, 'venue' => $venue->id]))
+            ->assertOk()->assertSee('data-scoring-draw-open', false)->assertSee('scoring-draw-modal')->assertSee(route('public.flexible-monrad.show', $draw), false);
+        $before = $record->fresh()->toArray();
+        $preview = $this->get(route('public.flexible-monrad.show', [$draw, 'scoring_embed' => 1]))->assertOk()->assertSee('scoring-draw-embed.css');
+        $config = $preview->viewData('config');
+        $this->assertTrue($config['readOnly']);
+        $this->assertFalse($config['canScore']);
+        $this->assertFalse($config['canEdit']);
+        $this->assertCount(32, $config['state']['players']);
+        foreach ($config['state']['matches'] as $match) $this->assertArrayNotHasKey('schedule', $match, 'Unpublished working times stay private');
+        $this->assertSame($before, $record->fresh()->toArray(), 'Opening a preview never changes the draw');
+        app(\App\Services\Scheduling\SchedulePublicationService::class)->publish($draw->event, ['draw_id' => $draw->id]);
+        $preview = $this->get(route('public.flexible-monrad.show', [$draw, 'scoring_embed' => 1]))->assertOk();
+        $scheduledMatch = collect($preview->viewData('config')['state']['matches'])->firstWhere('id', $fixture->id);
+        $this->assertNotEmpty($scheduledMatch['schedule']);
+        $this->assertStringContainsString('Fictional preview venue', json_encode($scheduledMatch['schedule']));
+        $this->assertStringContainsString('09:30', json_encode($scheduledMatch['schedule']));
+        if ($directory = getenv('CT_DRAW_PREVIEW_QA_DIR')) {
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+            file_put_contents($directory.'/workspace.html', $workspace->getContent());
+            file_put_contents($directory.'/draw.html', $preview->getContent());
+        }
+        $draw->refresh()->update(['published' => false]);
+        $this->get(route('public.flexible-monrad.show', [$draw, 'scoring_embed' => 1]))->assertForbidden();
+        $this->get(route('frontend.scoring.workspace', ['event' => $draw->event_id, 'draw' => $draw->id, 'venue' => $venue->id]))
+            ->assertOk()->assertSee('preview unavailable')->assertDontSee('data-url="'.route('public.flexible-monrad.show', $draw).'"', false);
+        $this->actingAs(User::factory()->create());
+        $this->get(route('public.flexible-monrad.show', [$draw, 'scoring_embed' => 1]))->assertForbidden();
+    }
+
     public function test_reconciliation_clears_on_court_when_participants_change_or_match_closes_automatically(): void
     {
         [$draw, $draft] = $this->setupDraw();
