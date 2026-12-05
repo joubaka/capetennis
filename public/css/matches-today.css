@@ -19,7 +19,11 @@
   --match-accent: #a46c15; --match-badge-bg: #fff0d5; --match-status-color: #754706; --match-card-bg: #fffcf5;
 }
 #matches-today .matches-today-detail { color: #58636d; }
-#matches-today .matches-today-score { color: #263d4c; font-weight: 700; font-variant-numeric: tabular-nums; margin: .35rem 0 .5rem; }
+#matches-today .matches-today-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; color: #495661; background: #edf0f3; border: 1px solid #d7dfe4; border-radius: .5rem; padding: .4rem .6rem; font-weight: 700; font-variant-numeric: tabular-nums; margin: .35rem 0 .5rem; }
+#matches-today .matches-today-score--won { color: #145d37; background: #e0f2e7; border-color: #badcc9; }
+#matches-today .matches-today-score--lost { color: #9c2929; background: #fce8e8; border-color: #efc1c1; }
+#matches-today .matches-today-outcome { font-weight: 800; }
+#matches-today .matches-today-score[hidden] { display: none; }
 #matches-today .matches-today-match--completed {
   --match-accent: #b8c0c6; --match-badge-bg: #e8ecf0; --match-status-color: #515c67; --match-card-bg: #f7f8fa;
   padding: .65rem .85rem;

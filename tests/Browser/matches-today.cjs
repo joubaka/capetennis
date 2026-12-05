@@ -37,7 +37,8 @@ const report = [];
   const browser = await chromium.launch(process.env.CT_CHROMIUM_PATH ? {executablePath: process.env.CT_CHROMIUM_PATH} : {channel: 'msedge'});
   try {
     const onlyScores = process.env.CT_MATCHES_TODAY_SCORES_ONLY === '1';
-    const cases = onlyScores || process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY === '1' || process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' || process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' || process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? [] : [
+    const onlyOutcomes = process.env.CT_MATCHES_TODAY_OUTCOMES_ONLY === '1';
+    const cases = onlyOutcomes || onlyScores || process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY === '1' || process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' || process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' || process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? [] : [
       ...(process.env.CT_MATCHES_TODAY_EXTRA_ONLY === '1' ? [] : [320, 390, 768, 1440].map(width => ({width, standalone: false}))),
       {width: 320, standalone: true}, {width: 390, standalone: true},
     ];
@@ -196,7 +197,7 @@ const report = [];
       await context.close();
     }
     // Real legacy weekly-reminder asset: its delayed login read must not stack over the new call.
-    if (!onlyScores && process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
+    if (!onlyOutcomes && !onlyScores && process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
       const context = await browser.newContext({viewport: {width: 390, height: 860}});
       const page = await context.newPage();
       const errors = [];
@@ -249,7 +250,7 @@ const report = [];
       report.push({viewport: 390, checks: ['actual weekly reminder delayed read', 'fresh deferred reminder', 'single backdrop', 'clean final close']});
       await context.close();
     }
-    if (!onlyScores && process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
+    if (!onlyOutcomes && !onlyScores && process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
       const context = await browser.newContext({viewport: {width: 390, height: 860}});
       const page = await context.newPage();
       const errors = [];
@@ -277,7 +278,7 @@ const report = [];
       report.push({viewport: 390, checks: ['embedded draw suppresses personal poll', 'no iframe on-court duplicate', 'no iframe backdrop']});
       await context.close();
     }
-    if (!onlyScores && process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
+    if (!onlyOutcomes && !onlyScores && process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
       for (const width of [320, 390, 1440]) {
         const context = await browser.newContext({viewport: {width, height: 860}});
         const page = await context.newPage();
@@ -361,7 +362,7 @@ const report = [];
         await context.close();
       }
     }
-    if (!onlyScores && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
+    if (!onlyOutcomes && !onlyScores && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1' && process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
       for (const width of [320, 390, 1440]) {
         const context = await browser.newContext({viewport: {width, height: 860}});
         const page = await context.newPage();
@@ -440,8 +441,8 @@ const report = [];
         await context.close();
       }
     }
-    if (onlyScores || (!process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY && !process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY
-      && !process.env.CT_MATCHES_TODAY_REMINDER_ONLY && !process.env.CT_MATCHES_TODAY_IFRAME_ONLY && !process.env.CT_MATCHES_TODAY_EXTRA_ONLY)) {
+    if (!onlyOutcomes && (onlyScores || (!process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY && !process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY
+      && !process.env.CT_MATCHES_TODAY_REMINDER_ONLY && !process.env.CT_MATCHES_TODAY_IFRAME_ONLY && !process.env.CT_MATCHES_TODAY_EXTRA_ONLY))) {
       for (const width of [320, 390, 1440]) {
         const context = await browser.newContext({viewport: {width, height: 860}});
         const page = await context.newPage();
@@ -484,7 +485,7 @@ const report = [];
         assert.equal(await card('team:301').locator('.matches-today-score').innerText(), 'Result: 4-6 6-2 10-8');
         assert.equal(await card('team:301').locator('.matches-today-participants').innerText(), 'Home Player / Home Partner vs Emma Fictional / Away Partner');
         const scoreStyles = await modal.locator('.matches-today-score').evaluateAll(nodes => nodes.map(node => ({
-          foreground: getComputedStyle(node).color, background: getComputedStyle(node.closest('article')).backgroundColor,
+          foreground: getComputedStyle(node).color, background: getComputedStyle(node).backgroundColor,
           fontSize: getComputedStyle(node).fontSize, text: node.textContent,
         })));
         for (const row of scoreStyles) {
@@ -518,7 +519,90 @@ const report = [];
         await context.close();
       }
     }
-    const reportName = onlyScores ? 'report-scores.json'
+    if (onlyOutcomes || (!onlyScores && !process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY && !process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY
+      && !process.env.CT_MATCHES_TODAY_REMINDER_ONLY && !process.env.CT_MATCHES_TODAY_IFRAME_ONLY && !process.env.CT_MATCHES_TODAY_EXTRA_ONLY)) {
+      for (const width of [320, 390, 1440]) {
+        const context = await browser.newContext({viewport: {width, height: 860}});
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        const payload = clone(initial);
+        const terminal = (id, score, outcome, time) => ({...match(id, 'completed', null, 'Bloemhof'), status_label: 'Completed',
+          participants: ['Daniel Fictional', 'Emma Fictional'], time, scheduled_at: `2026-12-05 ${time}:00`, score, outcome});
+        payload.players[0].matches = [terminal(401, '6-4 4-6 10-8', 'won', '08:00'), terminal(402, '3-2 RET', 'lost', '08:30'),
+          terminal(403, 'W/O', 'won', '09:00'), {...match(404, 'on_court', null, 'Bloemhof'), status_label: 'On court', score: '3-2', outcome: 'won', alert_token: null}];
+        payload.players[1].matches = [terminal(401, '6-4 4-6 10-8', 'lost', '08:00'), terminal(405, 'Void · withdrawn from group', 'void', '09:30'),
+          {...terminal(406, '4-6 6-2 8-10', 'won', '10:00'), key: 'team:406', participants: ['Home Player / Home Partner', 'Emma Fictional / Away Partner']}];
+        payload.players[2].matches = [terminal(407, '5-5', 'draw', '11:00'),
+          {...match(408, 'estimated', null, 'Van der Stel'), status_label: 'Estimated: among the next 6 matches to go on', score: '6-0', outcome: 'won'}];
+        let fail = false, statusCode = 200;
+        await page.addInitScript(() => {
+          const original = window.setTimeout.bind(window);
+          window.setTimeout = (callback, delay, ...args) => original(callback, [10000, 60000].includes(delay) ? 300 : delay, ...args);
+        });
+        await page.route('**/*', route => {
+          const request = route.request(), url = new URL(request.url());
+          if (url.pathname === endpoint) return route.fulfill(fail ? {status: 503, body: ''} : {status: statusCode, json: payload});
+          if (request.isNavigationRequest()) return route.fulfill({contentType: 'text/html', body: html});
+          const asset = path.resolve(pub, '.' + decodeURIComponent(url.pathname));
+          if (asset.startsWith(pub + path.sep) && fs.existsSync(asset) && fs.statSync(asset).isFile()) return route.fulfill({path: asset});
+          return route.fulfill({status: 204, body: ''});
+        });
+        await page.goto('http://localhost/matches-today-outcomes-qa', {waitUntil: 'load'});
+        const button = page.locator('[data-matches-today-open]'), modal = page.locator('#matches-today');
+        await button.waitFor({state: 'visible'}); await button.click();
+        await page.waitForFunction(() => getComputedStyle(document.getElementById('matches-today')).opacity === '1');
+        const sections = modal.locator('.matches-today-player');
+        const own = sections.nth(0).locator('[data-match-key="individual:401"]');
+        const opponent = sections.nth(1).locator('[data-match-key="individual:401"]');
+        assert.equal((await own.locator('.matches-today-outcome').textContent()).trim(), 'Won');
+        assert.equal((await opponent.locator('.matches-today-outcome').textContent()).trim(), 'Lost');
+        assert.equal(await own.locator('.matches-today-score-value').innerText(), await opponent.locator('.matches-today-score-value').innerText(), 'Opposing linked players retain the same displayed participant/score order');
+        assert.equal(await sections.nth(0).locator('[data-match-key="individual:402"] .matches-today-score').getAttribute('data-match-outcome'), 'lost', 'Retirement outcome is not inferred from a leading partial score');
+        assert.equal(await sections.nth(0).locator('[data-match-key="individual:403"] .matches-today-score-value').innerText(), 'W/O');
+        assert.equal(await sections.nth(1).locator('[data-match-key="team:406"] .matches-today-score-value').innerText(), '4-6 6-2 8-10');
+        for (const key of ['individual:404', 'individual:408']) assert.equal(await modal.locator(`[data-match-key="${key}"] .matches-today-score`).count(), 0, 'No outcome result for live or estimated cards');
+        const styles = await modal.locator('.matches-today-score').evaluateAll(nodes => nodes.map(node => ({
+          outcome: node.dataset.matchOutcome, label: node.querySelector('.matches-today-outcome').textContent.trim(),
+          foreground: getComputedStyle(node).color, background: getComputedStyle(node).backgroundColor,
+          score: node.querySelector('.matches-today-score-value').textContent,
+        })));
+        for (const row of styles) { row.contrast = contrast(row.foreground, row.background); assert(row.contrast >= 4.5, JSON.stringify(row)); }
+        const styleFor = outcome => styles.find(row => row.outcome === outcome);
+        assert.notEqual(styleFor('won').background, styleFor('lost').background);
+        assert.equal(styleFor('draw').label, 'Draw');
+        assert.equal(styleFor('void').label, 'Result:', 'The canonical void label is not duplicated');
+        assert.equal(styleFor('draw').background, styleFor('void').background, 'Draw and void remain neutral');
+        assert.notEqual(styleFor('draw').background, styleFor('won').background);
+        assert.notEqual(styleFor('draw').background, styleFor('lost').background);
+        assert(await modal.locator('.modal-body').evaluate(node => node.scrollWidth <= node.clientWidth + 1), `Outcome and multi-set scores do not clip at ${width}`);
+        await own.scrollIntoViewIfNeeded();
+        await page.screenshot({path: path.join(out, `won-lost-${width}.png`)});
+        fail = true;
+        await modal.getByText('Updates paused. Reconnecting…', {exact: true}).waitFor();
+        assert(await modal.locator('.matches-today-score').evaluateAll(nodes => nodes.every(node => !node.getClientRects().length)), 'Failed polling hides stale outcome colours and scores');
+        assert(!/Won|Lost|Voided|Draw/.test(await modal.locator('[data-matches-today-list]').innerText()), 'No stale business outcome remains visible while paused');
+        payload.players[0].matches[0].score = payload.players[1].matches[0].score = '4-6 6-4 8-10';
+        payload.players[0].matches[0].outcome = 'lost'; payload.players[1].matches[0].outcome = 'won';
+        fail = false;
+        await own.locator('[data-match-outcome="lost"]').waitFor({state: 'attached'});
+        assert.equal(await own.locator('.matches-today-score-value').innerText(), '4-6 6-4 8-10');
+        assert.equal(await opponent.locator('.matches-today-score-value').innerText(), '4-6 6-4 8-10');
+        assert.equal((await opponent.locator('.matches-today-outcome').textContent()).trim(), 'Won');
+        const corrected = await own.locator('.matches-today-score').evaluate(node => getComputedStyle(node).backgroundColor);
+        assert.equal(corrected, styleFor('lost').background, 'A corrected loss changes the earlier green result to red');
+        await modal.getByRole('button', {name: 'Close matches today', exact: true}).click();
+        await modal.waitFor({state: 'hidden'});
+        await page.waitForFunction(() => !document.body.classList.contains('modal-open') && !document.querySelector('.modal-backdrop'));
+        statusCode = 401;
+        await button.waitFor({state: 'hidden'});
+        assert.equal(await modal.locator('.matches-today-score').count(), 0);
+        assert.deepEqual(errors, []);
+        report.push({viewport: width, checks: ['linked winner/loser explicit labels', 'green/red AA contrast', 'neutral draw/void', 'score and participant orientation unchanged', 'retirement and walkover labels', 'no live or estimated result', 'paused outcome hiding', 'correction changes score and outcome', 'auth loss clears data', 'clean close'], styles});
+        await context.close();
+      }
+    }
+    const reportName = onlyOutcomes ? 'report-outcomes.json' : onlyScores ? 'report-scores.json'
       : process.env.CT_MATCHES_TODAY_ESTIMATE_ONLY === '1' ? 'report-estimate.json'
       : process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' ? 'report-presentation.json'
       : process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? 'report-iframe.json'

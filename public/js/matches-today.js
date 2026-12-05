@@ -64,7 +64,13 @@
         if (match.status_detail) card.append(text('p', match.status_detail, 'matches-today-detail small mb-2'));
         card.append(text('p', match.participants.filter(Boolean).join(' vs '), 'matches-today-participants mb-1'));
         if (status === 'completed' && typeof match.score === 'string' && match.score.trim()) {
-          card.append(text('p', `Result: ${match.score}`, 'matches-today-score'));
+          const outcomeLabels = {won: 'Won', lost: 'Lost', draw: 'Draw', void: 'Result:'};
+          const outcome = Object.hasOwn(outcomeLabels, match.outcome) ? match.outcome : null;
+          const result = text('p', '', `matches-today-score${outcome ? ' matches-today-score--' + outcome : ''}`);
+          result.dataset.matchOutcome = outcome || 'unknown';
+          result.append(text('span', (outcome ? outcomeLabels[outcome] : 'Result:') + ' ', 'matches-today-outcome'),
+            text('span', match.score, 'matches-today-score-value'));
+          card.append(result);
         }
         card.append(text('p', `${match.time} · ${match.venue}`, 'matches-today-time mb-1'));
         card.append(text('p', `${match.event} · ${match.draw}`, 'small text-muted mb-2'));

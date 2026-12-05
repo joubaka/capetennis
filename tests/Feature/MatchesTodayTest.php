@@ -251,6 +251,7 @@ class MatchesTodayTest extends TestCase
         $players = Player::factory()->count(3)->create(['userId' => $actor->id]);
         foreach ($players as $index => $player) \App\Models\TeamPlayer::create(['team_id' => $home->id, 'player_id' => $player->id, 'rank' => $index + 1]);
         $opponents = Player::factory()->count(2)->create();
+        $actor->players()->attach($opponents->modelKeys());
         foreach ($opponents as $index => $player) \App\Models\TeamPlayer::create(['team_id' => $away->id, 'player_id' => $player->id, 'rank' => $index + 1]);
         $tie = \App\Models\TeamTie::factory()->published()->create(['draw_id' => $draw->id, 'home_team_id' => $home->id, 'away_team_id' => $away->id]);
         $fixture = \App\Models\TeamFixture::create(['draw_id' => $draw->id, 'team_tie_id' => $tie->id,
@@ -263,11 +264,12 @@ class MatchesTodayTest extends TestCase
         DrawAuditLog::create(['draw_id' => $draw->id, 'fixture_id' => $fixture->id, 'action' => 'match_started',
             'payload' => ['fixture_type' => 'team', 'venue_id' => $venue]]);
         $data = $this->read($actor);
-        $this->assertCount(2, $data['players']);
+        $this->assertCount(4, $data['players']);
         foreach ($data['players'] as $player) {
             $this->assertSame('on_court', $player['matches'][0]['status']);
             $this->assertNotNull($player['matches'][0]['alert_token']);
             $this->assertNull($player['matches'][0]['score']);
+            $this->assertNull($player['matches'][0]['outcome']);
             $this->assertSame(route('frontend.fixtures.draw', $draw), $player['matches'][0]['url']);
         }
         $this->assertNotContains($players[2]->id, array_column($data['players'], 'id'));
@@ -277,11 +279,13 @@ class MatchesTodayTest extends TestCase
         foreach ($this->read($actor)['players'] as $player) {
             $this->assertSame('on_court', $player['matches'][0]['status']);
             $this->assertNull($player['matches'][0]['score']);
+            $this->assertNull($player['matches'][0]['outcome']);
         }
         $fixture->update(['match_status' => 1]);
         foreach ($this->read($actor)['players'] as $player) {
             $this->assertSame('completed', $player['matches'][0]['status']);
             $this->assertSame('6-2', $player['matches'][0]['score']);
+            $this->assertSame(in_array($player['id'], $players->take(2)->modelKeys(), true) ? 'won' : 'lost', $player['matches'][0]['outcome']);
             $this->assertStringContainsString($players[0]->full_name, $player['matches'][0]['participants'][0]);
             $this->assertStringContainsString($opponents[0]->full_name, $player['matches'][0]['participants'][1]);
         }
@@ -611,6 +615,8 @@ class MatchesTodayTest extends TestCase
             $this->assertSame([$home->full_name, $away->full_name], $matches[$second->id]['participants']);
             $this->assertSame('6-4 4-6 10-8', $matches[$first->id]['score']);
             $this->assertSame('4-6 6-4 8-10', $matches[$second->id]['score']);
+            $this->assertSame($group['id'] === (int) $home->id ? 'won' : 'lost', $matches[$first->id]['outcome']);
+            $this->assertSame($group['id'] === (int) $home->id ? 'lost' : 'won', $matches[$second->id]['outcome']);
             $this->assertSame('completed', $matches[$first->id]['status']);
             $this->assertSame('completed', $matches[$second->id]['status']);
         }
@@ -632,6 +638,9 @@ class MatchesTodayTest extends TestCase
         $this->assertSame('W/O', $matches[$walkover->id]['score']);
         $this->assertSame('3-2 RET', $matches[$retirement->id]['score']);
         $this->assertSame('Void · withdrawn from group', $matches[$void->id]['score']);
+        $this->assertSame('won', $matches[$walkover->id]['outcome']);
+        $this->assertSame('lost', $matches[$retirement->id]['outcome'], 'The retirement winner overrides the player leading the partial score.');
+        $this->assertSame('void', $matches[$void->id]['outcome']);
         $this->assertStringNotContainsString('6-1', $matches[$void->id]['score']);
         foreach ($matches as $match) $this->assertSame('completed', $match['status']);
         $this->assertDatabaseCount('fixture_results', 2);
@@ -647,10 +656,12 @@ class MatchesTodayTest extends TestCase
         $match = $this->read($actor)['players'][0]['matches'][0];
         $this->assertSame('on_court', $match['status']);
         $this->assertNull($match['score']);
+        $this->assertNull($match['outcome']);
         $fixture->fixtureResults()->update(['registration1_score' => 6, 'registration2_score' => 2]);
         $this->assertNull($this->read($actor)['players'][0]['matches'][0]['score']);
         $fixture->update(['match_status' => 1, 'winner_registration' => $fixture->registration1_id]);
         $this->assertSame('6-2', $this->read($actor)['players'][0]['matches'][0]['score']);
+        $this->assertSame('won', $this->read($actor)['players'][0]['matches'][0]['outcome']);
     }
 
     public function test_private_partial_tracking_and_unpublished_results_do_not_leak_into_public_status(): void
@@ -673,5 +684,32 @@ class MatchesTodayTest extends TestCase
         $this->assertSame([], $this->read($actor)['players']);
         $draw->update(['published' => true, 'oop_published' => false]);
         $this->assertSame([], $this->read($actor)['players']);
+    }
+
+    public function test_completed_timed_draw_has_a_neutral_draw_outcome(): void
+    {
+        [$actor, , $draw, $venue] = $this->context();
+        $draw->settings()->update(['score_format' => \App\Domain\Draws\Services\TennisScoreFormat::TIMED]);
+        $fixture = $this->fixture($draw, $venue, '2026-12-05 09:00:00', Player::factory()->create(['userId' => $actor->id]));
+        $fixture->update(['stage' => 'RR', 'match_status' => 1]);
+        $fixture->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 3, 'registration2_score' => 3]);
+        $match = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame('completed', $match['status']);
+        $this->assertSame('3-3', $match['score']);
+        $this->assertSame('draw', $match['outcome']);
+    }
+
+    public function test_an_ambiguous_player_on_both_sides_is_not_assigned_a_won_or_lost_outcome(): void
+    {
+        [$actor, , $draw, $venue] = $this->context();
+        $player = Player::factory()->create(['userId' => $actor->id]);
+        $fixture = $this->fixture($draw, $venue, '2026-12-05 09:00:00', $player);
+        $fixture->registration2->players()->sync([$player->id]);
+        $fixture->update(['match_status' => 1, 'winner_registration' => $fixture->registration1_id]);
+        $fixture->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 6, 'registration2_score' => 2]);
+        $match = $this->read($actor)['players'][0]['matches'][0];
+        $this->assertSame('completed', $match['status']);
+        $this->assertSame('6-2', $match['score']);
+        $this->assertNull($match['outcome']);
     }
 }

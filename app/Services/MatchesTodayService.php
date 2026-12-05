@@ -128,6 +128,7 @@ final class MatchesTodayService
                             'venue' => $row['venue_name'] ?: 'Venue to be confirmed', 'url' => $url,
                             'status' => $status, 'status_label' => $label, 'ahead' => $ahead,
                             'score' => $resolved ? $this->completedScore($fixture) : null,
+                            'outcome' => $resolved ? $this->completedOutcome($fixture, (int) $player->id) : null,
                             'estimate' => $estimatedWithin === null ? null : ['scheduled_courts' => $courtCount, 'within_matches' => $estimatedWithin],
                             'status_detail' => $estimatedWithin === null ? null : 'Based on today’s '.$courtCount.' scheduled '.($courtCount === 1 ? 'court' : 'courts').'.',
                             // Once per match/day, even if stopped and restarted or corrected.
@@ -269,6 +270,27 @@ final class MatchesTodayService
         return $fixture->teamResults->sortBy('set_nr')->unique('set_nr')
             ->filter(fn ($set) => is_numeric($set->team1_score) && is_numeric($set->team2_score))
             ->map(fn ($set) => $set->team1_score.'-'.$set->team2_score)->implode(' ');
+    }
+
+    private function completedOutcome(Fixture|TeamFixture $fixture, int $playerId): ?string
+    {
+        if ($fixture instanceof TeamFixture) {
+            $home = (bool) ($fixture->lineup_display['home']['selected_player_assigned'] ?? false);
+            $away = (bool) ($fixture->lineup_display['away']['selected_player_assigned'] ?? false);
+            if ($home === $away) return null;
+            $result = app(TeamRubberResultService::class)->outcome($fixture);
+            if (!$result['complete'] || !in_array($result['winner'], ['home', 'away'], true)) return null;
+            return $result['winner'] === ($home ? 'home' : 'away') ? 'won' : 'lost';
+        }
+        if ($fixture->isRoundRobinVoided()) return 'void';
+        $home = $fixture->registration1?->players->contains('id', $playerId) ?? false;
+        $away = $fixture->registration2?->players->contains('id', $playerId) ?? false;
+        if ($home === $away) return null;
+        $outcomes = app(IndividualMatchOutcomeService::class);
+        $winner = $outcomes->winner($fixture);
+        if ($winner === null) return $outcomes->isDraw($fixture) ? 'draw' : null;
+        if (!in_array((int) $winner, [(int) $fixture->registration1_id, (int) $fixture->registration2_id], true)) return null;
+        return (int) $winner === (int) ($home ? $fixture->registration1_id : $fixture->registration2_id) ? 'won' : 'lost';
     }
 
     private function markedOnCourt(Collection $matches, CarbonImmutable $start): Collection

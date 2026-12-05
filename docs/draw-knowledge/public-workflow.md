@@ -33,6 +33,11 @@ rubber outcome: retain set order, W/O, and RET with any recorded retirement scor
 Mark voided history explicitly rather than presenting it as an active result.
 Only a validated terminal outcome can supply a completed score; partial/in-progress
 sets must not be labelled Completed or receive a completed-result line.
+Completed results show **Won** in green or **Lost** in red for that card's linked
+player, derived from the canonical winner rather than parsing the score text.
+Retirements use the recorded winner even when that player was behind in games;
+team/doubles results use the player's actual assigned side. Drawn and voided
+results remain neutral. Keep the score in the displayed participants' order.
 
 `MatchesTodayService` reads published times and venues, while its queue estimate
 uses the convenor's working venue/day order through `VenueMatchOrder` and the
