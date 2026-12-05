@@ -749,10 +749,20 @@ final class FlexibleMonradService
             $fixture->save();
         }
         $graph = $record->graph;
+        // Keep the exact working footprint before automatic absence outcomes
+        // remove court bookings. Corrections must not invent a new time.
+        $bookingsChanged = false;
+        foreach (array_keys($automatic) as $automaticKey) {
+            $booking = DB::table('order_of_plays')->where('fixture_id', $record->fixture_map[$automaticKey])->first();
+            if ($booking && ($graph['absence_bookings'][$automaticKey] ?? null) !== (array) $booking) {
+                $graph['absence_bookings'][$automaticKey] = (array) $booking;
+                $bookingsChanged = true;
+            }
+        }
         $previousAutomatic = $graph['automatic'] ?? [];
         ksort($previousAutomatic);
         ksort($automatic);
-        if (($graph['withdrawn'] ?? []) !== $withdrawn || $previousAutomatic !== $automatic
+        if ($bookingsChanged || ($graph['withdrawn'] ?? []) !== $withdrawn || $previousAutomatic !== $automatic
             || ($graph['notification_pairs'] ?? []) !== $notificationPairs) {
             DrawAuditLog::record($draw->id, 'monrad_withdrawals_resolved', null,
                 ['withdrawn' => $withdrawn, 'automatic' => $automatic, 'previous_automatic' => $graph['automatic'] ?? []]);

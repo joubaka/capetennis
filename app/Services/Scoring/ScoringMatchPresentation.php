@@ -59,11 +59,18 @@ final class ScoringMatchPresentation
                             && in_array($projection['automatic'] ?? null, ['walkover', 'void'], true)) {
                             // Closed absence/bye routes require no court time,
                             // even when neither participant remains available.
-                            $noMatch = true;
+                            $pair = app(\App\Services\Draw\WalkoverResultCorrection::class)->assignedPair($match, $projection);
+                            $noMatch = !$pair;
                             $blocked = false;
-                            $label = $projection['automatic'] === 'void'
+                            $label = $pair ? 'W/O · opponent unavailable' : ($projection['automatic'] === 'void'
                                 ? 'No match required · both positions unavailable'
-                                : 'No match required · opponent unavailable';
+                                : 'No match required · opponent unavailable');
+                            if ($pair) {
+                                $registrations = \App\Models\Registration::with('players')->findMany($pair)->keyBy('id');
+                                $match->setAttribute('scoring_assigned_pair', $pair);
+                                $match->setAttribute('scoring_participant_labels', array_map(fn ($id) => $registrations->get($id)?->displayName() ?? 'Player unavailable', $pair));
+                                $match->setAttribute('scoring_automatic_walkover', true);
+                            }
                         } elseif ($prior || ($record->graph['automatic'][$key] ?? null) === 'previous_result') {
                             $noMatch = $prior && count($prior['sets'] ?? []) > 0
                                 && ($projection['automatic'] ?? null) === 'previous_result';
@@ -84,7 +91,7 @@ final class ScoringMatchPresentation
             $match->setAttribute('scoring_no_match_required', $noMatch);
             $match->setAttribute('scoring_blocked', $blocked);
             $match->setAttribute('scoring_outcome_label', $label);
-            $match->setAttribute('scoring_resolved', !$blocked && ($noMatch || $match->isResolvedForScoring()));
+            $match->setAttribute('scoring_resolved', !$blocked && ($noMatch || $match->scoring_automatic_walkover || $match->isResolvedForScoring()));
         }
     }
 

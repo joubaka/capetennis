@@ -191,7 +191,12 @@ class FlexibleMonradController extends Controller
       }
       $data = $request->validate(['revision' => 'required|integer|min:0', 'sets' => ($request->filled('walkover_winner_id') ? 'sometimes' : 'present').'|nullable|array|min:1|max:5', 'walkover_winner_id' => 'nullable|integer|min:1',
             'deciding_point_winner_id' => 'nullable|integer|min:1', 'retired_registration_id' => 'nullable|integer|min:1', 'absence_scope' => 'sometimes|in:match,event',
-            'sets.*' => 'array|size:2', 'sets.*.*' => 'required|integer|min:0|max:'.\App\Domain\Draws\Services\ScoreValidationService::MAX_STORED_SCORE, 'reset_dependents' => 'sometimes|boolean']);
+            'sets.*' => 'array|size:2', 'sets.*.*' => 'required|integer|min:0|max:'.\App\Domain\Draws\Services\ScoreValidationService::MAX_STORED_SCORE, 'reset_dependents' => 'sometimes|boolean', 'clear_walkover' => 'sometimes|boolean']);
+        if ($request->boolean('clear_walkover')) {
+            abort_if(($data['sets'] ?? null) !== null || $request->filled('walkover_winner_id') || $request->filled('retired_registration_id'), 422);
+            app(\App\Services\Draw\WalkoverResultCorrection::class)->clear($draw, $fixture, $data['revision']);
+            return response()->json($this->monrad->state($draw->fresh()));
+        }
         $this->monrad->score($draw, $fixture, $data['sets'] ?? null, $data['revision'], $data['reset_dependents'] ?? false, $data['deciding_point_winner_id'] ?? null, $data['walkover_winner_id'] ?? null, $data['retired_registration_id'] ?? null, $data['absence_scope'] ?? 'match');
         return response()->json($this->monrad->state($draw->fresh()));
     }

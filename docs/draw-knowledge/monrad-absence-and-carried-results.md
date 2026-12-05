@@ -41,6 +41,30 @@ pipeline. Retain assigned-pair evidence before removing the absent slot;
 unknown feeders, byes, both-unavailable routes and previous-result carries do
 not establish a new notification. See [operational notice rules](../event-email-communications.md#walkover-and-retirement-notices).
 
+## Correcting a walkover
+
+Real assigned walkovers, including automatic event-absence outcomes whose
+working court booking was released, remain reviewable in Completed under the
+original venue and date. Recover identities from canonical graph evidence;
+structural byes, void routes and carried results are not editable walkovers.
+
+The explicit Clear result action uses `WalkoverResultCorrection`. Restoring
+competition availability requires event-absence authority as well as score
+deletion authority. Validate current active paid division membership, remove
+only the intended competition-absence marker and retained graph absence, and
+restore draw membership. A registration withdrawal must use its own authorised
+workflow; this correction never changes entries, payments or refunds.
+
+Reconcile winner/loser paths while preserving every other recorded played or
+manual outcome, including an earlier source walkover when clearing a later
+automatic one. Multi-draw participation requires review. Restore saved working
+bookings for reopened automatic matches through the canonical scheduler; court,
+rest or dependency conflicts reject the whole correction. Published schedule
+snapshots remain unchanged. Capture the current working footprint for each new
+automatic outcome so a later correction does not revive an older booking.
+Invalidate obsolete result notices without sending new walkover mail. Retain
+revision checks, an audit record and transactional rollback on conflicts.
+
 ## Previous result stands
 
 User decision, 5 December 2026: a repeated pairing in a Flexible Monrad feed-in

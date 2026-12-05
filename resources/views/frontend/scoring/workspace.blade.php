@@ -390,7 +390,7 @@
           $isTeamFixture = $match instanceof \App\Models\TeamFixture;
           $draw = $match->draw;
           $isTimed = !$isTeamFixture && $draw->settings?->scoreFormatForStage($match->stage) === 'timed';
-          $isWalkover = !$isTeamFixture && $match->isWalkover();
+          $isWalkover = !$isTeamFixture && ($match->isWalkover() || $match->scoring_automatic_walkover);
           $isRetired = !$isTeamFixture && $match->isRetired();
           $hasScore = (bool) $match->scoring_resolved;
           $noMatchRequired = (bool) $match->scoring_no_match_required;
@@ -420,10 +420,12 @@
           } else {
             $schedule = $match->orderOfPlay;
             [$home, $away] = $match->scoring_participant_labels;
-            $hasPlayers = $match->registration1_id && $match->registration2_id;
+            $assignedPair = $match->scoring_assigned_pair ?: [$match->registration1_id, $match->registration2_id];
+            $hasPlayers = $assignedPair[0] && $assignedPair[1];
             $sets = $match->fixtureResults->sortBy('set_nr')->map(fn($set) => [(int) $set->registration1_score, (int) $set->registration2_score])->values();
-            $scheduleTime = $schedule?->time;
-            $venueName = $schedule?->venue?->name;
+            $originalBooking = $match->scoring_original_booking;
+            $scheduleTime = $schedule?->time ?? ($originalBooking['time'] ?? null);
+            $venueName = $schedule?->venue?->name ?? (!empty($originalBooking['venue_id']) ? $venues->firstWhere('id', $originalBooking['venue_id'])?->name : null);
             $stageLabel = $match->stage ?: 'Draw';
             $matchNumber = $match->match_nr ?: $match->id;
             $canWrite = auth()->user()->can('saveScore', $draw)
@@ -436,6 +438,7 @@
           $flexibleUrl = $isFlexible ? route('flexible-monrad.score', ['draw' => $match->draw_id, 'fixture' => $match->id]) : null;
           $isVoided = !$isTeamFixture && $match->isRoundRobinVoided();
           $canWrite = $canWrite && !$match->scoring_venue_changed && !$isVoided && !$noMatchRequired && !$match->scoring_blocked;
+          if ($match->scoring_automatic_walkover) $canWrite = $canWrite && auth()->user()->can('recordEventAbsence', $draw);
           $scheduledMoment = $scheduleTime ? \Carbon\Carbon::parse($scheduleTime) : null;
           $timing = $scheduledMoment && !$hasScore && !$isPlaying
             ? ($scheduledMoment->isFuture() ? 'upcoming' : 'past')
@@ -449,8 +452,9 @@
             } else {
               $winnerRegistration = app(\App\Services\IndividualMatchOutcomeService::class)->winner($match);
               $winnerSide = $winnerRegistration !== null
-                ? ($winnerRegistration === (int) $match->registration1_id ? 'home' : 'away')
+                ? ($winnerRegistration === (int) ($assignedPair[0] ?? $match->registration1_id) ? 'home' : 'away')
                 : null;
+              if ($match->scoring_automatic_walkover) $winnerSide = (int) $match->winner_registration === (int) $assignedPair[0] ? 'home' : 'away';
             }
           }
           $isTimedDraw = $isTimed && $hasScore && !$isRetired && !$isWalkover && !$isVoided && strtoupper((string) $match->stage) === 'RR'
@@ -883,6 +887,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (scoreButton) {
       active = scoreButton.dataset;
       saveButton.disabled = false;
+      saveButton.classList.toggle('d-none', active.automaticWalkover === '1');
       clearButton.disabled = false;
       error.classList.add('d-none');
       document.getElementById('score-entry-guidance').textContent =
@@ -925,6 +930,7 @@ document.addEventListener('DOMContentLoaded', function () {
       syncTimedDecision();
       if (!decidingPanel.hidden && resultType.value === 'played') decidingWinner.value = active.decidingWinner || '';
       clearButton.classList.toggle('d-none', scores.length === 0 && !active.walkoverWinner && !active.retiredRegistration);
+      if (active.absenceScope === 'event' && active.canEventAbsence !== '1') clearButton.classList.add('d-none');
       modal.show();
       return;
     }
@@ -1056,12 +1062,14 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   clearButton.addEventListener('click', async function () {
-    if (!active || !confirm('Clear this result? The action will be recorded.')) return;
+    if (!active || !confirm(active.clearWalkover === '1'
+      ? 'Clear this walkover? Any competition absence for this player will be removed, their original pairing and available original schedule restored, and unplayed routes recalculated. Later played results are protected. The action will be recorded.'
+      : 'Clear this result? The action will be recorded.')) return;
     clearButton.disabled = true;
     error.classList.add('d-none');
     try {
       if (active.engine === 'flexible') {
-        await request(active.delete, 'PUT', {sets: null, revision: Number(active.revision)});
+        await request(active.delete, 'PUT', {sets: null, revision: Number(active.revision), ...(active.clearWalkover === '1' ? {clear_walkover: true} : {})});
       } else {
         await request(active.delete, 'DELETE', {score_revision: active.scoreRevision});
       }

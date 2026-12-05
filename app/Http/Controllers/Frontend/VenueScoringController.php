@@ -63,6 +63,18 @@ class VenueScoringController extends Controller
             $draws = $draws->whereIn('id', $scheduleDrawIds)->values();
         }
         $drawIds = $draws->pluck('id');
+        // Automatic walkovers release working court bookings, but remain
+        // reviewable in their original venue/date's completed list.
+        $walkoverBookings = collect();
+        $corrections = app(\App\Services\Draw\WalkoverResultCorrection::class);
+        foreach ($draws as $recoveryDraw) {
+            $record = $recoveryDraw->flexibleMonrad;
+            foreach ($record?->graph['notification_pairs'] ?? [] as $key => $pair) {
+                $fixtureId = (int) ($record->fixture_map[$key] ?? 0);
+                if ($fixtureId && ($record->graph['automatic'][$key] ?? null) === 'walkover'
+                    && ($booking = $corrections->originalBooking($recoveryDraw, $fixtureId))) $walkoverBookings->put($fixtureId, $booking);
+            }
+        }
 
         $venueIds = OrderOfPlay::query()
             ->whereIn('draw_id', $drawIds)
@@ -70,7 +82,7 @@ class VenueScoringController extends Controller
             ->pluck('venue_id')
             ->merge(TeamFixture::query()->whereIn('draw_id', $drawIds)->whereNotNull('venue_id')->pluck('venue_id'))
             ->merge($event->venues()->pluck('venues.id'))
-            ->merge($publishedRows->pluck('venue_id'))
+            ->merge($publishedRows->pluck('venue_id'))->merge($walkoverBookings->pluck('venue_id'))
             ->unique()
             ->values();
         $venues = Venue::query()
@@ -109,6 +121,10 @@ class VenueScoringController extends Controller
                     ->when($selectedDraw, fn ($query) => $query->where('draw_id', $selectedDraw->id))
                     ->when($selectedVenue, fn ($query) => $query->where('venue_id', $selectedVenue->id))
                     ->selectRaw('DISTINCT DATE(scheduled_at) AS schedule_date')->pluck('schedule_date'));
+        if (!$publishedSchedule) $availableDates = $availableDates->merge($walkoverBookings
+            ->when($selectedDraw, fn ($rows) => $rows->where('draw_id', $selectedDraw->id))
+            ->when($selectedVenue, fn ($rows) => $rows->where('venue_id', $selectedVenue->id))
+            ->pluck('time')->map(fn ($time) => substr($time, 0, 10)));
         $availableDates = $availableDates->filter()->unique()->sort()->values();
         if ($publishedSchedule && $request->filled('date')) {
             $publishedRows = $publishedRows->filter(fn ($row) => substr($row['scheduled_at'], 0, 10) === $request->input('date'))->values();
@@ -116,15 +132,14 @@ class VenueScoringController extends Controller
 
         $fixtures = Fixture::query()
             ->whereIn('draw_id', $drawIds)
-            ->when(! $publishedSchedule && ! $unscheduledQueue && $request->filled('date'), fn ($query) => $query->whereHas(
-                'orderOfPlay', fn ($schedule) => $schedule->whereDate('time', $request->input('date'))
-            ))
+            ->when(! $publishedSchedule && ! $unscheduledQueue && $request->filled('date'), fn ($query) => $query->where(fn ($dateScope) => $dateScope
+                ->whereHas('orderOfPlay', fn ($schedule) => $schedule->whereDate('time', $request->input('date')))
+                ->orWhere(fn ($closed) => $closed->whereDoesntHave('orderOfPlay')->whereIn('id', $walkoverBookings->filter(fn ($row) => substr($row['time'], 0, 10) === $request->input('date'))->keys()))))
             ->when($selectedDraw, fn ($query) => $query->where('draw_id', $selectedDraw->id))
             ->when($publishedSchedule, fn ($query) => $query->whereIn('id', $publishedRows->where('fixture_kind', 'individual')->pluck('fixture_id')))
-            ->when($selectedVenue && ! $publishedSchedule, fn ($query) => $query->whereHas(
-                'orderOfPlay',
-                fn ($schedule) => $schedule->where('venue_id', $selectedVenue->id)
-            ))
+            ->when($selectedVenue && ! $publishedSchedule, fn ($query) => $query->where(fn ($venueScope) => $venueScope
+                ->whereHas('orderOfPlay', fn ($schedule) => $schedule->where('venue_id', $selectedVenue->id))
+                ->orWhere(fn ($closed) => $closed->whereDoesntHave('orderOfPlay')->whereIn('id', $walkoverBookings->where('venue_id', $selectedVenue->id)->keys()))))
             ->when($unscheduledQueue, fn ($query) => $query->whereDoesntHave('orderOfPlay', fn ($schedule) => $schedule->whereNotNull('time')))
             ->with([
                 'draw.settings',
@@ -141,6 +156,12 @@ class VenueScoringController extends Controller
             ->orderBy('match_nr')
             ->when(! $publishedSchedule, fn ($query) => $query->limit(500))
             ->get();
+
+        foreach ($fixtures as $fixture) {
+            if (!$fixture->orderOfPlay && $walkoverBookings->has($fixture->id)) {
+                $fixture->setAttribute('scoring_original_booking', $walkoverBookings->get($fixture->id));
+            }
+        }
 
         $teamFixtures = TeamFixture::query()
             ->whereIn('draw_id', $drawIds)

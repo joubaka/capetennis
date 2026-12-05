@@ -1166,7 +1166,8 @@
       } else
         state = await request(
           config.urls.score.replace('__FIXTURE__', match.id),
-          { revision: state.revision, sets, walkover_winner_id: walkoverWinner, retired_registration_id: retiredPlayer, absence_scope: !remove && (walkoverWinner || retiredPlayer) ? $('fm-absence-scope').value : 'match', reset_dependents: $('fm-reset').checked },
+          { revision: state.revision, sets, walkover_winner_id: walkoverWinner, retired_registration_id: retiredPlayer, absence_scope: !remove && (walkoverWinner || retiredPlayer) ? $('fm-absence-scope').value : 'match', reset_dependents: $('fm-reset').checked,
+            ...(remove && match.walkover ? {clear_walkover: true} : {}) },
           'PUT'
         );
       $('fm-score-dialog').close();

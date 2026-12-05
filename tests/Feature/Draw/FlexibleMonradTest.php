@@ -569,6 +569,246 @@ class FlexibleMonradTest extends TestCase
         $this->assertSame(0, $fixture->fixtureResults()->count());
     }
 
+    public function test_clear_automatic_walkover_restores_assigned_match_booking_and_keeps_original_result(): void
+    {
+        [$draw, $record, $source, $target, $loser, $venue] = $this->walkoverCorrectionSetup();
+        $original = $source->fresh()->getAttributes();
+        $entry = DB::table('category_event_registrations')->where('registration_id', $loser)->first();
+        $sets = DB::table('fixture_results')->orderBy('id')->get()->all();
+        $published = DB::table('published_schedule_assignments')->get()->all();
+        $this->assertNull($target->fresh()->registration1_id);
+        $this->assertDatabaseMissing('order_of_plays', ['fixture_id' => $target->id]);
+        $this->get('/events/'.$draw->event_id.'/scoring?venue='.$venue.'&date=2026-09-05&queue=completed')
+            ->assertOk()->assertSee('data-score-fixture="'.$target->id.'"', false)->assertSee('data-automatic-walkover="1"', false)->assertSee('Clear result');
+        $this->putJson(route('flexible-monrad.score', [$draw, $target]), [
+            'sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true,
+        ])->assertOk();
+        $this->assertSame(0, (int) $target->fresh()->match_status);
+        $this->assertSame($loser, (int) $target->fresh()->registration1_id);
+        $this->assertNull($target->fresh()->winner_registration);
+        $this->assertSame($original, $source->fresh()->getAttributes());
+        $this->assertEquals($entry, DB::table('category_event_registrations')->where('registration_id', $loser)->first());
+        $this->assertEquals($sets, DB::table('fixture_results')->orderBy('id')->get()->all());
+        $this->assertEquals($published, DB::table('published_schedule_assignments')->get()->all());
+        $this->assertDatabaseHas('order_of_plays', ['fixture_id' => $target->id, 'time' => '2026-09-05 09:00:00', 'venue_id' => $venue, 'court' => '1']);
+        $this->assertDatabaseMissing('event_competition_absences', ['event_id' => $draw->event_id, 'registration_id' => $loser]);
+        $this->assertNotContains($loser, $record->fresh()->graph['withdrawn']);
+        $this->assertTrue($draw->registrations()->where('registrations.id', $loser)->exists());
+        $this->assertSame(4, $draw->drawFixtures()->count());
+        $this->assertSame(1, DrawAuditLog::where('action', 'monrad_walkover_cleared')->count());
+        $this->assertDatabaseCount('match_result_notifications', 0);
+    }
+
+    public function test_clear_walkover_rejects_stale_foreign_and_registration_withdrawal_without_changing_state(): void
+    {
+        [$draw, $record, $source, $target, $loser] = $this->walkoverCorrectionSetup();
+        $url = route('flexible-monrad.score', [$draw, $target]);
+        $payload = ['sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true];
+        $this->putJson($url, [...$payload, 'revision' => 0])->assertConflict();
+        $other = Draw::factory()->create();
+        $this->putJson(route('flexible-monrad.score', [$other, $target]), $payload)->assertForbidden();
+        CategoryEventRegistration::where('registration_id', $loser)->update(['status' => 'withdrawn']);
+        $this->putJson($url, $payload)->assertConflict();
+        $this->assertSame(3, (int) $target->fresh()->match_status);
+        $this->assertDatabaseHas('event_competition_absences', ['event_id' => $draw->event_id, 'registration_id' => $loser]);
+        $this->assertSame(0, DrawAuditLog::where('action', 'monrad_walkover_cleared')->count());
+    }
+
+    public function test_clear_walkover_rolls_back_restoration_when_original_court_is_now_booked(): void
+    {
+        [$draw, $record, $source, $target, $loser, $venue] = $this->walkoverCorrectionSetup();
+        $other = Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'RR']);
+        DB::table('order_of_plays')->insert(['fixture_id' => $other->id, 'draw_id' => $draw->id, 'venue_id' => $venue,
+            'court' => '1', 'time' => '2026-09-05 09:00:00', 'duration_minutes' => 60]);
+        $before = $record->fresh()->getAttributes();
+        $this->putJson(route('flexible-monrad.score', [$draw, $target]), [
+            'sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true,
+        ])->assertConflict();
+        $this->assertSame($before, $record->fresh()->getAttributes());
+        $this->assertSame(3, (int) $target->fresh()->match_status);
+        $this->assertDatabaseHas('event_competition_absences', ['event_id' => $draw->event_id, 'registration_id' => $loser]);
+        $this->assertDatabaseMissing('order_of_plays', ['fixture_id' => $target->id]);
+    }
+
+    public function test_clear_walkover_requires_event_absence_authority_and_rejects_foreign_fixture_for_authorized_actor(): void
+    {
+        [$draw, $record, $source, $target, $loser] = $this->walkoverCorrectionSetup();
+        $admin = auth()->user();
+        Role::firstOrCreate(['name' => 'score-keeper', 'guard_name' => 'web']);
+        $scorer = User::factory()->create()->assignRole('score-keeper');
+        \App\Models\EventConvenor::create(['event_id' => $draw->event_id, 'user_id' => $scorer->id, 'role' => 'score-keeper']);
+        $this->actingAs($scorer);
+        $this->assertTrue($scorer->can('deleteScore', $draw));
+        $this->assertFalse($scorer->can('recordEventAbsence', $draw));
+        $this->putJson(route('flexible-monrad.score', [$draw, $target]), [
+            'sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true,
+        ])->assertForbidden();
+        $this->assertDatabaseHas('event_competition_absences', ['registration_id' => $loser]);
+        $this->actingAs($admin);
+        $foreign = Fixture::factory()->create();
+        $this->putJson(route('flexible-monrad.score', [$draw, $foreign]), [
+            'sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true,
+        ])->assertNotFound();
+    }
+
+    public function test_clear_walkover_protects_later_played_results_and_rejects_structural_byes(): void
+    {
+        [$draw, $record, $source, $target, $loser] = $this->walkoverCorrectionSetup();
+        $service = app(FlexibleMonradService::class);
+        $final = Fixture::findOrFail($record->fixture_map['main_final']);
+        $service->score($draw, $final->id, [[6, 2]], $record->fresh()->revision, false);
+        $before = $final->fresh()->getAttributes();
+        $sets = $final->fixtureResults()->get()->map->getAttributes()->all();
+        $this->putJson(route('flexible-monrad.score', [$draw, $source]), [
+            'sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true,
+        ])->assertConflict();
+        $this->assertSame($before, $final->fresh()->getAttributes());
+        $this->assertSame($sets, $final->fixtureResults()->get()->map->getAttributes()->all());
+        $this->assertDatabaseHas('event_competition_absences', ['registration_id' => $loser]);
+        $this->assertSame(0, DrawAuditLog::where('action', 'event_competition_absence_restored')->count());
+        // A fabricated one-sided closure has no canonical assigned-pair evidence.
+        $final->fixtureResults()->delete();
+        $final->update(['registration1_id' => null, 'match_status' => 3]);
+        $this->putJson(route('flexible-monrad.score', [$draw, $final]), [
+            'sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true,
+        ])->assertUnprocessable();
+    }
+
+    public function test_clear_walkover_invalidates_pending_notice_and_retry_does_not_create_notices_or_a_second_audit(): void
+    {
+        [$draw, $record, $source, $target] = $this->walkoverCorrectionSetup();
+        \Illuminate\Support\Facades\Bus::fake();
+        $draw->update(['published' => true]);
+        $draw->event->update(['published' => true, 'result_notifications_enabled' => true]);
+        app(\App\Services\MatchResultNotificationService::class)->record($target->fresh());
+        $notifications = \App\Models\MatchResultNotification::where('fixture_id', $target->id)->get();
+        $this->assertCount(2, $notifications);
+        $revision = $record->fresh()->revision;
+        $url = route('flexible-monrad.score', [$draw, $target]);
+        $this->putJson($url, ['sets' => null, 'revision' => $revision, 'clear_walkover' => true])->assertOk();
+        $this->assertSame(2, \App\Models\MatchResultNotification::count());
+        foreach ($notifications as $notice) $this->assertNotNull($notice->fresh()->invalidated_at);
+        $this->putJson($url, ['sets' => null, 'revision' => $revision, 'clear_walkover' => true])->assertConflict();
+        $this->putJson($url, ['sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true])->assertUnprocessable();
+        $this->assertSame(1, DrawAuditLog::where('action', 'monrad_walkover_cleared')->count());
+        $this->assertSame(2, \App\Models\MatchResultNotification::count());
+    }
+
+    public function test_clear_walkover_repeated_absence_restores_the_latest_saved_booking(): void
+    {
+        [$draw, $record, $source, $target, $loser, $venue] = $this->walkoverCorrectionSetup();
+        $url = route('flexible-monrad.score', [$draw, $target]);
+        $this->putJson($url, ['sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true])->assertOk();
+        app(\App\Services\ScheduleEngine::class)->saveFixture($draw, $target->id, '2026-09-05 11:00:00', $venue, '1', 60, true);
+        app(\App\Services\Draw\EventCompetitionAbsenceService::class)->record($source->fresh(), $loser);
+        $this->assertDatabaseMissing('order_of_plays', ['fixture_id' => $target->id]);
+        $this->putJson($url, ['sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true])->assertOk();
+        $this->assertDatabaseHas('order_of_plays', ['fixture_id' => $target->id, 'time' => '2026-09-05 11:00:00']);
+        $this->assertDatabaseMissing('order_of_plays', ['fixture_id' => $target->id, 'time' => '2026-09-05 09:00:00']);
+    }
+
+    public function test_clear_manual_source_walkover_restores_both_original_and_reopened_dependent_bookings(): void
+    {
+        [$draw, $record, $source, $target, $loser, $venue] = $this->walkoverCorrectionSetup();
+        $this->putJson(route('flexible-monrad.score', [$draw, $source]), [
+            'sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true,
+        ])->assertOk();
+        $this->assertSame(0, (int) $source->fresh()->match_status);
+        $this->assertNull($source->fresh()->winner_registration);
+        $this->assertSame(0, (int) $target->fresh()->match_status);
+        $this->assertNull($target->fresh()->winner_registration);
+        $this->assertDatabaseHas('order_of_plays', ['fixture_id' => $source->id, 'time' => '2026-09-04 08:00:00']);
+        $this->assertDatabaseHas('order_of_plays', ['fixture_id' => $target->id, 'time' => '2026-09-05 09:00:00']);
+        $this->assertDatabaseMissing('event_competition_absences', ['registration_id' => $loser]);
+        $this->assertDatabaseCount('fixture_results', 1);
+    }
+
+    public function test_clear_historical_automatic_walkover_recovers_exact_retained_public_time_without_republishing(): void
+    {
+        [$draw, $record, $source, $target, $loser, $venue] = $this->walkoverCorrectionSetup();
+        $graph = $record->graph;
+        unset($graph['absence_bookings']);
+        $record->update(['graph' => $graph]);
+        $public = DB::table('published_schedule_assignments')->get()->all();
+        $this->get('/events/'.$draw->event_id.'/scoring?venue='.$venue.'&date=2026-09-05&queue=completed')
+            ->assertOk()->assertSee('data-score-fixture="'.$target->id.'"', false)->assertSee('2026-09-05');
+        $this->putJson(route('flexible-monrad.score', [$draw, $target]), [
+            'sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true,
+        ])->assertOk();
+        $this->assertDatabaseHas('order_of_plays', ['fixture_id' => $target->id, 'time' => '2026-09-05 09:00:00', 'venue_id' => $venue]);
+        $this->assertEquals($public, DB::table('published_schedule_assignments')->get()->all());
+    }
+
+    public function test_clear_automatic_walkover_rejects_recorded_descendant_even_when_projection_preserves_its_old_result(): void
+    {
+        [$draw, $draft, $registrations] = $this->setupDraw();
+        $more = Registration::factory()->count(4)->create();
+        foreach ($more as $registration) $registration->categoryEvents()->attach($draw->category_event_id, ['status' => 'registered', 'payment_status_id' => 1]);
+        $registrations = $registrations->concat($more)->values();
+        $draft = ['size' => 8, 'slots' => []];
+        foreach (['aaa','aab','aba','abb','baa','bab','bba','bbb'] as $index => $path) {
+            $draft['slots'][$path] = ['type' => 'player', 'id' => $registrations[$index]->id];
+            $registrations[$index]->players()->attach(Player::factory()->create()->id);
+        }
+        $service = app(FlexibleMonradService::class);
+        $service->save($draw, $draft, 0);
+        $record = $service->generate($draw, 1);
+        $source = Fixture::findOrFail($record->fixture_map['main_aa']);
+        $service->score($draw, $source->id, null, $record->fresh()->revision, false, null, (int) $source->registration2_id);
+        $other = Fixture::findOrFail($record->fixture_map['main_ab']);
+        $service->score($draw, $other->id, [[6,2]], $record->fresh()->revision, false);
+        app(\App\Services\Draw\EventCompetitionAbsenceService::class)->record($source->fresh(), (int) $source->registration1_id);
+        $state = (array) $service->state($draw->fresh())['matches'];
+        $automaticKey = array_key_first(array_filter($state, fn ($m) => ($m['automatic'] ?? null) === 'walkover'
+            && in_array((int) $source->registration1_id, $m['withdrawn_players'] ?? [], true)));
+        $this->assertNotNull($automaticKey);
+        $childKey = array_key_first(array_filter($record->fresh()->graph['nodes'], fn ($node) => in_array($automaticKey, \App\Services\Draw\FlexibleMonradCompiler::dependencies($node), true)));
+        $this->assertNotNull($childKey);
+        $child = Fixture::findOrFail($record->fixture_map[$childKey]);
+        $child->update(['registration1_id' => $registrations[3]->id, 'registration2_id' => $registrations[5]->id,
+            'winner_registration' => $registrations[3]->id, 'match_status' => 1]);
+        $child->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 6, 'registration2_score' => 2,
+            'winner_registration' => $registrations[3]->id, 'loser_registration' => $registrations[5]->id]);
+        $before = $child->fresh()->getAttributes();
+        $this->putJson(route('flexible-monrad.score', [$draw, $record->fixture_map[$automaticKey]]), [
+            'sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true,
+        ])->assertConflict();
+        $this->assertSame($before, $child->fresh()->getAttributes());
+        $this->assertDatabaseHas('event_competition_absences', ['registration_id' => $source->registration1_id]);
+        $this->assertSame(1, $child->fixtureResults()->count());
+        $this->assertSame(0, DrawAuditLog::where('action', 'event_competition_absence_restored')->count());
+        $child->fixtureResults()->delete();
+        $child->update(['winner_registration' => null, 'match_status' => \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL]);
+        $this->putJson(route('flexible-monrad.score', [$draw, $record->fixture_map[$automaticKey]]), [
+            'sets' => null, 'revision' => $record->fresh()->revision, 'clear_walkover' => true,
+        ])->assertConflict();
+        $this->assertSame(\App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL, (int) $child->fresh()->match_status);
+        $this->assertDatabaseHas('event_competition_absences', ['registration_id' => $source->registration1_id]);
+    }
+
+    private function walkoverCorrectionSetup(): array
+    {
+        [$draw, $draft, $registrations] = $this->setupDraw();
+        foreach ($registrations as $registration) $registration->players()->attach(Player::factory()->create()->id);
+        $service = app(FlexibleMonradService::class);
+        $service->save($draw, $draft, 0);
+        $record = $service->generate($draw, 1);
+        $source = Fixture::findOrFail($record->fixture_map['main_a']);
+        $other = Fixture::findOrFail($record->fixture_map['main_b']);
+        $venue = DB::table('venues')->insertGetId(['name' => 'Correction venue', 'event_id' => $draw->event_id]);
+        $draw->venues()->attach($venue, ['num_courts' => 1]);
+        app(\App\Services\ScheduleEngine::class)->saveFixture($draw, $source->id, '2026-09-04 08:00:00', $venue, '1', 60, true);
+        app(\App\Services\ScheduleEngine::class)->saveFixture($draw, $other->id, '2026-09-04 09:00:00', $venue, '1', 60, true);
+        $service->score($draw, $source->id, null, $record->fresh()->revision, false, null, (int) $source->registration2_id);
+        $service->score($draw, $other->id, [[6, 2]], $record->fresh()->revision, false);
+        $target = Fixture::findOrFail($record->fixture_map['place_3']);
+        app(\App\Services\ScheduleEngine::class)->saveFixture($draw, $target->id, '2026-09-05 09:00:00', $venue, '1', 60, true);
+        app(\App\Services\Scheduling\SchedulePublicationService::class)->publish($draw->event, ['fixture_keys' => ['individual:'.$target->id]]);
+        $loser = (int) $source->registration1_id;
+        app(\App\Services\Draw\EventCompetitionAbsenceService::class)->record($source->fresh(), $loser);
+        return [$draw->fresh(), $record->fresh(), $source, $target, $loser, $venue];
+    }
+
     private function setupDraw(): array
     {
         $event = Event::factory()->create();
