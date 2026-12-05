@@ -51,7 +51,7 @@ matches, a still-active entrant's genuine completed played descendant can clear
 the earlier concession's DNF evidence. Use canonical graph routing, not fixture
 IDs or scheduled clock times, to establish that continuation. Schedule-readiness
 prerequisites are not player-route evidence; winner/loser source identities must
-match the saved pair. A later terminal concession, explicit event absence or
+match the saved pair. A later terminal main/placement concession, explicit event absence or
 withdrawal retains DNF, with no numeric
 finishing position, after the ranked players. Carried results, byes, received
 walkovers and partial or retired outcomes do not establish completed return.
@@ -62,6 +62,14 @@ Monrad state and PDF output and shared standard final positions; it never
 changes scores, routes, seeding, saved event results or later bookings. Correcting
 the walkover also removes its DNF evidence. Regression:
 `CavaliersFinalPositionsTest`.
+
+Challenge-only exception (user decision, 5 December 2026): conceding a challenge
+match is an ordinary W/O loss, not DNF evidence, even when it is the player's
+last match. Preserve the challenge winner/loser routes and normal finishing
+position. Identify challenges from their canonical graph or format metadata;
+do not exempt ordinary main or placement matches. A separate main/placement
+concession, withdrawal or event absence retains its existing treatment. This
+display rule does not restore availability, edit result rows or move bookings.
 
 Real assigned walkovers, including automatic event-absence outcomes whose
 working court booking was released, remain reviewable in Completed under the

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Draw;
 
-use App\Models\{CategoryEvent, Draw, Event, Fixture, FlexibleMonradDraw, OrderOfPlay, Registration, User};
+use App\Models\{CategoryEvent, Draw, Event, Fixture, FlexibleMonradDraw, OrderOfPlay, Player, Registration, User};
 use App\Services\Draw\{CavaliersFinalPositions, DrawFinalPlacementService, FlexibleMonradPdfLayout, FlexibleMonradService};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -208,6 +208,132 @@ class CavaliersFinalPositionsTest extends TestCase
         $prior->update(['match_status' => 1]);
         $carry->update(['winner_registration' => $players[2]->id]);
         $this->assertSame('dnf', app(CavaliersFinalPositions::class)->project($draw, $this->rows($players), 'player')->last()['status']);
+    }
+
+    public function test_match_only_challenge_walkover_keeps_normal_loser_position_in_all_six_categories_and_all_presentations(): void
+    {
+        foreach (['U11 boys', 'U11 girls', 'U12 boys', 'U12 girls', 'U13 boys', 'U13 girls'] as $name) {
+            [$draw, $players, $opening, $other] = $this->setupDraw();
+            $draw->update(['published' => true, 'drawName' => $name]);
+            $draw->settings()->update(['playoff_config' => []]);
+            foreach ($players as $index => $registration) $registration->players()->attach(Player::factory()->create(['name' => $name, 'surname' => 'Player '.$index])->id);
+            foreach ([[$opening, 0, 1], [$other, 2, 3]] as [$fixture, $winner, $loser]) {
+                $fixture->update(['match_status' => 1, 'winner_registration' => $players[$winner]->id]);
+                $fixture->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 6, 'registration2_score' => 2,
+                    'winner_registration' => $players[$winner]->id, 'loser_registration' => $players[$loser]->id]);
+            }
+            $target = Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'FM', 'match_nr' => 100, 'position' => 2]);
+            $record = $draw->flexibleMonrad; $graph = $record->graph; $map = $record->fixture_map;
+            $graph['positions'] = [1 => ['type' => 'loser', 'match' => 'opening'], 2 => ['type' => 'winner', 'match' => 'opening'],
+                3 => ['type' => 'winner', 'match' => 'retirement'], 4 => ['type' => 'loser', 'match' => 'retirement']];
+            $graph['base_positions'] = $graph['positions'];
+            $graph['challenge_playoffs'] = true; $graph['challenge_pairs'] = [2];
+            $graph['nodes']['challenge_2'] = ['sources' => [['type' => 'winner', 'match' => 'opening', 'base_position' => 2],
+                ['type' => 'winner', 'match' => 'retirement', 'base_position' => 3]], 'prerequisites' => ['opening', 'retirement'],
+                'challenge_positions' => [2, 3], 'round' => 1, 'section' => 'Challenge play-offs', 'label' => 'Challenge 2–3', 'path' => null];
+            $map['challenge_2'] = $target->id;
+            $record->update(['graph' => $graph, 'fixture_map' => $map]);
+            $draw->unsetRelation('flexibleMonrad');
+            app(FlexibleMonradService::class)->score($draw, $target->id, null, $record->revision, false,
+                walkoverWinnerId: $players[2]->id, absenceScope: 'match');
+            $this->assertSame(3, (int) $target->fresh()->match_status);
+            $this->assertSame($players[2]->id, (int) $target->fresh()->winner_registration);
+            $this->assertSame(0, $target->fixtureResults()->count());
+            $this->assertDatabaseMissing('event_competition_absences', ['registration_id' => $players[0]->id]);
+            $before = $this->rankingSnapshot();
+            $state = app(FlexibleMonradService::class)->state($draw->fresh());
+            $positions = collect($state['positions']);
+            $this->assertSame(2, $positions->firstWhere('player', $players[2]->id)['position']);
+            $this->assertSame(3, $positions->firstWhere('player', $players[0]->id)['position']);
+            $this->assertFalse($positions->contains(fn ($row) => ($row['status'] ?? null) === 'dnf'));
+            $layout = app(FlexibleMonradPdfLayout::class)->build($state);
+            $this->assertNotContains('DNF', array_column($layout['positions'], 'position'));
+            $standard = app(DrawFinalPlacementService::class)->forDraw($draw->fresh());
+            $this->assertNotNull($standard->firstWhere('registration_id', $players[0]->id), json_encode($standard->all()));
+            $this->assertSame(3, $standard->firstWhere('registration_id', $players[0]->id)['position']);
+            $this->assertFalse($standard->contains(fn ($row) => ($row['status'] ?? null) === 'dnf'));
+            $html = view('draw.partials.final-positions', ['draw' => $draw->fresh(), 'placements' => $standard, 'adjustments' => collect()])->render();
+            $this->assertStringNotContainsString('DNF', $html);
+            $public = $this->getJson(route('public.flexible-monrad.live', $draw))->assertOk()->json('state.positions');
+            $this->assertSame(3, collect($public)->firstWhere('player', $players[0]->id)['position']);
+            $this->assertSame($before, $this->rankingSnapshot());
+        }
+    }
+
+    public function test_challenge_raw_and_automatic_pair_evidence_do_not_make_dnf_but_an_independent_main_concession_still_does(): void
+    {
+        [$draw, $players, $walkover] = $this->setupDraw();
+        $record = $draw->flexibleMonrad; $graph = $record->graph;
+        $graph['nodes']['opening']['challenge_positions'] = [2, 3];
+        $record->update(['graph' => $graph]); $draw->unsetRelation('flexibleMonrad');
+        $this->assertSame($this->rows($players)->all(), app(CavaliersFinalPositions::class)->project($draw, $this->rows($players), 'player')->all());
+        $walkover->update(['registration2_id' => null]);
+        $graph['automatic']['opening'] = 'walkover';
+        $graph['notification_pairs']['opening'] = ['players' => [$players[0]->id, $players[1]->id], 'winner' => $players[0]->id, 'unavailable' => $players[1]->id];
+        $record->update(['graph' => $graph]); $draw->unsetRelation('flexibleMonrad');
+        $this->assertSame($this->rows($players)->all(), app(CavaliersFinalPositions::class)->project($draw, $this->rows($players), 'player')->all());
+        Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'FM', 'registration1_id' => $players[1]->id,
+            'registration2_id' => $players[3]->id, 'winner_registration' => $players[3]->id, 'match_status' => 3]);
+        $rows = app(CavaliersFinalPositions::class)->project($draw, $this->rows($players), 'player');
+        $this->assertSame($players[1]->id, $rows->last()['player']);
+        $this->assertSame('dnf', $rows->last()['status']);
+    }
+
+    public function test_only_canonical_challenge_metadata_exempts_a_walkover(): void
+    {
+        foreach (['ordinary', 'fake_stage', 'foreign_record', 'pc', 'pc_foreign', 'interpro', 'interpro_unknown'] as $kind) {
+            [$draw, $players, $walkover] = $this->setupDraw();
+            if ($kind === 'fake_stage') $walkover->update(['stage' => 'CHALLENGE', 'match_nr' => 5002]);
+            if ($kind === 'foreign_record') {
+                [$foreign] = $this->setupDraw();
+                $record = $foreign->flexibleMonrad; $graph = $record->graph;
+                $graph['nodes']['opening']['challenge_positions'] = [2, 3]; $record->graph = $graph;
+                $record->fixture_map = ['opening' => $walkover->id];
+                $draw->setRelation('flexibleMonrad', $record);
+            }
+            if (str_starts_with($kind, 'pc')) {
+                $walkover->update(['stage' => 'PC2']);
+                $id = $kind === 'pc' ? $walkover->id : Fixture::factory()->create(['draw_id' => Draw::factory()->create()->id, 'stage' => 'PC2'])->id;
+                $draw->settings()->update(['workflow' => 'round_robin_playoffs', 'playoff_config' => [[\App\Services\Draw\PositionChallengeService::KEY => [2 => ['fixture_id' => $id]]]]]);
+                $draw->unsetRelation('settings');
+            }
+            if (str_starts_with($kind, 'interpro')) {
+                $walkover->update(['stage' => 'CHALLENGE', 'match_nr' => $kind === 'interpro' ? 5002 : 9999]);
+                $draw->settings()->update(['workflow' => 'round_robin_playoffs', 'preset_key' => \App\Services\Draw\InterproRoundRobinFormat::PRESET,
+                    'playoff_config' => ['challenge_playoffs' => true, 'challenge_pairs' => [2]]]);
+                $draw->unsetRelation('settings');
+            }
+            $rows = app(CavaliersFinalPositions::class)->project($draw, $this->rows($players), 'player');
+            $this->assertSame(in_array($kind, ['pc', 'interpro'], true), !$rows->contains(fn ($row) => ($row['status'] ?? null) === 'dnf'), $kind);
+        }
+    }
+
+    public function test_earlier_main_draw_dnf_is_not_cleared_by_a_later_challenge_walkover_on_its_loser_route(): void
+    {
+        [$draw, $players, $opening, $other] = $this->setupDraw();
+        $other->update(['match_status' => 1]);
+        $other->fixtureResults()->create(['set_nr' => 1, 'registration1_score' => 6, 'registration2_score' => 2,
+            'winner_registration' => $players[2]->id, 'loser_registration' => $players[3]->id]);
+        $challenge = Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'FM', 'match_nr' => 100,
+            'registration1_id' => $players[1]->id, 'registration2_id' => $players[2]->id, 'winner_registration' => $players[2]->id, 'match_status' => 3]);
+        $record = $draw->flexibleMonrad; $graph = $record->graph; $map = $record->fixture_map;
+        $graph['nodes']['challenge_2'] = ['sources' => [['type' => 'loser', 'match' => 'opening'], ['type' => 'winner', 'match' => 'retirement']],
+            'challenge_positions' => [2, 3], 'round' => 1, 'section' => 'Challenge play-offs'];
+        $graph['challenge_playoffs'] = true; $graph['challenge_pairs'] = [2];
+        $map['challenge_2'] = $challenge->id;
+        $record->update(['graph' => $graph, 'fixture_map' => $map]); $draw->unsetRelation('flexibleMonrad');
+        $rows = app(CavaliersFinalPositions::class)->project($draw, $this->rows($players), 'player');
+        $this->assertSame($players[1]->id, $rows->last()['player']);
+        $this->assertSame('dnf', $rows->last()['status']);
+        $this->assertTrue($opening->fresh()->isWalkover());
+        $this->assertTrue($challenge->fresh()->isWalkover());
+        $this->assertSame(0, $challenge->fixtureResults()->count());
+    }
+
+    private function rankingSnapshot(): array
+    {
+        return collect(['fixtures', 'fixture_results', 'order_of_plays', 'schedules', 'published_schedule_assignments', 'event_competition_absences', 'category_event_registrations', 'flexible_monrad_draws'])
+            ->mapWithKeys(fn ($table) => [$table => DB::table($table)->orderBy('id')->get()->toJson()])->all();
     }
 
     private function rows($players)

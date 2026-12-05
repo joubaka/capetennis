@@ -21,7 +21,19 @@ final class CavaliersFinalPositions
         $keys = array_flip($record?->fixture_map ?? []);
         $sources = [];
         $fixtures = $draw->drawFixtures()->with('fixtureResults')->get()->keyBy('id');
+        // Challenge concessions decide a normal finishing position. They are
+        // not unfinished main/placement participation, even as the last match.
+        $challengeKeys = $record && (int) $record->draw_id === (int) $draw->id
+            ? array_fill_keys(array_keys(array_filter($graph['nodes'] ?? [], fn ($node) => isset($node['challenge_positions']))), true) : [];
+        $challengeIds = [];
+        foreach (PositionChallengeService::metadata($draw) as $upper => $entry) {
+            $fixture = $fixtures->get($entry['fixture_id'] ?? 0);
+            if (in_array((int) $upper, [2, 4], true) && $fixture?->stage === 'PC'.$upper) $challengeIds[$fixture->id] = true;
+        }
+        $interpro = InterproRoundRobinFormat::selected($draw) ? InterproRoundRobinFormat::template($draw) : [];
         foreach ($fixtures as $fixture) {
+            if (isset($challengeKeys[$keys[$fixture->id] ?? '']) || isset($challengeIds[$fixture->id])
+                || ($fixture->stage === 'CHALLENGE' && ($interpro[(int) $fixture->match_nr][0] ?? null) === 'CHALLENGE')) continue;
             $pair = [(int) $fixture->registration1_id, (int) $fixture->registration2_id];
             $winner = (int) $fixture->winner_registration;
             if (!$fixture->isRoundRobinVoided() && $fixture->isWalkover() && count(array_unique(array_filter($pair))) === 2 && in_array($winner, $pair, true)) {
@@ -33,6 +45,7 @@ final class CavaliersFinalPositions
         // Automatic absence routes remove the unavailable slot; the graph retains
         // the actual assigned pair. Structural byes never have this evidence.
         foreach ($graph['notification_pairs'] ?? [] as $key => $evidence) {
+            if (isset($challengeKeys[$key])) continue;
             $pair = array_map('intval', $evidence['players'] ?? []);
             $loser = (int) ($evidence['unavailable'] ?? 0);
             $winner = (int) ($evidence['winner'] ?? 0);
