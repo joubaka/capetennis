@@ -2496,6 +2496,8 @@ Route::get('/admin/draws/format-options/{id}', function ($id) {
 });
 Route::middleware('auth')->group(function () {
   Route::get('/my-tennis', [MyTennisController::class, 'index'])->name('my.tennis');
+  Route::get('/my-tennis/matches-today', \App\Http\Controllers\Frontend\MatchesTodayController::class)
+    ->middleware('throttle:30,1,matches-today:')->name('my.tennis.matches-today');
   Route::prefix('/my-tennis/player-access')->name('player-access.')->middleware('throttle:30,1')->controller(\App\Http\Controllers\Frontend\PlayerFamilyAccessController::class)->group(function () {
     Route::get('/', 'index')->name('index');
     Route::post('/', 'store')->middleware('throttle:5,1')->name('store');

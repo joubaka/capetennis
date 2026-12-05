@@ -1,5 +1,61 @@
 # Public draws, schedules and fixture navigation
 
+## Personal Matches today
+
+The shared signed-in header places a blue **Matches today** button immediately
+to the right of the profile picture when the account
+has actual linked-player matches on today's published schedule. The shared
+popup groups matches by player; it is independent of the selected My Tennis
+player and of the current page. Relationship access is free, excludes technical
+staff previews, and never grants CTR or scoring access. Team notifications
+require an actual public lineup assignment, not roster membership or a possible
+feeder slot.
+
+`MatchesTodayService` reads published times and venues, while its queue estimate
+uses the convenor's working venue/day order through `VenueMatchOrder` and the
+shared `VenueQueueState` eligibility rule. Count waiting matches ahead across
+the event's draws sharing that venue; do not divide by court capacity. Exclude
+active, resolved, automatic and unready matches from the waiting count. A current
+explicit convenor on-court marker is required for live queue estimates. Partial
+score rows alone do not establish that marker.
+Zero waiting matches ahead is labelled **Ready to play**. Today's date scopes
+the list; the scheduled clock time does not gate readiness, even if that time
+is still in the afternoon. Readiness never marks a match on court automatically.
+
+Public and working schedules must align before a numerical estimate or personal
+on-court call is shown. Hidden queue contributors or private slot changes must
+not produce a stale count or disclose private schedule details. Keep the public
+match entry with its published time/venue when a reliable queue count is
+unavailable. No schedule is published or changed by this read-only feature.
+
+A public snapshot can legitimately outlive a released working booking after a
+walkover or another verified terminal/no-play outcome. Classify missing rows
+against the current exact event/draw fixture before checking venue alignment;
+those closed fixtures must not disable unrelated live counts or on-court calls.
+An unresolved, reopened or partially scored fixture with a missing/private move
+still makes the estimate unavailable. A score row alone is not sufficient proof
+of completion for this exception. Retain a linked player's completed public match
+entry without requiring its released booking to be recreated.
+
+The client polls a private, no-store endpoint independently of draw rendering.
+It pauses in background/offline states and clears stale estimates after failures.
+An on-court alert is shown once per account/player/match/day on that device and
+must wait for other overlays to close. Popup closing must use the normal modal
+lifecycle without globally removing backdrops or resetting unrelated scroll
+locks. Mount the popup outside replaceable scoring/navigation fragments.
+Only the top-level page starts personal polling and alerts; a scorer's embedded
+draw iframe must not make duplicate requests or call the same player again.
+The existing weekly match reminder also defers opening while another overlay is
+active and re-reads its data before opening, so a delayed reminder response cannot
+stack over a personal on-court call. Narrow installed-app headers retain Back,
+Refresh, announcements and the profile beside the new button.
+
+Regression owners: `tests/Feature/MatchesTodayTest.php`,
+`tests/Browser/matches-today.cjs` and `tests/Frontend/match-reminder.test.cjs`.
+The browser fixture uses fictional records rendered through the real shared
+header and popup; all browser requests are intercepted. Screenshots and simulated
+standalone mode are local evidence, not physical-device or production proof.
+
 ## Scorer full-draw preview
 
 The scoring workspace's floating **View draw** button opens a full-screen modal.

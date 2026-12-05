@@ -463,6 +463,14 @@ $emailIssueCount = 0;
         </ul>
       </li>
       <!--/ User -->
+      @auth
+        <li class="nav-item ms-1" hidden data-matches-today-trigger>
+          <button type="button" class="btn btn-primary btn-sm matches-today-trigger" data-matches-today-open
+                  aria-haspopup="dialog" aria-controls="matches-today">
+            <i class="ti ti-ball-tennis" aria-hidden="true"></i><span>Matches today</span>
+          </button>
+        </li>
+      @endauth
     </ul>
   </div>
 

@@ -257,6 +257,15 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   fixture/tab navigation and avoid scrolling again on polling. See
   `docs/draw-knowledge/public-workflow.md`, `PublishedDrawFamilyFocus` and
   `PublishedDrawFamilyFocusTest`; team lineup scope remains separate.
+- The shared profile's Matches today popup uses actual linked-player assignments
+  on today's public schedule, independently of Plus and the selected player.
+  `MatchesTodayService` counts eligible waiting matches in the convenor's venue
+  order, without dividing by courts or gating readiness on the clock time.
+  Zero ahead means Ready to play. Require explicit current on-court tracking and
+  public/working slot alignment for counts/calls; suppress unreliable estimates.
+  Verified closed fixtures may lack released bookings; unresolved private moves
+  and partial scores must not use that exception.
+  See `docs/draw-knowledge/public-workflow.md` and `MatchesTodayTest`.
 - Event-page venue scoring shortcuts include all scheduled event days, so permitted
   scorers can open a venue before play starts. Keep `event.score`, assigned-venue
   restrictions and working-schedule links; do not apply the progress service's

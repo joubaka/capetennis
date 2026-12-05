@@ -5,10 +5,12 @@ const assert = require('node:assert/strict');
 
 const source = fs.readFileSync('public/js/match-reminder.js', 'utf8');
 
-async function run({ login = 'first-login', account = '1', autoOpen = '1', storage = new Map(), persistent = new Map(), blockedStorage = false, players = true, failed = false, now = '2026-10-07T08:00:00+02:00', scheduled = '2026-10-09 09:15:00' } = {}) {
+async function run({ login = 'first-login', account = '1', autoOpen = '1', storage = new Map(), persistent = new Map(), blockedStorage = false, players = true, failed = false, overlay = false, now = '2026-10-07T08:00:00+02:00', scheduled = '2026-10-09 09:15:00' } = {}) {
   let requests = 0;
   let shown = 0;
   const handlers = {};
+  const documentHandlers = {};
+  const overlayState = {visible: overlay};
   const body = { children: [], append(node) { this.children.push(node); }, replaceChildren(...nodes) { this.children = nodes; } };
   const button = { addEventListener(event, handler) { this[event] = handler; }, setAttribute() {}, removeAttribute() {} };
   const preference = { value: 'login' };
@@ -20,7 +22,10 @@ async function run({ login = 'first-login', account = '1', autoOpen = '1', stora
     addEventListener(event, handler) { handlers[event] = handler; },
   };
   const context = {
-    document: { getElementById() { return modal; }, querySelectorAll() { return [button]; }, addEventListener() {}, createElement() { return { style: {}, children: [], append(node) { this.children.push(node); } }; } },
+    document: { getElementById() { return modal; }, querySelector() { return overlayState.visible ? {} : null; }, querySelectorAll() { return [button]; },
+      addEventListener(event, handler) { (documentHandlers[event] ||= []).push(handler); },
+      createElement() { return { style: {}, children: [], append(node) { this.children.push(node); } }; } },
+    setTimeout,
     sessionStorage: {
       getItem(key) { if (blockedStorage) throw Error('blocked'); return storage.get(key); },
       setItem(key, value) { if (blockedStorage) throw Error('blocked'); storage.set(key, value); },
@@ -38,8 +43,32 @@ async function run({ login = 'first-login', account = '1', autoOpen = '1', stora
   context.window = context;
   vm.runInNewContext(source, context);
   await new Promise(resolve => setImmediate(resolve));
-  return { get requests() { return requests; }, get shown() { return shown; }, handlers, body, storage, persistent, button, preference, apply, nextDay };
+  return { get requests() { return requests; }, get shown() { return shown; }, handlers, body, storage, persistent, button, preference, apply, nextDay, overlayState,
+    fire(event, target) { (documentHandlers[event] || []).forEach(handler => handler({target})); } };
 }
+
+test('automatic weekly reminder waits behind another overlay and revalidates after it closes', async () => {
+  const reminder = await run({overlay: true});
+  assert.equal(reminder.requests, 1);
+  assert.equal(reminder.shown, 0);
+  reminder.overlayState.visible = false;
+  reminder.fire('hidden.bs.modal', {});
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(reminder.requests, 2);
+  assert.equal(reminder.shown, 1);
+});
+
+test('weekly reminder also waits during another modal closing transition', async () => {
+  const reminder = await run({autoOpen: '0'});
+  const other = {};
+  reminder.fire('hide.bs.modal', other);
+  await reminder.button.click();
+  assert.equal(reminder.shown, 0);
+  reminder.fire('hidden.bs.modal', other);
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(reminder.requests, 2);
+  assert.equal(reminder.shown, 1);
+});
 
 test('shows upcoming Friday fixture and suppresses it after dismissal within the same login', async () => {
   const first = await run();

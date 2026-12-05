@@ -47,8 +47,8 @@
       "scope": "Venue scoring and Monrad on-court state, team completion filters; no schedule changes.",
       "symptoms": "A partial team rubber disappears from Uncompleted or Playing now; scoring one Monrad match clears another court. Off-court clicks must require confirmation.",
       "cause": "Completion used result-row existence instead of canonical outcome. Separately, Monrad reconciliation assigned pending to all unresolved unscored fixtures, overwriting unrelated playing state.",
-      "fix": "Use TeamFixture::isResolvedForScoring for cards/counts; retain partial scores and Continue score without on/off actions while sets exist. Render validated queue filters/counts server-side. Preserve Monrad STATUS_PARTIAL only for unresolved nonautomatic matches with two known distinct unchanged ordered participants; changed/unknown pairings and automatic closures reset. Off-court confirmation defaults to Keep on court. Only Yes, mark off court posts the captured fixture once; cancel/close/Escape send no match request. Preserve event/venue authorization and publication.",
-      "verification": "Earlier team/filter checks passed 105 tests, final regressions 3/29 and frontend checks 2. On 2026-12-04 Monrad/venue suites passed 133/1697, final focused checks 2/23 and challenges 19/690 (tests/assertions). Local browser checks passed at 320/390/768/1440: cancel/Escape/close do not post; yes posts once for the selected match and other courts stay playing. Browser requests were intercepted; PHPUnit verified server state. No production verification.",
+      "fix": "Use TeamFixture::isResolvedForScoring for cards/counts; retain partial scores and Continue score without on/off actions while sets exist. Render validated queue filters/counts server-side. Preserve Monrad STATUS_PARTIAL only for unresolved nonautomatic matches with two known distinct unchanged ordered participants; changed/unknown pairings and automatic closures reset. Off-court confirmation defaults to Keep on court. Only Yes, mark off court posts the captured fixture once; cancel/close/Escape send no match request. Preserve event/venue authorization and publication. Personal counts ignore verified closed fixtures with released bookings, never unresolved private moves.",
+      "verification": "Earlier team/filter checks passed 105 tests, final regressions 3/29 and frontend checks 2. On 2026-12-04 Monrad/venue suites passed 133/1697, final focused checks 2/23 and challenges 19/690 (tests/assertions). Local browser checks passed at 320/390/768/1440: cancel/Escape/close do not post; yes posts once for the selected match and other courts stay playing. Browser requests were intercepted; PHPUnit verified server state. No production verification. Queue fix passed locally.",
       "limits": "Guide only; no production, publication, score mutation or deployment authority. Do not infer completion from scheduled time or change historical results to repair a filter.",
       "assistant_action": "guide_only",
       "sources": [
@@ -56,7 +56,7 @@
         "app/Http/Controllers/Frontend/VenueScoringController.php",
         "docs/draw-knowledge/odd-player-playoffs.md",
         "app/Services/Draw/FlexibleMonradService.php",
-        "docs/draw-knowledge/catalogue.md"
+        "docs/draw-knowledge/public-workflow.md"
       ],
       "tests": [
         "tests/Feature/Draw/VenueScoringWorkspaceTest.php",
@@ -64,7 +64,8 @@
         "tests/Feature/TeamDraw/TeamScoringRulesWorkflowTest.php",
         "tests/Frontend/scoring-upcoming-filter.test.cjs",
         "tests/Feature/Draw/FlexibleMonradTest.php",
-        "tests/Browser/scoring-court-status.cjs"
+        "tests/Browser/scoring-court-status.cjs",
+        "tests/Feature/MatchesTodayTest.php"
       ]
     },
     {

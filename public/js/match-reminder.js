@@ -14,6 +14,22 @@
   const buttons = () => document.querySelectorAll('[data-open-match-reminder]');
   let loading = false;
   let reminderModal;
+  let pendingOpen = null;
+  const otherTransitions = new Set();
+  const otherOverlay = () => otherTransitions.size > 0 || !!document.querySelector('.modal.show:not(#match-reminder), .offcanvas.show, .offcanvas.showing, dialog[open]');
+  for (const eventName of ['show.bs.modal', 'hide.bs.modal', 'show.bs.offcanvas', 'hide.bs.offcanvas']) {
+    document.addEventListener(eventName, event => { if (event.target !== modal) otherTransitions.add(event.target); });
+  }
+  for (const eventName of ['shown.bs.modal', 'hidden.bs.modal', 'shown.bs.offcanvas', 'hidden.bs.offcanvas']) {
+    document.addEventListener(eventName, event => {
+      otherTransitions.delete(event.target);
+      if (eventName.startsWith('hidden.') && pendingOpen !== null && !otherOverlay()) {
+        const manual = pendingOpen; pendingOpen = null;
+        // Re-read after the on-court call closes; queued weekly data may be stale.
+        setTimeout(() => openReminder(manual), 0);
+      }
+    });
+  }
   async function enhancePreference() {
     if (!preference || !window.jQuery) return;
     const $ = window.jQuery;
@@ -67,7 +83,10 @@
     loading = true;
     buttons().forEach(button => { button.disabled = true; button.setAttribute('aria-busy', 'true'); });
     const body = modal.querySelector('[data-reminder-players]');
-    const show = () => { reminderModal ||= new bootstrap.Modal(modal); reminderModal.show(); };
+    const show = () => {
+      if (otherOverlay()) { pendingOpen = manual; return; }
+      reminderModal ||= new bootstrap.Modal(modal); reminderModal.show();
+    };
     return fetch(modal.dataset.endpoint, {credentials: 'same-origin', cache: 'no-store', headers: {Accept: 'application/json'}})
     .then(response => response.ok ? response.json() : null)
     .then(data => {

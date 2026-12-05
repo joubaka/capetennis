@@ -156,6 +156,7 @@
   @include('layouts.sections.audit-interactions')
   @auth
     @include('layouts.sections.match-reminder')
+    @include('layouts.sections.matches-today')
   @endauth
 
 

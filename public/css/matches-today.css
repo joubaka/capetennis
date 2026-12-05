@@ -1,0 +1,23 @@
+.matches-today-trigger { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; min-height: 44px; line-height: 1.1; }
+#matches-today .matches-today-player + .matches-today-player { margin-top: 1.25rem; }
+#matches-today .matches-today-player h3 { font-size: 1.1rem; margin-bottom: .5rem; }
+#matches-today .matches-today-match { border: 1px solid #d8e2e7; border-radius: .65rem; padding: .85rem; margin-top: .5rem; overflow-wrap: anywhere; }
+#matches-today .matches-today-status { font-weight: 700; color: #17485b; margin-bottom: .35rem; }
+#matches-today .matches-today-call { border: 2px solid #1d776d; border-radius: .75rem; padding: 1.25rem; background: #edf9f5; margin-bottom: 1rem; }
+#matches-today .matches-today-call p { font-size: 1.45rem; font-weight: 700; color: #153d45; margin-bottom: .5rem; }
+#matches-today .matches-today-call[hidden] { display: none; }
+#matches-today .modal-body { overscroll-behavior: contain; }
+@media (max-width: 575.98px) {
+  .matches-today-trigger { width: 65px; padding: .25rem; font-size: .7rem; }
+  .matches-today-trigger i { display: none; }
+  .matches-today-trigger span { max-width: 4.5em; white-space: normal; }
+  #matches-today .modal-dialog { margin: .5rem; max-height: calc(100dvh - 1rem); }
+}
+@media (max-width: 360px) {
+  /* Keep all installed-app controls reachable beside the new profile shortcut. */
+  .ct-app-standalone #layout-navbar .layout-menu-toggle { margin-right: .25rem !important; }
+  .ct-app-standalone #layout-navbar .mobile-horizontal-menu-toggle { margin-right: .25rem; }
+  .ct-app-standalone #layout-navbar .ct-app-navigation { gap: .125rem; margin-right: .25rem; }
+  .ct-app-standalone #layout-navbar .matches-today-trigger { width: 56px; }
+  .ct-app-standalone #layout-navbar .dropdown-user > .dropdown-toggle { width: 44px; min-width: 44px; padding-left: 0; padding-right: 0; }
+}

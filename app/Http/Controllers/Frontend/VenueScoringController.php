@@ -216,12 +216,7 @@ class VenueScoringController extends Controller
             ? ($match->registration1_id && $match->registration2_id)
             : ($match->fixturePlayers->isNotEmpty() || ($match->homeTeam && $match->awayTeam)))->count();
         $nextMatches = $matches->filter(fn ($match) =>
-            $match->fixtureResults->isEmpty()
-            && !$match->scoring_resolved
-            && !$match->scoring_blocked
-            && (int) ($match->match_status ?? 0) !== FixtureState::STATUS_PARTIAL
-            && $this->scheduledTime($match) !== PHP_INT_MAX
-            && $this->hasKnownParticipants($match)
+            app(\App\Services\Scoring\VenueQueueState::class)->waiting($match)
         )->take(2)->values();
 
         $recentActivity = DrawAuditLog::query()
