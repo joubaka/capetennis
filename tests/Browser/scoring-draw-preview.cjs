@@ -46,10 +46,18 @@ const capture = process.env.CT_DRAW_PREVIEW_QA_DIR || path.join(root, 'storage/f
       await modal.waitFor({state: 'hidden'});
       await page.waitForFunction(() => !document.querySelector('.scoring-draw-frame').getAttribute('src'));
       assert.equal(await page.locator('.scoring-draw-frame').getAttribute('src'), null);
+      await page.waitForFunction(() => !document.querySelector('.modal-backdrop') && !document.body.classList.contains('modal-open'));
+      assert.equal(await page.locator('.modal-backdrop').count(), 0, 'Closing removes the background overlay');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow === 'hidden'), false, 'Closing restores page scrolling');
+      assert.equal(await page.locator('.scoring-draw-frame').evaluate(el => el.hidden && el.onload === null && el.onerror === null && el.contentWindow.location.href === 'about:blank'), true, 'Closing unloads the draw and clears load handlers');
       await button.click();
       await page.locator('.scoring-draw-frame').waitFor({state: 'visible'});
       assert.equal(loads.length, 2);
       assert.notEqual(loads[0], loads[1], 'Every opening requests a fresh draw');
+      await page.waitForFunction(() => getComputedStyle(document.getElementById('scoring-draw-modal')).opacity === '1');
+      await page.keyboard.press('Escape');
+      await modal.waitFor({state: 'hidden'});
+      await page.waitForFunction(() => !document.querySelector('.modal-backdrop') && !document.body.classList.contains('modal-open') && !document.querySelector('.scoring-draw-frame').getAttribute('src'));
       console.log(`PASS ${width}px: floating button, full modal, published time/venue, two-axis scroll, fresh reopen`);
       await page.close();
     }
