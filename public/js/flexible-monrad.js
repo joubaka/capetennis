@@ -719,6 +719,7 @@
       $(id).disabled = !editable();
     });
     $('fm-size').parentElement.hidden = state.generated || config.readOnly;
+    $('fm-toolbar').querySelector('.fm-help').hidden = !!config.readOnly;
     $('fm-undo').disabled = !editable() || !history.length;
     if ($('fm-public-seeds-control')) {
       $('fm-public-seeds-control').hidden = !config.canConfigureSeedVisibility;
@@ -753,10 +754,10 @@
     const reopenHelp = document.getElementById('fm-reopen-help');
     if (reopenHelp) { reopenHelp.hidden = !state.generated || !state.reopen_blocker; reopenHelp.textContent = state.reopen_blocker || ''; }
     const withdrawn = state.players.filter(p => p.withdrawn);
-    $('fm-withdrawn').hidden = !withdrawn.length;
+    $('fm-withdrawn').hidden = !!config.readOnly || !withdrawn.length;
     const lateWithdrawals = withdrawn.filter(p => p.late_withdrawal);
     $('fm-withdrawn').classList.toggle('fm-late-withdrawal-notice', lateWithdrawals.length > 0);
-    $('fm-withdrawn').textContent = `${lateWithdrawals.length ? 'Late withdrawal' : 'Withdrawal'}: ${withdrawn.map(p => p.name).join(', ')}. ` +
+    $('fm-withdrawn').textContent = config.readOnly ? '' : `${lateWithdrawals.length ? 'Late withdrawal' : 'Withdrawal'}: ${withdrawn.map(p => p.name).join(', ')}. ` +
       (state.generated ? 'Completed results remain recorded. Unplayed matches advance active opponents by walkover; withdrawn players receive no final position.' :
         'Remove their starting assignments before saving or generating.') +
       (state.generated && state.withdrawals_pending && config.canScore && !state.locked ? ' Choose Redraw without player, or Continue as late withdrawal to record the player as the loser and advance the opponent.' : '');

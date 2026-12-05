@@ -24,6 +24,17 @@ unrelated ordinary draws.
 Changing a scoring dialog back to match-only must not silently restore an
 event-absent player.
 
+Withdrawal labels on match participants are match-specific. Completed played
+and carried played results retain their normal names, scores and outcome
+styles even when a participant later becomes unavailable. Show W/O on the
+conceding participant in an actual walkover and on affected future walkover
+slots; retain RET for retirement and Bye for structural vacancies. The
+roster's withdrawal state and unresolved administrative decision warnings
+remain separate from these historical match labels.
+An actual walkover's winner shows W/O in the normal score position, without
+a duplicate walkover line beneath the match; keep the conceding player's W/O
+badge beside their name. Played scores, RET and Bye retain their presentation.
+
 When an absence awards a walkover in a definite assigned matchup, notify both
 the unavailable and receiving sides through the canonical match-result mail
 pipeline. Retain assigned-pair evidence before removing the absent slot;
