@@ -667,6 +667,57 @@ document.addEventListener('DOMContentLoaded', function () {
   const scoreGuidance = document.getElementById('score-entry-guidance');
   let active = null;
   let workspaceRequestSequence = 0;
+  const workspaceOverlayStates = new WeakMap();
+  ['modal', 'offcanvas'].forEach(function (kind) {
+    ['show', 'shown', 'hide', 'hidden'].forEach(function (phase) {
+      document.addEventListener(phase + '.bs.' + kind, function (event) {
+        workspaceOverlayStates.set(event.target, phase);
+      });
+    });
+  });
+
+  async function closeWorkspaceOverlays(shell) {
+    // Let Bootstrap restore its own backdrop, focus trap and scroll lock before
+    // removing their owning elements. A modal can still be entering when the
+    // refresh response arrives, in which case hide() must wait for shown.
+    function isOpen(element) {
+      const kind = element.classList.contains('modal') ? 'modal' : 'offcanvas';
+      const owner = kind === 'modal' ? bootstrap.Modal : bootstrap.Offcanvas;
+      const phase = workspaceOverlayStates.get(element);
+      return owner.getInstance(element) && phase !== 'hidden'
+        && (phase || element.matches('.show, .showing, .hiding') || element.getAttribute('aria-modal') === 'true');
+    }
+    // A hidden listener can open another panel. Recheck after each completed
+    // lifecycle rather than detaching a newly opened overlay with the shell.
+    let overlays;
+    while ((overlays = Array.from(shell.querySelectorAll('.modal, .offcanvas')).filter(isOpen)).length) {
+      await Promise.all(overlays.map(function (element) {
+        const kind = element.classList.contains('modal') ? 'modal' : 'offcanvas';
+        const owner = kind === 'modal' ? bootstrap.Modal : bootstrap.Offcanvas;
+        const instance = owner.getInstance(element);
+        const phase = workspaceOverlayStates.get(element);
+        return new Promise(function (resolve, reject) {
+          const shownEvent = 'shown.bs.' + kind;
+          const hiddenEvent = 'hidden.bs.' + kind;
+          let timeout;
+          function cleanup() {
+            clearTimeout(timeout);
+            element.removeEventListener(shownEvent, hide);
+            element.removeEventListener(hiddenEvent, finished);
+          }
+          function finished() { cleanup(); resolve(); }
+          function hide() { instance.hide(); }
+          element.addEventListener(shownEvent, hide);
+          element.addEventListener(hiddenEvent, finished, {once: true});
+          timeout = setTimeout(function () {
+            cleanup();
+            reject(new Error('Close the open scoring window before refreshing the page.'));
+          }, 5000);
+          if (phase !== 'show' && phase !== 'hide') hide();
+        });
+      }));
+    }
+  }
 
   function updatePlaying(toggleButton, playing) {
     toggleButton.disabled = true;
@@ -855,6 +906,8 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       const replacement = new DOMParser().parseFromString(html, 'text/html').querySelector('.scoring-shell');
       if (!replacement) throw new Error('The scoring workspace returned an unexpected response.');
+      await closeWorkspaceOverlays(shell);
+      if (sequence !== workspaceRequestSequence) return;
       shell.replaceWith(replacement);
       window.CTLuckyPrize?.init();
       if (options.pushState) history.pushState({}, '', options.historyUrl || url);

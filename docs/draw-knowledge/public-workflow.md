@@ -13,6 +13,14 @@ broader rating access. See `frontend/scoring/partials/draw-preview.blade.php`,
 `scoring-draw-preview.js`, `FlexibleMonradTest::test_scorer_full_draw_preview_reuses_public_projection_and_remains_read_only`
 and `tests/Browser/scoring-draw-preview.cjs`.
 
+The scoring workspace must close its contained Bootstrap modals and offcanvas
+panels and await `hidden` before replacing `.scoring-shell` during AJAX navigation.
+An overlay still opening must reach `shown` before requesting its close; an
+overlay already closing must finish. Detaching an open overlay strands the body
+scroll lock (and sometimes its backdrop), including after Back navigation. If
+closing does not complete, retain the existing shell and report the failure;
+never remove unrelated backdrops or reset global body styles to conceal it.
+
 ## Public summary contract
 
 `PublicDrawPresentation::summary()` derives availability, the earliest visible

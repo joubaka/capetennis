@@ -552,16 +552,16 @@
     },
     {
       "id": "RK-052",
-      "title": "Rapid score entry clears a draft or closes another match",
-      "scope": "Individual round-robin workspace shared score modal, source and served modules.",
-      "symptoms": "Repeated activation resets typed values; delayed save/delete clears another match; duplicate submit sends repeated requests.",
-      "cause": "Prefill ran on every activation and response callbacks closed shared form contents without matching the originating fixture, session and submitted values. Modal transitions were not coordinated.",
-      "fix": "Keep one modal instance and fixture/session ownership. Preserve drafts on duplicate activation, failure, newer edits and stale callbacks. Serialize mutations and queue opens until hidden. Enable score controls only after shown, preserving Bootstrap focus handling. Bind recovery previews to their originating fixture. See DK-33.",
-      "verification": "The deferred-response regression reproduces the original failures and exercises both score assets, modal transitions and readiness. Run it with timed scoring and progression regressions; verify distinct scores reach only intended fixtures in an authorized local rehearsal.",
+      "title": "Score modal lifecycle loses drafts or freezes workspace scrolling",
+      "scope": "Individual round-robin shared score modal and venue scoring workspace overlay lifecycle.",
+      "symptoms": "Repeated opens reset drafts; delayed saves close another match; duplicate submits repeat writes. Back navigation with a venue overlay open freezes scrolling.",
+      "cause": "Unscoped callbacks and uncoordinated transitions; AJAX detachment strands overlay scroll locks.",
+      "fix": "Preserve fixture/session ownership and drafts; serialize writes, queue opens until hidden, enable controls after shown and bind recovery to its fixture (DK-33). Before replacing a venue shell, await contained overlays' hidden events, waiting for shown before hide when opening. Recheck request sequence; fail without detaching. Never globally clear locks/backdrops. See public-workflow.md.",
+      "verification": "Deferred-response tests cover score sessions. Venue overlay refresh passed 32 browser cases at 320/390/768/1440px. Local evidence only.",
       "limits": "Guide only. No score replay, fixture reset, qualification, publication or live mutation is authorized. Canonical server validation and frozen-source guards remain mandatory.",
       "assistant_action": "guide_only",
-      "sources": ["docs/draw-knowledge/catalogue.md"],
-      "tests": ["tests/Frontend/roundrobin-score-session.test.cjs", "tests/Frontend/timed-draw-scoring.test.cjs", "tests/Frontend/roundrobin-progression-prompt.test.cjs"]
+      "sources": ["docs/draw-knowledge/catalogue.md", "docs/draw-knowledge/public-workflow.md"],
+      "tests": ["tests/Frontend/roundrobin-score-session.test.cjs", "tests/Frontend/timed-draw-scoring.test.cjs", "tests/Frontend/roundrobin-progression-prompt.test.cjs", "tests/Browser/scoring-workspace-overlay-refresh.cjs"]
     },
     {
       "id": "RK-051",
