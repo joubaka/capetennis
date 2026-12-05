@@ -11,6 +11,13 @@ staff previews, and never grants CTR or scoring access. Team notifications
 require an actual public lineup assignment, not roster membership or a possible
 feeder slot.
 
+Cards use explicit text and decorative icons alongside status colours: green
+for On court, teal for Ready to play, blue for a waiting queue position, and
+muted grey for completed matches. Waiting and scheduled cards show Coming up.
+Within each player, display active/ready matches first and completed matches
+last, retaining time order within each priority. This is presentation sorting
+only; it never changes the convenor's queue or the server's match counts.
+
 `MatchesTodayService` reads published times and venues, while its queue estimate
 uses the convenor's working venue/day order through `VenueMatchOrder` and the
 shared `VenueQueueState` eligibility rule. Count waiting matches ahead across

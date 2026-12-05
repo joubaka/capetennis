@@ -1,8 +1,35 @@
 .matches-today-trigger { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; min-height: 44px; line-height: 1.1; }
 #matches-today .matches-today-player + .matches-today-player { margin-top: 1.25rem; }
 #matches-today .matches-today-player h3 { font-size: 1.1rem; margin-bottom: .5rem; }
-#matches-today .matches-today-match { border: 1px solid #d8e2e7; border-radius: .65rem; padding: .85rem; margin-top: .5rem; overflow-wrap: anywhere; }
-#matches-today .matches-today-status { font-weight: 700; color: #17485b; margin-bottom: .35rem; }
+#matches-today .matches-today-match {
+  --match-accent: #687784; --match-badge-bg: #edf1f4; --match-status-color: #43525e; --match-card-bg: #fff;
+  border: 1px solid #d8e2e7; border-left: 4px solid var(--match-accent); border-radius: .65rem;
+  padding: .85rem; margin-top: .65rem; overflow-wrap: anywhere; background: var(--match-card-bg);
+}
+#matches-today .matches-today-match--on_court {
+  --match-accent: #218358; --match-badge-bg: #dff1e7; --match-status-color: #11613e; --match-card-bg: #f3fbf6;
+}
+#matches-today .matches-today-match--next {
+  --match-accent: #168299; --match-badge-bg: #dcf1f5; --match-status-color: #07576b; --match-card-bg: #f3fafc;
+}
+#matches-today .matches-today-match--waiting {
+  --match-accent: #4676bb; --match-badge-bg: #e4edfc; --match-status-color: #1d4f91; --match-card-bg: #f8faff;
+}
+#matches-today .matches-today-match--completed {
+  --match-accent: #b8c0c6; --match-badge-bg: #e8ecf0; --match-status-color: #515c67; --match-card-bg: #f7f8fa;
+  padding: .65rem .85rem;
+}
+#matches-today .matches-today-match--paused { --match-accent: #89949d; --match-card-bg: #f7f8fa; }
+#matches-today .matches-today-state { display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; padding: .3rem .6rem; margin-bottom: .6rem; border-radius: .5rem; background: var(--match-badge-bg); color: var(--match-status-color); }
+#matches-today .matches-today-state-icon { flex: 0 0 auto; font-size: .85rem; }
+#matches-today .matches-today-status { font-size: .95rem; line-height: 1.35; font-weight: 700; color: inherit; margin: 0; }
+#matches-today .matches-today-match--on_court .matches-today-status,
+#matches-today .matches-today-match--next .matches-today-status { font-size: 1rem; }
+#matches-today .matches-today-eyebrow { color: #435b70; font-size: .75rem; font-weight: 700; letter-spacing: .04em; margin: 0 0 .3rem; text-transform: uppercase; }
+#matches-today .matches-today-match--completed .matches-today-state { margin-bottom: .4rem; }
+#matches-today .matches-today-match--completed .matches-today-status { font-size: .85rem; }
+#matches-today .matches-today-match--completed .matches-today-participants,
+#matches-today .matches-today-match--completed .matches-today-time { font-size: .9rem; color: #515c67; }
 #matches-today .matches-today-call { border: 2px solid #1d776d; border-radius: .75rem; padding: 1.25rem; background: #edf9f5; margin-bottom: 1rem; }
 #matches-today .matches-today-call p { font-size: 1.45rem; font-weight: 700; color: #153d45; margin-bottom: .5rem; }
 #matches-today .matches-today-call[hidden] { display: none; }

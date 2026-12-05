@@ -35,18 +35,34 @@
   function blocked() {
     return transition || otherTransitions.size > 0 || !!document.querySelector('.modal.show:not(#matches-today), .modal.showing:not(#matches-today), .offcanvas.show, .offcanvas.showing, dialog[open]');
   }
+  const statusRank = {on_court: 0, next: 1, waiting: 2, scheduled: 2, completed: 3};
+  const statusIcon = {on_court: '●', next: '▶', waiting: '◷', scheduled: '◷', completed: '✓'};
+  function displayMatches(matches) {
+    // Presentation order only: preserve the server's queue and its original payload.
+    return matches.map((match, index) => ({match, index})).sort((left, right) =>
+      (statusRank[left.match.status] ?? 2) - (statusRank[right.match.status] ?? 2)
+      || String(left.match.scheduled_at).localeCompare(String(right.match.scheduled_at))
+      || left.index - right.index).map(entry => entry.match);
+  }
   function render() {
     const top = modal.querySelector('.modal-body').scrollTop;
     list.replaceChildren();
     for (const player of data?.players || []) {
       const section = text('section', '', 'matches-today-player');
       section.append(text('h3', player.name));
-      for (const match of player.matches) {
-        const card = text('article', '', 'matches-today-match');
+      for (const match of displayMatches(player.matches)) {
+        const status = Object.hasOwn(statusRank, match.status) ? match.status : 'scheduled';
+        const card = text('article', '', `matches-today-match matches-today-match--${status}`);
         card.dataset.matchKey = match.key;
-        card.append(text('p', match.status_label, 'matches-today-status'));
-        card.append(text('p', match.participants.filter(Boolean).join(' vs '), 'mb-1'));
-        card.append(text('p', `${match.time} · ${match.venue}`, 'mb-1'));
+        card.dataset.matchStatus = status;
+        if (status === 'waiting' || status === 'scheduled') card.append(text('p', 'Coming up', 'matches-today-eyebrow'));
+        const badge = text('div', '', 'matches-today-state');
+        const icon = text('span', statusIcon[status], 'matches-today-state-icon');
+        icon.setAttribute('aria-hidden', 'true');
+        badge.append(icon, text('p', match.status_label, 'matches-today-status'));
+        card.append(badge);
+        card.append(text('p', match.participants.filter(Boolean).join(' vs '), 'matches-today-participants mb-1'));
+        card.append(text('p', `${match.time} · ${match.venue}`, 'matches-today-time mb-1'));
         card.append(text('p', `${match.event} · ${match.draw}`, 'small text-muted mb-2'));
         // The endpoint owns this relative/same-origin application link.
         const url = new URL(match.url, location.origin);
@@ -89,6 +105,13 @@
     pendingCall = false;
     call.hidden = true;
     list.querySelectorAll('.matches-today-status').forEach(status => { status.textContent = 'Live queue update unavailable'; });
+    list.querySelectorAll('.matches-today-match').forEach(card => {
+      card.className = 'matches-today-match matches-today-match--paused';
+      card.dataset.matchStatus = 'paused';
+      card.querySelector('.matches-today-state-icon').textContent = '◷';
+      const eyebrow = card.querySelector('.matches-today-eyebrow');
+      if (eyebrow) eyebrow.hidden = true;
+    });
     message.hidden = false;
     message.textContent = 'Updates paused. Reconnecting…';
     signature = '';

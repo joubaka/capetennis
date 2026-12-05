@@ -13,6 +13,14 @@ const html = fs.readFileSync(pageFile, 'utf8');
 const account = Number(html.match(/data-matches-today-endpoint="[^"]+"\s+data-account-id="(\d+)"/)[1]);
 const endpoint = new URL(html.match(/data-matches-today-endpoint="([^"]+)"/)[1], 'http://localhost').pathname;
 const clone = value => JSON.parse(JSON.stringify(value));
+const contrast = (foreground, background) => {
+  const luminance = value => value.match(/[\d.]+/g).slice(0, 3).map(Number).map(channel => {
+    channel /= 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+  const left = luminance(foreground), right = luminance(background);
+  return (Math.max(left, right) + 0.05) / (Math.min(left, right) + 0.05);
+};
 const match = (id, status, ahead, venue) => ({key: `individual:${id}`, fixture_id: id,
   event: 'Fictional Primary Trials', draw: 'Under 11 Boys', participants: ['Alexandria Fictional-Double-Surname', 'Opponent Example'],
   time: '09:00', scheduled_at: '2026-12-05 09:00:00', venue, url: `/fixtures/99001#fixture-${id}`,
@@ -28,7 +36,7 @@ const report = [];
 (async () => {
   const browser = await chromium.launch(process.env.CT_CHROMIUM_PATH ? {executablePath: process.env.CT_CHROMIUM_PATH} : {channel: 'msedge'});
   try {
-    const cases = process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' || process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? [] : [
+    const cases = process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' || process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' || process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? [] : [
       ...(process.env.CT_MATCHES_TODAY_EXTRA_ONLY === '1' ? [] : [320, 390, 768, 1440].map(width => ({width, standalone: false}))),
       {width: 320, standalone: true}, {width: 390, standalone: true},
     ];
@@ -187,7 +195,7 @@ const report = [];
       await context.close();
     }
     // Real legacy weekly-reminder asset: its delayed login read must not stack over the new call.
-    if (process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
+    if (process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
       const context = await browser.newContext({viewport: {width: 390, height: 860}});
       const page = await context.newPage();
       const errors = [];
@@ -240,7 +248,7 @@ const report = [];
       report.push({viewport: 390, checks: ['actual weekly reminder delayed read', 'fresh deferred reminder', 'single backdrop', 'clean final close']});
       await context.close();
     }
-    if (process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1') {
+    if (process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY !== '1') {
       const context = await browser.newContext({viewport: {width: 390, height: 860}});
       const page = await context.newPage();
       const errors = [];
@@ -268,7 +276,92 @@ const report = [];
       report.push({viewport: 390, checks: ['embedded draw suppresses personal poll', 'no iframe on-court duplicate', 'no iframe backdrop']});
       await context.close();
     }
-    const reportName = process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? 'report-iframe.json'
+    if (process.env.CT_MATCHES_TODAY_REMINDER_ONLY !== '1' && process.env.CT_MATCHES_TODAY_IFRAME_ONLY !== '1') {
+      for (const width of [320, 390, 1440]) {
+        const context = await browser.newContext({viewport: {width, height: 860}});
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        const payload = clone(initial);
+        const addMatch = (id, status, ahead, time, player, venue = 'Bloemhof') => ({...match(id, status, ahead, venue),
+          participants: [player, 'Opponent Example'], time, scheduled_at: `2026-12-05 ${time}:00`,
+          status_label: status === 'on_court' ? 'On court' : status === 'next' ? 'Ready to play'
+            : status === 'completed' ? 'Completed' : status === 'scheduled' ? 'Scheduled · live queue unavailable' : `${ahead} matches until you’re on`,
+          alert_token: status === 'on_court' ? '2026-12-05.individual-201.11' : null});
+        payload.players[0].matches = [addMatch(200, 'completed', null, '08:00', 'Daniel Fictional'),
+          addMatch(201, 'on_court', null, '10:00', 'Daniel Fictional'), addMatch(202, 'waiting', 2, '12:00', 'Daniel Fictional')];
+        payload.players[1].matches = [addMatch(203, 'scheduled', null, '08:30', 'Emma Fictional', 'Paul Roos Gimnasium'),
+          addMatch(204, 'next', 0, '11:00', 'Emma Fictional')];
+        let fail = false;
+        await page.addInitScript(({account, token}) => {
+          localStorage.setItem(`ct.matches-today.called.${account}.${token}`, '1');
+          const original = window.setTimeout.bind(window);
+          window.setTimeout = (callback, delay, ...args) => original(callback, [10000, 60000].includes(delay) ? 300 : delay, ...args);
+        }, {account, token: '2026-12-05.individual-201.11'});
+        await page.route('**/*', route => {
+          const request = route.request(), url = new URL(request.url());
+          if (url.pathname === endpoint) return route.fulfill(fail ? {status: 503, body: ''} : {json: payload});
+          if (request.isNavigationRequest()) return route.fulfill({contentType: 'text/html', body: html});
+          const asset = path.resolve(pub, '.' + decodeURIComponent(url.pathname));
+          if (asset.startsWith(pub + path.sep) && fs.existsSync(asset) && fs.statSync(asset).isFile()) return route.fulfill({path: asset});
+          return route.fulfill({status: 204, body: ''});
+        });
+        await page.goto('http://localhost/matches-today-status-qa', {waitUntil: 'load'});
+        const button = page.locator('[data-matches-today-open]'), modal = page.locator('#matches-today');
+        await button.waitFor({state: 'visible'});
+        await button.click();
+        await page.waitForFunction(() => getComputedStyle(document.getElementById('matches-today')).opacity === '1');
+        const sections = modal.locator('.matches-today-player');
+        assert.equal(await sections.count(), 3);
+        assert.deepEqual(await sections.nth(0).locator('article').evaluateAll(nodes => nodes.map(node => node.dataset.matchStatus)), ['on_court', 'waiting', 'completed']);
+        assert.deepEqual(await sections.nth(1).locator('article').evaluateAll(nodes => nodes.map(node => node.dataset.matchStatus)), ['next', 'scheduled']);
+        const styleEvidence = await modal.locator('.matches-today-match').evaluateAll(cards => cards.map(card => {
+          const badge = card.querySelector('.matches-today-state'), status = card.querySelector('.matches-today-status');
+          const badgeStyle = getComputedStyle(badge), cardStyle = getComputedStyle(card);
+          return {status: card.dataset.matchStatus, text: status.textContent, foreground: getComputedStyle(status).color,
+            background: badgeStyle.backgroundColor, accent: cardStyle.borderLeftColor,
+            iconHidden: card.querySelector('.matches-today-state-icon').getAttribute('aria-hidden')};
+        }));
+        assert.deepEqual([...new Set(styleEvidence.map(row => row.status))].sort(), ['completed', 'next', 'on_court', 'scheduled', 'waiting']);
+        for (const row of styleEvidence) {
+          assert(row.text.trim(), 'Every colour has an explicit text status');
+          assert.equal(row.iconHidden, 'true', 'Decorative status icons do not duplicate spoken status');
+          row.contrast = contrast(row.foreground, row.background);
+          assert(row.contrast >= 4.5, JSON.stringify({width, ...row}));
+        }
+        const onCourtStyle = styleEvidence.find(row => row.status === 'on_court');
+        const waitingStyle = styleEvidence.find(row => row.status === 'waiting');
+        const completedStyle = styleEvidence.find(row => row.status === 'completed');
+        assert.notEqual(onCourtStyle.accent, waitingStyle.accent, 'On court and coming up have distinct colour accents');
+        assert.notEqual(onCourtStyle.background, completedStyle.background, 'Completed matches do not look currently on court');
+        await sections.nth(0).locator('[data-match-status="waiting"]').getByText('Coming up', {exact: true}).waitFor({state: 'attached'});
+        assert(await modal.locator('.modal-body').evaluate(node => node.scrollWidth <= node.clientWidth + 1), `No popup horizontal clipping at ${width}`);
+        await page.screenshot({path: path.join(out, `status-colours-${width}.png`)});
+        await sections.nth(0).locator('[data-match-status="completed"]').scrollIntoViewIfNeeded();
+        await page.screenshot({path: path.join(out, `status-completed-${width}.png`)});
+        await sections.nth(1).locator('[data-match-status="next"]').scrollIntoViewIfNeeded();
+        await page.screenshot({path: path.join(out, `status-ready-${width}.png`)});
+        fail = true;
+        await modal.getByText('Updates paused. Reconnecting…', {exact: true}).waitFor();
+        assert.deepEqual(await modal.locator('article').evaluateAll(nodes => [...new Set(nodes.map(node => node.dataset.matchStatus))]), ['paused']);
+        const pausedColours = await modal.locator('.matches-today-state').evaluateAll(nodes => [...new Set(nodes.map(node => {
+          const style = getComputedStyle(node); return `${style.color}/${style.backgroundColor}`;
+        }))]);
+        assert.equal(pausedColours.length, 1, 'Failed polling neutralizes every previously coloured status');
+        assert(!await modal.locator('.matches-today-eyebrow').first().isVisible(), 'Paused rows no longer say coming up');
+        assert(!/\d+ matches until|Ready to play|On court/.test(await modal.locator('[data-matches-today-list]').innerText()), 'No stale coloured status claims remain after failure');
+        fail = false;
+        await modal.locator('[data-match-status="on_court"]').waitFor({state: 'attached'});
+        await modal.getByRole('button', {name: 'Close matches today', exact: true}).click();
+        await modal.waitFor({state: 'hidden'});
+        await page.waitForFunction(() => !document.body.classList.contains('modal-open') && !document.querySelector('.modal-backdrop'));
+        assert.deepEqual(errors, []);
+        report.push({viewport: width, checks: ['same-player current/coming/completed order', 'all five status colours', 'text and decorative icons', 'WCAG AA badge contrast', 'paused neutralization', 'clean close'], styles: styleEvidence});
+        await context.close();
+      }
+    }
+    const reportName = process.env.CT_MATCHES_TODAY_PRESENTATION_ONLY === '1' ? 'report-presentation.json'
+      : process.env.CT_MATCHES_TODAY_IFRAME_ONLY === '1' ? 'report-iframe.json'
       : process.env.CT_MATCHES_TODAY_REMINDER_ONLY === '1' ? 'report-reminder.json'
       : process.env.CT_MATCHES_TODAY_EXTRA_ONLY === '1' ? 'report-extra.json' : 'report.json';
     fs.writeFileSync(path.join(out, reportName), JSON.stringify(report, null, 2));
