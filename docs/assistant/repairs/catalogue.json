@@ -1091,16 +1091,16 @@
     },
     {
       "id": "RK-032",
-      "title": "Score entry times out while a venue schedule is being applied",
-      "scope": "Team fixture score submissions and the event venue schedule apply transaction.",
-      "symptoms": "A score submission fails with MySQL error 1205 while acquiring the event row lock. Correlate request attempt and completion timestamps with overlapping schedule changes. The timeout alone does not identify the lock holder.",
-      "cause": "Schedule apply held the event lock while searching for court assignments. Team score saves acquire the same lock to serialize with changes to fixtures and participants.",
-      "fix": "Calculate assignments before the write transaction. Under the existing lock order, rebuild the planning revision without repeating the slot search and retain exact assignment validation before persisting. Reject stale plans if a score or other edit changes the inputs. For recognized pre-commit score contention, preserve inputs and the original participant revision for the affected fixture only. Treat post-commit failures separately because the score may already exist.",
-      "verification": "The isolated MySQL two-connection regression passed both cases: a score commits during planning or just before the write transaction, the stale plan writes no bookings, and a fresh plan applies. The isolated SQLite score regressions passed for the busy response, fixture-scoped form restoration, rollback, and errors after commit.",
+      "title": "Live results block scheduling or score entry waits for schedule apply",
+      "scope": "Venue schedule saves, team score contention and new individual Monrad day-batch slots.",
+      "symptoms": "Score entry times out on the event lock, or routine results repeatedly invalidate a future-slot preview. Correlate timestamps; a timeout alone does not identify its holder.",
+      "cause": "Allocation search held the event lock; event-wide result hashes also invalidated compatible future slots.",
+      "fix": "Search before locks. New Monrad day-batch slots retain an actor/event-bound signed review: preserve exact tuples, compare structure and revalidate fresh player paths, courts, dependencies, rest and daily limits under locks without allocation search. Reject expired, altered, started or conflicting selections. Other modes retain strict revisions. Preserve fixture-scoped inputs for pre-commit score contention; post-commit errors may follow a saved score. See day-batch-live-results.md.",
+      "verification": "Local: 77 scheduling tests passed on SQLite; four MySQL cases passed, including two real lock waits. Exact slots, today, results, publication and audits are covered. Deployment is separate.",
       "limits": "Guide only. The final save still uses locks. This does not authorize changing production database settings, replaying requests, or deploying.",
       "assistant_action": "guide_only",
-      "sources": ["app/Services/Scheduling/EventVenueScheduleService.php", "app/Services/TeamFixtureScoreService.php", "app/Http/Controllers/Frontend/TeamFixtureFrontendController.php"],
-      "tests": ["tests/Feature/Draw/VenueScheduleScoreConcurrencyTest.php", "tests/Feature/TeamDraw/TeamScoringRulesWorkflowTest.php", "tests/Feature/TeamDraw/TeamScoreTransactionBoundaryTest.php"]
+      "sources": ["app/Services/Scheduling/EventVenueScheduleService.php", "app/Services/Scheduling/DayBatchSlotReview.php", "docs/draw-knowledge/day-batch-live-results.md", "app/Services/TeamFixtureScoreService.php", "app/Http/Controllers/Frontend/TeamFixtureFrontendController.php"],
+      "tests": ["tests/Feature/Draw/VenueScheduleScoreConcurrencyTest.php", "tests/Feature/Draw/DayBatchLiveResultsTest.php", "tests/Feature/Draw/DayBatchSlotReviewMySqlTest.php", "tests/Feature/TeamDraw/TeamScoringRulesWorkflowTest.php", "tests/Feature/TeamDraw/TeamScoreTransactionBoundaryTest.php"]
     },
     {
       "id": "RK-033",

@@ -44,7 +44,15 @@ final class EventVenueScheduleService
 
     public function preview(Event $event, array $options, ?callable $progress = null): array
     {
-        return ScheduleGraphSnapshot::run([], fn()=> $this->buildPreview($event, $options, false, $progress));
+        $reviews = app(DayBatchSlotReview::class);
+        $structure = $reviews->supports($event, $options) ? $reviews->fingerprint($event, $options) : null;
+        $preview = ScheduleGraphSnapshot::run([], fn()=> $this->buildPreview($event, $options, false, $progress));
+        if ($structure !== null) {
+            if (!hash_equals($structure, $reviews->fingerprint($event, $options))) throw new \InvalidArgumentException('The draw structure or saved court slots changed. Generate a fresh preview.');
+            $preview['revision'] = hash('sha256', $preview['revision'].$structure);
+            $reviews->remember($event, $options, $preview, $structure);
+        }
+        return $preview;
     }
 
     /** Internal continuation data comes only from EventScheduleGeneration's actor-bound cache. */
@@ -1239,9 +1247,13 @@ final class EventVenueScheduleService
         }
         unset($options['apply_venue_ids']);
 
-        // Build assignments before taking write locks. Reject changes made while planning.
-        $startingState = $this->revision($event, []);
-        $preview = $generatedPreview ?? $this->preview($event->fresh(), $options);
+        $reviews = app(DayBatchSlotReview::class);
+        $review = $generatedPreview === null && $reviews->supports($event, $options)
+            ? $reviews->retrieve($event, $options, $expectedRevision) : null;
+        // Build assignments before taking write locks. Reviewed structural slots
+        // retain their exact server-owned tuple instead of running allocation again.
+        $startingState = $review ? null : $this->revision($event, []);
+        $preview = $review['preview'] ?? $generatedPreview ?? $this->preview($event->fresh(), $options);
         if (! hash_equals($preview['revision'], $expectedRevision)) {
             throw new \InvalidArgumentException('The draws or venue schedule changed. Generate a fresh preview before applying.');
         }
@@ -1252,7 +1264,9 @@ final class EventVenueScheduleService
             $revisionOptions['replan_venue_ids'] = [];
         }
 
-        return DB::transaction(function () use ($event, $options, $expectedRevision, $applyVenueIds, $preview, $startingState, $revisionOptions) {
+        $previousSnapshot = app()->bound(ScheduleGraphSnapshot::class) ? app(ScheduleGraphSnapshot::class) : null;
+        try {
+        $result = DB::transaction(function () use ($event, $options, $expectedRevision, $applyVenueIds, $preview, $startingState, $revisionOptions, $review, $reviews) {
             Venue::orderBy('id')->limit(1)->lockForUpdate()->get();
             DB::table('events')->where('id', $event->id)->lockForUpdate()->get();
             $drawIds = $event->draws()->orderBy('id')->lockForUpdate()->pluck('id');
@@ -1266,7 +1280,11 @@ final class EventVenueScheduleService
             $venueIds = DB::table('draw_venues')->whereIn('draw_id', $drawIds)->pluck('venue_id')->unique()->sort()->values();
             DB::table('venues')->whereIn('id', $venueIds)->orderBy('id')->lockForUpdate()->get();
 
-            if (! hash_equals($startingState, $this->revision($event, []))
+            if ($review) {
+                $fresh = $reviews->refresh($event, $review);
+                $preview = $fresh['preview'];
+                app()->instance(ScheduleGraphSnapshot::class, new ScheduleGraphSnapshot($fresh['projection']));
+            } elseif (! hash_equals($startingState, $this->revision($event, []))
                 || ! hash_equals($expectedRevision, $this->buildPreview($event->fresh(), $revisionOptions, revisionOnly: true)['revision'])) {
                 throw new \InvalidArgumentException('The draws or venue schedule changed. Generate a fresh preview before applying.');
             }
@@ -1489,6 +1507,14 @@ final class EventVenueScheduleService
             return ['count' => count($scheduledFixtureIds), 'revision' => $expectedRevision,
                 'venue_ids' => $matches->pluck('venue_id')->unique()->values()->all()];
         });
+        if ($review) $reviews->forget($event, $expectedRevision);
+        return $result;
+        } finally {
+            if ($review) {
+                app()->forgetInstance(ScheduleGraphSnapshot::class);
+                if ($previousSnapshot) app()->instance(ScheduleGraphSnapshot::class, $previousSnapshot);
+            }
+        }
     }
 
     public function removalError(Event $event, array $individualFixtureIds = [], array $teamFixtureIds = []): ?string

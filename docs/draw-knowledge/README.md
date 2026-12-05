@@ -1,5 +1,8 @@
 # Draw knowledge library
 
+For saving reviewed future match slots during live scoring, see
+[Day-batch slots and live results](day-batch-live-results.md).
+
 For exact venue/day delays and reviewed future-booking clearance, see
 [Venue rain delays](rain-delays.md).
 
