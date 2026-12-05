@@ -1,4 +1,5 @@
 @once('ct-plus-draw-overview')
+@include('frontend.draw.partials.family-focus')
 @php
   $hasDrawPlusAccess = auth()->check() && (auth()->user()->hasRole('super-user')
     || !empty(app(\App\Services\Performance\PlusDrawRatingAccess::class)->scope($draw)['anchors']));

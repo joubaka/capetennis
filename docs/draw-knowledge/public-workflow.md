@@ -110,6 +110,48 @@ ordering. This is presentation only: never reorder saved schedules or renumber
 fixtures. `PublicDrawPresentationTest` and `public-roundrobin-order.test.cjs`
 cover the outcome metadata and shipped renderer.
 
+## Linked-player match focus
+
+Public individual draws and fixtures may initially focus a signed-in account's
+currently linked player without requiring Plus. Use the existing family/self
+relationship, including retained legacy owner links, and intersect it with the
+exact published draw's entrants. Registration sponsorship, notification contact
+addresses and staff privileges do not establish a personal player link.
+
+Prefer the player's actual playing match, then their next unresolved assigned
+match. An already assigned player may be waiting for their opponent; a possible
+future feeder winner is not an assignment. If no upcoming match exists, use
+the latest completed match. Partial set rows alone are not completion. Rank
+using canonical match order and publicly visible timing only, never private
+working bookings. Focus the actual player row/name inside the main or feed-in
+match, preserving its existing scores, badges and publication restrictions.
+
+When several linked players participate, offer a compact choice and validate
+any remembered selection against the current account and draw. Guest and
+unrelated accounts retain the ordinary public view. This convenience grants
+no rating/history access and must not call the Plus overview for identity.
+
+Automatic focus happens once on initial opening, without overriding an explicit
+fixture anchor or deliberate tab choice. Manual player selection may move the
+view again; polling must not move a reader who has started browsing. Bring the
+target into view in both the page and any nested bracket scroller, preserve
+keyboard usability, and respect reduced-motion preferences. Admin/scoring and
+PDF views retain their existing behavior. Personalized responses remain
+private/no-store and vary by Cookie and Authorization.
+
+Center the linked registration's identity row, not its entire match wrapper:
+later-round wrappers can span a long vertical bracket connector with no name
+near the centre. Keep synthetic bye nodes free of real fixture anchors. Public
+round-robin focus waits for the canonical tab initializer, and explicit fixture
+anchors survive Bootstrap's completed tab transition. A result-email link to a
+particular fixture takes precedence over the family's next-match default.
+
+Owning sources: `PublishedDrawFamilyFocus`, the shared `family-focus` partial,
+`draw-family-focus.js`, and fixture/identity markers in the established public
+renderers. Regressions: `PublishedDrawFamilyFocusTest`,
+`tests/Browser/linked-player-draw-focus.cjs`, and the existing public round-robin
+navigation tests. Browser fixtures are fictional; they do not verify deployment.
+
 ## Player Plus player overview
 
 Published draw names can provide an on-demand Plus player overview without

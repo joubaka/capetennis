@@ -622,9 +622,16 @@
         const id = pending || player?.id || withdrawn;
         return id ? playerNameNode(id, (slot === null ? 'fm-player-identity-winner' : 'fm-slot-name') + (pending || (!player && withdrawn) ? ' fm-player-identity-withdrawal' : '')) : null;
       },
-      decorateIdentity:(label, player, slot, projected) => generatedPlayerDrag(label, player?.id, projected.raw),
+      decorateIdentity:(label, player, slot, projected) => {
+        if (Number(player?.id) > 0) label.dataset.familyRegistration = String(player.id);
+        generatedPlayerDrag(label, player?.id, projected.raw);
+      },
       decorateMatch:(card, projected, key) => {
         const match = projected.raw;
+        if (Number.isInteger(Number(match.id)) && Number(match.id) > 0 && !match.displayOnly) {
+          card.dataset.familyFixture = String(match.id);
+          card.id = 'fixture-' + match.id;
+        }
         if (match.skip_reason) card.querySelector('.fm-match-note').title = match.skip_reason;
         if (config.canScore && !state.locked && !match.displayOnly && !match.automatic && !match.pending_withdrawal_players?.some(Boolean) && match.players.every(Boolean)) {
           const score = el('button', 'fm-score-button', match.winner ? 'Edit result' : 'Enter result');
@@ -782,6 +789,7 @@
     const body = el('tbody');
     matches.sort((a, b) => String(a.schedule?.time || '9999').localeCompare(String(b.schedule?.time || '9999')) || a.number - b.number).forEach(match => {
       const row = el('tr');
+      row.dataset.familyFixture = String(match.id);
       const players = match.players.map((id, i) => matchParticipantLabel(match, i)).join(' vs ');
       const scheduleHidden = match.schedule_hidden === true;
       const visibleSchedule = !scheduleHidden && match.schedule?.time ? match.schedule : null;

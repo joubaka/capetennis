@@ -1,0 +1,6 @@
+.ct-family-focus{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.75rem 0;padding:.625rem .75rem;background:#eff6ff;border:1px solid #bfdbfe;border-radius:.5rem;color:#1e3a5f;font:inherit}
+.ct-family-focus select,.ct-family-focus button{min-height:42px;padding:.4rem .6rem;border:1px solid #93b4d7;border-radius:.375rem;background:#fff;color:#1e3a5f;font:inherit;max-width:100%}
+.ct-family-focus [data-family-status]{font-size:.8125rem}
+.ct-family-match{outline:3px solid #2563eb!important;outline-offset:3px;scroll-margin:100px 24px;background-color:#eff6ff!important}
+.ct-family-player{outline:2px solid #2563eb;outline-offset:3px;border-radius:2px;background:#dbeafe;scroll-margin:100px 24px}
+@media print{.ct-family-focus{display:none}.ct-family-match,.ct-family-player{outline:none!important;background-color:transparent!important}}

@@ -18,7 +18,7 @@
 @else
 <p>Result: {{ collect($notification->snapshot['sets'])->map(fn ($set) => implode('–', $set))->implode(', ') }}</p>
 @endif
-<p><a href="{{ route('frontend.fixtures.index', $notification->snapshot['draw_id']) }}">View the match result</a></p>
+<p><a href="{{ route('frontend.fixtures.index', $notification->snapshot['draw_id']) }}{{ $notification->fixture_type === 'individual' ? '#fixture-'.$notification->fixture_id : '' }}">View the match result</a></p>
 <p>Please check that this result is correct. If anything is wrong, contact the convener at the court.</p>
 @if($replyTo)
 <p>You can also reply to this email to contact the event administrators. The reply addresses are {{ implode(', ', $replyTo) }}; please check that your email app includes all of them before sending.</p>

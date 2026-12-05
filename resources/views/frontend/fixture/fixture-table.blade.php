@@ -107,7 +107,7 @@ $fxWinnerClasses = fn ($fx) => \App\Support\ResultPresentation::classes($fx);
     <div class="public-match-cards">
       @forelse($fixtures as $fx)
         @php [$homeClass, $awayClass] = $fxWinnerClasses($fx); @endphp
-        <article class="public-match-card" aria-label="Match {{ $fx->match_nr }}">
+        <article class="public-match-card" data-family-fixture="{{ $fx->id }}" aria-label="Match {{ $fx->match_nr }}">
           <div class="public-match-schedule{{ $fx->scheduled_at ? ' has-time' : '' }}">
             <div class="public-match-venue">{{ $fx->venue?->name ?? 'Venue to follow' }}</div>
             @if($fx->scheduled_at)
@@ -155,7 +155,7 @@ $fxWinnerClasses = fn ($fx) => \App\Support\ResultPresentation::classes($fx);
 
           @php [$homeClass, $awayClass] = $fxWinnerClasses($fx); @endphp
 
-          <tr id="row-{{ $fx->id }}">
+          <tr id="row-{{ $fx->id }}" data-family-fixture="{{ $fx->id }}">
 
             {{-- mobile toggle --}}
             <td class="d-table-cell d-md-none text-center">

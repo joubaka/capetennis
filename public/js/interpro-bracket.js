@@ -46,6 +46,7 @@
         printMaxHeight:definition.key === 'standard' ? false : 650,
         identity: (player, slot) => player ? playerIdentity(player, slot === null ? 'fm-player-identity-winner' : 'fm-slot-name') : null,
         decorateIdentity: (label, player, slot, match) => {
+          if (Number(player?.id) > 0) label.dataset.familyRegistration = String(player.id);
           if (!player || !match.can_lucky_loser || !match.fixture_id) return;
           label.setAttribute('role', 'button'); label.setAttribute('tabindex', '0');
           label.setAttribute('aria-haspopup', 'menu'); label.setAttribute('aria-expanded', 'false');
@@ -53,6 +54,7 @@
           label.style.cursor = 'pointer';
         },
         decorateMatch: (card, match) => {
+          if (match.fixture_id) { card.dataset.familyFixture = String(match.fixture_id); card.id = 'fixture-' + match.fixture_id; }
           if (!match.can_score || !match.fixture_id) return;
           const button = create('button', 'fm-score-button bracket-score-btn', 'Enter result');
           button.type = 'button';

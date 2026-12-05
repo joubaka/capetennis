@@ -289,7 +289,7 @@
       const stage = fx.group_name ? 'Box ' + fx.group_name : (fx.stage || '');
 
       html += `
-        <tr>
+        <tr data-family-fixture="${Number(fx.id) || 0}">
           <td data-label="Match" class="text-center fw-semibold">${escapeHtml(fx.match_nr || '')}</td>
           <td data-label="Player 1"><span data-public-draw-registration="${Number(fx.r1_id) || 0}">${escapeHtml(fx.home)}</span></td>
           <td data-label="Player 2"><span data-public-draw-registration="${Number(fx.r2_id) || 0}">${escapeHtml(fx.away)}</span></td>
@@ -366,6 +366,11 @@
     });
     window.addEventListener('hashchange', openHash);
     openHash();
+    const page = document.getElementById('round-robin-app');
+    if (page) {
+      page.dataset.publicNavigationReady = '1';
+      document.dispatchEvent(new CustomEvent('ct:public-draw-ready'));
+    }
   });
 
 })(jQuery, window, document);

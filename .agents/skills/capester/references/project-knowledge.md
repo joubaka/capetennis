@@ -251,6 +251,12 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   Return fragments must resolve the visible mobile/desktop draw section, and
   selected public tabs retain their URL. See `docs/draw-knowledge/public-workflow.md`,
   `PublicDrawPresentation` and `PublicTournamentWorkflowTest`.
+- Public individual draws can focus a linked family's playing/next assigned
+  match, then its latest completed result, without Plus. Keep free relationship
+  resolution separate from Plus overview/rating payloads, preserve deliberate
+  fixture/tab navigation and avoid scrolling again on polling. See
+  `docs/draw-knowledge/public-workflow.md`, `PublishedDrawFamilyFocus` and
+  `PublishedDrawFamilyFocusTest`; team lineup scope remains separate.
 - Event-page venue scoring shortcuts include all scheduled event days, so permitted
   scorers can open a venue before play starts. Keep `event.score`, assigned-venue
   restrictions and working-schedule links; do not apply the progress service's
