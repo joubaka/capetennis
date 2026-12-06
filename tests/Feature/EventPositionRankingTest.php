@@ -35,6 +35,11 @@ class EventPositionRankingTest extends TestCase
         $this->assertSame($before, $this->snapshot());
         $page = $this->get(route('event-position-rankings.show', $ranking))->assertOk();
         $page->assertSee('Cavaliers Primary School Rankings 2027')->assertSee('View draw')->assertDontSee('Total points');
+        $page->assertSee('css/public-rankings.css', false)->assertSee('public-ranking-division-picker', false)
+            ->assertSee('public-ranking-summary', false)->assertSee('public-ranking-player__action', false)
+            ->assertSee('<td class="public-ranking-rank">#13</td>', false)
+            ->assertDontSee('<td class="public-ranking-rank">#2</td>', false)
+            ->assertSee('Prints the current division and search.');
         $this->get(route('rankings.index'))->assertOk()->assertSee('Cavaliers Primary School Rankings 2027');
         if (getenv('EVENT_POSITION_RANKING_SNAPSHOT') === '1') {
             @mkdir(storage_path('app/testing'), 0777, true);
