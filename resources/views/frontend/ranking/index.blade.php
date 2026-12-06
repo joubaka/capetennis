@@ -155,8 +155,8 @@
   <section class="rankings-hero mb-4" aria-labelledby="rankings-title">
     <div class="rankings-hero__content">
       <span class="rankings-hero__eyebrow">Cape Tennis leaderboards</span>
-      <h1 class="text-white mb-2" id="rankings-title">Published series rankings</h1>
-      <p class="mb-0">Choose a series to view player positions, total points and the event scores that count towards each ranking.</p>
+      <h1 class="text-white mb-2" id="rankings-title">Published rankings</h1>
+      <p class="mb-0">Choose a ranking list to view player positions and results.</p>
     </div>
     <span class="rankings-hero__icon" aria-hidden="true"><i class="ti ti-trophy"></i></span>
   </section>
@@ -164,7 +164,7 @@
   <section aria-labelledby="published-series-heading">
     <div class="rankings-section-heading d-flex align-items-center justify-content-between mb-3 px-1">
       <div>
-        <h2 class="h5 mb-1" id="published-series-heading">Select a series</h2>
+        <h2 class="h5 mb-1" id="published-series-heading">Select a ranking list</h2>
         <p class="text-muted small mb-0">Only currently published leaderboards are listed.</p>
       </div>
       @if($series->isNotEmpty())
@@ -172,7 +172,7 @@
       @endif
     </div>
 
-    @if($series->isEmpty())
+    @if($series->isEmpty() && ($positionRankings ?? collect())->isEmpty())
       <div class="rankings-empty">
         <span class="rankings-empty__icon" aria-hidden="true"><i class="ti ti-trophy-off"></i></span>
         <h3 class="h5 mb-2">No rankings published yet</h3>
@@ -195,6 +195,12 @@
               <span class="ranking-card__action">View leaderboard <i class="ti ti-arrow-right" aria-hidden="true"></i></span>
             </a>
           </div>
+        @endforeach
+        @foreach($positionRankings ?? [] as $ranking)
+          <div class="col-sm-6 col-xl-4"><a href="{{ route('event-position-rankings.show', $ranking) }}" class="ranking-card text-decoration-none h-100" aria-label="View {{ $ranking->title }}">
+            <div class="ranking-card__top"><span class="ranking-card__icon" aria-hidden="true"><i class="ti ti-list-numbers"></i></span><span class="ranking-card__year">{{ $ranking->year }}</span></div>
+            <h3 class="ranking-card__name h6 mb-0">{{ $ranking->title }}</h3><span class="ranking-card__action">View rankings <i class="ti ti-arrow-right" aria-hidden="true"></i></span>
+          </a></div>
         @endforeach
       </div>
     @endif

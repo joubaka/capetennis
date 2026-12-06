@@ -1,5 +1,8 @@
 # Draw knowledge library
 
+For a live, gap-preserving ranking list sourced from final event positions, see
+[Finishing-position rankings](finishing-position-rankings.md).
+
 For automatic one-player-at-a-time Feed-in Monrad challenge qualification, see
 [Automatic feed-in challenge slots](feed-in-challenge-slots.md).
 

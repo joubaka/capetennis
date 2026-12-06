@@ -2712,6 +2712,18 @@ Route::prefix('backend')->middleware('auth')->group(function () {
 Route::get('/fixtures/{draw}', [TeamFixtureFrontendController::class, 'index'])
   ->name('frontend.fixtures.draw');
 
+Route::middleware('auth')->prefix('events/{event}/position-rankings')->name('event-position-rankings.')->group(function () {
+  $controller = \App\Http\Controllers\EventPositionRankingController::class;
+  Route::get('/', [$controller, 'manage'])->name('manage');
+  Route::post('/', [$controller, 'store'])->name('store');
+  Route::get('{ranking}/edit', [$controller, 'edit'])->name('edit');
+  Route::put('{ranking}', [$controller, 'update'])->name('update');
+  Route::put('{ranking}/publication', [$controller, 'publication'])->name('publication');
+  Route::get('{ranking}/preview', [$controller, 'preview'])->name('preview');
+});
+Route::get('position-rankings/{ranking}', [\App\Http\Controllers\EventPositionRankingController::class, 'show'])->name('event-position-rankings.show');
+Route::get('position-rankings/{ranking}/live', [\App\Http\Controllers\EventPositionRankingController::class, 'live'])->name('event-position-rankings.live');
+
 // Public rankings index (series selection)
 Route::get('rankings', [\App\Http\Controllers\Backend\RankingController::class, 'rankingsIndex'])
   ->name('rankings.index');

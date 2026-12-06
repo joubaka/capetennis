@@ -63,7 +63,7 @@ class PublicRankingVisibilityTest extends TestCase
 
         $this->get(route('rankings.index'))
             ->assertOk()
-            ->assertSee('Published series rankings')
+            ->assertSee('Published rankings')
             ->assertSee('Only currently published leaderboards are listed.')
             ->assertSee($published->name)
             ->assertSee(route('frontend.ranking.show', $published), false)

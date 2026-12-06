@@ -35,7 +35,9 @@ class RankingController extends Controller
       ->orderBy('name')
       ->get();
 
-    return view('frontend.ranking.index', compact('series'));
+    $positionRankings = \App\Models\EventPositionRanking::where('published', true)->orderByDesc('year')->orderBy('title')->limit(50)->get()
+      ->filter(fn ($ranking) => app(\App\Services\Ranking\EventPositionRankingService::class)->visible($ranking));
+    return view('frontend.ranking.index', compact('series', 'positionRankings'));
   }
 
   public function create()

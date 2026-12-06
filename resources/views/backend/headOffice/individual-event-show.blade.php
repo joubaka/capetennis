@@ -383,6 +383,11 @@ $(document).ready(function () {
 @endsection
 
 @section('content')
+@if(\App\Support\EventTypePresentation::template($event) === 'cavaliers_trials')
+  @can('event.manage', $event)
+    <a class="btn btn-outline-primary mb-3" href="{{ route('event-position-rankings.manage', $event) }}">Event position rankings</a>
+  @endcan
+@endif
 <script src="{{ asset('js/guided-create-draw.js') }}?v={{ filemtime(public_path('js/guided-create-draw.js')) }}" defer></script>
 @include('backend.draw.partials.guide-modal')
 

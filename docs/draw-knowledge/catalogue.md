@@ -760,3 +760,15 @@ playoff meeting of the replacement pair still requires review. Click the
 player's name for the replacement menu and confirmation modal. See
 [playoff lucky losers](playoff-lucky-losers.md), `PlayoffLuckyLoserService` and
 `PlayoffLuckyLoserTest`. The pre-first-point alternate workflow is separate.
+
+## DK-37 — Live ranking from one event's finishing positions
+
+Use a distinct event-position ranking definition and canonical final draw rows,
+preserving numeric gaps and medical finishing positions. Exclude inactive and
+unplaced entrants; unfinished divisions show Results under review. Do not route
+this through points-series calculations or gapless event-result saving. Public
+source visibility must be rechecked before cached rows and 304 responses, while
+private preview remains separately authorised and uncached. See
+[finishing-position rankings](finishing-position-rankings.md). Source changes
+update the published list automatically; creating or publishing a real list is
+a separate authorised operation.
