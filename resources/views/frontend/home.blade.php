@@ -280,16 +280,16 @@
 
   <aside class="col-xl-4" aria-labelledby="rankingsHeading">
     <h2 class="rankings-title fw-semibold" id="rankingsHeading">Series Rankings</h2>
-    @if ($series->isNotEmpty())
+    @if ($rankingLinks->isNotEmpty())
       <div class="list-group rankings-list">
-        @foreach ($series as $value)
-          <a href="{{ route('frontend.ranking.show', $value->id) }}" class="ranking-link list-group-item list-group-item-action d-flex align-items-center p-3">
+        @foreach ($rankingLinks as $ranking)
+          <a href="{{ $ranking['url'] }}" class="ranking-link list-group-item list-group-item-action d-flex align-items-center p-3">
             <span class="ranking-icon" aria-hidden="true">
               <svg class="ranking-icon-svg" viewBox="0 0 24 24" focusable="false">
                 <path d="M9 5h6m-7 4h8m-8 4h5m-5 4h8M9 3h6a2 2 0 0 1 2 2v1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1V5a2 2 0 0 1 2-2Z" />
               </svg>
             </span>
-            <span class="ranking-name fw-semibold flex-grow-1">{{ $value->name }}</span>
+            <span class="ranking-name fw-semibold flex-grow-1">{{ $ranking['name'] }}</span>
           </a>
         @endforeach
       </div>

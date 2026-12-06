@@ -146,6 +146,12 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   unrounded strength, own activity and proxy-date counts; legacy observations stay
   null and are never backfilled on retry. These records do not establish scale
   continuity or authorize ranking changed-group deltas. See the same archive guide.
+  Exact-date all-player reconstructions use the separate private immutable
+  `player-ratings:reconstruct` artifact, with an inclusive SAST evidence-date
+  cutoff, actual build time and model/source provenance. Missing pool evidence
+  remains unrated. Never insert these retrospective estimates into the actual
+  archive or replace current/monthly materializations; see the same guide and
+  `PlayerRatingReconstructionTest`.
 - Super User preview access does not include a player in the active Plus nightly
   audience. Missing or stale match graphs for non-entitled previews must explain
   separate administrator generation, not promise overnight processing. Never

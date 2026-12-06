@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Models\EventPositionRanking;
 use App\Models\EventType;
 use App\Models\Player;
 use App\Models\PlayerRegistration;
@@ -15,6 +16,7 @@ use App\Models\Series;
 use App\Models\TeamPlayer;
 use App\Models\User;
 use App\Models\UserPlayer;
+use App\Services\Ranking\EventPositionRankingService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -177,7 +179,23 @@ class HomeController extends Controller
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        return view('frontend.home', compact('series'));
+        $positionRankings = EventPositionRanking::query()
+            ->where('published', true)
+            ->orderByDesc('year')
+            ->orderBy('title')
+            ->limit(50)
+            ->get()
+            ->filter(fn ($ranking) => app(EventPositionRankingService::class)->visible($ranking));
+
+        $rankingLinks = $positionRankings->map(fn ($ranking) => [
+            'name' => $ranking->title,
+            'url' => route('event-position-rankings.show', $ranking),
+        ])->concat($series->map(fn ($value) => [
+            'name' => $value->name,
+            'url' => route('frontend.ranking.show', $value->id),
+        ]));
+
+        return view('frontend.home', compact('rankingLinks'));
     }
 
     /**

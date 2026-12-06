@@ -91,6 +91,28 @@ to govern ordinary Plus draw viewers.
 
 ## Operations
 
+### Separate exact-date reconstructions
+
+`php artisan player-ratings:reconstruct YYYY-MM-DD` checks a retrospective
+all-player calculation without saving. Add `--save` to retain an immutable
+private artifact at
+`storage/app/private/player-rating-reconstructions/YYYY-MM-DD.json`.
+The date is an inclusive Africa/Johannesburg calendar cutoff using canonical
+evidence dates; proxy dates do not establish verified match completion times.
+This is a reconstruction using the model and currently available published
+source records at build time, not proof of what was displayed on that date.
+
+The artifact records its actual build time, model/policy/source provenance,
+historical publication guard, independent Red/Orange/Green-Yellow pools,
+confidence and comparison context, and rated-player counts. Players without
+eligible evidence in a pool remain unrated; no other pool or zero is substituted.
+Conflicting saves for the same date are rejected and the existing file retained.
+These files contain private source identity context: do not publish them or
+expose them through a new reader without authorization and publication checks.
+The command never replaces current ratings, monthly histories or actual archive
+rows. Production execution still requires explicit authorization.
+Focused regressions: `tests/Unit/PlayerRatingReconstructionTest.php`.
+
 Local code and tests do not create a production archive. Deployment, the exact
 allowlisted migration and subsequent successful canonical saves are separate
 steps. Do not run all pending migrations, backdate new builds, reconstruct old

@@ -37,6 +37,12 @@ rows or conditional 304 responses. Private preview is separate and no-store;
 never warm a public cache from staff-only source access. A private source event
 hides the public ranking; an unavailable draw clears that division's rows.
 
+Published event-position rankings also belong in the homepage's **Series
+Rankings** discovery list, linking to their public event-position page. Apply
+the same guest visibility checks as the Rankings directory, including for
+signed-in administrators. This placement does not convert them into points
+series, change series membership, or publish a private definition or source.
+
 Follow current published positions automatically. Cache bounded projections and
 fingerprints covering configuration, draw revisions, relevant outcomes/results,
 entry status, identity and publication changes. Coalesce rebuilds rather than

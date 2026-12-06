@@ -12,6 +12,51 @@ class EventPositionRankingTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_homepage_series_rankings_include_only_public_event_lists_and_preserve_series_links(): void
+    {
+        [$event, $draws] = $this->sources(1);
+        $ranking = $this->ranking($event, $draws);
+        $draft = $ranking->replicate()->fill(['title' => 'Private trial list', 'published' => false]);
+        $draft->save();
+        $invalid = $ranking->replicate()->fill(['title' => 'Invalid source list', 'draw_ids' => []]);
+        $invalid->save();
+        $series = \App\Models\Series::factory()->create(['name' => 'Published junior series', 'leaderboard_published' => true]);
+        \App\Models\Series::factory()->create(['name' => 'Private junior series', 'leaderboard_published' => false]);
+        $before = $this->snapshot();
+
+        $page = $this->get(route('home'))->assertOk()
+            ->assertSee('Series Rankings')
+            ->assertSee($ranking->title)
+            ->assertSee(route('event-position-rankings.show', $ranking), false)
+            ->assertSee($series->name)
+            ->assertSee(route('frontend.ranking.show', $series), false)
+            ->assertDontSee('Private trial list')
+            ->assertDontSee('Invalid source list')
+            ->assertDontSee('Private junior series')
+            ->assertDontSee('No series rankings have been published yet.');
+        $this->assertSame($before, $this->snapshot());
+        if (getenv('EVENT_POSITION_RANKING_SNAPSHOT') === '1') {
+            @mkdir(storage_path('app/testing'), 0777, true);
+            file_put_contents(storage_path('app/testing/event-position-ranking-home.html'), $page->getContent());
+        }
+
+        $event->update(['published' => false]);
+        $this->get(route('home'))->assertOk()->assertDontSee($ranking->title)->assertSee($series->name);
+        $this->actingAs($this->admin($event))->get(route('home'))->assertOk()->assertDontSee($ranking->title);
+        $event->update(['published' => true]);
+        $ranking->update(['published' => false]);
+        $this->get(route('home'))->assertOk()->assertDontSee($ranking->title)->assertSee($series->name);
+    }
+
+    public function test_homepage_displays_a_published_event_ranking_when_no_series_exist(): void
+    {
+        $this->get(route('home'))->assertOk()->assertSee('No series rankings have been published yet.');
+        [$event, $draws] = $this->sources(1);
+        $ranking = $this->ranking($event, $draws);
+        $this->get(route('home'))->assertOk()->assertSee($ranking->title)
+            ->assertDontSee('No series rankings have been published yet.');
+    }
+
     public function test_six_divisions_show_actual_positions_with_gaps_and_medical_rank_without_source_writes_or_private_data(): void
     {
         [$event, $draws, $registrations] = $this->sources(6);
