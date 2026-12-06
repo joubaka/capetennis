@@ -74,13 +74,14 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $this->travelTo(\Carbon\Carbon::parse('2026-12-01 22:30:00', 'UTC'));
         $response = $this->actingAs($context['actor'])->getJson($this->cardUrl($context))->assertOk();
         $html = $response->json('html');
-        $this->assertStringContainsString('class="plus-player-age"> · Age 9</span>', $html);
-        $this->assertStringContainsString('class="plus-player-age"> · Age 11</span>', $html);
+        $this->assertStringContainsString('class="plus-player-age"> · Age 9 · Born 2016</span>', $html);
+        $this->assertStringContainsString('class="plus-player-age"> · Age 11 · Born 2015</span>', $html);
+        $this->assertStringNotContainsString('Born 2017', $html);
         foreach (['2016-12-03', '2015-12-02', 'dateOfBirth', 'PRIVATE_CONTACT_SENTINEL', 'PRIVATE_PHONE_SENTINEL'] as $private) {
             $this->assertStringNotContainsString($private, $response->getContent());
         }
         $contextResponse = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
-        foreach (['2016-12-03', '2015-12-02', 'dateOfBirth'] as $private) {
+        foreach (['2016-12-03', '2015-12-02', 'dateOfBirth', 'birth_year', 'selected_birth_year', 'Born 2016', 'Born 2015'] as $private) {
             $this->assertStringNotContainsString($private, $contextResponse->getContent());
         }
     }
@@ -93,6 +94,7 @@ class PublishedDrawPlayerOverviewTest extends TestCase
         $response = $this->actingAs($context['actor'])->getJson($this->cardUrl($context))->assertOk();
         $this->assertSame(2, substr_count($response->json('html'), 'class="plus-player-age"> · Age unavailable</span>'));
         $this->assertStringNotContainsString('2030-01-01', $response->getContent());
+        $this->assertStringNotContainsString('Born ', $response->json('html'));
     }
 
     public function test_context_defaults_to_linked_active_participant_before_remembered_player_outside_draw(): void

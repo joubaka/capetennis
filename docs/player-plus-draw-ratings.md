@@ -54,8 +54,12 @@ the selected player's guarded published meeting history remain available for an
 authorized opponent. A Plus child outside the draw does not unlock its field.
 
 The authorized overview card shows each compared player's current completed-years
-age using the application timezone, never their underlying birth date. Missing,
-invalid or future dates display "Age unavailable". Keep this label inside the
+age using the application timezone and their recorded birth year, for example
+"Age 9 · Born 2016". Both come from the same validated birth date; never derive
+the year by subtracting age from the current year or expose the full birth date.
+Missing, invalid or future dates display "Age unavailable" without a birth year.
+Birth-year metadata belongs only to the authorized two-player card, not the broad
+draw context payload. Keep this label inside the
 existing rating-tile heading: the shared stylesheet uses a three-row subgrid,
 so an additional direct-child row overlaps the score and confidence text.
 See `PublishedDrawPlayerOverviewTest` for age, timezone and privacy regressions.

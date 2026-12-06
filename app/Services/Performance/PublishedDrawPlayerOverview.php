@@ -67,9 +67,13 @@ class PublishedDrawPlayerOverview
         $own = $selected ? $this->rating($graph, (int) $selected->id) : null;
         $target = $this->rating($graph, $targetId);
         $comparable = $selected && $own && $target && $this->comparable($graph, (int) $selected->id, $targetId);
+        $today = CarbonImmutable::today(config('app.timezone'));
+        $selectedAge = $this->ageDetails($selected?->dateOfBirth, $today);
+        $targetAge = $selected && (int) $selected->id === $targetId ? $selectedAge
+            : $this->ageDetails(Player::query()->whereKey($targetId)->value('dateOfBirth'), $today);
         return ['name' => $scope['players'][$targetId]['name'], 'selected_name' => $selected?->full_name,
-            'age' => $this->age(Player::query()->whereKey($targetId)->value('dateOfBirth')),
-            'selected_age' => $this->age($selected?->dateOfBirth),
+            'age' => $targetAge['age'], 'birth_year' => $targetAge['birth_year'],
+            'selected_age' => $selectedAge['age'], 'selected_birth_year' => $selectedAge['birth_year'],
             'preview' => $preview, 'pool' => $stage ? BallRatingModel::LABELS[$stage] : null,
             'rating_label' => match ($stage) { 'red' => 'Red ball rating', 'orange' => 'Orange ball rating', 'standard' => 'CTR', default => 'Rating' },
             'as_of' => $snapshot['snapshot_as_of'] ?? null, 'stale' => ($snapshot['snapshot_stale'] ?? false) === true,
@@ -88,17 +92,17 @@ class PublishedDrawPlayerOverview
         abort_if($draw->category_event_id && (int) $draw->categoryEvent?->event_id !== (int) $draw->event_id, 404);
     }
 
-    /** Display completed years only; the underlying birth date stays server-side. */
-    private function age(?string $dateOfBirth): ?int
+    /** Completed years and recorded birth year; the full birth date stays server-side. */
+    private function ageDetails(?string $dateOfBirth, CarbonImmutable $today): array
     {
-        if (!preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $dateOfBirth ?? '')) return null;
+        $unavailable = ['age' => null, 'birth_year' => null];
+        if (!preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $dateOfBirth ?? '')) return $unavailable;
         try {
-            $today = CarbonImmutable::today(config('app.timezone'));
             $birth = CarbonImmutable::createFromFormat('!Y-m-d', $dateOfBirth, $today->timezone);
-            if (!$birth || $birth->format('Y-m-d') !== $dateOfBirth || $birth->year < 1000 || $birth->greaterThan($today)) return null;
-            return (int) $birth->diffInYears($today);
+            if (!$birth || $birth->format('Y-m-d') !== $dateOfBirth || $birth->year < 1000 || $birth->greaterThan($today)) return $unavailable;
+            return ['age' => (int) $birth->diffInYears($today), 'birth_year' => $birth->year];
         } catch (\Throwable) {
-            return null;
+            return $unavailable;
         }
     }
 
