@@ -514,19 +514,46 @@ final class FlexibleMonradService
         });
     }
 
-    public function score(Draw $draw, int $fixtureId, ?array $sets, int $revision, bool $resetDependents, ?int $decidingPointWinnerId = null, ?int $walkoverWinnerId = null, ?int $retiredRegistrationId = null, string $absenceScope = 'match'): FlexibleMonradDraw
+    public function score(Draw $draw, int $fixtureId, ?array $sets, int $revision, bool $resetDependents, ?int $decidingPointWinnerId = null, ?int $walkoverWinnerId = null, ?int $retiredRegistrationId = null, string $absenceScope = 'match', ?string $walkoverReason = null, bool $walkoverReasonProvided = false): FlexibleMonradDraw
     {
-        return DB::transaction(function () use ($draw, $fixtureId, $sets, $revision, $resetDependents, $decidingPointWinnerId, $walkoverWinnerId, $retiredRegistrationId, $absenceScope) {
+        return DB::transaction(function () use ($draw, $fixtureId, $sets, $revision, $resetDependents, $decidingPointWinnerId, $walkoverWinnerId, $retiredRegistrationId, $absenceScope, $walkoverReason, $walkoverReasonProvided) {
             abort_unless(in_array($absenceScope, ['match', 'event'], true)
                 && ($absenceScope !== 'event' || $walkoverWinnerId !== null || $retiredRegistrationId !== null), 422, 'Choose an absence scope for a walkover or retirement.');
             \App\Models\Event::whereKey($draw->event_id)->lockForUpdate()->firstOrFail();
             $draw = Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
+            app(MedicalWalkover::class)->validate($draw, $walkoverReason, $walkoverWinnerId);
             if ($absenceScope === 'event') \Illuminate\Support\Facades\Gate::authorize('recordEventAbsence', $draw);
             abort_if($draw->locked, 409, 'The draw is locked.');
-            $record = FlexibleMonradDraw::where('draw_id', $draw->id)->firstOrFail();
+            $record = FlexibleMonradDraw::where('draw_id', $draw->id)->lockForUpdate()->firstOrFail();
             $this->revision($record, $revision);
             $key = array_search($fixtureId, $record->fixture_map ?? [], true);
             abort_if($key === false, 404);
+            $existing = $draw->drawFixtures()->whereKey($fixtureId)->lockForUpdate()->firstOrFail();
+            // Cached clients do not know this field. Only an explicit reason
+            // choice may reclassify an otherwise unchanged historical W/O.
+            if (!$walkoverReasonProvided && $walkoverReason === null && $sets === null && $retiredRegistrationId === null
+                && $existing->isWalkover() && $walkoverWinnerId !== null && (int) $existing->winner_registration === $walkoverWinnerId) {
+                $walkoverReason = $existing->walkover_reason;
+            }
+            if ($sets === null && $retiredRegistrationId === null && $walkoverWinnerId !== null
+                && ($walkoverReason !== null || $existing->walkover_reason !== null)
+                && $existing->isWalkover() && (int) $existing->winner_registration === $walkoverWinnerId
+                && in_array($walkoverWinnerId, [(int) $existing->registration1_id, (int) $existing->registration2_id], true)
+                && count(array_unique(array_filter([(int) $existing->registration1_id, (int) $existing->registration2_id]))) === 2
+                && !$existing->fixtureResults()->exists()) {
+                $cause = \Illuminate\Support\Facades\DB::table('event_competition_absences')->where('event_id', $draw->event_id)
+                    ->where('registration_id', app(MedicalWalkover::class)->loser($existing))->exists();
+                if (($absenceScope === 'event') === $cause) {
+                    \Illuminate\Support\Facades\Gate::authorize('saveScore', $draw);
+                    $booking = \App\Models\OrderOfPlay::where('fixture_id', $fixtureId)->lockForUpdate()->first();
+                    $actor = auth()->user();
+                    if ($actor->is_event_score_keeper($draw->event_id)) {
+                        abort_unless($booking && $actor->canScoreVenue($draw->event_id, (int) $booking->venue_id), 403);
+                    }
+                    app(MedicalWalkover::class)->annotate($draw, $record, $existing, $walkoverReason);
+                    return $record->refresh();
+                }
+            }
             $reconciled = $this->resolve($record);
             $fixtures = $draw->drawFixtures()->with('fixtureResults')->get()->keyBy('id');
             $fixture = $fixtures->get($fixtureId);
@@ -592,10 +619,12 @@ final class FlexibleMonradService
             }
             $previousWinner = $fixture->winner_registration;
             $previousWalkover = $fixture->isWalkover();
+            $previousWalkoverReason = $fixture->walkover_reason;
             $previousRetiredRegistrationId = $fixture->retiredRegistrationId();
             $old = $fixture->fixtureResults->sortBy('set_nr')->map(fn ($r) => [(int) $r->registration1_score, (int) $r->registration2_score])->values()->all();
             if ($old === ($sets ?? []) && (int) $newWinner === (int) $fixture->winner_registration
-                && $fixture->isWalkover() === ($walkoverWinnerId !== null) && $fixture->retiredRegistrationId() === $retiredRegistrationId) {
+                && $fixture->isWalkover() === ($walkoverWinnerId !== null) && $fixture->retiredRegistrationId() === $retiredRegistrationId
+                && $fixture->walkover_reason === $walkoverReason) {
                 if ($reconciled) $record->increment('revision');
                 if ($absenceScope === 'event') {
                     app(EventCompetitionAbsenceService::class)->record($fixture,
@@ -636,7 +665,7 @@ final class FlexibleMonradService
                             'sets' => $next->fixtureResults->sortBy('set_nr')->map(fn ($r) => [$r->registration1_score, $r->registration2_score])->values()->all()];
                     }
                     $next->fixtureResults()->delete();
-                    $next->update(['winner_registration' => null, 'match_status' => 0]);
+                    $next->update(['winner_registration' => null, 'match_status' => 0, 'walkover_reason' => null]);
                 }
             }
             $fixture->fixtureResults()->delete();
@@ -647,7 +676,7 @@ final class FlexibleMonradService
                     'winner_registration' => !$complete || (int) $a === (int) $b ? null : ($a > $b ? $fixture->registration1_id : $fixture->registration2_id),
                     'loser_registration' => !$complete || (int) $a === (int) $b ? null : ($a > $b ? $fixture->registration2_id : $fixture->registration1_id)]);
             }
-            $fixture->update(['winner_registration' => $newWinner, 'match_status' => $retiredRegistrationId !== null ? \App\Domain\Draws\Enums\FixtureState::STATUS_RETIRED : ($walkoverWinnerId !== null ? 3 : ($newWinner ? 1 : 0))]);
+            $fixture->update(['winner_registration' => $newWinner, 'walkover_reason' => $walkoverWinnerId !== null ? $walkoverReason : null, 'match_status' => $retiredRegistrationId !== null ? \App\Domain\Draws\Enums\FixtureState::STATUS_RETIRED : ($walkoverWinnerId !== null ? 3 : ($newWinner ? 1 : 0))]);
             if ($absenceScope === 'event') {
                 app(EventCompetitionAbsenceService::class)->record($fixture,
                     $retiredRegistrationId ?? ((int) $fixture->registration1_id === $walkoverWinnerId
@@ -656,7 +685,7 @@ final class FlexibleMonradService
             $this->resolve($record);
             $record->increment('revision');
             DrawAuditLog::record($draw->id, 'monrad_score_changed', $fixtureId, ['before' => $old, 'previous_winner' => $previousWinner, 'previous_walkover' => $previousWalkover, 'previous_retired_registration_id' => $previousRetiredRegistrationId, 'after' => $sets, 'walkover_winner_id' => $walkoverWinnerId, 'retired_registration_id' => $retiredRegistrationId, 'deciding_point_winner_id' => $decidingPointWinnerId,
-                'reset_matches' => $changedWinner ? $affected : [], 'reset_results' => $resetResults, 'revision' => $record->revision]);
+                'previous_walkover_reason' => $previousWalkoverReason, 'walkover_reason' => $walkoverReason, 'reset_matches' => $changedWinner ? $affected : [], 'reset_results' => $resetResults, 'revision' => $record->revision]);
             app(\App\Services\MatchResultNotificationService::class)->record($fixture);
             if ($absenceScope === 'event') {
                 $unavailable = $retiredRegistrationId ?? ((int) $fixture->registration1_id === $walkoverWinnerId

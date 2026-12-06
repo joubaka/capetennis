@@ -6,6 +6,12 @@ use PHPUnit\Framework\TestCase;
 
 class DeploymentConfigTest extends TestCase
 {
+    public function test_private_walkover_reason_migration_is_explicitly_allowlisted(): void
+    {
+        $config = (string) file_get_contents(dirname(__DIR__, 2).'/deploy.config');
+        preg_match('/^MIGRATION_PATHS="([^"]*)"/ms', $config, $match);
+        $this->assertContains('database/migrations/2026_12_06_120000_add_private_walkover_reasons.php', preg_split('/\s+/', trim($match[1] ?? '')));
+    }
     public function test_player_rating_archive_migration_is_explicitly_allowlisted(): void
     {
         $config = (string) file_get_contents(dirname(__DIR__, 2).'/deploy.config');

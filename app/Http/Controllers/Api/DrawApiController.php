@@ -97,6 +97,7 @@ class DrawApiController extends Controller
 
         app(\App\Services\Draw\IndividualScoreRevision::class)->assertCurrent($fixture, $request->input('score_revision'));
 
+        abort_if($request->filled('walkover_reason'), 422, 'Medical walkovers are supported in Cavaliers Flexible Monrad scoring only.');
         if ($request->filled('walkover_winner_id')) {
             $data = $request->validate(['walkover_winner_id' => 'required|integer|min:1', 'sets' => 'prohibited',
                 'deciding_point_winner_id' => 'prohibited', 'retired_registration_id' => 'prohibited']);

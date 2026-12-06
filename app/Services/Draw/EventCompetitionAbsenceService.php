@@ -88,7 +88,8 @@ final class EventCompetitionAbsenceService
             if (!$existing) {
                 DB::table('event_competition_absences')->insert(['event_id' => $draw->event_id,
                     'registration_id' => $registrationId, 'fixture_id' => $fixture->id,
-                    'user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now()]);
+                    'user_id' => auth()->id(), 'walkover_reason' => $fixture->isWalkover() ? $fixture->walkover_reason : null,
+                    'created_at' => now(), 'updated_at' => now()]);
                 DrawAuditLog::record($draw->id, 'event_competition_absence_recorded', $fixture->id,
                     ['registration_id' => $registrationId, 'scope' => 'event']);
             }

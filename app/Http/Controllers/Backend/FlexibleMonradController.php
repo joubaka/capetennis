@@ -193,14 +193,14 @@ class FlexibleMonradController extends Controller
         abort_unless($request->user()->canScoreVenue($draw->event_id, $venueId === null ? null : (int) $venueId), 403);
       }
       $data = $request->validate(['revision' => 'required|integer|min:0', 'sets' => ($request->filled('walkover_winner_id') ? 'sometimes' : 'present').'|nullable|array|min:1|max:5', 'walkover_winner_id' => 'nullable|integer|min:1',
-            'deciding_point_winner_id' => 'nullable|integer|min:1', 'retired_registration_id' => 'nullable|integer|min:1', 'absence_scope' => 'sometimes|in:match,event',
+            'deciding_point_winner_id' => 'nullable|integer|min:1', 'retired_registration_id' => 'nullable|integer|min:1', 'absence_scope' => 'sometimes|in:match,event', 'walkover_reason' => 'nullable|in:medical',
             'sets.*' => 'array|size:2', 'sets.*.*' => 'required|integer|min:0|max:'.\App\Domain\Draws\Services\ScoreValidationService::MAX_STORED_SCORE, 'reset_dependents' => 'sometimes|boolean', 'clear_walkover' => 'sometimes|boolean']);
         if ($request->boolean('clear_walkover')) {
             abort_if(($data['sets'] ?? null) !== null || $request->filled('walkover_winner_id') || $request->filled('retired_registration_id'), 422);
             app(\App\Services\Draw\WalkoverResultCorrection::class)->clear($draw, $fixture, $data['revision']);
             return response()->json($this->monrad->state($draw->fresh()));
         }
-        $this->monrad->score($draw, $fixture, $data['sets'] ?? null, $data['revision'], $data['reset_dependents'] ?? false, $data['deciding_point_winner_id'] ?? null, $data['walkover_winner_id'] ?? null, $data['retired_registration_id'] ?? null, $data['absence_scope'] ?? 'match');
+        $this->monrad->score($draw, $fixture, $data['sets'] ?? null, $data['revision'], $data['reset_dependents'] ?? false, $data['deciding_point_winner_id'] ?? null, $data['walkover_winner_id'] ?? null, $data['retired_registration_id'] ?? null, $data['absence_scope'] ?? 'match', $data['walkover_reason'] ?? null, array_key_exists('walkover_reason', $data));
         return response()->json($this->monrad->state($draw->fresh()));
     }
 
@@ -304,6 +304,10 @@ class FlexibleMonradController extends Controller
             'canAddPlayer' => ! $public && (auth()->user()->hasRole('super-user') || auth()->user()->is_event_admin($draw->event_id)),
             'paidEntryRequired' => ! $public && $draw->event->isInterprovincialTrials(),
             'canScore' => ! $public && auth()->user()->can('saveScore', $draw),
+            ...(!$public && auth()->user()->can('saveScore', $draw) ? [
+                'medicalSupported' => app(\App\Services\Draw\MedicalWalkover::class)->supported($draw),
+                'medicalWalkovers' => app(\App\Services\Draw\MedicalWalkover::class)->visibleFixtureIds($draw),
+            ] : []),
             'canSwap' => ! $public && auth()->user()->can('replaceAlternate', $draw),
             'canPublish' => ! $public && auth()->user()->can('publish', $draw),
             'canConfigureSeedVisibility' => ! $public && auth()->user()->can('publish', $draw),

@@ -1060,7 +1060,7 @@
     }
   });
   function syncWalkoverEntry() {
-    const walkover = $('fm-result-type').value === 'walkover';
+    const walkover = ['walkover', 'medical_walkover'].includes($('fm-result-type').value);
     $('fm-absence-panel').hidden = $('fm-result-type').value === 'played';
     $('fm-score-format').textContent = $('fm-result-type').value === 'retired' ? 'Enter the score when play stopped, including any unfinished set.' : (walkover ? 'Choose the walkover winner. No set scores are recorded.' : (state.score_guidance || `Best of ${state.best_of || 1}: enter completed sets.`));
     $('fm-retired-panel').hidden = $('fm-result-type').value !== 'retired';
@@ -1081,7 +1081,7 @@
       names: match.players.map(name), maxSets: state.score_max_sets || state.best_of || 1, scores: match.sets,
       setTypes: state.score_set_types || []
     });
-    $('fm-result-type').value = match.retired_registration_id ? 'retired' : (match.walkover ? 'walkover' : 'played');
+    $('fm-result-type').value = match.retired_registration_id ? 'retired' : (match.walkover ? ((config.medicalWalkovers || []).includes(Number(match.id)) ? 'medical_walkover' : 'walkover') : 'played');
     $('fm-walkover-winner').replaceChildren(new Option('Choose the winner', ''), ...match.players.map(id => new Option(name(id, match), id)));
     $('fm-walkover-winner').value = match.walkover ? match.winner : '';
     $('fm-retired-player').replaceChildren(new Option('Choose the player', ''), ...match.players.map(id => new Option(name(id, match), id)));
@@ -1114,13 +1114,13 @@
     if (busy) return;
     const match = state.matches[scoreKey];
     let sets = null;
-    const walkoverWinner = !remove && $('fm-result-type').value === 'walkover' ? Number($('fm-walkover-winner').value) : null;
+    const walkoverWinner = !remove && ['walkover', 'medical_walkover'].includes($('fm-result-type').value) ? Number($('fm-walkover-winner').value) : null;
     const retiredPlayer = !remove && $('fm-result-type').value === 'retired' ? Number($('fm-retired-player').value) : null;
     if (retiredPlayer !== null && !match.players.includes(retiredPlayer)) {
       $('fm-score-error').textContent = 'Choose the player who retired.';
       return;
     }
-    if (!remove && $('fm-result-type').value === 'walkover' && !match.players.includes(walkoverWinner)) {
+    if (!remove && ['walkover', 'medical_walkover'].includes($('fm-result-type').value) && !match.players.includes(walkoverWinner)) {
       $('fm-score-error').textContent = 'Choose the walkover winner.';
       return;
     }
@@ -1181,10 +1181,12 @@
       } else
         state = await request(
           config.urls.score.replace('__FIXTURE__', match.id),
-          { revision: state.revision, sets, walkover_winner_id: walkoverWinner, retired_registration_id: retiredPlayer, absence_scope: !remove && (walkoverWinner || retiredPlayer) ? $('fm-absence-scope').value : 'match', reset_dependents: $('fm-reset').checked,
+          { revision: state.revision, sets, walkover_reason: !remove && $('fm-result-type').value === 'medical_walkover' ? 'medical' : null, walkover_winner_id: walkoverWinner, retired_registration_id: retiredPlayer, absence_scope: !remove && (walkoverWinner || retiredPlayer) ? $('fm-absence-scope').value : 'match', reset_dependents: $('fm-reset').checked,
             ...(remove && match.walkover ? {clear_walkover: true} : {}) },
           'PUT'
         );
+      config.medicalWalkovers = (config.medicalWalkovers || []).filter(id => Number(id) !== Number(match.id));
+      if (!remove && walkoverWinner && $('fm-result-type').value === 'medical_walkover') config.medicalWalkovers.push(Number(match.id));
       $('fm-score-dialog').close();
       message(remove ? 'Result deleted.' : 'Result saved; winner and loser paths updated.');
       render();

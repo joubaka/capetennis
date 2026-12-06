@@ -596,6 +596,7 @@
           <select id="score-result-type" class="form-select">
             <option value="played">Played match</option>
             <option value="walkover">Walkover (W/O)</option>
+            <option value="medical_walkover">Walkover — medical reason</option>
             <option value="retired">Retired (RET)</option>
           </select>
         </div>
@@ -862,7 +863,7 @@ document.addEventListener('DOMContentLoaded', function () {
   modalElement.querySelector('[data-set-score-grid]').addEventListener('input', syncTimedDecision);
 
   function syncResultType() {
-    const walkover = active?.engine !== 'team' && resultType.value === 'walkover';
+    const walkover = active?.engine !== 'team' && ['walkover', 'medical_walkover'].includes(resultType.value);
     document.getElementById('score-absence-panel').hidden = active?.engine !== 'flexible' || resultType.value === 'played';
     const retired = active?.engine !== 'team' && resultType.value === 'retired';
     retiredPanel.hidden = !retired;
@@ -1055,7 +1056,8 @@ document.addEventListener('DOMContentLoaded', function () {
       });
       decidingWinner.replaceChildren(new Option('Choose the winner', ''), new Option(active.home, active.homeRegistration), new Option(active.away, active.awayRegistration));
       document.getElementById('score-result-type-panel').hidden = active.engine === 'team';
-      resultType.value = active.retiredRegistration ? 'retired' : (active.walkoverWinner ? 'walkover' : 'played');
+      resultType.querySelector('[value=medical_walkover]').hidden = active.medicalSupported !== '1';
+      resultType.value = active.retiredRegistration ? 'retired' : (active.walkoverWinner ? (active.walkoverReason === 'medical' ? 'medical_walkover' : 'walkover') : 'played');
       walkoverWinner.replaceChildren(new Option('Choose the winner', ''), new Option(active.home, active.homeRegistration), new Option(active.away, active.awayRegistration));
       walkoverWinner.value = active.walkoverWinner || '';
       document.getElementById('score-absence-scope').querySelector('[value="event"]').hidden = active.canEventAbsence !== '1';
@@ -1156,10 +1158,11 @@ document.addEventListener('DOMContentLoaded', function () {
     try {
       const savedMatch = {...active};
       const progressionBefore = window.CTScoringPlayoffs.state(savedMatch.drawId);
-      const walkover = active.engine !== 'team' && resultType.value === 'walkover';
+      const walkover = active.engine !== 'team' && ['walkover', 'medical_walkover'].includes(resultType.value);
       const retired = active.engine !== 'team' && resultType.value === 'retired';
       const sets = walkover ? [] : setsFromForm();
       const scorePayload = venueScorePayload(active, sets, decidingWinner.value, walkover ? walkoverWinner.value : undefined, retired ? retiredPlayer.value : undefined);
+      if (active.engine === 'flexible' && walkover) scorePayload.walkover_reason = resultType.value === 'medical_walkover' ? 'medical' : null;
       if (active.engine === 'flexible' && (walkover || retired)) scorePayload.absence_scope = document.getElementById('score-absence-scope').value;
       if (active.engine === 'flexible') {
         try {

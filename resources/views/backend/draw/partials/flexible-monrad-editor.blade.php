@@ -92,7 +92,7 @@
   <h2 id="fm-score-title">Enter result</h2><p id="fm-score-players"></p>
   <p class="fm-help" id="fm-score-format">Enter completed sets.</p>
   <label for="fm-result-type">Result type</label>
-  <select id="fm-result-type" class="form-select mb-3"><option value="played">Played match</option><option value="walkover">Walkover (W/O)</option><option value="retired">Retired (RET)</option></select>
+  <select id="fm-result-type" class="form-select mb-3"><option value="played">Played match</option><option value="walkover">Walkover (W/O)</option>@if($config['canScore'] && ($config['medicalSupported'] ?? false))<option value="medical_walkover">Walkover — medical reason</option>@endif<option value="retired">Retired (RET)</option></select>
   <div id="fm-walkover-panel" hidden>
     <label for="fm-walkover-winner">Walkover winner</label>
     <select id="fm-walkover-winner" class="form-select"></select>

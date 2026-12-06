@@ -21,6 +21,7 @@ final class CavaliersFinalPositions
         $keys = array_flip($record?->fixture_map ?? []);
         $sources = [];
         $fixtures = $draw->drawFixtures()->with('fixtureResults')->get()->keyBy('id');
+        $rows = app(MedicalWalkover::class)->rankingRows($draw, $rows, $identity, $fixtures);
         // Challenge concessions decide a normal finishing position. They are
         // not unfinished main/placement participation, even as the last match.
         $challengeKeys = $record && (int) $record->draw_id === (int) $draw->id
@@ -32,6 +33,7 @@ final class CavaliersFinalPositions
         }
         $interpro = InterproRoundRobinFormat::selected($draw) ? InterproRoundRobinFormat::template($draw) : [];
         foreach ($fixtures as $fixture) {
+            if ($fixture->walkover_reason === 'medical' && app(MedicalWalkover::class)->supported($draw)) continue;
             if (isset($challengeKeys[$keys[$fixture->id] ?? '']) || isset($challengeIds[$fixture->id])
                 || ($fixture->stage === 'CHALLENGE' && ($interpro[(int) $fixture->match_nr][0] ?? null) === 'CHALLENGE')) continue;
             $pair = [(int) $fixture->registration1_id, (int) $fixture->registration2_id];
@@ -46,6 +48,7 @@ final class CavaliersFinalPositions
         // the actual assigned pair. Structural byes never have this evidence.
         foreach ($graph['notification_pairs'] ?? [] as $key => $evidence) {
             if (isset($challengeKeys[$key])) continue;
+            if (app(MedicalWalkover::class)->automaticMedical($draw, (string) $key, $evidence)) continue;
             $pair = array_map('intval', $evidence['players'] ?? []);
             $loser = (int) ($evidence['unavailable'] ?? 0);
             $winner = (int) ($evidence['winner'] ?? 0);

@@ -12,6 +12,188 @@ class CavaliersFinalPositionsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_medical_reason_annotation_is_private_read_only_for_routes_and_keeps_normal_positions_in_all_six_draws(): void
+    {
+        \Spatie\Permission\Models\Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        foreach (['U11 boys', 'U11 girls', 'U12 boys', 'U12 girls', 'U13 boys', 'U13 girls'] as $name) {
+            [$draw, $players, $walkover] = $this->setupDraw();
+            $draw->update(['drawName' => $name, 'published' => true]);
+            foreach ($players as $index => $registration) $registration->players()->attach(Player::factory()->create(['name' => ['Alex', 'Casey', 'Dani', 'Eden'][$index], 'surname' => 'Example'])->id);
+            $record = $draw->flexibleMonrad;
+            $before = $this->rankingSnapshot();
+            $attributes = $walkover->fresh()->getAttributes();
+            $url = route('flexible-monrad.score', [$draw, $walkover->id]);
+            $payload = ['revision' => $record->revision, 'sets' => null, 'walkover_winner_id' => $players[0]->id,
+                'absence_scope' => 'match', 'walkover_reason' => 'medical'];
+            $response = $this->putJson($url, $payload)->assertOk();
+            $this->assertSame(2, collect($response->json('positions'))->firstWhere('player', $players[1]->id)['position']);
+            $this->assertSame('medical', $walkover->fresh()->walkover_reason);
+            $after = $this->rankingSnapshot();
+            foreach ($before as $table => $rows) if (!in_array($table, ['fixtures', 'flexible_monrad_draws'], true)) $this->assertSame($rows, $after[$table], $table);
+            $changed = $walkover->fresh()->getAttributes();
+            unset($attributes['updated_at'], $changed['updated_at']);
+            $attributes['walkover_reason'] = 'medical';
+            ksort($attributes); ksort($changed);
+            $this->assertSame($attributes, $changed);
+            $this->assertStringNotContainsString('medical', json_encode($walkover->fresh()->toArray()));
+            $public = $this->getJson(route('public.flexible-monrad.live', $draw))->assertOk();
+            $this->assertStringNotContainsString('walkover_reason', $public->getContent());
+            $this->assertNull($public->json('medicalWalkovers'));
+            $this->assertNull($public->json('medicalSupported'));
+            if ($name === 'U11 boys' && getenv('MEDICAL_WALKOVER_SNAPSHOT') === '1') {
+                @mkdir(storage_path('app/testing'), 0777, true);
+                file_put_contents(storage_path('app/testing/medical-walkover-workspace.html'), $this->get(route('frontend.scoring.workspace', ['event' => $draw->event_id,
+                    'draw' => $draw->id, 'queue' => 'completed', 'schedule_source' => 'working', 'all_venues' => 1]))->assertOk()->getContent());
+                file_put_contents(storage_path('app/testing/medical-walkover-draw.html'), app(\App\Http\Controllers\Backend\FlexibleMonradController::class)->workspace($draw->fresh())->render());
+            }
+            $saved = $this->rankingSnapshot();
+            $payload['revision'] = $record->fresh()->revision;
+            $this->putJson($url, $payload)->assertOk();
+            $this->assertSame($saved, $this->rankingSnapshot(), 'Repeated medical classification must be idempotent.');
+            $oldPayload = $payload; unset($oldPayload['walkover_reason']);
+            $this->putJson($url, $oldPayload)->assertOk();
+            $this->assertSame($saved, $this->rankingSnapshot(), 'Cached clients must preserve the existing medical classification.');
+            $payload['revision']--;
+            $this->putJson($url, $payload)->assertConflict();
+            $this->assertSame($saved, $this->rankingSnapshot());
+        }
+    }
+
+    public function test_medical_concession_does_not_excuse_an_independent_ordinary_concession_and_correction_clears_reason(): void
+    {
+        \Spatie\Permission\Models\Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        [$draw, $players, $walkover] = $this->setupDraw();
+        $walkover->update(['walkover_reason' => 'medical']);
+        Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'FM', 'registration1_id' => $players[1]->id,
+            'registration2_id' => $players[2]->id, 'winner_registration' => $players[2]->id, 'match_status' => 3]);
+        $positions = app(CavaliersFinalPositions::class)->project($draw, $this->rows($players), 'player');
+        $this->assertSame('dnf', $positions->firstWhere('player', $players[1]->id)['status']);
+        app(FlexibleMonradService::class)->score($draw, $walkover->id, [[6, 2]], $draw->flexibleMonrad->revision, false);
+        $this->assertNull($walkover->fresh()->walkover_reason);
+        $this->assertSame(1, (int) $walkover->fresh()->match_status);
+    }
+
+    public function test_medical_event_absence_keeps_unavailability_and_only_proven_loss_ranks_are_restored_without_writes(): void
+    {
+        \Spatie\Permission\Models\Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        [$draw, $players, $walkover] = $this->setupDraw();
+        foreach ($players as $registration) $registration->players()->attach(Player::factory()->create()->id);
+        $this->putJson(route('flexible-monrad.score', [$draw, $walkover->id]), ['revision' => 1, 'sets' => null,
+            'walkover_winner_id' => $players[0]->id, 'walkover_reason' => 'medical', 'absence_scope' => 'event'])->assertOk();
+        $this->assertDatabaseHas('event_competition_absences', ['event_id' => $draw->event_id, 'fixture_id' => $walkover->id,
+            'registration_id' => $players[1]->id, 'walkover_reason' => 'medical']);
+        $before = $this->rankingSnapshot();
+        $state = app(FlexibleMonradService::class)->state($draw->fresh());
+        $this->assertSame(2, collect($state['positions'])->firstWhere('player', $players[1]->id)['position']);
+        $this->assertTrue(collect($state['players'])->firstWhere('id', $players[1]->id)['withdrawn']);
+        $this->assertFalse(collect($state['players'])->firstWhere('id', $players[1]->id)['eligible']);
+        $this->assertSame($before, $this->rankingSnapshot());
+        $occupied = collect([['position' => 2, 'player' => $players[3]->id]]);
+        $this->assertSame($occupied->all(), app(\App\Services\Draw\MedicalWalkover::class)->rankingRows($draw->fresh(), $occupied, 'player',
+            $draw->drawFixtures()->with('fixtureResults')->get()->keyBy('id'))->all());
+    }
+
+    public function test_medical_main_loss_then_challenge_loss_uses_final_loss_position_not_the_base_position(): void
+    {
+        [$draw, $players, $main, $other] = $this->setupDraw();
+        $main->update(['walkover_reason' => 'medical']);
+        $challenge = Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'FM', 'match_nr' => 3,
+            'registration1_id' => $players[1]->id, 'registration2_id' => $players[2]->id, 'winner_registration' => $players[2]->id, 'match_status' => 3]);
+        $record = $draw->flexibleMonrad; $graph = $record->graph; $map = $record->fixture_map;
+        $graph['nodes']['challenge_2'] = ['sources' => [['type' => 'loser', 'match' => 'opening'], ['type' => 'winner', 'match' => 'retirement']],
+            'challenge_positions' => [2, 3], 'round' => 2, 'section' => 'Challenge play-offs'];
+        $map['challenge_2'] = $challenge->id;
+        $record->update(['graph' => $graph, 'fixture_map' => $map]);
+        $state = app(FlexibleMonradService::class)->state($draw->fresh());
+        $this->assertSame(3, collect($state['positions'])->firstWhere('player', $players[1]->id)['position']);
+        $this->assertSame(2, collect($state['positions'])->firstWhere('player', $players[2]->id)['position']);
+        $this->assertNotContains('DNF', array_column(app(FlexibleMonradPdfLayout::class)->build($state)['positions'], 'position'));
+    }
+
+    public function test_automatic_medical_rank_requires_exact_causal_evidence_and_does_not_write_or_restore_availability(): void
+    {
+        foreach (['valid', 'ordinary_cause', 'foreign_cause', 'wrong_winner', 'unresolved'] as $case) {
+            [$draw, $players, $main] = $this->setupDraw();
+            $main->update(['walkover_reason' => $case === 'ordinary_cause' ? null : 'medical']);
+            $next = $this->continuation($draw, $players, false);
+            $next->fixtureResults()->delete();
+            $next->update(['registration1_id' => null, 'match_status' => $case === 'unresolved' ? 0 : 3]);
+            $record = $draw->flexibleMonrad; $graph = $record->graph;
+            $graph['withdrawn'] = [$players[1]->id];
+            $graph['positions'][2] = ['type' => 'winner', 'match' => 'return'];
+            $graph['positions'][3] = ['type' => 'loser', 'match' => 'return'];
+            $graph['automatic']['return'] = 'walkover';
+            $graph['notification_pairs']['return'] = ['players' => [$players[1]->id, $players[2]->id],
+                'winner' => $case === 'wrong_winner' ? $players[3]->id : $players[2]->id, 'unavailable' => $players[1]->id];
+            $record->update(['graph' => $graph]); $draw->unsetRelation('flexibleMonrad');
+            DB::table('event_competition_absences')->insert(['event_id' => $case === 'foreign_cause' ? Event::factory()->create()->id : $draw->event_id,
+                'registration_id' => $players[1]->id, 'fixture_id' => $main->id, 'walkover_reason' => 'medical',
+                'user_id' => User::factory()->create()->id, 'created_at' => now(), 'updated_at' => now()]);
+            $before = $this->rankingSnapshot();
+            $rows = collect([['position' => 2, 'player' => $players[2]->id], ['position' => 3, 'player' => null]]);
+            $ranked = app(\App\Services\Draw\MedicalWalkover::class)->rankingRows($draw->fresh(), $rows, 'player', $draw->drawFixtures()->with('fixtureResults')->get()->keyBy('id'));
+            $this->assertSame($case === 'valid' ? $players[1]->id : null, $ranked->firstWhere('position', 3)['player'], $case);
+            $this->assertSame($before, $this->rankingSnapshot(), $case);
+        }
+    }
+
+    public function test_medical_metadata_is_venue_scoped_and_locked_writer_denies_a_different_venue(): void
+    {
+        [$draw, $players, $own, $other] = $this->setupDraw();
+        $own->update(['walkover_reason' => 'medical']); $other->update(['match_status' => 3, 'walkover_reason' => 'medical']);
+        $a = \App\Models\Venue::forceCreate(['name' => 'Authorized venue']);
+        $b = \App\Models\Venue::forceCreate(['name' => 'Other venue']);
+        foreach ([[$own, $a], [$other, $b]] as [$fixture, $venue]) OrderOfPlay::create(['fixture_id' => $fixture->id, 'draw_id' => $draw->id,
+            'venue_id' => $venue->id, 'time' => '2026-12-06 08:00:00', 'court' => '1']);
+        \Spatie\Permission\Models\Role::findOrCreate('score-keeper', 'web');
+        $actor = User::factory()->create()->assignRole('score-keeper');
+        \App\Models\EventConvenor::create(['event_id' => $draw->event_id, 'user_id' => $actor->id, 'role' => 'score-keeper', 'venue_id' => $a->id]);
+        $this->actingAs($actor);
+        $this->getJson(route('flexible-monrad.live', $draw))->assertForbidden();
+        $this->assertSame([$own->id], app(\App\Services\Draw\MedicalWalkover::class)->visibleFixtureIds($draw));
+        $before = $this->rankingSnapshot();
+        try {
+            app(FlexibleMonradService::class)->score($draw, $other->id, null, 1, false, null, $players[2]->id, null, 'match', null);
+            $this->fail('Locked service must reject another venue even when called directly.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+        $this->assertSame($before, $this->rankingSnapshot());
+        $this->putJson(route('flexible-monrad.score', [$draw, $own->id]), ['revision' => 1, 'sets' => null,
+            'walkover_winner_id' => $players[0]->id, 'absence_scope' => 'event', 'walkover_reason' => 'medical'])->assertForbidden();
+        $this->assertSame($before, $this->rankingSnapshot());
+        $this->putJson(route('flexible-monrad.score', [$draw, $own->id]), ['revision' => 1, 'sets' => null,
+            'walkover_winner_id' => $players[0]->id, 'absence_scope' => 'match', 'walkover_reason' => null])->assertOk();
+        $this->assertNull($own->fresh()->walkover_reason);
+        $this->assertSame('medical', $other->fresh()->walkover_reason);
+    }
+
+    public function test_new_medical_walkover_advances_opponent_and_rejects_reason_without_a_walkover_or_supported_event(): void
+    {
+        \Spatie\Permission\Models\Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        [$draw, $players, $fixture] = $this->setupDraw();
+        $fixture->update(['winner_registration' => null, 'match_status' => 0]);
+        $url = route('flexible-monrad.score', [$draw, $fixture->id]);
+        $before = $this->rankingSnapshot();
+        $this->putJson($url, ['revision' => 1, 'sets' => [[6, 2]], 'walkover_reason' => 'medical'])->assertUnprocessable();
+        $this->assertSame($before, $this->rankingSnapshot());
+        $this->putJson($url, ['revision' => 1, 'sets' => null, 'walkover_winner_id' => $players[0]->id,
+            'walkover_reason' => 'medical'])->assertOk();
+        $this->assertTrue($fixture->fresh()->isWalkover());
+        $this->assertSame($players[0]->id, (int) $fixture->fresh()->winner_registration);
+        $this->assertSame('medical', $fixture->fresh()->walkover_reason);
+        $this->assertSame(0, $fixture->fixtureResults()->count());
+        $draw->event()->update(['eventType' => 1]);
+        $before = $this->rankingSnapshot();
+        $this->putJson($url, ['revision' => $draw->flexibleMonrad()->value('revision'), 'sets' => null,
+            'walkover_winner_id' => $players[0]->id, 'walkover_reason' => 'medical'])->assertUnprocessable();
+        $this->assertSame($before, $this->rankingSnapshot());
+    }
+
     public function test_walkover_loser_is_unranked_in_shared_state_pdf_and_standard_positions_but_retirement_and_winner_keep_positions(): void
     {
         [$draw, $players, $walkover, $retirement] = $this->setupDraw();
@@ -332,7 +514,7 @@ class CavaliersFinalPositionsTest extends TestCase
 
     private function rankingSnapshot(): array
     {
-        return collect(['fixtures', 'fixture_results', 'order_of_plays', 'schedules', 'published_schedule_assignments', 'event_competition_absences', 'category_event_registrations', 'flexible_monrad_draws'])
+        return collect(['fixtures', 'fixture_results', 'order_of_plays', 'schedules', 'published_schedule_assignments', 'event_competition_absences', 'category_event_registrations', 'flexible_monrad_draws', 'match_result_notifications'])
             ->mapWithKeys(fn ($table) => [$table => DB::table($table)->orderBy('id')->get()->toJson()])->all();
     }
 
@@ -369,7 +551,8 @@ class CavaliersFinalPositionsTest extends TestCase
         $positions = [];
         foreach ($players as $index => $player) $positions[$index + 1] = ['type' => 'player', 'id' => $player->id];
         foreach (['opening' => [0, 1], 'retirement' => [2, 3]] as $key => $pair) $nodes[$key] = [
-            'sources' => array_map(fn ($i) => ['type' => 'player', 'id' => $players[$i]->id], $pair), 'section' => 'Main draw', 'round' => 1];
+            'sources' => array_map(fn ($i) => ['type' => 'player', 'id' => $players[$i]->id], $pair), 'section' => 'Main draw', 'round' => 1,
+            'path' => $key === 'opening' ? 'a' : 'b', 'label' => 'Semifinals'];
         FlexibleMonradDraw::create(['draw_id' => $draw->id, 'revision' => 1, 'draft' => ['size' => 4, 'mode' => 'feed_in_monrad', 'slots' => []],
             'graph' => ['nodes' => $nodes, 'positions' => $positions, 'players' => $players->pluck('id')->all()],
             'fixture_map' => ['opening' => $walkover->id, 'retirement' => $retirement->id]]);

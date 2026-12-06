@@ -9,6 +9,9 @@ class Fixture extends Model
 {
   use HasFactory;
 
+  // Staff-only sporting classification; public results remain ordinary W/O.
+  protected $hidden = ['walkover_reason'];
+
   protected static function booted(): void
   {
     static::saved(function (self $fixture): void {
@@ -44,6 +47,7 @@ class Fixture extends Model
     'parent_fixture_id',
     'loser_parent_fixture_id',
     'winner_registration',
+    'walkover_reason',
     'feeder_slot',
     'loser_feeder_slot',
     'position',          // Position playoff (3 = 3rd/4th, 5 = 5th/6th, etc.)

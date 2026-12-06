@@ -43,6 +43,30 @@ not establish a new notification. See [operational notice rules](../event-email-
 
 ## Correcting a walkover
 
+Medical reason (user decision, 6 December 2026): a player who never started a
+match still concedes W/O, not RET. An authorised scorer can explicitly classify
+that W/O as medical. No medical document is required by the current workflow;
+a future evidence/upload requirement is a separate proposal. Keep the medical
+reason private: public draws, print/PDF and result payloads show the ordinary
+W/O, not a diagnosis or medical reason.
+
+For Cavaliers finishing positions, a sourced medical concession retains the
+normal numeric position reached through the actual loss routes, including any
+challenge loss. It does not freeze the player's earlier or best position and
+does not excuse independent ordinary concessions. Medical event absence remains
+unavailable for play; it is never restored merely to calculate a rank. Rank-only
+reconstruction may use exact persisted assigned-W/O evidence, never speculative
+future wins, and must not replace another player's occupied position or create
+played/rating evidence. Reclassifying an existing W/O changes only private
+reason metadata, revision and audit: preserve winners, scores, scope, bookings,
+availability and notifications.
+
+Medical coverage lives in `CavaliersFinalPositionsTest` and
+`tests/Browser/medical-walkover.cjs`. The nullable private fields require exactly
+`database/migrations/2026_12_06_120000_add_private_walkover_reasons.php`; its
+deployment allowlist is covered by `DeploymentConfigTest`. Local migration
+testing and allowlisting do not authorise production execution.
+
 For Cavaliers trials, a conceded walkover must not permanently mark a player
 **DNF (Did not finish)** when they returned and completed later matches. User
 clarification, 5 December 2026: DNF concerns the player's last unfinished match,
@@ -51,7 +75,7 @@ matches, a still-active entrant's genuine completed played descendant can clear
 the earlier concession's DNF evidence. Use canonical graph routing, not fixture
 IDs or scheduled clock times, to establish that continuation. Schedule-readiness
 prerequisites are not player-route evidence; winner/loser source identities must
-match the saved pair. A later terminal main/placement concession, explicit event absence or
+match the saved pair. An ordinary later terminal main/placement concession, event absence or
 withdrawal retains DNF, with no numeric
 finishing position, after the ranked players. Carried results, byes, received
 walkovers and partial or retired outcomes do not establish completed return.
@@ -67,7 +91,7 @@ Challenge-only exception (user decision, 5 December 2026): conceding a challenge
 match is an ordinary W/O loss, not DNF evidence, even when it is the player's
 last match. Preserve the challenge winner/loser routes and normal finishing
 position. Identify challenges from their canonical graph or format metadata;
-do not exempt ordinary main or placement matches. A separate main/placement
+do not exempt ordinary main or placement matches without medical provenance. A separate ordinary main/placement
 concession, withdrawal or event absence retains its existing treatment. This
 display rule does not restore availability, edit result rows or move bookings.
 
@@ -118,7 +142,7 @@ and excluded from the next-on-court queue. See
 `FlexibleMonradCarriedParticipantLabelsTest` for all-age/gender and isolation
 coverage.
 
-Owning boundaries: `EventCompetitionAbsenceService`, `FlexibleMonradService`,
+Owning boundaries: `MedicalWalkover`, `EventCompetitionAbsenceService`, `FlexibleMonradService`,
 `FlexibleMonradProgression`, `ScoringMatchPresentation`,
 `FlexibleMonradPdfLayout`, and the shared Flexible Monrad scoring/rendering UI.
 
