@@ -166,6 +166,38 @@ final class FlexibleMonradProgression
                     }
                 }
             }
+            $declined = []; $declared = [];
+            foreach ($liveSlots ? ($graph['challenge_declines'][$key] ?? []) : [] as $registration => $intent) {
+                if (is_array($intent) && (int) ($intent['fixture_id'] ?? 0) === (int) ($fixture['id'] ?? 0)
+                    && (int) ($intent['event_id'] ?? 0) > 0 && (int) ($intent['draw_id'] ?? 0) > 0
+                    && (int) $intent['event_id'] === (int) ($graph['challenge_decline_context']['event_id'] ?? 0)
+                    && (int) $intent['draw_id'] === (int) ($graph['challenge_decline_context']['draw_id'] ?? 0)
+                    && (int) ($intent['registration_id'] ?? 0) === (int) $registration) {
+                    $declared[] = (int) $registration;
+                    if (in_array((int) $registration, array_map('intval', array_filter($match['players'])), true)) $declined[] = (int) $registration;
+                }
+            }
+            if ($declared) $match['challenge_decline_registration_ids'] = $declared;
+            if ($declined) $match['challenge_declined_players'] = $declined;
+            // A declaration is conditional on this exact player qualifying for
+            // this exact challenge. Played and carried results take precedence.
+            if (!$fixture['played'] && $ready && empty($match['automatic']) && $status === 'ready' && $declined) {
+                if (count($declined) > 1) {
+                    $status = 'declined_review';
+                    $reason = 'Both players declined this challenge · review required';
+                } else {
+                    $loser = $declined[0];
+                    $winner = $players[0] === $loser ? $players[1] : $players[0];
+                    $match = array_replace($match, ['winner' => $winner, 'resolved' => true,
+                        'automatic' => 'challenge_declined', 'walkover' => true, 'declined_registration_id' => $loser]);
+                    $status = 'completed';
+                    foreach ($positions as &$position) {
+                        if ((int) $position['position'] === $upper) $position['player'] = $winner;
+                        if ((int) $position['position'] === $lower) $position['player'] = $loser;
+                    }
+                    unset($position);
+                }
+            }
             $matches[$key] = $match + ['challenge_status' => $status, 'skip_reason' => $reason];
         }
         $positionsComplete = ! array_filter($matches, fn ($match) => ! $match['resolved']);

@@ -262,6 +262,10 @@ rest, court and daily-limit checks. Regression: `FeedInReadyFirstScheduleTest`.
 The convenor list also uses that ready pair for names and call eligibility;
 on-court writes revalidate the displayed pair without changing bookings.
 Regression: `FlexibleMonradReadyParticipantTest`.
+An authorised scorer can record a challenge-only decline for a confirmed player
+while the opponent is pending. The intent must not become W/O before that exact
+pair qualifies, transfer to a replacement, or create event absence/DNF. See the
+same guide for cancellation and prior-result protections.
 See [Automatic feed-in challenge slots](feed-in-challenge-slots.md).
 
 **Solution:** `app/Services/Draw/FlexibleMonradCompiler.php::withRollingChallenges()` derives prerequisites by following position sources. `FlexibleMonradProgression.php` resolves those dependencies independently of serialized key order. Historical live repairs are not a reusable data-update script.

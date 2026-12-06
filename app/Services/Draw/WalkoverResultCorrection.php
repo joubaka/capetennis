@@ -42,6 +42,24 @@ final class WalkoverResultCorrection
             'court' => $published->court, 'time' => $published->scheduled_at, 'duration_minutes' => $published->duration, 'gap_minutes' => 0] : null;
     }
 
+    /** Scorers may recover only the venue of this exact applied declaration. */
+    public function challengeDeclineBooking(Draw $draw, Fixture $fixture): ?array
+    {
+        $record = $draw->flexibleMonrad;
+        if ((int) $fixture->draw_id !== (int) $draw->id || (int) $record?->draw_id !== (int) $draw->id
+            || !$fixture->isWalkover() || $fixture->fixtureResults->isNotEmpty()
+            || ($record->draft['mode'] ?? null) !== 'feed_in_monrad' || ($record->graph['rolling_challenges'] ?? false)) return null;
+        $pair = [(int) $fixture->registration1_id, (int) $fixture->registration2_id];
+        if (min($pair) < 1 || count(array_unique($pair)) !== 2 || !in_array((int) $fixture->winner_registration, $pair, true)) return null;
+        $key = array_search((int) $fixture->id, array_map('intval', $record->fixture_map ?? []), true);
+        if ($key === false || !isset($record->graph['nodes'][$key]['challenge_positions'])) return null;
+        $loser = (int) $fixture->winner_registration === (int) $fixture->registration1_id ? (int) $fixture->registration2_id : (int) $fixture->registration1_id;
+        $intent = $record->graph['challenge_declines'][$key][$loser] ?? [];
+        if ((int) ($intent['event_id'] ?? 0) !== (int) $draw->event_id || (int) ($intent['draw_id'] ?? 0) !== (int) $draw->id
+            || (int) ($intent['fixture_id'] ?? 0) !== (int) $fixture->id || (int) ($intent['registration_id'] ?? 0) !== $loser) return null;
+        return $this->originalBooking($draw, (int) $fixture->id);
+    }
+
     public function clear(Draw $draw, int $fixtureId, int $revision): void
     {
         DB::transaction(function () use ($draw, $fixtureId, $revision): void {
@@ -63,7 +81,13 @@ final class WalkoverResultCorrection
             abort_unless($pair, 422, 'Only a recorded walkover between two assigned players can be cleared here.');
             $loser = (int) $fixture->winner_registration === $pair[0] ? $pair[1] : $pair[0];
             $automatic = !$fixture->isWalkover();
-            $booking = $fixture->orderOfPlay?->getAttributes() ?? $this->originalBooking($draw, $fixtureId);
+            $currentBooking = $fixture->orderOfPlay()->lockForUpdate()->first();
+            $booking = $currentBooking?->getAttributes() ?? $this->originalBooking($draw, $fixtureId);
+            if (auth()->user()?->is_event_score_keeper((int) $draw->event_id)) {
+                $declineBooking = !$currentBooking ? $this->challengeDeclineBooking($draw, $fixture) : null;
+                $venueId = $currentBooking?->venue_id ?? ($declineBooking['venue_id'] ?? null);
+                abort_unless(auth()->user()->canScoreVenue((int) $draw->event_id, $venueId === null ? null : (int) $venueId), 403);
+            }
             $before = $fixtures->mapWithKeys(fn ($row) => [$row->id => $row->getAttributes()])->all();
             $protected = $fixtures->reject(fn ($row) => (int) $row->id === $fixtureId)
                 ->filter(fn ($row) => $row->fixtureResults->isNotEmpty() || $row->isWalkover() || $row->isRetired());
@@ -109,6 +133,19 @@ final class WalkoverResultCorrection
                     ['registration_id' => $loser, 'original_absence' => (array) $absence, 'reason' => 'Explicit walkover result correction']);
             } else {
                 abort_if($automatic, 409, 'This walkover follows a registration withdrawal. Restore the entry through its authorised workflow first.');
+            }
+            $key = array_search($fixtureId, array_map('intval', $record->fixture_map ?? []), true);
+            $graph = $record->graph;
+            $intent = $key === false ? null : ($graph['challenge_declines'][$key][$loser] ?? null);
+            if ($intent && (int) ($intent['fixture_id'] ?? 0) === $fixtureId
+                && (int) ($intent['event_id'] ?? 0) === (int) $draw->event_id
+                && (int) ($intent['draw_id'] ?? 0) === (int) $draw->id && (int) ($intent['registration_id'] ?? 0) === $loser) {
+                unset($graph['challenge_declines'][$key][$loser]);
+                if (!$graph['challenge_declines'][$key]) unset($graph['challenge_declines'][$key]);
+                if (!$graph['challenge_declines']) unset($graph['challenge_declines']);
+                $record->update(['graph' => $graph]);
+                DrawAuditLog::record($draw->id, 'challenge_decline_cancelled', $fixtureId,
+                    ['registration_id' => $loser, 'reason' => 'Explicit walkover result correction', 'original_declaration' => $intent]);
             }
             $service = app(FlexibleMonradService::class);
             if ($automatic) {

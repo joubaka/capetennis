@@ -480,8 +480,8 @@
                 @if($scheduleTime)<span><i class="ti ti-clock"></i> {{ \Carbon\Carbon::parse($scheduleTime)->format('D H:i') }}</span>@endif
                 @if($venueName)<span><i class="ti ti-map-pin"></i> {{ $venueName }}</span>@endif
               </div>
-              <span class="badge match-status {{ $hasScore ? 'bg-label-success' : ($isPlaying ? 'bg-label-warning' : ($hasPlayers ? 'bg-label-primary' : 'bg-label-secondary')) }}">
-                <span class="match-status-light" aria-hidden="true"></span>{{ $match->scoring_blocked ? 'Review required' : ($noMatchRequired ? 'No match required' : ($hasScore ? ($isTimedDraw ? 'Completed · Draw' : 'Completed') : ($isPlaying ? 'Playing now' : ($hasPlayers ? 'Awaiting court' : 'Waiting for players')))) }}
+              <span class="badge match-status {{ $hasScore ? 'bg-label-success' : ($isPlaying || $match->scoring_pending_challenge_decline ? 'bg-label-warning' : ($hasPlayers ? 'bg-label-primary' : 'bg-label-secondary')) }}">
+                <span class="match-status-light" aria-hidden="true"></span>{{ $match->scoring_pending_challenge_decline ? 'Challenge declined' : ($match->scoring_blocked ? 'Review required' : ($noMatchRequired ? 'No match required' : ($hasScore ? ($isTimedDraw ? 'Completed · Draw' : 'Completed') : ($isPlaying ? 'Playing now' : ($hasPlayers ? 'Awaiting court' : 'Waiting for players'))))) }}
               </span>
             </div>
             <div class="match-card-main">
@@ -500,13 +500,17 @@
                   <div class="match-versus">vs</div>
                   <div class="match-player{{ $winnerSide ? ($winnerSide === 'away' ? ' is-winner' : ' is-loser') : '' }}">{{ $away }}@if($winnerSide)<span class="visually-hidden"> ({{ $winnerSide === 'away' ? 'Winner' : 'Loser' }})</span>@endif</div>
                 </div>
+                @if($match->scoring_challenge_decline_notice)<p class="small text-warning mt-2 mb-0">{{ $match->scoring_challenge_decline_notice }}</p>@endif
               </div>
               <div class="match-score {{ $sets->isNotEmpty() || $hasScore ? '' : 'is-empty' }}" @if($isVoided) style="text-decoration:line-through;text-decoration-color:#b91c1c;text-decoration-thickness:2px" @endif>
                 {{ $noMatchRequired || $match->scoring_blocked ? $match->scoring_outcome_label : ($isWalkover ? 'W/O' : ($sets->isNotEmpty() || $hasScore ? $sets->map(fn($set) => $set[0].'–'.$set[1])->implode('  ').($isRetired ? ' RET' : '') : ($isRetired ? 'RET' : 'Not scored'))) }}
               </div>
               @if($isVoided)<strong class="text-danger">Void · withdrawn from group</strong>@endif
-              @if($canWrite && $hasPlayers)
+              @php($canDeclareChallenge = $isFlexible && !$draw->locked && !$match->scoring_venue_changed && auth()->user()->can('saveScore', $draw)
+                && (!empty($match->scoring_decline_candidates) || !empty($match->scoring_challenge_declines)))
+              @if(($canWrite && $hasPlayers) || $canDeclareChallenge)
               <div class="match-actions">
+                @if($canWrite && $hasPlayers)
                 @unless($hasScore || $match->fixtureResults->isNotEmpty())
                 <button type="button" class="btn btn-sm {{ $isPlaying ? 'btn-outline-secondary' : 'btn-outline-warning' }} score-action js-toggle-match"
                         data-playing-url="{{ $playingUrl }}" data-participant-revision="{{ $engine === 'team' ? app(\App\Services\TeamParticipantHistoryService::class)->revision($match) : ($match->scoring_participant_revision ?? '') }}" data-score-revision="{{ $engine === 'team' ? app(\App\Services\TeamFixtureScoreService::class)->revision($match) : '' }}"
@@ -516,6 +520,15 @@
                 </button>
                 @endunless
                 @include('frontend.scoring.score-button')
+                @endif
+                @if($canDeclareChallenge)
+                  <button type="button" class="btn btn-sm btn-outline-secondary score-action js-challenge-decline"
+                          data-decline-url="{{ route('frontend.scoring.fixtures.challenge-decline', [$event, $match]) }}"
+                          data-decline-revision="{{ $match->scoring_challenge_revision }}"
+                          data-decline-candidates='@json($match->scoring_decline_candidates ?? [])'
+                          data-decline-recorded='@json($match->scoring_challenge_declines ?? [])'
+                          data-decline-title="{{ $draw->drawName }} · Match {{ $matchNumber }}">Challenge declined</button>
+                @endif
               </div>
               @elseif($timingNeedsReview)
                 <span class="small text-warning">Review timed settings before entering this unscheduled match.</span>
@@ -642,10 +655,68 @@
   </div>
 </div>
 
+<div class="modal fade" id="challenge-decline-modal" tabindex="-1" aria-labelledby="challenge-decline-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="challenge-decline-form">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="challenge-decline-title">Challenge declined</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p id="challenge-decline-match" class="fw-semibold"></p>
+        <div id="challenge-decline-error" class="alert alert-danger d-none" role="alert"></div>
+        <label for="challenge-decline-player" class="form-label">Player declining this challenge</label>
+        <select id="challenge-decline-player" class="form-select" required></select>
+        <p class="small text-muted mt-3 mb-0">This challenge only. Once both players qualify, the opponent advances by walkover. Previous results still stand.</p>
+        <p id="challenge-decline-recorded" class="small text-warning mt-2 mb-0" hidden>This player has declined. You can cancel the pending declaration.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-danger me-auto d-none" id="challenge-decline-cancel" hidden>Cancel declaration</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="submit" class="btn btn-primary" id="challenge-decline-save">Save challenge declined</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   const venueStorageKey = 'cape-tennis.scoring.venue.{{ $event->id }}';
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
+  const declineElement = document.getElementById('challenge-decline-modal');
+  const declineModal = bootstrap.Modal.getOrCreateInstance(declineElement);
+  const declinePlayer = document.getElementById('challenge-decline-player');
+  const declineSave = document.getElementById('challenge-decline-save');
+  const declineCancel = document.getElementById('challenge-decline-cancel');
+  const declineError = document.getElementById('challenge-decline-error');
+  let declineActive = null;
+  function syncDeclineChoice() {
+    const id = Number(declinePlayer.value);
+    const recorded = declineActive?.recorded.some(player => Number(player.id) === id);
+    document.getElementById('challenge-decline-recorded').hidden = !recorded;
+    declineCancel.hidden = !recorded;
+    declineCancel.classList.toggle('d-none', !recorded);
+    declineCancel.disabled = false;
+    declineSave.disabled = !id || recorded || !declineActive?.candidates.some(player => Number(player.id) === id);
+  }
+  declinePlayer.addEventListener('change', syncDeclineChoice);
+  async function saveChallengeDecline(declined) {
+    if (!declineActive || !Number(declinePlayer.value)) return;
+    declineSave.disabled = true; declineCancel.disabled = true;
+    declineError.classList.add('d-none');
+    try {
+      const result = await request(declineActive.url, 'PUT', {revision: Number(declineActive.revision), registration_id: Number(declinePlayer.value), declined: declined});
+      declineModal.hide();
+      await refreshWorkspace(window.location.href);
+      showWorkspaceNotice(result.message, 'success');
+    } catch (failure) {
+      declineError.textContent = failure.message;
+      declineError.classList.remove('d-none');
+      syncDeclineChoice();
+    }
+  }
+  document.getElementById('challenge-decline-form').addEventListener('submit', function (event) { event.preventDefault(); saveChallengeDecline(true); });
+  declineCancel.addEventListener('click', function () { saveChallengeDecline(false); });
   const modalElement = document.getElementById('score-entry-modal');
   const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
   const offCourtElement = document.getElementById('mark-off-court-modal');
@@ -929,6 +1000,18 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   document.addEventListener('click', function (event) {
+    const declineButton = event.target.closest('.js-challenge-decline');
+    if (declineButton) {
+      declineActive = {url: declineButton.dataset.declineUrl, revision: declineButton.dataset.declineRevision,
+        candidates: JSON.parse(declineButton.dataset.declineCandidates || '[]'), recorded: JSON.parse(declineButton.dataset.declineRecorded || '[]')};
+      const players = [...new Map([...declineActive.candidates, ...declineActive.recorded].map(player => [Number(player.id), player])).values()];
+      declinePlayer.replaceChildren(new Option('Choose the player', ''), ...players.map(player => new Option(player.name, player.id)));
+      if (players.length === 1) declinePlayer.value = String(players[0].id);
+      document.getElementById('challenge-decline-match').textContent = declineButton.dataset.declineTitle;
+      declineError.classList.add('d-none');
+      syncDeclineChoice(); declineModal.show();
+      return;
+    }
     const filterButton = event.target.closest('[data-score-filter]');
     if (filterButton) {
       if (filterButton.dataset.scoreFilter === 'unscheduled' || currentFilter() === 'unscheduled') return;

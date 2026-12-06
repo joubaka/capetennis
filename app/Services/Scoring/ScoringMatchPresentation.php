@@ -56,6 +56,35 @@ final class ScoringMatchPresentation
                         $monradStates[$match->draw_id] ??= app(\App\Services\Draw\FlexibleMonradService::class)->state($match->draw);
                         $projection = ((array) $monradStates[$match->draw_id]['matches'])[$key] ?? [];
                         $prior = $projection['previous_result'] ?? null;
+                        $players = collect($monradStates[$match->draw_id]['players'])->keyBy('id');
+                        if (($record->draft['mode'] ?? null) === 'feed_in_monrad' && !($graph['rolling_challenges'] ?? false) && isset($projection['challenge_positions'])
+                            && !$match->winner_registration && $match->fixtureResults->isEmpty() && (int) $match->match_status === 0
+                            && empty($projection['automatic']) && empty($projection['resolved'])) {
+                            $candidates = collect(array_filter($projection['players'] ?? []))->filter(fn ($id) => ($players->get($id)['eligible'] ?? false)
+                                && !in_array((int) $id, array_map('intval', $projection['pending_withdrawal_players'] ?? []), true));
+                            $match->setAttribute('scoring_decline_candidates', $candidates->map(fn ($id) => ['id' => (int) $id, 'name' => $players->get($id)['name']])->values()->all());
+                            $match->setAttribute('scoring_challenge_declines', collect($projection['challenge_decline_registration_ids'] ?? [])->filter(fn ($id) => $players->has($id))
+                                ->map(fn ($id) => ['id' => (int) $id, 'name' => $players->get($id)['name']])->values()->all());
+                            $match->setAttribute('scoring_challenge_revision', (int) $record->revision);
+                            if ($match->scoring_challenge_declines) {
+                                $activeDeclines = $projection['challenge_declined_players'] ?? [];
+                                $pendingDecline = count($activeDeclines) === 1 && count(array_filter($projection['players'])) < 2;
+                                $names = collect($match->scoring_challenge_declines)->pluck('name')->implode(', ');
+                                $match->setAttribute('scoring_pending_challenge_decline', $pendingDecline);
+                                $match->setAttribute('scoring_challenge_decline_notice', $pendingDecline
+                                    ? $names.' declined this challenge · awaiting opponent'
+                                    : (count($activeDeclines) > 1 ? 'Both players declined this challenge · review required'
+                                        : $names.' · decline no longer applies to the current pairing'));
+                            }
+                        }
+                        if (($projection['automatic'] ?? null) === 'challenge_declined') {
+                            $noMatch = true;
+                            $blocked = false;
+                            $label = 'Challenge declined · W/O · this match only';
+                            $pair = array_map('intval', $projection['players']);
+                            $match->setAttribute('scoring_assigned_pair', $pair);
+                            $match->setAttribute('scoring_participant_labels', array_map(fn ($id) => $players->get($id)['name'] ?? 'Player unavailable', $pair));
+                        }
                         if (($projection['resolved'] ?? false)
                             && in_array($projection['automatic'] ?? null, ['walkover', 'void'], true)) {
                             // Closed absence/bye routes require no court time,
@@ -118,7 +147,9 @@ final class ScoringMatchPresentation
                                     $match->orderOfPlay?->court, (string) $match->orderOfPlay?->time,
                                 ], JSON_THROW_ON_ERROR), (string) config('app.key')));
                             } else {
-                                $label = 'Required players or earlier results changed · reload the court list';
+                                $label = $match->scoring_pending_challenge_decline ? 'Challenge declined · awaiting opponent' : (($projection['challenge_status'] ?? null) === 'declined_review'
+                                    ? 'Both players declined this challenge · review required'
+                                    : 'Required players or earlier results changed · reload the court list');
                             }
                         }
                     }

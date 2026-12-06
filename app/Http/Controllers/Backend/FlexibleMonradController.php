@@ -187,6 +187,9 @@ class FlexibleMonradController extends Controller
       if ($request->user()->is_event_score_keeper($draw->event_id)) {
         $scheduledFixture = $draw->drawFixtures()->with('orderOfPlay')->findOrFail($fixture);
         $venueId = $scheduledFixture->orderOfPlay?->venue_id;
+        if ($venueId === null && $request->boolean('clear_walkover')) {
+            $venueId = app(\App\Services\Draw\WalkoverResultCorrection::class)->challengeDeclineBooking($draw, $scheduledFixture)['venue_id'] ?? null;
+        }
         abort_unless($request->user()->canScoreVenue($draw->event_id, $venueId === null ? null : (int) $venueId), 403);
       }
       $data = $request->validate(['revision' => 'required|integer|min:0', 'sets' => ($request->filled('walkover_winner_id') ? 'sometimes' : 'present').'|nullable|array|min:1|max:5', 'walkover_winner_id' => 'nullable|integer|min:1',
@@ -280,6 +283,10 @@ class FlexibleMonradController extends Controller
             unset($match);
         }
         if (! $public) $draw->loadMissing('event.draws', 'event.series', 'categoryEvent.category');
+        if ($public) foreach ($state['matches'] as &$match) {
+            unset($match['challenge_declined_players'], $match['challenge_decline_registration_ids'], $match['declined_registration_id']);
+        }
+        unset($match);
         return view($public ? 'backend.draw.flexible-monrad' : 'backend.draw.flexible-workspace', [
             'draw' => $draw,
             'title' => $draw->drawName.' — '.$label,

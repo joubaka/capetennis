@@ -437,6 +437,83 @@ final class FlexibleMonradService
         });
     }
 
+    /** Declare one confirmed player unavailable for this challenge only. */
+    public function challengeDecline(Draw $draw, int $fixtureId, int $registrationId, int $revision, bool $declined, \App\Models\User $actor): FlexibleMonradDraw
+    {
+        return DB::transaction(function () use ($draw, $fixtureId, $registrationId, $revision, $declined, $actor) {
+            $eventId = (int) $draw->event_id;
+            \App\Models\Event::whereKey($eventId)->lockForUpdate()->firstOrFail();
+            $draw = Draw::whereKey($draw->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $draw->event_id === $eventId, 409, 'The draw moved. Reload the court list.');
+            \Illuminate\Support\Facades\Gate::forUser($actor)->authorize('saveScore', $draw);
+            abort_if($draw->locked, 403, 'Draw is locked.');
+            $record = FlexibleMonradDraw::where('draw_id', $draw->id)->lockForUpdate()->firstOrFail();
+            $this->revision($record, $revision);
+            abort_unless(($record->draft['mode'] ?? null) === 'feed_in_monrad' && !($record->graph['rolling_challenges'] ?? false),
+                422, 'Challenge declarations require a fixed Feed-in Monrad draw.');
+            $key = array_search($fixtureId, array_map('intval', $record->fixture_map ?? []), true);
+            abort_unless($key !== false && isset($record->graph['nodes'][$key]['challenge_positions'])
+                && ($record->graph['nodes'][$key]['challenge_enabled'] ?? true), 422, 'Choose an active challenge match.');
+            $fixtures = $draw->drawFixtures()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $results = \App\Models\FixtureResult::whereIn('fixture_id', $fixtures->keys())->orderBy('fixture_id')->orderBy('id')->lockForUpdate()->get()->groupBy('fixture_id');
+            foreach ($fixtures as $fixture) $fixture->setRelation('fixtureResults', $results->get($fixture->id, collect()));
+            $fixture = $fixtures->get($fixtureId);
+            abort_unless($fixture, 404);
+            $booking = $fixture->orderOfPlay()->lockForUpdate()->first();
+            if ($actor->is_event_score_keeper($eventId)) abort_unless($actor->canScoreVenue($eventId, $booking?->venue_id === null ? null : (int) $booking->venue_id), 403);
+            $graph = $record->graph;
+            $intent = $graph['challenge_declines'][$key][$registrationId] ?? null;
+            if ($intent) abort_unless((int) ($intent['event_id'] ?? 0) === $eventId && (int) ($intent['draw_id'] ?? 0) === (int) $draw->id
+                && (int) ($intent['fixture_id'] ?? 0) === $fixtureId && (int) ($intent['registration_id'] ?? 0) === $registrationId,
+                409, 'The declaration belongs to a different challenge. Reload before changing it.');
+            abort_unless(in_array($registrationId, array_map('intval', $graph['players'] ?? []), true), 422, 'Choose a player in this draw.');
+            abort_if($fixture->fixtureResults->isNotEmpty() || $fixture->isWalkover() || $fixture->isRetired()
+                || (int) $fixture->match_status === \App\Domain\Draws\Enums\FixtureState::STATUS_PARTIAL,
+                422, 'This match has started or has a result. Use its normal result correction instead.');
+            $draw->setRelation('flexibleMonrad', $record);
+            $projection = ((array) $this->state($draw)['matches'])[$key] ?? [];
+            if ($declined) {
+                abort_if(!empty($projection['automatic']) || !empty($projection['resolved']), 422, 'This challenge already has an outcome. The previous result or completed result stands.');
+                abort_unless(in_array($registrationId, array_map('intval', array_filter($projection['players'] ?? [])), true)
+                    && in_array($registrationId, array_map('intval', $this->activeRegistrationIds($draw, [$registrationId])), true)
+                    && !array_filter($projection['pending_withdrawal_players'] ?? []), 409, 'This player has not qualified for this challenge, or the draw changed. Reload the court list.');
+                $canonical = array_map('intval', $projection['players']);
+                abort_if(($fixture->registration1_id && (int) $fixture->registration1_id !== $canonical[0])
+                    || ($fixture->registration2_id && (int) $fixture->registration2_id !== $canonical[1]),
+                    409, 'The saved participants conflict with this challenge. Reload and review the pairing.');
+                if ($intent && (int) ($intent['fixture_id'] ?? 0) === $fixtureId) return $record;
+                $graph['challenge_declines'][$key][$registrationId] = ['fixture_id' => $fixtureId, 'event_id' => $eventId, 'draw_id' => (int) $draw->id,
+                    'registration_id' => $registrationId, 'recorded_by' => (int) $actor->id, 'recorded_at' => now()->toIso8601String()];
+            } else {
+                if (!$intent) return $record;
+                abort_unless((int) ($intent['fixture_id'] ?? 0) === $fixtureId, 409, 'This challenge changed. Reload before cancelling its declaration.');
+                unset($graph['challenge_declines'][$key][$registrationId]);
+                if (!$graph['challenge_declines'][$key]) unset($graph['challenge_declines'][$key]);
+                if (!$graph['challenge_declines']) unset($graph['challenge_declines']);
+            }
+            $record->update(['graph' => $graph]);
+            // Pending intent never synchronizes participants or touches bookings.
+            // A fully qualified pair uses the normal canonical result resolver.
+            $after = ((array) $this->state($draw)['matches'])[$key] ?? [];
+            if (($after['automatic'] ?? null) === 'challenge_declined') {
+                // A declaration changes this challenge only. Do not reconcile
+                // unrelated absence routes, entries or automatic bookings here.
+                $graph = $record->graph;
+                $graph['automatic'][$key] = 'challenge_declined';
+                if ($booking) $graph['absence_bookings'][$key] = $booking->getAttributes();
+                $record->update(['graph' => $graph]);
+                $fixture->update(['registration1_id' => $after['players'][0], 'registration2_id' => $after['players'][1],
+                    'winner_registration' => $after['winner'], 'match_status' => 3, 'scheduled' => 0]);
+                DB::table('order_of_plays')->where('fixture_id', $fixtureId)->delete();
+                DB::table('schedules')->where('draw_id', $draw->id)->where('fixture_id', $fixtureId)->delete();
+            }
+            $record->increment('revision');
+            DrawAuditLog::record($draw->id, $declined ? 'challenge_declined' : 'challenge_decline_cancelled', $fixtureId,
+                ['registration_id' => $registrationId, 'scope' => 'match', 'actor_id' => (int) $actor->id, 'revision' => $record->revision]);
+            return $record->refresh();
+        });
+    }
+
     public function score(Draw $draw, int $fixtureId, ?array $sets, int $revision, bool $resetDependents, ?int $decidingPointWinnerId = null, ?int $walkoverWinnerId = null, ?int $retiredRegistrationId = null, string $absenceScope = 'match'): FlexibleMonradDraw
     {
         return DB::transaction(function () use ($draw, $fixtureId, $sets, $revision, $resetDependents, $decidingPointWinnerId, $walkoverWinnerId, $retiredRegistrationId, $absenceScope) {
@@ -527,6 +604,21 @@ final class FlexibleMonradService
                     return $record->refresh();
                 }
                 return $record;
+            }
+            if ($fixture->isWalkover()) {
+                $loser = (int) $fixture->registration1_id === (int) $fixture->winner_registration ? (int) $fixture->registration2_id : (int) $fixture->registration1_id;
+                $graph = $record->graph;
+                $intent = $graph['challenge_declines'][$key][$loser] ?? null;
+                if ($intent && (int) ($intent['event_id'] ?? 0) === (int) $draw->event_id
+                    && (int) ($intent['draw_id'] ?? 0) === (int) $draw->id && (int) ($intent['fixture_id'] ?? 0) === $fixtureId
+                    && (int) ($intent['registration_id'] ?? 0) === $loser) {
+                    unset($graph['challenge_declines'][$key][$loser]);
+                    if (!$graph['challenge_declines'][$key]) unset($graph['challenge_declines'][$key]);
+                    if (!$graph['challenge_declines']) unset($graph['challenge_declines']);
+                    $record->update(['graph' => $graph]);
+                    DrawAuditLog::record($draw->id, 'challenge_decline_cancelled', $fixtureId,
+                        ['registration_id' => $loser, 'reason' => 'Explicit result correction', 'original_declaration' => $intent]);
+                }
             }
             $changedWinner = $fixture->winner_registration && (int) $newWinner !== (int) $fixture->winner_registration;
             $descendants = $this->descendants($record->graph['nodes'], $key);
@@ -711,6 +803,7 @@ final class FlexibleMonradService
         $graph = $record->graph;
         $graph['carry_previous_results'] = ($record->draft['mode'] ?? null) === 'feed_in_monrad';
         $graph['live_challenge_slots'] = ($record->draft['mode'] ?? null) === 'feed_in_monrad';
+        $graph['challenge_decline_context'] = ['event_id' => (int) $progressionDraw->event_id, 'draw_id' => (int) $record->draw_id];
         return app(FlexibleMonradProgression::class)->resolve($graph, $input, $withdrawn);
     }
 

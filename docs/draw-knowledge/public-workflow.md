@@ -108,6 +108,17 @@ broader rating access. See `frontend/scoring/partials/draw-preview.blade.php`,
 `scoring-draw-preview.js`, `FlexibleMonradTest::test_scorer_full_draw_preview_reuses_public_projection_and_remains_read_only`
 and `tests/Browser/scoring-draw-preview.cjs`.
 
+**Jump to challenges** uses the current embedded draw's visible challenge heading,
+resets bracket horizontal scrolling and focuses that section without moving the
+outer page. Hide it during loading, on close and for draws without challenges.
+Keep the loading iframe measurable with `visibility:hidden`, rather than
+`display:none`: shared bracket section spacing measures the introduction height
+during initial render. A zero-height measurement makes the introduction overlap
+the first challenge card. Reveal only the current successfully loaded document;
+failure and close must hide/unload it and disconnect its render observer. The
+browser regression checks heading/card visibility and modal scroll cleanup at
+320, 390, 768 and 1440 pixels.
+
 The scoring workspace must close its contained Bootstrap modals and offcanvas
 panels and await `hidden` before replacing `.scoring-shell` during AJAX navigation.
 An overlay still opening must reach `shown` before requesting its close; an

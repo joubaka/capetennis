@@ -16,9 +16,9 @@
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close draw"></button>
       </div>
-      <div class="px-3 py-2 border-bottom">
+      <div class="px-3 py-2 border-bottom d-flex flex-column flex-sm-row gap-2">
         <label for="scoring-draw-select" class="visually-hidden">Choose draw</label>
-        <select id="scoring-draw-select" class="form-select">
+        <select id="scoring-draw-select" class="form-select" style="min-width:0">
           @foreach($draws as $previewDraw)
             <option value="{{ $previewDraw->id }}"
                     data-url="{{ $previewDraws->contains('id', $previewDraw->id) ? route($previewDraw->usesFlexibleMonrad() ? 'public.flexible-monrad.show' : 'public.roundrobin.show', $previewDraw) : '' }}"
@@ -27,6 +27,7 @@
             </option>
           @endforeach
         </select>
+        <button type="button" class="btn btn-outline-primary flex-shrink-0 d-none" data-scoring-draw-challenges hidden disabled>Jump to challenges</button>
       </div>
       <div class="scoring-draw-body">
         <p class="scoring-draw-status p-3" role="status" data-scoring-draw-status></p>

@@ -2778,6 +2778,8 @@ Route::middleware('auth')->group(function () {
     ->name('frontend.scoring.operator');
   Route::post('/events/{event}/scoring/fixtures/{fixture}/playing', [\App\Http\Controllers\Frontend\VenueScoringController::class, 'setFixturePlaying'])
     ->name('frontend.scoring.fixtures.playing');
+  Route::put('/events/{event}/scoring/fixtures/{fixture}/challenge-decline', [\App\Http\Controllers\Frontend\VenueScoringController::class, 'setChallengeDeclined'])
+    ->name('frontend.scoring.fixtures.challenge-decline');
   Route::post('/events/{event}/scoring/team-fixtures/{fixture}/playing', [\App\Http\Controllers\Frontend\VenueScoringController::class, 'setTeamFixturePlaying'])
     ->name('frontend.scoring.team-fixtures.playing');
 });

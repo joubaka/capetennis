@@ -378,6 +378,19 @@ class VenueScoringController extends Controller
         return back()->with('success', 'Scoring operator saved for this telephone.');
     }
 
+    public function setChallengeDeclined(Request $request, Event $event, Fixture $fixture): JsonResponse
+    {
+        $this->authorize('event.score', $event);
+        abort_unless((int) $fixture->draw?->event_id === (int) $event->id, 404);
+        $data = $request->validate(['revision' => ['required', 'integer', 'min:0'],
+            'registration_id' => ['required', 'integer', 'min:1'], 'declined' => ['required', 'boolean']]);
+        app(\App\Services\Draw\FlexibleMonradService::class)->challengeDecline($fixture->draw, (int) $fixture->id,
+            (int) $data['registration_id'], (int) $data['revision'], (bool) $data['declined'], $request->user());
+        return response()->json(['success' => true, 'message' => $data['declined']
+            ? 'Challenge declined for this player. It becomes a walkover when both players qualify.'
+            : 'Pending challenge declaration cancelled.']);
+    }
+
     public function setFixturePlaying(Request $request, Event $event, Fixture $fixture): JsonResponse
     {
         $this->authorize('event.score', $event);

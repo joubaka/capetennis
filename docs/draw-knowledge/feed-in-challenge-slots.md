@@ -32,6 +32,22 @@ compatible empty participant IDs and update playing status, without invoking
 global reconciliation or changing any schedule or score. Regression:
 `tests/Feature/Draw/FlexibleMonradReadyParticipantTest.php`.
 
+Challenge-decline decision, 6 December 2026: the scorer may record a refusal for
+one specific challenge and only for a player already canonically confirmed in
+that challenge. An unknown opponent does not prevent recording the intent, but
+no winner, W/O or booking release may be invented before both players qualify.
+Bind the intent to the exact player and fixture; a replacement player never
+inherits it. Earlier played/previous-result evidence remains authoritative.
+When the exact pair qualifies, the opponent receives an ordinary match-only W/O;
+the refusal never creates event absence, entry withdrawal or DNF. Two declining
+players require review instead of an arbitrary winner. Pending cancellation is
+audited and repeat-safe; clearing an applied outcome must remove its intent
+before canonical rollback, retaining descendant and booking-conflict guards.
+Internal actor/audit metadata is not a public draw payload.
+Regression owners: `tests/Unit/FlexibleMonradChallengeDeclineTest.php` and
+`tests/Feature/Draw/ChallengeDeclineTest.php`; modal save/cancel and scroll cleanup
+are covered by `tests/Browser/challenge-decline.cjs` with fictional Blade exports.
+
 Scheduling must use the same fixed feed-in source dependencies: only the pair's
 actual feeder paths, rather than the legacy all-base prerequisites. Mixed daily
 planning prefers pairs whose two canonical players are known when they compete
