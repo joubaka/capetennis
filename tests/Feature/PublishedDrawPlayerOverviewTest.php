@@ -65,6 +65,36 @@ class PublishedDrawPlayerOverviewTest extends TestCase
             + $query + ['selected_player' => $context['own']->id]);
     }
 
+    public function test_card_shows_both_current_birthday_aware_ages_without_exposing_birth_dates(): void
+    {
+        $context = $this->context();
+        $context['target']->update(['dateOfBirth' => '2016-12-03']);
+        $context['own']->update(['dateOfBirth' => '2015-12-02']);
+        // Already 2 December in the application timezone, while UTC is still 1 December.
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-01 22:30:00', 'UTC'));
+        $response = $this->actingAs($context['actor'])->getJson($this->cardUrl($context))->assertOk();
+        $html = $response->json('html');
+        $this->assertStringContainsString('class="plus-player-age"> · Age 9</span>', $html);
+        $this->assertStringContainsString('class="plus-player-age"> · Age 11</span>', $html);
+        foreach (['2016-12-03', '2015-12-02', 'dateOfBirth', 'PRIVATE_CONTACT_SENTINEL', 'PRIVATE_PHONE_SENTINEL'] as $private) {
+            $this->assertStringNotContainsString($private, $response->getContent());
+        }
+        $contextResponse = $this->getJson(route('public.draw.player-overview.context', $context['draw']))->assertOk();
+        foreach (['2016-12-03', '2015-12-02', 'dateOfBirth'] as $private) {
+            $this->assertStringNotContainsString($private, $contextResponse->getContent());
+        }
+    }
+
+    public function test_card_handles_missing_and_future_birth_dates_as_unavailable(): void
+    {
+        $context = $this->context();
+        $context['target']->update(['dateOfBirth' => '2030-01-01']);
+        $context['own']->update(['dateOfBirth' => null]);
+        $response = $this->actingAs($context['actor'])->getJson($this->cardUrl($context))->assertOk();
+        $this->assertSame(2, substr_count($response->json('html'), 'class="plus-player-age"> · Age unavailable</span>'));
+        $this->assertStringNotContainsString('2030-01-01', $response->getContent());
+    }
+
     public function test_context_defaults_to_linked_active_participant_before_remembered_player_outside_draw(): void
     {
         $context = $this->context();

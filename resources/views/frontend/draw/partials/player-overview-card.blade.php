@@ -7,8 +7,9 @@
       @if($name)
       @php
         $rating = $card[$key];
+        $age = $card[$key === 'target_rating' ? 'age' : 'selected_age'] ?? null;
       @endphp
-      <section class="plus-player-rating-tile"><h4>{{ $key === 'target_rating' ? 'Player rating' : 'Your selected player: '.$name }}</h4>
+      <section class="plus-player-rating-tile"><h4>{{ $key === 'target_rating' ? 'Player rating' : 'Your selected player: '.$name }}<span class="plus-player-age"> · {{ $age !== null ? 'Age '.$age : 'Age unavailable' }}</span></h4>
         @if($rating)
           <p class="plus-player-score">{{ $rating['suggested'] ? 'Suggested '.$card['rating_label'] : $card['rating_label'] }} <strong>{{ number_format($rating['score'], 1) }}</strong></p>
           <p>{{ $rating['confidence'] }} evidence confidence{{ $rating['historical'] ? ' · historical connection' : '' }}{{ $rating['local'] ? ' · within-group estimate only' : '' }}</p>

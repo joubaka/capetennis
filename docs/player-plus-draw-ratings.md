@@ -53,6 +53,13 @@ target if the user changes to an incompatible anchor. Public recent results and
 the selected player's guarded published meeting history remain available for an
 authorized opponent. A Plus child outside the draw does not unlock its field.
 
+The authorized overview card shows each compared player's current completed-years
+age using the application timezone, never their underlying birth date. Missing,
+invalid or future dates display "Age unavailable". Keep this label inside the
+existing rating-tile heading: the shared stylesheet uses a three-row subgrid,
+so an additional direct-child row overlaps the score and confidence text.
+See `PublishedDrawPlayerOverviewTest` for age, timezone and privacy regressions.
+
 Shared player-name/SVG components and `TennisBracketLayout` use the same gate.
 Standalone Flexible Monrad pages load the shared badge assets, including lazy
 public-registration markers. Public individual draw routes and lazy responses

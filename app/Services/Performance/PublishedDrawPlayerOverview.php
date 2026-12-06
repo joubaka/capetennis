@@ -5,6 +5,7 @@ namespace App\Services\Performance;
 use App\Models\{CategoryEventRegistration, Draw, Player, Registration, TeamFixture, User};
 use App\Services\{PublicTournamentVisibility, TeamFixtureLineupPresenter};
 use App\Services\Draw\QualificationDrawService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /** One published participant at a time; no directory, profile access or rating calculation. */
@@ -49,7 +50,7 @@ class PublishedDrawPlayerOverview
         $selected = null;
         if ($selectedId) {
             abort_unless(PlayerPlusService::ready() || $actor->hasRole('super-user'), 403);
-            $selected = app(PlayerPlusEntitlement::class)->linkedPlayers($actor)->whereKey($selectedId)->first(['players.id', 'name', 'surname']);
+            $selected = app(PlayerPlusEntitlement::class)->linkedPlayers($actor)->whereKey($selectedId)->first(['players.id', 'name', 'surname', 'dateOfBirth']);
             $active = $selected && PlayerPlusService::ready() && app(PlayerPlusEntitlement::class)->forPlayer($actor, $selected);
             abort_unless($selected && ($active || $actor->hasRole('super-user')), 403, 'An active linked Player Plus membership is required.');
             $preview = ! $active;
@@ -67,6 +68,8 @@ class PublishedDrawPlayerOverview
         $target = $this->rating($graph, $targetId);
         $comparable = $selected && $own && $target && $this->comparable($graph, (int) $selected->id, $targetId);
         return ['name' => $scope['players'][$targetId]['name'], 'selected_name' => $selected?->full_name,
+            'age' => $this->age(Player::query()->whereKey($targetId)->value('dateOfBirth')),
+            'selected_age' => $this->age($selected?->dateOfBirth),
             'preview' => $preview, 'pool' => $stage ? BallRatingModel::LABELS[$stage] : null,
             'rating_label' => match ($stage) { 'red' => 'Red ball rating', 'orange' => 'Orange ball rating', 'standard' => 'CTR', default => 'Rating' },
             'as_of' => $snapshot['snapshot_as_of'] ?? null, 'stale' => ($snapshot['snapshot_stale'] ?? false) === true,
@@ -83,6 +86,20 @@ class PublishedDrawPlayerOverview
     {
         abort_unless($draw->published && $draw->event && app(PublicTournamentVisibility::class)->eventIsVisible($draw->event, null), 404);
         abort_if($draw->category_event_id && (int) $draw->categoryEvent?->event_id !== (int) $draw->event_id, 404);
+    }
+
+    /** Display completed years only; the underlying birth date stays server-side. */
+    private function age(?string $dateOfBirth): ?int
+    {
+        if (!preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $dateOfBirth ?? '')) return null;
+        try {
+            $today = CarbonImmutable::today(config('app.timezone'));
+            $birth = CarbonImmutable::createFromFormat('!Y-m-d', $dateOfBirth, $today->timezone);
+            if (!$birth || $birth->format('Y-m-d') !== $dateOfBirth || $birth->year < 1000 || $birth->greaterThan($today)) return null;
+            return (int) $birth->diffInYears($today);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     private function filterPlusParticipants(array $scope, array $allowed): array
