@@ -17,7 +17,7 @@ final class DirectorPaymentTableRows
                 || $source->funding_source !== 'registration_entries' || $source->settlement_details || $source->reversal_of_id
                 || ! $source->convenor_id || ! $source->recipient_user_id
                 || (float) $source->amount <= 0 || $payments->contains('reversal_of_id', $sourceId)) continue;
-            $valid = $links->every(function ($link) use ($source, $byId) {
+            $valid = $links->every(function ($link) use ($source, $byId, $payments) {
                 $adjustment = $byId->get($link->registration_adjustment_id);
                 return $adjustment && (int) $link->event_id === (int) $source->event_id
                     && (int) $adjustment->event_id === (int) $source->event_id
@@ -27,6 +27,7 @@ final class DirectorPaymentTableRows
                     && $adjustment->purpose === 'clothing_allocation_adjustment'
                     && $adjustment->payment_method === 'recorded_clothing_allocation'
                     && $adjustment->funding_source === 'registration_entries'
+                    && ! $payments->contains('reversal_of_id', $adjustment->id)
                     && ! $adjustment->settlement_details && ! $adjustment->reversal_of_id
                     && $link->amount_cents > 0
                     && EventDirectorReconciliation::signedPaymentCents($adjustment) === -$link->amount_cents;
