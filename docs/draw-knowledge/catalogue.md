@@ -772,3 +772,10 @@ private preview remains separately authorised and uncached. See
 [finishing-position rankings](finishing-position-rankings.md). Source changes
 update the published list automatically; creating or publishing a real list is
 a separate authorised operation.
+
+For a public `LockTimeoutException` during projection, retain normal build
+coalescing and handle only that timeout: refresh sources/publication, retry the
+current fingerprint's cache key and otherwise build an uncached read-only
+projection. Recheck publication before returning. Do not reuse an older
+fingerprint, warm a public cache from preview or release another builder's lock.
+`EventPositionRankingTest` covers held-lock rendering and publication revocation.

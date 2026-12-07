@@ -135,6 +135,84 @@ class EventPositionRankingTest extends TestCase
         $this->assertNotSame($initial->headers->get('ETag'), $after->headers->get('ETag'));
     }
 
+    public function test_lock_timeout_builds_current_public_rows_without_source_writes(): void
+    {
+        [$event, $draws] = $this->sources(1);
+        $ranking = $this->ranking($event, $draws);
+        $before = $this->snapshot();
+        $lock = Cache::lock('event-position-ranking-build:'.$ranking->id, 15);
+        $this->assertTrue($lock->get());
+        try {
+            $response = $this->getJson(route('event-position-rankings.live', $ranking))->assertOk();
+            $this->assertNotEmpty($response->json('divisions.0.rows'));
+            $this->assertSame($before, $this->snapshot());
+            $this->get(route('event-position-rankings.show', $ranking))->assertOk()->assertSee($ranking->title);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function test_publication_is_rechecked_when_a_ranking_build_lock_times_out(): void
+    {
+        [$event, $draws] = $this->sources(1);
+        $ranking = $this->ranking($event, $draws);
+        $lock = \Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
+        $lock->shouldReceive('block')->once()->andReturnUsing(function () use ($ranking) {
+            $ranking->update(['published' => false]);
+            throw new \Illuminate\Contracts\Cache\LockTimeoutException();
+        });
+        $store = \Mockery::mock(\Illuminate\Cache\ArrayStore::class)->makePartial();
+        $store->shouldReceive('lock')->once()->andReturn($lock);
+        Cache::swap(new \Illuminate\Cache\Repository($store));
+
+        $this->getJson(route('event-position-rankings.live', $ranking))->assertNotFound();
+    }
+
+    public function test_timeout_fallback_refreshes_changed_player_and_draw_publication(): void
+    {
+        [$event, $draws, $registrations] = $this->sources(2);
+        $ranking = $this->ranking($event, $draws);
+        $lock = \Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
+        $lock->shouldReceive('block')->once()->andReturnUsing(function () use ($draws, $registrations) {
+            $registrations[0][0]->players->first()->update(['name' => 'Current identity']);
+            $draws[1]->update(['published' => false]);
+            throw new \Illuminate\Contracts\Cache\LockTimeoutException();
+        });
+        $store = \Mockery::mock(\Illuminate\Cache\ArrayStore::class)->makePartial();
+        $store->shouldReceive('lock')->once()->andReturn($lock);
+        Cache::swap(new \Illuminate\Cache\Repository($store));
+
+        $response = $this->getJson(route('event-position-rankings.live', $ranking))->assertOk();
+        $this->assertSame('Current identity Example', $response->json('divisions.0.rows.0.name'));
+        $this->assertSame([], $response->json('divisions.1.rows'));
+        $this->assertFalse($response->json('divisions.1.complete'));
+    }
+
+    public function test_timeout_reuses_the_exact_current_projection_finished_by_another_request(): void
+    {
+        [$event, $draws] = $this->sources(1);
+        $ranking = $this->ranking($event, $draws);
+        $payload = app(EventPositionRankingService::class)->project($ranking, false);
+        $lock = \Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
+        $lock->shouldReceive('block')->once()->andThrow(new \Illuminate\Contracts\Cache\LockTimeoutException());
+        $store = \Mockery::mock(\Illuminate\Cache\ArrayStore::class)->makePartial();
+        $store->shouldReceive('lock')->once()->andReturn($lock);
+        $keys = [];
+        $store->shouldReceive('get')->with(\Mockery::pattern('/^event-position-ranking:/'))->twice()
+            ->andReturnUsing(function ($key) use (&$keys, $payload) {
+                $keys[] = $key;
+                return count($keys) === 1 ? null : $payload;
+            });
+        Cache::swap(new \Illuminate\Cache\Repository($store));
+        $monrad = \Mockery::mock(app(\App\Services\Draw\FlexibleMonradService::class));
+        $monrad->shouldNotReceive('state');
+        $this->app->instance(\App\Services\Draw\FlexibleMonradService::class, $monrad);
+
+        $response = $this->getJson(route('event-position-rankings.live', $ranking))->assertOk();
+        $this->assertSame($payload, $response->json());
+        $this->assertSame($keys[0], $keys[1]);
+    }
+
     public function test_configuration_is_event_scoped_private_by_default_and_publication_is_explicit_and_authorized(): void
     {
         [$event, $draws] = $this->sources(2); $actor = $this->admin($event); $this->actingAs($actor);

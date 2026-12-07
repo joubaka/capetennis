@@ -6,6 +6,7 @@ use App\Models\{Draw, Event, EventPositionRanking, Registration};
 use App\Services\Draw\FlexibleMonradService;
 use App\Services\PublicTournamentVisibility;
 use App\Support\EventTypePresentation;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{Cache, DB, Gate};
 
@@ -91,8 +92,17 @@ final class EventPositionRankingService
         $key = 'event-position-ranking:'.$ranking->id.':'.$fingerprint;
         $payload = Cache::get($key);
         if ($payload === null) {
-            $payload = Cache::lock('event-position-ranking-build:'.$ranking->id, 15)->block(3,
-                fn () => Cache::remember($key, 20, fn () => $this->build($ranking, $draws)));
+            try {
+                $payload = Cache::lock('event-position-ranking-build:'.$ranking->id, 15)->block(3,
+                    fn () => Cache::remember($key, 20, fn () => $this->build($ranking, $draws)));
+            } catch (LockTimeoutException) {
+                // Another request may have finished while we waited. Otherwise serve a
+                // fresh read-only projection without racing that request's cache write.
+                $draws = $this->sources($ranking, true);
+                abort_unless($ranking->published, 404);
+                $currentKey = 'event-position-ranking:'.$ranking->id.':'.$this->fingerprint($ranking, $draws);
+                $payload = Cache::get($currentKey) ?? $this->build($ranking, $draws);
+            }
         }
         $current = $this->sources($ranking, true)->keyBy('id');
         abort_unless($ranking->published, 404);

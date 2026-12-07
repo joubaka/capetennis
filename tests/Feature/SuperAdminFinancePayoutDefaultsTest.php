@@ -87,6 +87,50 @@ class SuperAdminFinancePayoutDefaultsTest extends TestCase
             ->assertSee('Event admin');
     }
 
+    public function test_team_refunds_render_without_an_original_payment_date_or_financial_writes(): void
+    {
+        $event = Event::factory()->create();
+        $payer = User::factory()->create();
+        $player = \App\Models\Player::factory()->create(['name' => 'Refund', 'surname' => 'Example']);
+        foreach (['pending', 'completed'] as $status) {
+            \App\Models\TeamPaymentOrder::create([
+                'event_id' => $event->id, 'user_id' => $payer->id, 'player_id' => $player->id,
+                'total_amount' => 100, 'pay_status' => true, 'wallet_debited' => true,
+                'refund_status' => $status, 'refund_method' => 'wallet',
+                'refund_gross' => 100, 'refund_fee' => 10, 'refund_net' => 90,
+                'withdrawn_at' => now(), 'refunded_at' => $status === 'completed' ? now() : null,
+            ]);
+        }
+        $otherEvent = Event::factory()->create();
+        $otherPlayer = \App\Models\Player::factory()->create(['name' => 'Foreign', 'surname' => 'Refund']);
+        \App\Models\TeamPaymentOrder::create([
+            'event_id' => $otherEvent->id, 'user_id' => $payer->id, 'player_id' => $otherPlayer->id,
+            'total_amount' => 500, 'pay_status' => true, 'wallet_debited' => true,
+            'refund_status' => 'completed', 'refund_method' => 'wallet',
+            'refund_gross' => 500, 'refund_fee' => 0, 'refund_net' => 500, 'withdrawn_at' => now(),
+        ]);
+        $before = DB::table('team_payment_orders')->orderBy('id')->get()->toJson();
+
+        $this->actingAs($this->superUser)->get(route('superadmin.finances.event', $event))
+            ->assertOk()->assertSee('Refund Example')->assertSee('Refund pending')->assertSee('Refunded')
+            ->assertDontSee('Foreign Refund')
+            ->assertViewHas('transactions', function ($transactions) {
+                $refunds = $transactions->where('type', 'refund');
+                $this->assertCount(2, $refunds);
+                foreach ($refunds as $refund) {
+                    $this->assertNull($refund->paid_at);
+                    $this->assertSame(-100.0, $refund->gross);
+                    $this->assertSame(-90.0, $refund->net);
+                }
+                return true;
+            });
+
+        $this->actingAs($payer)->get(route('superadmin.finances.event', $event))->assertForbidden();
+
+        $this->assertSame($before, DB::table('team_payment_orders')->orderBy('id')->get()->toJson());
+        $this->assertDatabaseCount('wallet_transactions', 0);
+    }
+
     public function test_payout_rejects_convenor_from_another_event(): void
     {
         $event = Event::factory()->create();

@@ -50,6 +50,16 @@ running all draw graphs for every visitor. Background polling pauses while the
 page is hidden and retains division/search controls when rows change. It must
 also clear stale visible rows when their publication is revoked.
 
+If the public build lock times out, refresh source eligibility and publication,
+then recompute the fingerprint and retry only that exact cache key. If still
+missing, serve a fresh read-only projection without writing the shared cache or
+releasing another request's lock. Retain the final publication recheck. Normal
+requests still coalesce builds; contention can incur a duplicate uncached build,
+but must not cause an unhandled timeout or fall back to stale/private rows.
+The 7 December 2026 isolated SQLite regression run covered held-lock HTML/JSON
+responses, changed player identity, draw/ranking publication revoked while
+waiting, unchanged source records and reuse of the exact current cached payload.
+
 Owning boundaries: `EventPositionRanking`, `EventPositionRankingPolicy`,
 `EventPositionRankingService` and the dedicated event-ranking controllers/views.
 Keep the independent source separate from the existing persisted series runs.

@@ -1,0 +1,1 @@
+<x-ctr-badge size="inline" class="badge player-rating-badge ms-1" :score="98.7" :local="$local" :suggested="$suggested" :stage="$stage" title="__CTR_TITLE__" />

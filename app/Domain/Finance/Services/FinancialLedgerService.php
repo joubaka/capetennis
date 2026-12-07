@@ -309,6 +309,8 @@ class FinancialLedgerService
                     'created_at' => $order->refunded_at ?? $order->withdrawn_at ?? $order->updated_at, 'player' => ($order->beneficiary ?? $order->player)?->full_name ?? '—', 'method' => $order->refund_method,
                     'gross' => $accounting ? -$gross : 0.0, 'fee' => $accounting ? (float) $order->refund_fee : 0.0, 'capeFee' => 0.0, 'net' => $net,
                     'refund_gross' => $accounting ? (float) $order->refund_gross : 0.0, 'refund_fee' => $accounting ? (float) $order->refund_fee : 0.0,
+                    // Team orders do not record an original payment date. Never substitute a refund/update date.
+                    'paid_at' => null,
                     'refund_net' => $accounting ? (float) $order->refund_net : 0.0, 'order' => $order, 'model' => $order];
             });
     }
