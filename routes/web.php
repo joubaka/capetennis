@@ -1221,6 +1221,7 @@ Route::get('event/{event}/clothing-supplier-history/{region}', [\App\Http\Contro
 Route::post('event/{event}/clothing-supplier-invoices/{invoice}/payment', [\App\Http\Controllers\Backend\ClothingSupplierCostController::class, 'pay'])->name('admin.events.clothing-suppliers.pay');
 Route::post('event/{event}/clothing-supplier-invoices/{invoice}/reverse', [\App\Http\Controllers\Backend\ClothingSupplierCostController::class, 'reverse'])->name('admin.events.clothing-suppliers.reverse');
 Route::post('event/{event}/director-profit-shares', [\App\Http\Controllers\Backend\EventDirectorProfitShareController::class, 'store'])->name('admin.events.director-profit-shares.store');
+Route::get('event/{event}/finances/director/{director}', [\App\Http\Controllers\Backend\EventFinanceController::class, 'directorBreakdown'])->name('admin.events.director-breakdown');
 
 Route::get(
   'event/{event}/finances',

@@ -81,6 +81,9 @@ class DirectorPaymentClothingAllocationTest extends TestCase
         $this->assertSame('-31000.27', $allocation->adjustment->amount);
         $this->assertNull($allocation->adjustment->settlement_details);
         $this->assertNull($allocation->adjustment->reversal_of_id);
+        $detail = $this->get(route('admin.events.director-breakdown', [$this->event, $this->director]))->assertOk()
+            ->assertSee('Verified clothing allocation correction (no new cash)')->assertSee('R -31,000.27');
+        $this->assertSame(64000.46, $detail->viewData('row')['director_paid']);
         $this->assertTrue($allocation->clothing->hasDateOnlyEvidence());
         $this->assertNull($allocation->clothing->event_payout_id);
         $this->assertSame(0.0, $ledger->buildPayoutRows($this->event)->first(fn ($row) => $row->model->id === $allocation->registration_adjustment_id)->cash_net);

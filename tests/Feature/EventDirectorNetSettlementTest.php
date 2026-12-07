@@ -136,6 +136,9 @@ class EventDirectorNetSettlementTest extends TestCase
         @$document->loadHTML($history->getContent());
         $paymentRow = $document->getElementById('director-payment-'.$original['id']);
         $this->assertStringStartsWith('R 28,597.87', trim($paymentRow->getElementsByTagName('td')->item(2)->textContent));
+        $detail = $this->get(route('admin.events.director-breakdown', [$this->event, $this->director]))->assertOk()
+            ->assertSee('Historical combined transfer: R 27,807.62')->assertSee('R 28,597.87');
+        $this->assertSame(0.0, $detail->viewData('row')['final_payout']);
     }
 
     public function test_full_settlement_pays_only_available_clothing_and_preserves_pending_refunds(): void

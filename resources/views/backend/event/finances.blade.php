@@ -192,6 +192,7 @@
 
   @fragment('finance-breakdown')
   <section class="finance-tab-panel" id="finance-panel-breakdown" role="tabpanel" aria-labelledby="finance-tab-breakdown" tabindex="0" @if($activeFinanceTab !== 'breakdown') hidden @endif>
+  @include('backend.event.partials.convenor-payout-breakdown')
   <div class="card mb-3 no-print">
     <div class="card-body">
       <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -284,7 +285,7 @@
   </div>
 
   {{-- ── REGISTRATION TRANSACTIONS ────────────────────────────────────── --}}
-  @include('backend.event.partials.convenor-payout-breakdown')
+
 
   {{-- ══════════════════════════════════════════════════════════════════════
        SECTION 5 – VENUE ENTRY SUMMARY
@@ -746,7 +747,7 @@
                       $calcAmt  = $expense->calculatedAmount();
                       $variance = $expense->budgetVariance();
                     @endphp
-                    <tr class="expense-row">
+                    <tr class="expense-row" id="director-expense-{{ $expense->id }}">
                       <td>
                         <span class="badge bg-label-secondary">
                           {{ $expenseTypes[$expense->expense_type] ?? ucfirst($expense->expense_type) }}

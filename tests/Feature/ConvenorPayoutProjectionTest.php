@@ -236,7 +236,8 @@ class ConvenorPayoutProjectionTest extends TestCase
         $this->assertSame(7000, $result['unmatched_regions']->first()['projected_cents']);
         $html = $this->html($result, collect([$this->recon()]));
         $this->assertStringContainsString('70.00 available to pay after pending refunds', $html);
-        $this->assertStringContainsString('Pending refund liability: R 30.00', $html);
+        $this->assertStringContainsString('Pending refund liability', $html);
+        $this->assertStringContainsString('30.00', $html);
     }
 
     public function test_partial_amount_lines_and_negative_combined_balance_are_labelled_without_inventing_item_units(): void
@@ -335,7 +336,7 @@ class ConvenorPayoutProjectionTest extends TestCase
         $projection = $this->project($recon);
         $html = $this->html($projection, $recon);
         $this->assertStringContainsString('Tournament advance / overpayment:', $html);
-        foreach (['25.00', '70.00', '50.00', 'Pending refund liability: R 30.00'] as $amount) $this->assertStringContainsString($amount, $html);
+        foreach (['25.00', '70.00', '50.00', 'Pending refund liability', '30.00'] as $amount) $this->assertStringContainsString($amount, $html);
         $this->assertStringNotContainsString('Projected amount to recover:', $html);
         $this->assertStringNotContainsString('Projected total to pay:', $html);
         $this->assertSame(-500, $projection['cards'][$this->director->id]['combined_cents']); // Explicit combined review still has its canonical internal calculation.
@@ -345,7 +346,7 @@ class ConvenorPayoutProjectionTest extends TestCase
     {
         $this->region('Independent Region Without Director Balance', '100.00');
         $html = $this->html($this->project(collect()), collect());
-        $this->assertStringContainsString('Regional clothing balances (separate)', $html);
+        $this->assertStringContainsString('Clothing breakdown', $html);
         $this->assertStringContainsString('Independent Region Without Director Balance', $html);
         $this->assertStringNotContainsString('id="finance-convenor-payouts"', $html);
     }

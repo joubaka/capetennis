@@ -66,6 +66,41 @@ class EventFinanceController extends Controller
             : $view;
     }
 
+    public function directorBreakdown(Request $request, Event $event, EventConvenor $director)
+    {
+        $this->authorize('event-finance.view', $event);
+        abort_unless((int) $director->event_id === (int) $event->id && $director->role !== 'score-keeper', 404);
+        $request->validate(array_fill_keys(['expense_page', 'payment_page', 'clothing_page', 'refund_page'], ['nullable', 'integer', 'min:1', 'max:1000000']));
+        // Reuse the canonical read-only report once; never synchronize system expense rows here.
+        $data = $this->reportData($event, false);
+        $row = $data['recon']->firstWhere('convenor.id', $director->id);
+        abort_unless($row, 404);
+        $payments = \App\Domain\Finance\Services\EventDirectorReconciliation::paymentsForDirector(
+            $data['convenors'], $data['reimbursementPayments'], $director)->sortByDesc('id')->values();
+        $expenses = $data['expenses']->reject(fn ($expense) => in_array($expense->expense_type, ['payfast', 'cape_tennis_fee'], true))
+            ->where('paid_by_convenor_id', $director->id)->sortByDesc('id')->values();
+        $regions = $data['convenorPayoutProjection']['cards']->get($director->id)['regions'] ?? collect();
+        $regionalReports = $data['clothingReconciliation']->filter(fn ($region) => $regions->contains('region_id', $region['scope']->region_id))->values();
+        $settlements = $regionalReports->flatMap(fn ($region) => $region['entries']->map(fn ($entry) => [
+            'region' => $region['scope'], 'entry' => $entry,
+        ]))->sortByDesc(fn ($record) => $record['entry']->id)->values();
+        $refunds = $regionalReports->flatMap(fn ($region) => $region['refunds']->map(fn ($refund) => [
+            'region' => $region['scope'], 'refund' => $refund,
+        ]))->sortByDesc(fn ($record) => $record['refund']->id)->values();
+        $paginate = function ($items, string $name) use ($request) {
+            $page = min(max(1, (int) $request->query($name, 1)), max(1, (int) ceil($items->count() / 10)));
+            return (new \Illuminate\Pagination\LengthAwarePaginator($items->forPage($page, 10)->values(), $items->count(), 10, $page,
+                ['path' => $request->url(), 'pageName' => $name]))->appends($request->query());
+        };
+        return response()->view('backend.event.director-finance-breakdown', [
+            'event' => $event, 'director' => $row['convenor'], 'row' => $row,
+            'netRegistrationIncome' => $data['netRegistrationIncome'], 'totalExpenses' => $data['totalExpenses'], 'netProfit' => $data['netProfit'],
+            'expenseHistory' => $paginate($expenses, 'expense_page'), 'paymentHistory' => $paginate($payments, 'payment_page'),
+            'regionalReports' => $regionalReports, 'supplierCosts' => $data['supplierCosts'],
+            'clothingHistory' => $paginate($settlements, 'clothing_page'), 'clothingRefundHistory' => $paginate($refunds, 'refund_page'),
+        ])->header('Cache-Control', 'private, no-store, max-age=0');
+    }
+
     protected function reportData(Event $event, bool $syncSystemExpenses = false): array
     {
         // Registration income and transaction rows come from the same canonical

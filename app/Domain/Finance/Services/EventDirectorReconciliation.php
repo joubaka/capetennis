@@ -22,6 +22,17 @@ class EventDirectorReconciliation
         return str_starts_with($amount, '-') ? -EventExpenseAmounts::cents(substr($amount, 1)) : EventExpenseAmounts::cents($amount);
     }
 
+    /** Identity-only attribution shared by totals and read-only source drilldowns. Never match names. */
+    public static function paymentsForDirector(Collection $directors, Collection $payments, $director): Collection
+    {
+        return $payments->filter(function ($payment) use ($director, $directors) {
+            if ((int) $payment->event_id !== (int) $director->event_id) return false;
+            if ($payment->convenor_id) return (int) $payment->convenor_id === (int) $director->id;
+            return $payment->recipient_user_id && (int) $payment->recipient_user_id === (int) $director->user_id
+                && $directors->where('user_id', $director->user_id)->count() === 1;
+        });
+    }
+
     public static function hasUnresolvedPayments(Collection $directors, Collection $payments, $director): bool
     {
         $corrected = $payments->where('purpose', 'payout_reversal')->pluck('reversal_of_id');
@@ -50,12 +61,7 @@ class EventDirectorReconciliation
         return $directors->map(function ($director) use ($directors, $expenses, $payments, $shares, $configuration) {
             $paid = $expenses->where('paid_by_convenor_id', $director->id)
                 ->sum(fn ($expense) => EventExpenseReimbursementService::expenseCents($expense));
-            $directorPayments = $payments->filter(function ($payment) use ($director, $directors) {
-                if ((int) $payment->event_id !== (int) $director->event_id) return false;
-                if ($payment->convenor_id) return (int) $payment->convenor_id === (int) $director->id;
-                return $payment->recipient_user_id && (int) $payment->recipient_user_id === (int) $director->user_id
-                    && $directors->where('user_id', $director->user_id)->count() === 1;
-            });
+            $directorPayments = self::paymentsForDirector($directors, $payments, $director);
             $reimbursed = $expenses->where('paid_by_convenor_id', $director->id)->whereNotNull('reimbursed_at')
                 ->sum(fn ($expense) => EventExpenseReimbursementService::expenseCents($expense))
                 + $directorPayments->where('purpose', 'expense_reimbursement')->sum(fn ($payment) => EventExpenseAmounts::cents($payment->amount));
