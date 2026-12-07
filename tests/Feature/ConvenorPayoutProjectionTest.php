@@ -132,7 +132,9 @@ class ConvenorPayoutProjectionTest extends TestCase
         $this->assertTrue($line['refunds']->first()['after_payout']);
         $this->assertSame('Refund Player', $line['refunds']->first()['player_name']);
         $html = $this->html($result, $recon);
-        $this->assertStringContainsString('28,202.55', $html);
+        $this->assertStringContainsString('28,597.87', $html);
+        $this->assertStringNotContainsString('28,202.55', $html);
+        $this->assertStringContainsString('Clothing to recover separately', $html);
         $this->assertStringContainsString('QA West Shirt', $html);
         $this->assertStringContainsString('Refund Player', $html);
         $this->assertStringContainsString('After recorded payout', $html);
@@ -142,7 +144,7 @@ class ConvenorPayoutProjectionTest extends TestCase
         $this->assertStringContainsString(e($url), $html);
         $this->assertStringContainsString('View clothing breakdown', $html);
         $detail = $this->actingAs($this->actor)->get(route('admin.events.finances', ['event' => $this->event->id, 'tab' => 'clothing']))
-            ->assertOk()->assertSee('finance-clothing-region-'.$west->region_id)->assertSee('Proposed deduction from convenor payout')->assertSee('395.32');
+            ->assertOk()->assertSee('finance-clothing-region-'.$west->region_id)->assertSee('Clothing to recover separately')->assertSee('395.32');
         $regionDetail = (new \DOMDocument);
         @$regionDetail->loadHTML($detail->getContent());
         $target = $regionDetail->getElementById('finance-clothing-region-'.$west->region_id);
@@ -250,8 +252,10 @@ class ConvenorPayoutProjectionTest extends TestCase
         $this->assertSame(1, $line['partial_amount_lines']);
         $this->assertSame(-29500, $result['cards'][$this->director->id]['combined_cents']);
         $html = $this->html($result, $recon, -100.00);
-        $this->assertStringContainsString('Projected amount to recover:', $html);
-        $this->assertStringContainsString('295.00', $html);
+        $this->assertStringContainsString('Tournament still owed:', $html);
+        $this->assertStringContainsString('100.00', $html);
+        $this->assertStringContainsString('395.00', $html);
+        $this->assertStringNotContainsString('295.00', $html);
         $this->assertStringContainsString('Partial amount: QA Partial Shirt', $html);
         $this->assertStringContainsString('no recorded unit quantity', $html);
         $this->assertStringContainsString('Registration loss:', $html);
@@ -272,5 +276,86 @@ class ConvenorPayoutProjectionTest extends TestCase
         foreach ($before as $table => $snapshot) $this->assertSame($snapshot, DB::table($table)->orderBy('id')->get()->toJson());
         $this->assertSame(28597.87, $recon->first()['final_payout']);
         $this->assertSame($ledgerBefore, app(FinancialLedgerService::class)->buildForEvent($this->event)['totals']);
+    }
+
+    public function test_opposite_sign_tournament_and_clothing_balances_stay_separate_on_page_and_pdf(): void
+    {
+        $this->event->update(['cape_tennis_fee' => 0]);
+        $this->director->update(['profit_share_pct' => 100]);
+        $order = \App\Models\RegistrationOrder::create(['user_id' => $this->actor->id, 'total_fee' => '100.00', 'pay_status' => true]);
+        \App\Models\RegistrationManualReceipt::create(['order_id' => $order->id, 'event_id' => $this->event->id,
+            'amount' => '100.00', 'method' => 'eft', 'reference' => 'TOURNAMENT-INCOME', 'verified_by_user_id' => $this->actor->id, 'paid_at' => now()]);
+        [$scope, $clothing] = $this->region('Independent Clothing', '200.00');
+        $this->settlement($scope, '200.00');
+        $this->refund($clothing, '50.00');
+        $tables = ['event_expenses', 'event_payouts', 'regional_clothing_settlements', 'clothing_refunds', 'wallet_transactions'];
+        $before = collect($tables)->mapWithKeys(fn ($table) => [$table => DB::table($table)->orderBy('id')->get()->toJson()]);
+        $ledgerBefore = app(FinancialLedgerService::class)->buildForEvent($this->event)['totals'];
+
+        $page = $this->actingAs($this->actor)->get(route('admin.events.finances', $this->event))->assertOk()
+            ->assertSee('Tournament still owed:')->assertSee('Clothing to recover separately')
+            ->assertSee('Tournament payment (expenses / profit)')->assertSee('Agreed combined settlement')
+            ->assertSee('Record or review clothing payments by region')->assertDontSee('Projected total to pay:')
+            ->assertDontSee('Proposed deduction from convenor payout');
+        $this->assertSame(100.0, $page->viewData('recon')->first()['final_payout']);
+        $this->assertSame(-5000, $page->viewData('clothingReconciliation')->first()['balance_cents']);
+        $pdfData = null;
+        \Illuminate\Support\Facades\View::composer('backend.event.pdf.finance-breakdown', function ($view) use (&$pdfData) { $pdfData = $view->getData(); });
+        $pdf = $this->get(route('admin.events.finances.report.pdf', $this->event))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $html = view('backend.event.pdf.finance-breakdown', $pdfData)->render();
+        $this->assertStringContainsString('Tournament still owed', $html);
+        $this->assertStringContainsString('R 100.00', $html);
+        $this->assertStringContainsString('Clothing to recover separately', $html);
+        $this->assertStringContainsString('R 50.00', $html);
+        $this->assertStringNotContainsString('Projected total', $html);
+        $document = new \DOMDocument();
+        @$document->loadHTML($page->getContent());
+        $tournament = $document->getElementById('finance-convenor-payouts');
+        $this->assertStringContainsString('R 100.00', $tournament->textContent);
+        $this->assertStringNotContainsString('Independent Clothing', $tournament->textContent);
+        $this->assertStringNotContainsString('R 50.00', $tournament->textContent);
+        $this->assertStringContainsString('R 50.00', $document->getElementById('finance-regional-clothing-summary')->textContent);
+        foreach ($before as $table => $snapshot) $this->assertSame($snapshot, DB::table($table)->orderBy('id')->get()->toJson());
+        $this->assertSame($ledgerBefore, app(FinancialLedgerService::class)->buildForEvent($this->event)['totals']);
+        if ($capture = getenv('CT_SEPARATE_FINANCE_QA')) {
+            file_put_contents($capture.'/finance.html', $page->getContent());
+            file_put_contents($capture.'/breakdown.html', $html);
+            file_put_contents($capture.'/breakdown.pdf', $pdf->getContent());
+        }
+    }
+
+    public function test_positive_clothing_funds_do_not_hide_a_tournament_advance_or_net_regions(): void
+    {
+        [, $positive] = $this->region('Positive Clothing', '100.00');
+        $this->refund($positive, '30.00', 'pending');
+        [$negative, $order] = $this->region('Negative Clothing', '200.00');
+        $this->settlement($negative, '200.00');
+        $this->refund($order, '50.00');
+        $recon = collect([$this->recon(base: -25.00)]);
+        $projection = $this->project($recon);
+        $html = $this->html($projection, $recon);
+        $this->assertStringContainsString('Tournament advance / overpayment:', $html);
+        foreach (['25.00', '70.00', '50.00', 'Pending refund liability: R 30.00'] as $amount) $this->assertStringContainsString($amount, $html);
+        $this->assertStringNotContainsString('Projected amount to recover:', $html);
+        $this->assertStringNotContainsString('Projected total to pay:', $html);
+        $this->assertSame(-500, $projection['cards'][$this->director->id]['combined_cents']); // Explicit combined review still has its canonical internal calculation.
+    }
+
+    public function test_regional_clothing_summary_does_not_require_a_tournament_director_balance(): void
+    {
+        $this->region('Independent Region Without Director Balance', '100.00');
+        $html = $this->html($this->project(collect()), collect());
+        $this->assertStringContainsString('Regional clothing balances (separate)', $html);
+        $this->assertStringContainsString('Independent Region Without Director Balance', $html);
+        $this->assertStringNotContainsString('id="finance-convenor-payouts"', $html);
+    }
+
+    public function test_individual_tournament_without_clothing_does_not_offer_an_unavailable_clothing_link(): void
+    {
+        $type = \App\Models\EventType::unguarded(fn () => \App\Models\EventType::create(['name' => 'Individual finance test', 'type' => \App\Models\EventType::INDIVIDUAL]));
+        $this->event->update(['eventType' => $type->id]);
+        $this->actingAs($this->actor)->get(route('admin.events.finances', $this->event))->assertOk()
+            ->assertDontSee('Record or review clothing payments by region');
+        $this->get(route('admin.events.finances', ['event' => $this->event, 'tab' => 'clothing']))->assertNotFound();
     }
 }

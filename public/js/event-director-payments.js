@@ -27,8 +27,8 @@
     date.disabled = full;
     amount.readOnly = full;
     button.disabled = false;
-    button.textContent = full ? 'Record full net payment' : 'Record payment';
-    form.querySelector('[data-funding-label]').textContent = full ? 'Registration entries and linked clothing reconciliation' : 'Registration entries';
+    button.textContent = full ? 'Record agreed combined settlement' : 'Record tournament payment';
+    form.querySelector('[data-funding-label]').textContent = full ? 'Reviewed tournament and clothing split' : 'Tournament registration funds';
     if (!full) {
       if (amount.dataset.netFilled) amount.value = '';
       delete amount.dataset.netFilled;
@@ -45,7 +45,7 @@
       return;
     }
     const lines = [
-      `Registration balance to settle: ${money(preview.registration_cents)}`,
+      `Tournament balance to settle: ${money(preview.registration_cents)}`,
       ...preview.clothing.map(leg => `${leg.region_name} clothing ${leg.contribution_cents < 0 ? 'deduction' : 'payable'}: ${money(leg.contribution_cents)}`),
       `Net amount already paid: ${money(preview.cash_cents)}`,
     ];

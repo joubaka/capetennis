@@ -51,7 +51,8 @@ class EventFinanceController extends Controller
             'reconciliation' => ['label' => 'Reconciliation', 'icon' => 'ti-arrows-exchange'],
         ];
         // Preserve real historical clothing receipts even if an old event was reclassified.
-        if (! \App\Support\EventCapabilities::clothing($event) && ! \App\Models\ClothingOrder::where('event_id', $event->id)->exists()) {
+        if (! \App\Support\EventCapabilities::clothing($event) && ! \App\Models\ClothingOrder::where('event_id', $event->id)->exists()
+            && ! app(\App\Domain\Finance\Services\ClothingSupplierCosts::class)->hasRecords($event)) {
             unset($financeTabs['clothing']);
         }
         $activeFinanceTab = $request->query('tab', 'breakdown');
@@ -156,6 +157,8 @@ class EventFinanceController extends Controller
         $recon = \App\Domain\Finance\Services\EventDirectorReconciliation::build($convenors, $operationalExpenses, $reimbursementPayments, $netProfit);
         $convenorPayoutProjection = app(\App\Domain\Finance\Services\ConvenorPayoutProjection::class)
             ->build($event, $recon, $clothingReconciliation);
+        $supplierCosts = app(\App\Domain\Finance\Services\ClothingSupplierCosts::class)->report($event);
+        $profitAllocationSummary = \App\Domain\Finance\Services\EventProfitAllocation::summary($convenors, $netProfit);
 
         // Budget cap warning threshold (90%) — based on operational expenses only
         $budgetCapWarning = $event->budget_cap
@@ -189,6 +192,8 @@ class EventFinanceController extends Controller
             ? app(\App\Domain\Finance\Services\EventDirectorNetSettlementService::class)->previews($event) : [];
 
         return compact(
+            'supplierCosts',
+            'profitAllocationSummary',
             'directorSettlementPreviews',
             'event',
             'eventTransactions',
@@ -580,7 +585,7 @@ class EventFinanceController extends Controller
             'user_ids'         => 'required|array|min:1',
             'user_ids.*'       => 'integer|exists:users,id',
             'role'             => 'nullable|string|max:20',
-            'profit_share_pct' => 'nullable|numeric|min:0|max:100',
+            'profit_share_pct' => 'nullable|numeric|decimal:0,2|min:0|max:100',
             'starts_at'        => 'nullable|date',
             'expires_at'       => 'nullable|date|after_or_equal:starts_at',
         ]);
@@ -594,6 +599,11 @@ class EventFinanceController extends Controller
         $skipped  = 0;
         $created  = [];
 
+        DB::transaction(function () use ($request, $event, $role, $profitSharePct, $startsAt, $expiresAt, &$added, &$skipped, &$created) {
+        Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+        $shareService = app(\App\Domain\Finance\Services\EventDirectorProfitShares::class);
+        $shareService->requireTransactionalTables();
+        $sharesBefore = $shareService->state($event);
         foreach ($request->input('user_ids') as $userId) {
             $exists = EventConvenor::where('event_id', $event->id)
                 ->where('user_id', $userId)
@@ -623,6 +633,8 @@ class EventFinanceController extends Controller
             $added++;
         }
 
+        $shareService->auditChange($event, $request->user(), $sharesBefore);
+        });
         $message = $added === 1 ? '1 event director added.' : "{$added} event directors added.";
         if ($skipped > 0) {
             $message .= " {$skipped} skipped (already assigned).";
@@ -647,11 +659,17 @@ class EventFinanceController extends Controller
 
         $validated = $request->validate([
             'role'             => 'nullable|string|max:20',
-            'profit_share_pct' => 'nullable|numeric|min:0|max:100',
+            'profit_share_pct' => 'nullable|numeric|decimal:0,2|min:0|max:100',
             'starts_at'        => 'nullable|date',
             'expires_at'       => 'nullable|date|after_or_equal:starts_at',
         ]);
 
+        DB::transaction(function () use ($convenor, $validated, $request) {
+        Event::whereKey($convenor->event_id)->lockForUpdate()->firstOrFail();
+        $convenor = EventConvenor::whereKey($convenor->id)->lockForUpdate()->firstOrFail();
+        $shareService = app(\App\Domain\Finance\Services\EventDirectorProfitShares::class);
+        $shareService->requireTransactionalTables();
+        $sharesBefore = $shareService->state($convenor->event);
         $convenor->update([
             'role'             => $validated['role'] ?? $convenor->role,
             'profit_share_pct' => array_key_exists('profit_share_pct', $validated)
@@ -660,6 +678,9 @@ class EventFinanceController extends Controller
             'starts_at'        => $validated['starts_at'] ?? null,
             'expires_at'       => $validated['expires_at'] ?? null,
         ]);
+
+        $shareService->auditChange($convenor->event, $request->user(), $sharesBefore);
+        });
 
         return $request->wantsJson()
             ? response()->json(['message' => 'Convenor updated.'])
@@ -674,7 +695,11 @@ class EventFinanceController extends Controller
         $id = $convenor->id;
         DB::transaction(function () use ($convenor) {
             Event::whereKey($convenor->event_id)->lockForUpdate()->firstOrFail();
+            $shares = app(\App\Domain\Finance\Services\EventDirectorProfitShares::class);
+            $shares->requireTransactionalTables();
+            $before = $shares->state($convenor->event);
             EventConvenor::whereKey($convenor->id)->lockForUpdate()->firstOrFail()->delete();
+            $shares->auditChange($convenor->event, auth()->user(), $before);
         });
 
         return request()->wantsJson()

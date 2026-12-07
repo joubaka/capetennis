@@ -817,22 +817,26 @@
     {
       "id": "RK-002",
       "title": "Director net payment leaves clothing deductions unreconciled",
-      "scope": "Recording an already-paid full director settlement; registration funds and explicitly linked regional clothing only.",
-      "symptoms": "The registration-only amount differs from the projected net payout because a linked clothing deficit must be withheld, or clothing payable must be included.",
-      "cause": "A registration-only director payment does not create the corresponding clothing settlement evidence. Recording only the cash amount leaves a residual registration balance and the clothing deficit unchanged.",
-      "fix": "Use the full outstanding balance option in Record payment to director. Review the server-derived registration balance, each linked clothing adjustment and actual net cash paid. Supply actual payment time and reference and confirm the already-paid amount. EventDirectorNetSettlementService atomically records the registration settlement and canonical linked clothing legs. A linked recovery is withholding, not a second cash receipt. Reject stale previews, ambiguous recipients, insufficient registration funds for deductions, and unsupported chronology; do not invent cross-region offsets.",
-      "verification": "On 2026-11-02 the focused net-settlement, reimbursement and payout-projection suite passed 24 tests with 230 assertions. DeploymentConfigTest passed 41 tests with 189 assertions. Checks are local; this record does not claim deployment or live verification.",
-      "limits": "Clothing recording remains super-user only. Pending refunds remain reserved and may leave a clothing ledger balance even when currently payable amounts are zero. Requires the reviewed director settlement link migration. This guide executes no transfer, refund, publication or deployment and grants no new assistant action.",
+      "scope": "Default tournament/clothing balance presentation and explicitly agreed combined director settlements.",
+      "symptoms": "Director cards or PDF automatically offset tournament and clothing balances, or a recorded combined payment leaves its clothing legs unreconciled.",
+      "cause": "Default views promoted a combined projection as the amount due. Recording only net cash as a tournament payment also omits the clothing settlement legs.",
+      "fix": "Show tournament and clothing balances independently. Agreed combined settlement requires reviewed tournament/clothing legs, actual date/reference and confirmation; canonical services write both ledgers atomically. Withheld recovery is not extra cash. Reject stale previews, ambiguous recipients, insufficient registration funds or unsupported chronology; no cross-region guesses. Convenor-paid supplier costs report separately and never debit central funds again. See the source guides.",
+      "verification": "Historical local checks: settlement24/230, deployment41/189; separation59/575 and independent21/1006. Supplier/profit configuration verification is documented in the linked guides. No live verification.",
+      "limits": "Super User clothing mutations only; pending refunds stay reserved. Reviewed schema prerequisites apply. Guides authorize no transfer, refund, migration, publication or deployment.",
       "assistant_action": "guide_only",
       "sources": [
         "app/Domain/Finance/Services/EventDirectorNetSettlementService.php",
         "app/Domain/Finance/Services/RegionalClothingSettlementService.php",
-        "app/Domain/Finance/Services/FinancialLedgerService.php"
+        "app/Domain/Finance/Services/FinancialLedgerService.php",
+        "docs/director-payment-clothing-allocation.md",
+        "docs/clothing-supplier-expenses.md"
       ],
       "tests": [
         "tests/Feature/EventDirectorNetSettlementTest.php",
         "tests/Feature/EventExpenseReimbursementTest.php",
-        "tests/Feature/ConvenorPayoutProjectionTest.php"
+        "tests/Feature/ConvenorPayoutProjectionTest.php",
+        "tests/Feature/EventFinanceReportTest.php",
+        "tests/Feature/ClothingSupplierCostsTest.php"
       ]
     },
     {
@@ -962,17 +966,19 @@
       "scope": "Already-paid registration payouts, director advances and signed accounting corrections.",
       "symptoms": "Payout retries duplicate evidence, corrections lose history, or recording an already-paid director payment fails because calculated entitlement is zero.",
       "cause": "Legacy recording lacked immutable, idempotent evidence; director payments also capped historical cash evidence at current entitlement.",
-      "fix": "Keep event/recipient locks, actor scope, exact cents, idempotency, originals and critical atomic audit. Signed legacy payouts count once; reject ambiguous recipients and never match by name. Reasoned reversals move no money. Already-paid excess requires explicit Super User confirmation; its note is optional up to 200 characters (ordinary notes 255). Blank notes generate audit text; guard both confirmation markers. Keep admin/full-net caps; negative means advance. See docs/superadmin-dashboard-audit.md.",
-      "verification": "42 isolated MySQL finance tests passed; JS2/2. No live writes.",
+      "fix": "Keep event/recipient locks, actor scope, exact cents, idempotency, originals and critical atomic audit. Signed legacy payouts count once; reject ambiguous recipients and never match by name. Reasoned reversals move no money. Already-paid excess requires explicit Super User confirmation; its note is optional up to 200 characters (ordinary notes 255). Blank notes generate audit text; guard both confirmation markers. Keep admin/full-net caps; negative means advance. See docs/superadmin-dashboard-audit.md. Saved shares override the 50/50 default for exactly two unset directors; edit explicitly in Event directors settings, separately from access autosave.",
+      "verification": "Historical payout130/1088 and advance48/454 checks passed. 2026-12-07: affected168/1179; independent87/1201. Local evidence only; see linked guides. No production verification.",
       "limits": "Requires database/migrations/2026_11_02_220000_add_event_payout_corrections.php. Recording or correcting evidence transfers no money and is not a bank refund. For immutable source-specific clothing reclassification, see docs/director-payment-clothing-allocation.md. No production execution or automatic assistant action is authorized.",
       "assistant_action": "guide_only",
       "sources": [
         "app/Domain/Finance/Services/EventPayoutRecordingService.php",
         "app/Domain/Finance/Services/EventExpenseReimbursementService.php",
         "app/Domain/Finance/Services/EventDirectorReconciliation.php",
-        "docs/superadmin-dashboard-audit.md"
+        "docs/superadmin-dashboard-audit.md",
+        "app/Domain/Finance/Services/EventDirectorProfitShares.php",
+        "docs/director-profit-shares.md"
       ],
-      "tests": ["tests/Feature/SuperAdminPayoutIntegrityTest.php", "tests/Feature/ManualWalletAdjustmentTest.php", "tests/Feature/EventExpenseReimbursementTest.php"]
+      "tests": ["tests/Feature/SuperAdminPayoutIntegrityTest.php", "tests/Feature/ManualWalletAdjustmentTest.php", "tests/Feature/EventExpenseReimbursementTest.php", "tests/Feature/EventDirectorProfitSharesTest.php"]
     },
     {
       "id": "RK-010",

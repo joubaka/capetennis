@@ -33,6 +33,22 @@ use Illuminate\Support\Collection;
  */
 class FinancialLedgerService
 {
+    public function recordClothingSupplierInvoice(Event $event, \App\Models\User $actor, array $data): \App\Models\ClothingSupplierInvoice
+    {
+        return app(ClothingSupplierCosts::class)->invoice($event, $actor, $data);
+    }
+    public function recordClothingSupplierPayment(Event $event, \App\Models\ClothingSupplierInvoice $invoice, \App\Models\User $actor, array $data): \App\Models\ClothingSupplierPayment
+    {
+        return app(ClothingSupplierCosts::class)->pay($event, $invoice, $actor, $data);
+    }
+    public function reverseClothingSupplierInvoice(Event $event, \App\Models\ClothingSupplierInvoice $invoice, \App\Models\User $actor, array $data): \App\Models\ClothingSupplierInvoice
+    {
+        return app(ClothingSupplierCosts::class)->reverse($event, $invoice, $actor, $data);
+    }
+    public function configureDirectorProfitShares(Event $event, \App\Models\User $actor, array $data): void
+    {
+        app(EventDirectorProfitShares::class)->save($event, $actor, $data);
+    }
     /** Archive a genuine zero-money source after an exact private-admin mistake review. */
     public function archiveErroneousPrivateAdminReceipt(Event $event, Transaction $receipt, string $archivedAt): void
     {

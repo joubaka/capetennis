@@ -130,7 +130,12 @@ class EventDirectorNetSettlementTest extends TestCase
         $this->assertSame(28807.62, $ledger['totals']['combined_paid_out']); // Prior R1,000 + current R27,807.62.
         $this->assertSame(-27807.62, $ledger['payoutRows']->first()->cash_net);
         $this->postPayment(array_replace($data, ['reference' => 'ALTERED']))->assertSessionHasErrors('amount');
-        $this->get(route('admin.events.finances', $this->event))->assertOk()->assertSee('Full net settlement')->assertSee('27,807.62')->assertSee('Withheld from director settlement');
+        $history = $this->get(route('admin.events.finances', $this->event))->assertOk()
+            ->assertSee('Combined settlement — tournament portion')->assertSee('Historical combined transfer: R 27,807.62')->assertSee('Withheld from director settlement');
+        $document = new \DOMDocument();
+        @$document->loadHTML($history->getContent());
+        $paymentRow = $document->getElementById('director-payment-'.$original['id']);
+        $this->assertStringStartsWith('R 28,597.87', trim($paymentRow->getElementsByTagName('td')->item(2)->textContent));
     }
 
     public function test_full_settlement_pays_only_available_clothing_and_preserves_pending_refunds(): void

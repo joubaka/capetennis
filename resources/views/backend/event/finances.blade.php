@@ -237,7 +237,7 @@
     <div class="col-6 col-md-3">
       <div class="card finance-card border-start border-danger border-3 h-100">
         <div class="card-body">
-          <small class="text-muted d-block mb-1"><i class="ti ti-shopping-cart me-1 text-danger"></i>Operational Expenses</small>
+          <small class="text-muted d-block mb-1"><i class="ti ti-shopping-cart me-1 text-danger"></i>Tournament operational expenses</small>
           <h5 class="mb-0 text-danger">R {{ number_format($totalExpenses, 2) }}</h5>
           @if($totalSystemFees > 0)
             <small class="text-muted">+ R {{ number_format($totalSystemFees, 2) }} system fees</small>
@@ -600,6 +600,7 @@
     </div>
     @include('backend.event._clothing_finance')
     @include('backend.event.partials.clothing-settlements')
+    @include('backend.event.partials.clothing-supplier-costs')
   </div>
 
   </section>
@@ -613,7 +614,7 @@
   ══════════════════════════════════════════════════════════════════════ --}}
   <div class="finance-expenses-heading d-flex justify-content-between align-items-center mb-3" id="finance-expenses">
     <div>
-      <h5 class="mb-1"><i class="ti ti-list me-2"></i>Expenses by payee</h5>
+      <h5 class="mb-1"><i class="ti ti-list me-2"></i>Tournament expenses by payee</h5>
       <small class="text-muted">Review costs and receipts. Select a payee heading to collapse its expenses.</small>
     </div>
     <button class="btn btn-primary btn-sm no-print" data-bs-toggle="modal" data-bs-target="#addExpenseModal">
@@ -962,12 +963,9 @@
                   R {{ number_format($outstanding, 2) }}
                 </td>
                 <td class="text-end">
-                  @if($row['profit_share_pct'] > 0)
-                    <span class="text-info">{{ number_format($row['profit_share_pct'], 1) }}%</span>
+                    <span class="text-info">{{ number_format($row['profit_share_pct'], 2) }}%</span>
+                    <small class="text-muted d-block">{{ $row['profit_share_source'] ?? 'Configured' }}</small>
                     <small class="text-muted d-block">R {{ number_format($row['profit_share_amount'], 2) }}</small>
-                  @else
-                    <span class="text-muted">—</span>
-                  @endif
                 </td>
                 <td class="text-end fw-bold {{ $row['final_payout'] > 0 ? 'text-primary' : 'text-muted' }}">
                   R {{ number_format(abs($row['final_payout']), 2) }}
@@ -1032,7 +1030,7 @@
               <td></td>
             </tr>
             <tr class="table-secondary">
-              <td colspan="2"><small class="text-muted">Operational Expenses</small></td>
+              <td colspan="2"><small class="text-muted">Tournament operational expenses</small></td>
               <td colspan="5" class="text-end fw-semibold text-danger">R {{ number_format($totalExpenses, 2) }}</td>
               <td></td>
             </tr>
@@ -1166,11 +1164,9 @@
                     </span>
                   </td>
                   <td class="align-middle">
-                    @if($c->profit_share_pct !== null && $c->profit_share_pct > 0)
-                      <span class="badge bg-label-info">{{ number_format((float)$c->profit_share_pct, 1) }}%</span>
-                    @else
-                      <span class="text-muted">—</span>
-                    @endif
+                    @php($effectiveShare = \App\Domain\Finance\Services\EventProfitAllocation::configuration($convenors)[$c->id] ?? ['percentage' => null, 'source' => 'Unconfigured'])
+                    <span class="badge bg-label-info">{{ $effectiveShare['percentage'] !== null ? number_format($effectiveShare['percentage'], 2).'%' : 'Unconfigured' }}</span>
+                    <small class="d-block text-muted">{{ $effectiveShare['source'] }}</small>
                   </td>
                   <td class="align-middle">
                     <small>{{ $c->starts_at ? $c->starts_at->format('d M Y') : '—' }}</small>
@@ -1232,7 +1228,7 @@
                 <label class="form-label">Profit Share %</label>
                 <div class="input-group">
                   <input type="number" name="profit_share_pct" class="form-control"
-                         min="0" max="100" step="0.1" placeholder="e.g. 25">
+                         min="0" max="100" step="0.01" placeholder="e.g. 25">
                   <span class="input-group-text">%</span>
                 </div>
               </div>
@@ -1277,12 +1273,12 @@
               </div>
               <div class="col-12">
                 <label class="form-label">Profit Share %
-                  <small class="text-muted ms-1">(0–100, leave blank for none)</small>
+                  <small class="text-muted ms-1">(0–100; blank uses 50/50 only when both of two directors are blank. Enter 0 for no share.)</small>
                 </label>
                 <div class="input-group">
                   <input type="number" name="profit_share_pct" class="form-control"
-                         min="0" max="100" step="0.1"
-                         value="{{ $c->profit_share_pct !== null ? number_format((float)$c->profit_share_pct, 1) : '' }}"
+                         min="0" max="100" step="0.01"
+                         value="{{ $c->profit_share_pct !== null ? number_format((float)$c->profit_share_pct, 2) : '' }}"
                          placeholder="e.g. 25">
                   <span class="input-group-text">%</span>
                 </div>

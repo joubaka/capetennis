@@ -45,8 +45,9 @@ class EventDirectorReconciliation
     public static function build(Collection $directors, Collection $expenses, Collection $payments, float $netProfit): Collection
     {
         $shares = EventProfitAllocation::cents($directors, $netProfit);
+        $configuration = EventProfitAllocation::configuration($directors);
 
-        return $directors->map(function ($director) use ($directors, $expenses, $payments, $shares) {
+        return $directors->map(function ($director) use ($directors, $expenses, $payments, $shares, $configuration) {
             $paid = $expenses->where('paid_by_convenor_id', $director->id)
                 ->sum(fn ($expense) => EventExpenseReimbursementService::expenseCents($expense));
             $directorPayments = $payments->filter(function ($payment) use ($director, $directors) {
@@ -64,7 +65,8 @@ class EventDirectorReconciliation
             return [
                 'convenor' => $director, 'total_paid' => $paid / 100.0, 'owed_back' => $paid / 100.0,
                 'reimbursed' => $reimbursed / 100.0, 'director_paid' => $generalPaid / 100.0,
-                'profit_share_pct' => (float) ($director->profit_share_pct ?? 0),
+                'profit_share_pct' => $configuration[$director->id]['percentage'] ?? 0.0,
+                'profit_share_source' => $configuration[$director->id]['source'] ?? 'Unconfigured',
                 'payment_resolution_required' => self::hasUnresolvedPayments($directors, $payments, $director),
                 'profit_share_amount' => $share / 100.0,
                 'final_payout' => ($paid - $reimbursed + $share - $generalPaid) / 100.0,

@@ -1,8 +1,27 @@
 # Allocate a recorded director payment to clothing
 
+## Separate tournament and clothing balances
+
+Default finance screens and exports show tournament and regional clothing
+balances independently. A shared recipient does not authorize an automatic
+offset or turn the two balances into one amount to pay or recover. Tournament
+director payments cover expenses, profit share or advances; clothing payments
+use the separate regional clothing workflow. An explicitly agreed combined
+settlement retains its reviewed registration and clothing legs.
+
+Operational `EventExpense` records are tournament expenses. Supplier invoices
+and payments belong to the separate [clothing supplier expense ledger](clothing-supplier-expenses.md).
+Catalogue clothing cost prices remain metadata, not invoice or payment
+evidence. Do not infer a historical payment's purpose from its
+amount, recipient name, balance or a custom expense-category label. Verify its
+supporting evidence before using the allocation workflow below; never silently
+rewrite the original payment or manufacture a supplier expense.
+
+## Evidence-backed allocation of an existing payment
+
 The Super User action beside eligible recorded general director payments reclassifies an amount already paid. It never initiates a transfer. The original payment is immutable: a linked negative registration adjustment and an equal canonical clothing payout preserve combined paid-out cash, combined reconciliation balance and event profit.
 
-Review the exact original payment, recipient and outstanding clothing region, preview the amount, then explicitly confirm that the original payment included that clothing amount. A negative combined balance remains money to recover; allocation does not clear it.
+Review the exact original payment, recipient and outstanding clothing region, preview the amount, then explicitly confirm that the original payment included that clothing amount. Allocation preserves the combined cash control total; it does not waive any remaining tournament or clothing balance.
 
 Only plain positive general director payments qualify. Expense reimbursements, full net settlements, reversed or ambiguous recipients and malformed linked history are excluded. Current canonical regional recipient resolution applies; a matching name alone is insufficient. Available clothing is net of pending liabilities. Historical receipt availability still applies. Undated clothing receipts cannot substantiate an earlier payment. A known original payment date is retained as date-only evidence; an unknown original date requires separately verified actual date evidence and remains unknown on the original row.
 

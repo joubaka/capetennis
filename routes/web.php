@@ -1216,6 +1216,11 @@ Route::post('event/{event}/director-payments/{payout}/clothing-allocation/previe
 Route::post('event/{event}/director-payments/{payout}/clothing-allocation', [\App\Http\Controllers\Backend\DirectorPaymentClothingAllocationController::class, 'store'])->middleware('role:super-user')->name('admin.events.director-clothing-allocations.store');
 Route::get('event/{event}/clothing-settlement-users', [\App\Http\Controllers\Backend\RegionalClothingSettlementController::class, 'users'])->name('admin.events.clothing-settlements.users');
 Route::post('event/{event}/clothing-settlements', [\App\Http\Controllers\Backend\RegionalClothingSettlementController::class, 'store'])->name('admin.events.clothing-settlements.store');
+Route::post('event/{event}/clothing-supplier-invoices', [\App\Http\Controllers\Backend\ClothingSupplierCostController::class, 'store'])->name('admin.events.clothing-suppliers.store');
+Route::get('event/{event}/clothing-supplier-history/{region}', [\App\Http\Controllers\Backend\ClothingSupplierCostController::class, 'history'])->name('admin.events.clothing-suppliers.history');
+Route::post('event/{event}/clothing-supplier-invoices/{invoice}/payment', [\App\Http\Controllers\Backend\ClothingSupplierCostController::class, 'pay'])->name('admin.events.clothing-suppliers.pay');
+Route::post('event/{event}/clothing-supplier-invoices/{invoice}/reverse', [\App\Http\Controllers\Backend\ClothingSupplierCostController::class, 'reverse'])->name('admin.events.clothing-suppliers.reverse');
+Route::post('event/{event}/director-profit-shares', [\App\Http\Controllers\Backend\EventDirectorProfitShareController::class, 'store'])->name('admin.events.director-profit-shares.store');
 
 Route::get(
   'event/{event}/finances',

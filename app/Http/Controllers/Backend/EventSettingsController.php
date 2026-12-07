@@ -80,6 +80,8 @@ class EventSettingsController extends Controller
 
     // ✅ PARTIAL-SAFE VALIDATION
     $data = $request->validate([
+      'shares' => 'prohibited',
+      'share_snapshot' => 'prohibited',
       'name' => 'sometimes|required|string|max:255',
       'status' => 'sometimes|nullable|string',
       'start_date' => 'sometimes|nullable|date',
@@ -220,6 +222,11 @@ class EventSettingsController extends Controller
         $request, $event, $directorStartsAt, $directorExpiresAt,
         $scoringStartsAt, $scoringExpiresAt, $scoringVenueAssignments
       ): void {
+        Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+        EventConvenor::where('event_id', $event->id)->lockForUpdate()->get();
+        $shareService = app(\App\Domain\Finance\Services\EventDirectorProfitShares::class);
+        $shareService->requireTransactionalTables($request->has('scoring_accounts'));
+        $sharesBefore = $shareService->state($event);
         $removedScoringIds = collect();
 
         if ($request->has('scoring_accounts')) {
@@ -234,7 +241,7 @@ class EventSettingsController extends Controller
           // to Event directors, the director sync below recreates it safely.
           EventConvenor::where('event_id', $event->id)
             ->whereIn('user_id', $removedScoringIds)
-            ->delete();
+            ->get()->each->delete();
         }
 
         if ($request->has('convenors')) {
@@ -242,12 +249,13 @@ class EventSettingsController extends Controller
           EventConvenor::where('event_id', $event->id)
             ->where('role', '!=', 'score-keeper')
             ->whereNotIn('user_id', $directorIds)
-            ->delete();
+            ->get()->each->delete();
 
           foreach ($directorIds as $userId) {
+            $existingDirector = EventConvenor::where('event_id', $event->id)->where('user_id', $userId)->first();
             EventConvenor::updateOrCreate(
               ['event_id' => $event->id, 'user_id' => $userId],
-              ['role' => 'hoof', 'starts_at' => $directorStartsAt, 'expires_at' => $directorExpiresAt]
+              ['role' => $existingDirector && $existingDirector->role !== 'score-keeper' ? $existingDirector->role : 'hoof', 'starts_at' => $directorStartsAt, 'expires_at' => $directorExpiresAt]
             );
           }
         } elseif ($request->has('convenor_starts_at') || $request->has('convenor_expires_at')) {
@@ -260,7 +268,7 @@ class EventSettingsController extends Controller
           EventConvenor::where('event_id', $event->id)
             ->where('role', 'score-keeper')
             ->whereNotIn('user_id', $scoringIds)
-            ->delete();
+            ->get()->each->delete();
 
           foreach (User::whereIn('id', $scoringIds)->get() as $account) {
             $account->assignRole('score-keeper');
@@ -285,6 +293,7 @@ class EventSettingsController extends Controller
             ->where('role', 'score-keeper')
             ->update(['starts_at' => $scoringStartsAt, 'expires_at' => $scoringExpiresAt]);
         }
+        $shareService->auditChange($event, $request->user(), $sharesBefore);
       });
     }
 

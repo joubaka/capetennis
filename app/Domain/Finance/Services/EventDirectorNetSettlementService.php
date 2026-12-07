@@ -43,6 +43,7 @@ class EventDirectorNetSettlementService
                 ];
             })->values()->all();
             $snapshot = [
+                'profit_share_snapshot' => app(EventDirectorProfitShares::class)->snapshot($event),
                 'event_id' => $event->id, 'convenor_id' => $director->id, 'recipient_user_id' => $director->user_id,
                 'registration_cents' => $card['registration_cents'], 'clothing' => $legs,
                 'cash_cents' => $card['combined_cents'],

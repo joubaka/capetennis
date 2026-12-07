@@ -383,6 +383,25 @@
 
       <x-backend.court-convenor-guide class="mt-3" />
 
+      @can('event-finance.convenor', $event)
+      @php
+        $shareConfiguration = \App\Domain\Finance\Services\EventProfitAllocation::configuration($convenors);
+        $shareSummary = \App\Domain\Finance\Services\EventProfitAllocation::summary($convenors, 0);
+      @endphp
+      <div class="mt-3 border-top pt-3" id="director-profit-shares">
+        <h6>Tournament profit shares</h6>
+        @if($errors->any())<div class="alert alert-danger" role="alert"><ul class="mb-0">@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul></div>@endif
+        <p class="small text-muted">Exactly two directors with both shares blank use 50% each. Any saved percentage, including 0%, overrides that default. Blank otherwise means unconfigured. Access dates do not change profit entitlement. After changing the director selection, reload this page before editing shares.</p>
+        @if($shareSummary['over_limit'])<div class="alert alert-warning">Saved shares exceed 100%. Review them; unrelated settings saves do not change these percentages.</div>@endif
+        @foreach($convenors as $director)
+        <label class="form-label" for="director-share-{{ $director->id }}">{{ $director->user?->name ?? 'Unknown' }} (%)</label>
+        <input form="director-profit-share-form" id="director-share-{{ $director->id }}" name="shares[{{ $director->id }}]" type="number" min="0" max="100" step="0.01" value="{{ old('shares.'.$director->id, $director->profit_share_pct) }}" class="form-control mb-1" placeholder="Default / unconfigured">
+        <small class="d-block text-muted mb-2">{{ $shareConfiguration[$director->id]['source'] }}{{ $shareConfiguration[$director->id]['percentage'] !== null ? ' · '.number_format($shareConfiguration[$director->id]['percentage'], 2).'%' : '' }}</small>
+        @endforeach
+        @if($convenors->isNotEmpty())<button form="director-profit-share-form" type="submit" class="btn btn-outline-primary mt-2">Save profit shares</button>@endif
+      </div>
+      @endcan
+
       <div class="access-window mt-3">
       <div class="d-flex align-items-center gap-2 mb-3"><i class="ti ti-clock text-primary" aria-hidden="true"></i><span class="fw-semibold">Director access window</span></div>
       <div class="row g-3">
@@ -551,6 +570,12 @@
   </div>
 </section>
 </form>
+@can('event-finance.convenor', $event)
+<form id="director-profit-share-form" method="POST" action="{{ route('admin.events.director-profit-shares.store', $event) }}">
+  @csrf
+  <input type="hidden" name="share_snapshot" value="{{ app(\App\Domain\Finance\Services\EventDirectorProfitShares::class)->snapshot($event) }}">
+</form>
+@endcan
 </div>
 @endsection
 

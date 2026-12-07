@@ -1,10 +1,12 @@
 @php
   $reimbursementErrors = $errors ?? new \Illuminate\Support\ViewErrorBag();
+  $hasClothingFinance = isset($financeTabs) ? isset($financeTabs['clothing']) : (\App\Support\EventCapabilities::clothing($event) || \App\Models\ClothingOrder::where('event_id', $event->id)->exists() || app(\App\Domain\Finance\Services\ClothingSupplierCosts::class)->hasRecords($event));
 @endphp
 <details class="card mb-4" id="expense-reimbursements" @if($reimbursementErrors->any()) open @endif>
   <summary class="card-header"><h5 class="mb-0">Record payment to director</h5></summary>
   <div class="card-body">
-    <p>Record money already paid to a director from registration funds for expenses, profit share, or both. This reduces the total still owed without changing event profit or the calculated profit share. Use “Full outstanding balance” to include linked clothing amounts and deductions in one recorded settlement.</p>
+    <p>Record a tournament payment already made for expenses, profit share, or both.@if($hasClothingFinance) Clothing payments are recorded separately in the Clothing tab. Only choose a combined settlement when the actual payment included the reviewed tournament and clothing amounts.@endif</p>
+    @if($hasClothingFinance)<p><a href="{{ route('admin.events.finances', ['event' => $event->id, 'tab' => 'clothing']) }}#finance-clothing-settlements">Record or review clothing payments by region</a></p>@endif
     @if($recon->contains('payment_resolution_required', true))
       <div class="alert alert-warning" role="alert">Some recorded payout recipients need reconciliation. New payments for affected directors are blocked until their recorded payment identities are resolved.</div>
     @endif
@@ -18,8 +20,8 @@
       @if(!empty($directorSettlementPreviews))
       <div class="col-12"><label for="director-payment-mode" class="form-label">Payment to record</label>
         <select name="payment_mode" id="director-payment-mode" class="form-select" data-payment-mode>
-          <option value="partial" @selected(old('payment_mode', 'partial') === 'partial')>Amount already paid from registration entries</option>
-          <option value="full_net" @selected(old('payment_mode') === 'full_net')>Full outstanding balance, including clothing deductions</option>
+          <option value="partial" @selected(old('payment_mode', 'partial') === 'partial')>Tournament payment (expenses / profit)</option>
+          <option value="full_net" @selected(old('payment_mode') === 'full_net')>Agreed combined settlement — review tournament and clothing split</option>
         </select>
       </div>
       @endif
@@ -34,7 +36,7 @@
         </select>
       </div>
       <div class="col-md-6"><label for="reimbursement-amount" class="form-label">Amount already paid (R)</label><input id="reimbursement-amount" name="amount" type="number" min="0.01" max="99999999.99" step="0.01" value="{{ old('amount') }}" class="form-control" required></div>
-      <div class="col-md-6"><label class="form-label">Paid from</label><p class="form-control-plaintext" data-funding-label>Registration entries</p></div>
+      <div class="col-md-6"><label class="form-label">Paid from</label><p class="form-control-plaintext" data-funding-label>Tournament registration funds</p></div>
       <div class="col-12" data-net-settlement hidden>
         <div class="alert alert-info mb-3" data-net-preview aria-live="polite"></div>
         <input type="hidden" name="preview_token" value="{{ old('preview_token') }}" disabled>
@@ -61,10 +63,10 @@
         $allocationActions = auth()->user()?->hasRole('super-user') ? $allocationService->actions($event, auth()->user(), $reimbursementPayments) : [];
         $allocationTotals = $allocationService->historyTotals($event, $reimbursementPayments);
       @endphp
-      <h6 class="mt-4" id="director-payment-records">Recorded registration payments &amp; corrections</h6>
+      <h6 class="mt-4" id="director-payment-records">Recorded tournament payments &amp; explicit allocations</h6>
       <div class="table-responsive"><table class="table"><thead><tr><th>Director</th><th>Purpose</th><th>Amount</th><th>Paid from</th><th>Payment date</th><th>Reference / note</th><th>Recorded by</th></tr></thead><tbody>
       @foreach($reimbursementPayments as $payment)
-        <tr id="director-payment-{{ $payment->id }}"><td>{{ $payment->recipient_name ?? $payment->convenor?->user?->name ?? 'Unknown' }}</td><td>{{ $payment->purpose === 'clothing_allocation_adjustment' ? 'Clothing allocation (no new cash)' : ($payment->purpose === 'payout_reversal' ? 'Accounting correction (no transfer)' : ($payment->settlement_details ? 'Full net settlement' : ($payment->purpose === 'expense_reimbursement' ? 'Expense reimbursement' : 'Expenses / profit share'))) }}</td><td>R {{ number_format($payment->settlement_details ? $payment->settlement_details['cash_cents'] / 100 : (float) $payment->amount, 2) }}@if($payment->settlement_details)<small class="d-block text-muted">Registration settled: R {{ number_format((float) $payment->amount, 2) }}; clothing adjustment: R {{ number_format(($payment->settlement_details['cash_cents'] - $payment->settlement_details['registration_cents']) / 100, 2) }}</small>@endif @if(isset($allocationTotals[$payment->id]))<small class="d-block text-muted">Allocated to clothing: R {{ number_format($allocationTotals[$payment->id] / 100, 2) }}; remaining original payment: R {{ number_format((float) $payment->amount - $allocationTotals[$payment->id] / 100, 2) }}.</small>@endif</td><td>{{ $payment->settlement_details ? 'Registration and linked clothing' : 'Registration entries' }}</td><td>{{ $payment->paid_at?->format('d M Y') ?? 'Unknown' }}</td><td>{{ $payment->reference }} {{ $payment->description }} @if(isset($allocationActions[$payment->id]))<a class="btn btn-sm btn-outline-primary mt-2" data-super-admin-only href="{{ route('admin.events.director-clothing-allocations.show', [$event, $payment]) }}">Allocate to outstanding clothing</a>@endif</td><td>{{ $payment->recorded_by_name ?? $payment->paidByUser?->name ?? 'Unknown' }}<small class="d-block">{{ $payment->created_at->format('d M Y H:i') }}</small></td></tr>
+        <tr id="director-payment-{{ $payment->id }}"><td>{{ $payment->recipient_name ?? $payment->convenor?->user?->name ?? 'Unknown' }}</td><td>{{ $payment->purpose === 'clothing_allocation_adjustment' ? 'Clothing allocation (no new cash)' : ($payment->purpose === 'payout_reversal' ? 'Accounting correction (no transfer)' : ($payment->settlement_details ? 'Combined settlement — tournament portion' : (isset($allocationTotals[$payment->id]) ? 'Original payment — verified tournament / clothing split' : ($payment->purpose === 'expense_reimbursement' ? 'Tournament expense reimbursement' : 'Tournament expenses / profit share')))) }}</td><td>R {{ number_format((float) $payment->amount, 2) }}@if($payment->settlement_details)<small class="d-block text-muted">Historical combined transfer: R {{ number_format($payment->settlement_details['cash_cents'] / 100, 2) }}; tournament settled: R {{ number_format((float) $payment->amount, 2) }}; clothing adjustment: R {{ number_format(($payment->settlement_details['cash_cents'] - $payment->settlement_details['registration_cents']) / 100, 2) }}</small>@endif @if(isset($allocationTotals[$payment->id]))<small class="d-block text-muted">Allocated to clothing: R {{ number_format($allocationTotals[$payment->id] / 100, 2) }}; remaining tournament portion: R {{ number_format((float) $payment->amount - $allocationTotals[$payment->id] / 100, 2) }}.</small>@endif</td><td>{{ $payment->settlement_details ? 'Combined tournament and clothing transfer' : ($payment->purpose === 'clothing_allocation_adjustment' ? 'Tournament allocation correction (no new cash)' : 'Tournament registration funds') }}</td><td>{{ $payment->paid_at?->format('d M Y') ?? 'Unknown' }}</td><td>{{ $payment->reference }} {{ $payment->description }} @if(isset($allocationActions[$payment->id]))<a class="btn btn-sm btn-outline-primary mt-2" data-super-admin-only href="{{ route('admin.events.director-clothing-allocations.show', [$event, $payment]) }}">Allocate to outstanding clothing</a>@endif</td><td>{{ $payment->recorded_by_name ?? $payment->paidByUser?->name ?? 'Unknown' }}<small class="d-block">{{ $payment->created_at->format('d M Y H:i') }}</small></td></tr>
       @endforeach
       </tbody></table></div>
     @endif

@@ -73,12 +73,12 @@
           </dl>
           @if($regionProjection)
             <div class="border-top pt-2 fw-semibold d-flex justify-content-between gap-2 {{ $regionProjection['contribution_cents'] < 0 ? 'text-danger' : 'text-primary' }}">
-              <span>{{ $regionProjection['contribution_cents'] < 0 ? 'Proposed deduction from convenor payout' : 'Proposed addition to convenor payout' }}</span>
-              <span class="text-nowrap">{{ $regionProjection['contribution_cents'] < 0 ? '−' : '+' }}R {{ number_format(abs($regionProjection['contribution_cents']) / 100, 2) }}</span>
+              <span>{{ $regionProjection['contribution_cents'] < 0 ? 'Clothing to recover separately' : 'Clothing available to pay separately' }}</span>
+              <span class="text-nowrap">R {{ number_format(abs($regionProjection['contribution_cents']) / 100, 2) }}</span>
             </div>
-            <p class="small text-muted mt-1">This is the same clothing adjustment shown in the Convenor Payout Breakdown. Pending refunds reduce available payments; completed refunds are already included in net receipts above.</p>
+            <p class="small text-muted mt-1">This clothing balance remains separate from tournament payments. Pending refunds reduce available clothing payments; completed refunds are already included in net receipts above.</p>
           @elseif(isset($convenorPayoutProjection))
-            <p class="small text-muted">This regional balance has no adjustment assigned to a director payout.</p>
+            <p class="small text-muted">This regional clothing balance is managed independently of tournament director balances.</p>
           @endif
           <h6 class="mt-3">Recorded payments and adjustments</h6>
           <ul class="list-unstyled small">

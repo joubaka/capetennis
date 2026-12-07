@@ -50,7 +50,7 @@
   <div class="col-6 col-md-3">
     <div class="card finance-card border-start border-danger border-3 h-100">
       <div class="card-body">
-        <small class="text-muted d-block mb-1"><i class="ti ti-shopping-cart me-1 text-danger"></i>Operational Expenses</small>
+        <small class="text-muted d-block mb-1"><i class="ti ti-shopping-cart me-1 text-danger"></i>Tournament operational expenses</small>
         <h5 class="mb-0 text-danger">R {{ number_format($totalExpenses, 2) }}</h5>
         @if($totalSystemFees > 0)
           <small class="text-muted">+ R {{ number_format($totalSystemFees, 2) }} system fees</small>
@@ -629,7 +629,7 @@
                   {{ $row['convenor']->isHoof() ? 'Head Director' : ($row['convenor']->isHulp() ? 'Assist Director' : ucfirst($row['convenor']->role)) }}
                 </span>
               </td>
-              <td class="text-end">R {{ number_format($row['total_paid'], 2) }}<small class="d-block text-muted">Profit share: R {{ number_format($row['profit_share_amount'], 2) }}</small></td>
+              <td class="text-end">R {{ number_format($row['total_paid'], 2) }}<small class="d-block text-muted">Profit share: {{ number_format($row['profit_share_pct'], 2) }}% · {{ $row['profit_share_source'] ?? 'Configured' }} · R {{ number_format($row['profit_share_amount'], 2) }}</small></td>
               <td class="text-end text-success">R {{ number_format($row['reimbursed'] + $row['director_paid'], 2) }}</td>
               <td class="text-end {{ $outstanding > 0 ? 'text-danger fw-bold' : 'text-success' }}">
                 R {{ number_format(abs($outstanding), 2) }}
@@ -683,7 +683,7 @@
             <td></td>
           </tr>
           <tr class="table-secondary">
-            <td colspan="2"><small class="text-muted">Operational Expenses</small></td>
+            <td colspan="2"><small class="text-muted">Tournament operational expenses</small></td>
             <td colspan="3" class="text-end fw-semibold text-danger">R {{ number_format($totalExpenses, 2) }}</td>
             <td></td>
           </tr>

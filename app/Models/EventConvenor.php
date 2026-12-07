@@ -19,7 +19,7 @@ class EventConvenor extends Model
         };
         static::deleting($guard);
         static::updating(function (self $director) use ($guard) {
-            if ($director->isDirty(['user_id', 'event_id'])) {
+            if ($director->isDirty(['user_id', 'event_id']) || ($director->isDirty('role') && ($director->role === 'score-keeper' || $director->getOriginal('role') === 'score-keeper'))) {
                 $guard($director);
             }
         });
