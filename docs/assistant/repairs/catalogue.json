@@ -964,7 +964,7 @@
       "cause": "Legacy recording lacked immutable, idempotent evidence; director payments also capped historical cash evidence at current entitlement.",
       "fix": "Keep event/recipient locks, actor scope, exact cents, idempotency, originals and critical atomic audit. Signed legacy payouts count once; reject ambiguous recipients and never match by name. Reasoned reversals move no money. Already-paid excess requires explicit Super User confirmation; its note is optional up to 200 characters (ordinary notes 255). Blank notes generate audit text; guard both confirmation markers. Keep admin/full-net caps; negative means advance. See docs/superadmin-dashboard-audit.md.",
       "verification": "42 isolated MySQL finance tests passed; JS2/2. No live writes.",
-      "limits": "Requires database/migrations/2026_11_02_220000_add_event_payout_corrections.php. Recording or correcting evidence transfers no money and is not a bank refund. Linked director/clothing settlements require their own reconciliation. No production execution or automatic assistant action is authorized.",
+      "limits": "Requires database/migrations/2026_11_02_220000_add_event_payout_corrections.php. Recording or correcting evidence transfers no money and is not a bank refund. For immutable source-specific clothing reclassification, see docs/director-payment-clothing-allocation.md. No production execution or automatic assistant action is authorized.",
       "assistant_action": "guide_only",
       "sources": [
         "app/Domain/Finance/Services/EventPayoutRecordingService.php",

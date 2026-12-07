@@ -136,6 +136,11 @@ class FinancialLedgerService
         return app(EventDirectorNetSettlementService::class)->record($event, $actor, $data);
     }
 
+    public function allocateDirectorPaymentToClothing(Event $event, EventPayout $source, \App\Models\User $actor, array $data): \App\Models\DirectorPaymentClothingAllocation
+    {
+        return app(DirectorPaymentClothingAllocationService::class)->record($event, $source, $actor, $data);
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // Public API
     // ─────────────────────────────────────────────────────────────────────────
@@ -508,7 +513,7 @@ class FinancialLedgerService
                 'payment_method'    => $p->payment_method,
                 'refund_status'     => null,
                 'withdrawal_status' => null,
-                'status_label'      => $p->purpose === 'payout_reversal' ? 'Accounting correction' : ($p->settlement_details ? 'Registration settlement (including withholding)' : 'Payout'),
+                'status_label'      => $p->purpose === 'clothing_allocation_adjustment' ? 'Clothing allocation (no new cash)' : ($p->purpose === 'payout_reversal' ? 'Accounting correction' : ($p->settlement_details ? 'Registration settlement (including withholding)' : 'Payout')),
                 'status_colour'     => 'dark',
                 'source_tx_id'      => null,
                 'source_order_id'   => null,
@@ -527,7 +532,7 @@ class FinancialLedgerService
                 'fee'         => 0,
                 'capeFee'     => 0,
                 'net'         => -(float) $p->amount,
-                'cash_net'    => -((float) $p->amount - collect($p->settlement_details['clothing'] ?? [])
+                'cash_net'    => $p->purpose === 'clothing_allocation_adjustment' ? 0.0 : -((float) $p->amount - collect($p->settlement_details['clothing'] ?? [])
                     ->where('kind', 'recovery')->sum(fn ($leg) => abs($leg['contribution_cents'])) / 100),
                 'description' => $p->description,
                 'reference'   => $p->reference,

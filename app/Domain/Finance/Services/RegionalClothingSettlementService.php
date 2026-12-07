@@ -20,7 +20,9 @@ class RegionalClothingSettlementService
 {
     public function report(Event $event, Collection $rows): Collection
     {
-        $entries = RegionalClothingSettlement::where('event_id', $event->id)->orderByDesc('occurred_at')->orderByDesc('id')->get();
+        $entries = RegionalClothingSettlement::where('event_id', $event->id)
+            ->when(\Illuminate\Support\Facades\Schema::hasTable('director_payment_clothing_allocations'), fn ($query) => $query->with('paymentAllocation:id,source_payout_id,clothing_settlement_id'))
+            ->orderByDesc('occurred_at')->orderByDesc('id')->get();
         $refundQuery = ClothingRefund::with(['order.team.category', 'order.player', 'requestedBy', 'completedBy', 'items.item'])
             ->where('event_id', $event->id)->whereIn('refund_status', ['pending', 'completed']);
         if (\Illuminate\Support\Facades\Schema::hasTable('clothing_refund_historical_imports')) {

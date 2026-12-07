@@ -1211,6 +1211,9 @@ Route::post('event/{event}/finances/report/email', [\App\Http\Controllers\Backen
 Route::get('event/{event}/expenses/edit', [\App\Http\Controllers\Backend\EventExpenseBatchController::class, 'index'])->name('admin.events.expenses.edit');
 Route::put('event/{event}/expenses', [\App\Http\Controllers\Backend\EventExpenseBatchController::class, 'update'])->name('admin.events.expenses.update');
 Route::post('event/{event}/expense-reimbursements', [\App\Http\Controllers\Backend\EventExpenseReimbursementController::class, 'store'])->name('admin.events.expense-reimbursements.store');
+Route::get('event/{event}/director-payments/{payout}/clothing-allocation', [\App\Http\Controllers\Backend\DirectorPaymentClothingAllocationController::class, 'show'])->middleware('role:super-user')->name('admin.events.director-clothing-allocations.show');
+Route::post('event/{event}/director-payments/{payout}/clothing-allocation/preview', [\App\Http\Controllers\Backend\DirectorPaymentClothingAllocationController::class, 'preview'])->middleware('role:super-user')->name('admin.events.director-clothing-allocations.preview');
+Route::post('event/{event}/director-payments/{payout}/clothing-allocation', [\App\Http\Controllers\Backend\DirectorPaymentClothingAllocationController::class, 'store'])->middleware('role:super-user')->name('admin.events.director-clothing-allocations.store');
 Route::get('event/{event}/clothing-settlement-users', [\App\Http\Controllers\Backend\RegionalClothingSettlementController::class, 'users'])->name('admin.events.clothing-settlements.users');
 Route::post('event/{event}/clothing-settlements', [\App\Http\Controllers\Backend\RegionalClothingSettlementController::class, 'store'])->name('admin.events.clothing-settlements.store');
 

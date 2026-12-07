@@ -12,7 +12,7 @@ class EventDirectorReconciliation
     {
         return EventPayout::with(['paidByUser', 'convenor.user'])->where('event_id', $event->id)
             ->where(fn ($query) => $query->whereNull('purpose')->orWhereIn('purpose', [
-                '', 'expense_reimbursement', 'director_payment', 'registration_payout', 'payout_reversal',
+                '', 'expense_reimbursement', 'director_payment', 'registration_payout', 'payout_reversal', 'clothing_allocation_adjustment',
             ]))->orderByDesc('id')->get();
     }
 

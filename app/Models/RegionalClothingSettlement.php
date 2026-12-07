@@ -19,6 +19,11 @@ class RegionalClothingSettlement extends Model
         return str_starts_with($this->evidence, self::DATE_ONLY_EVIDENCE);
     }
 
+    public function paymentAllocation()
+    {
+        return $this->hasOne(DirectorPaymentClothingAllocation::class, 'clothing_settlement_id');
+    }
+
     protected static function booted(): void
     {
         static::updating(fn () => throw ValidationException::withMessages(['settlement' => 'Clothing settlement records are immutable.']));
