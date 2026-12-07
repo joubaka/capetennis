@@ -194,7 +194,7 @@ class EventFinanceController extends Controller
             ? \App\Models\DirectorPaymentClothingAllocation::where('event_id', $event->id)
                 ->whereIn('registration_adjustment_id', $reimbursementPayments->pluck('id'))
                 ->whereIn('source_payout_id', $reimbursementPayments->pluck('id'))
-                ->get(['id', 'registration_adjustment_id', 'source_payout_id'])->keyBy('registration_adjustment_id')
+                ->get(['id', 'event_id', 'registration_adjustment_id', 'source_payout_id', 'recipient_user_id', 'amount_cents'])->keyBy('registration_adjustment_id')
             : collect();
         $recon = \App\Domain\Finance\Services\EventDirectorReconciliation::build($convenors, $operationalExpenses, $reimbursementPayments, $netProfit);
         $convenorPayoutProjection = app(\App\Domain\Finance\Services\ConvenorPayoutProjection::class)

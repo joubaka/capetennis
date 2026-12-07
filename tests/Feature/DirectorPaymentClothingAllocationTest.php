@@ -150,11 +150,13 @@ class DirectorPaymentClothingAllocationTest extends TestCase
         $cards = $this->get(route('admin.events.finances', $this->event))->assertOk();
         $document = new \DOMDocument(); @$document->loadHTML($cards->getContent()); $xpath = new \DOMXPath($document);
         $paymentTable = $xpath->query('//*[@data-director-payment-preview]')->item(0);
-        $this->assertStringContainsString('Clothing allocation (no new cash)', $paymentTable->textContent);
-        $this->assertStringContainsString('Allocation #'.$allocation->id.' from payment #'.$this->source->id, preg_replace('/\s+/', ' ', $paymentTable->textContent));
-        $this->assertStringContainsString('R -31,000.27', $paymentTable->textContent);
-        $this->assertStringContainsString('R 95,000.73', $paymentTable->textContent);
+        $this->assertSame(1, $xpath->query('//*[@data-director-payment-preview]/tbody/tr[@data-canonical-payment-group]')->length);
+        $this->assertSame(1, $paymentTable->getElementsByTagName('tbody')->item(0)->getElementsByTagName('tr')->length);
+        $this->assertStringContainsString('Allocation #'.$allocation->id.' · correction #'.$allocation->registration_adjustment_id, preg_replace('/\s+/', ' ', $paymentTable->textContent));
+        $this->assertStringContainsString('Clothing: R 31,000.27', $paymentTable->textContent);
+        $this->assertStringContainsString('Paid: R 95,000.73', $paymentTable->textContent);
         $this->assertStringContainsString('R 64,000.46', $paymentTable->getElementsByTagName('tfoot')->item(0)->textContent);
+        if ($path = getenv('CT_DIRECTOR_BREAKDOWN_QA')) file_put_contents($path.'/allocation-cards.html', $cards->getContent());
         $detail = $this->get(route('admin.events.director-breakdown', [$this->event, $this->director]))->assertOk()
             ->assertSee('Verified clothing allocation correction (no new cash)')->assertSee('R -31,000.27');
         $this->assertSame(64000.46, $detail->viewData('row')['director_paid']);

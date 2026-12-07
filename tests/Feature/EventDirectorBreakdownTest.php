@@ -185,6 +185,21 @@ class EventDirectorBreakdownTest extends TestCase
         \App\Models\RegionalClothingSettlement::create(['event_id' => $this->event->id, 'event_region_id' => $settled->id, 'region_id' => $settled->region_id,
             'region_name' => 'Settled Zero Balance', 'kind' => 'payout', 'amount' => '100.03', 'recipient_name' => 'Synthetic Director', 'occurred_at' => now(), 'reference' => 'SETTLED',
             'evidence' => 'Synthetic complete remittance evidence', 'recorded_by' => $this->actor->id, 'recorded_by_name' => $this->actor->name, 'request_token' => (string) Str::uuid(), 'request_fingerprint' => str_repeat('b', 64)]);
+        $refunded = $this->region('Fully Refunded Zero Balance');
+        $order = ClothingOrder::where('event_id', $this->event->id)->whereHas('team', fn ($query) => $query->where('region_id', $refunded->region_id))->firstOrFail();
+        \App\Support\FinanceMutationScope::run('refund_state_write', fn () => \App\Models\ClothingRefund::create([
+            'event_id' => $this->event->id, 'clothing_order_id' => $order->id, 'payer_id' => $order->user_id, 'requested_by' => $this->actor->id,
+            'refund_method' => 'payfast', 'refund_status' => 'completed', 'refund_gross' => '100.03', 'refund_fee' => 0, 'refund_net' => '100.03',
+            'refunded_at' => now(), 'reason' => 'Synthetic full refund', 'request_token' => (string) Str::uuid(), 'request_fingerprint' => str_repeat('c', 64),
+        ]));
+        $offsetRegion = TeamRegion::create(['region_name' => 'Offset History Net Zero', 'clothing_order' => false]);
+        $offsetScope = EventRegion::findOrFail(DB::table('event_regions')->insertGetId(['event_id' => $this->event->id, 'region_id' => $offsetRegion->id]));
+        foreach (['offset_in', 'offset_out'] as $kind) \App\Models\RegionalClothingSettlement::create([
+            'event_id' => $this->event->id, 'event_region_id' => $offsetScope->id, 'region_id' => $offsetScope->region_id, 'region_name' => 'Offset History Net Zero',
+            'kind' => $kind, 'amount' => '1.00', 'recipient_name' => 'Synthetic regional account', 'occurred_at' => now(), 'reference' => 'HISTORICAL-OFFSET',
+            'evidence' => 'Synthetic historical agreed offset evidence', 'counterparty_event_region_id' => $settled->id, 'offset_agreement_confirmed' => true,
+            'recorded_by' => $this->actor->id, 'recorded_by_name' => $this->actor->name, 'request_token' => (string) Str::uuid(), 'request_fingerprint' => str_repeat('d', 64),
+        ]);
         $supplierRegion = TeamRegion::create(['region_name' => 'Reversed Supplier Zero Cost', 'clothing_order' => false]);
         $scope = EventRegion::findOrFail(DB::table('event_regions')->insertGetId(['event_id' => $this->event->id, 'region_id' => $supplierRegion->id]));
         \Spatie\Permission\Models\Role::findOrCreate('super-user', 'web'); $super = User::factory()->create()->assignRole('super-user');
@@ -197,8 +212,10 @@ class EventDirectorBreakdownTest extends TestCase
         $this->assertStringNotContainsString('Empty No Transactions', $clothing->textContent);
         $this->assertStringContainsString('Settled Zero Balance', $clothing->textContent);
         $this->assertStringContainsString('Reversed Supplier Zero Cost', $clothing->textContent);
-        $this->assertSame(2, $xpath->query('//*[@id="finance-regional-clothing-summary"]//*[@data-clothing-breakdown-region]')->length);
-        $this->assertSame(2, $xpath->query('//*[@id="finance-regional-clothing-summary"]//table[@aria-label="Regional clothing figures"]')->length);
+        $this->assertStringContainsString('Fully Refunded Zero Balance', $clothing->textContent);
+        $this->assertStringContainsString('Offset History Net Zero', $clothing->textContent);
+        $this->assertSame(4, $xpath->query('//*[@id="finance-regional-clothing-summary"]//*[@data-clothing-breakdown-region]')->length);
+        $this->assertSame(4, $xpath->query('//*[@id="finance-regional-clothing-summary"]//table[@aria-label="Regional clothing figures"]')->length);
         $this->assertSame(1, $xpath->query('//table[@aria-label="Tournament income summary"]')->length);
         $this->assertStringContainsString('Pending registration refunds (liability)', $page->getContent());
         if ($path = getenv('CT_DIRECTOR_BREAKDOWN_QA')) file_put_contents($path.'/visibility.html', $page->getContent());

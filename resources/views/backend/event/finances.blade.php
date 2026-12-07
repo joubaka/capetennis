@@ -93,6 +93,27 @@
       .finance-payee summary { padding: 1rem; }
     }
   }
+  /* Compact finance summaries must not inherit the wide transaction-table layout. */
+  #finance-convenor-payouts table,
+  #finance-regional-clothing-summary table {
+    width: 100%; min-width: 0; table-layout: fixed;
+  }
+  #finance-convenor-payouts .table-responsive,
+  #finance-regional-clothing-summary .table-responsive { max-width: 100%; min-width: 0; }
+  #finance-convenor-payouts th,
+  #finance-convenor-payouts td,
+  #finance-regional-clothing-summary th,
+  #finance-regional-clothing-summary td {
+    white-space: normal; overflow-wrap: anywhere; text-transform: none;
+    padding: .4rem .35rem; line-height: 1.4;
+  }
+  #finance-convenor-payouts th:last-child,
+  #finance-convenor-payouts td:last-child,
+  #finance-regional-clothing-summary th:last-child,
+  #finance-regional-clothing-summary td:last-child { width: 8.5rem; }
+  #finance-convenor-payouts td.text-nowrap,
+  #finance-regional-clothing-summary td.text-nowrap { white-space: nowrap; overflow-wrap: normal; }
+  #finance-convenor-payouts .row > [class*="col-"] { min-width: 0; }
   /* Print styles */
   @media print {
     .finance-tab-panel[hidden] { display: block !important; }

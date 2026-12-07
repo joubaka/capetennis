@@ -35,7 +35,7 @@
             $outstanding = $row['owed_back'] - $row['reimbursed'];
             $tournamentBalance = $row['final_payout'];
           @endphp
-          <div class="col-md-6 col-xl-4">
+          <div class="col-12 col-lg-6">
             <div class="border rounded p-3 h-100 bg-light">
               <div class="d-flex justify-content-between align-items-start mb-2">
                 <div>
