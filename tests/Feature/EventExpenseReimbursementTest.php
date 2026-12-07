@@ -235,6 +235,15 @@ class EventExpenseReimbursementTest extends TestCase
         $this->admin->assignRole('super-user');
     }
 
+    private function assertAdvanceMetadata(object $audit, int $recordedCents): void
+    {
+        $expected = ['moves_money' => false, 'already_paid_confirmed' => true, 'outstanding_before_cents' => 0, 'recorded_cents' => $recordedCents];
+        $actual = json_decode($audit->metadata, true);
+        ksort($expected);
+        ksort($actual);
+        $this->assertSame($expected, $actual);
+    }
+
     public function test_completed_payment_can_be_recorded_when_nothing_is_owed_and_replayed_without_duplicates(): void
     {
         $this->expense->delete();
@@ -249,7 +258,7 @@ class EventExpenseReimbursementTest extends TestCase
         $audit = \Illuminate\Support\Facades\DB::table('audit_events')->where('action', 'director_payment.already_paid_excess_recorded')->sole();
         $this->assertSame($this->admin->id, $audit->actor_id);
         $this->assertSame($this->event->id, $audit->event_id);
-        $this->assertSame(['moves_money' => false, 'already_paid_confirmed' => true, 'outstanding_before_cents' => 0, 'recorded_cents' => 6000000], json_decode($audit->metadata, true));
+        $this->assertAdvanceMetadata($audit, 6000000);
         $page = $this->get(route('admin.events.finances', $this->event))->assertOk()->assertSee('Advance / overpayment');
         $this->assertSame(-60000.0, $page->viewData('recon')->first()['final_payout']);
         $this->assertSame(0.0, $page->viewData('netProfit'));
@@ -286,13 +295,14 @@ class EventExpenseReimbursementTest extends TestCase
         $this->assertSame(63630.03, app(FinancialLedgerService::class)->buildForEvent($this->event)['totals']['total_paid_out']);
     }
 
-    public function test_excess_requires_super_admin_explicit_confirmation_and_nonblank_bounded_reason(): void
+    public function test_excess_requires_super_admin_explicit_confirmation_and_bounds_optional_notes(): void
     {
         $this->record($this->data(['already_paid_excess_confirmed' => true]))->assertForbidden();
         $this->superAdmin();
         $this->record($this->data(['amount' => '63630.01']))->assertSessionHasErrors('amount');
-        foreach (['', '   ', str_repeat('x', 201)] as $note) {
-            $this->record($this->data(['already_paid_excess_confirmed' => true, 'description' => $note]))->assertSessionHasErrors('description');
+        $this->record($this->data(['already_paid_excess_confirmed' => true, 'description' => str_repeat('x', 201)]))->assertSessionHasErrors('description');
+        foreach (['Already-paid advance/overpayment confirmed: Legacy note', 'Already-paid advance/overpayment confirmed.'] as $marker) {
+            $this->record($this->data(['amount' => '0.01', 'description' => $marker, 'already_paid_excess_confirmed' => false]))->assertSessionHasErrors('already_paid_excess_confirmed');
         }
         $this->record($this->data(['already_paid_excess_confirmed' => 'false']))->assertSessionHasErrors('already_paid_excess_confirmed');
         $this->record($this->data(['already_paid_excess_confirmed' => true, 'amount' => '0']))->assertSessionHasErrors('amount');
@@ -307,7 +317,7 @@ class EventExpenseReimbursementTest extends TestCase
         $this->superAdmin();
         config(['audit.enabled' => false]);
         try {
-            app(FinancialLedgerService::class)->recordExpenseReimbursement($this->event, $this->admin, $this->data(['already_paid_excess_confirmed' => true]));
+            app(FinancialLedgerService::class)->recordExpenseReimbursement($this->event, $this->admin, $this->data(['already_paid_excess_confirmed' => true, 'description' => null]));
             $this->fail('Required audit absence must fail closed.');
         } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('required audit evidence', $exception->getMessage());
@@ -321,7 +331,51 @@ class EventExpenseReimbursementTest extends TestCase
         $this->superAdmin();
         $this->get(route('admin.events.finances', $this->event))->assertOk()
             ->assertSee('name="already_paid_excess_confirmed"', false)->assertSee('ct-super-admin-control')
-            ->assertSee('Note (required for an advance / overpayment)');
+            ->assertSee('Note (optional)')->assertDontSee('Explain the advance or overpayment')
+            ->assertSee('maxlength="255"', false);
+    }
+
+    public function test_blank_advance_notes_normalize_to_one_audited_idempotent_record_without_moving_money(): void
+    {
+        $this->expense->delete();
+        $this->superAdmin();
+        \Illuminate\Support\Facades\Http::fake();
+        $data = $this->data(['amount' => '1.23', 'already_paid_excess_confirmed' => true, 'description' => '']);
+        foreach (['', null, '   ', "\t\n "] as $note) {
+            $this->record(array_replace($data, ['description' => $note]))->assertRedirect()->assertSessionHasNoErrors();
+        }
+        unset($data['description']);
+        $this->record($data)->assertRedirect()->assertSessionHasNoErrors();
+        app(FinancialLedgerService::class)->recordExpenseReimbursement($this->event, $this->admin, array_replace($data, ['description' => "\t  "]));
+        $payment = EventPayout::sole();
+        $this->assertSame('1.23', $payment->amount);
+        $this->assertSame('Already-paid advance/overpayment confirmed.', $payment->description);
+        $audit = \Illuminate\Support\Facades\DB::table('audit_events')->where('action', 'director_payment.already_paid_excess_recorded')->sole();
+        $this->assertSame($payment->description, $audit->reason);
+        $this->assertAdvanceMetadata($audit, 123);
+        $this->assertDatabaseCount('event_payouts', 1);
+        $this->assertDatabaseCount('event_expenses', 0);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+        $this->assertDatabaseCount('transactions_pf', 0);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        $this->record(array_replace($data, ['amount' => '1.24']))->assertSessionHasErrors('amount');
+        $this->record(array_replace($data, ['already_paid_excess_confirmed' => false, 'description' => $payment->description]))->assertSessionHasErrors('already_paid_excess_confirmed');
+        $this->assertDatabaseCount('event_payouts', 1);
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('audit_events')->where('action', 'director_payment.already_paid_excess_recorded')->count());
+    }
+
+    public function test_optional_advance_note_200_character_bound_preserves_ordinary_255_character_notes(): void
+    {
+        $ordinary = str_repeat('a', 255);
+        $this->record($this->data(['amount' => '0.01', 'description' => $ordinary]))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('event_payouts', ['description' => $ordinary, 'amount' => '0.01']);
+        $this->record($this->data(['description' => str_repeat('a', 256)]))->assertSessionHasErrors('description');
+        $this->superAdmin();
+        $advance = str_repeat('b', 200);
+        $this->record($this->data(['amount' => '0.01', 'already_paid_excess_confirmed' => true, 'description' => $advance]))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('event_payouts', ['description' => 'Already-paid advance/overpayment confirmed: '.$advance, 'amount' => '0.01']);
+        $this->record($this->data(['already_paid_excess_confirmed' => true, 'description' => str_repeat('b', 201)]))->assertSessionHasErrors('description');
+        $this->assertDatabaseCount('event_payouts', 2);
     }
 
 }

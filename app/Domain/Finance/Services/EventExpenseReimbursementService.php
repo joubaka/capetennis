@@ -23,16 +23,17 @@ class EventExpenseReimbursementService
             'description' => ['nullable', 'string', 'max:255'],
         ])->validate();
         $confirmed = in_array($data['already_paid_excess_confirmed'] ?? false, [true, 1, '1'], true);
-        if (! $confirmed && str_starts_with(trim((string) ($data['description'] ?? '')), 'Already-paid advance/overpayment confirmed:')) {
+        $confirmationMarker = 'Already-paid advance/overpayment confirmed';
+        if (! $confirmed && str_starts_with(trim((string) ($data['description'] ?? '')), $confirmationMarker)) {
             throw ValidationException::withMessages(['already_paid_excess_confirmed' => 'Use the explicit Super Admin confirmation to record an already-paid advance or overpayment.']);
         }
         if ($confirmed) {
             abort_unless($actor->hasRole('super-user'), 403);
             $note = trim((string) ($data['description'] ?? ''));
-            if ($note === '' || mb_strlen($note) > 200) {
-                throw ValidationException::withMessages(['description' => 'Explain the already-paid advance or overpayment in a note of up to 200 characters.']);
+            if (mb_strlen($note) > 200) {
+                throw ValidationException::withMessages(['description' => 'The optional advance or overpayment note may contain up to 200 characters.']);
             }
-            $data['description'] = 'Already-paid advance/overpayment confirmed: '.$note;
+            $data['description'] = $confirmationMarker.($note === '' ? '.' : ': '.$note);
         }
 
         return DB::transaction(function () use ($event, $actor, $data, $confirmed) {

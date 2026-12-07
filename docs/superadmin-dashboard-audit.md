@@ -55,24 +55,29 @@ Generic and legacy recipient-bound payouts and their signed corrections now redu
 The event reconciliation form records completed payments for expenses, profit
 share or both. Ordinary administrators remain capped at the director's current
 calculated outstanding amount. A Super User may explicitly confirm an already-paid
-amount above that balance and supply a reason. Retain this confirmation and reason
-in immutable payout evidence, with a critical audit recorded in the same transaction.
+amount above that balance. Its note is optional and, when provided, limited to
+200 characters; ordinary director-payment notes retain their 255-character limit.
+Blank notes receive a deterministic generated confirmation description. Retain
+the explicit confirmation and supplied/generated description in immutable payout
+evidence, with a critical audit recorded in the same transaction.
 The payment reduces the event's registration cash balance once; it creates no
 expense, profit entitlement, wallet debit or bank transfer. A negative director
 balance is an advance/overpayment, not a settled or still-payable amount.
 
 Keep the exact event/director authorization and unresolved-recipient protections.
-Retries must not create another payout or audit; changing amount, reason or
+Retries with missing, null or whitespace-only notes normalize to the same evidence
+and must not create another payout or audit. Both generated and historical custom
+confirmation markers require the explicit checkbox. Changing amount, supplied note or
 confirmation must not reuse the original submission. Full-net clothing settlement
 retains its separate server-calculated preview and cannot use this confirmation
 to bypass its guards. See `EventExpenseReimbursementService` and
 `EventExpenseReimbursementTest`.
 
-On 7 December 2026 the isolated SQLite reimbursement, net-settlement, payout
-projection and payout-integrity suites passed 48 tests and 454 assertions.
-Two JavaScript regressions passed for clearing confirmation when the director
-or payment mode changes. These checks used synthetic data and do not establish
-production recording or a bank transfer. No new migration is required.
+The optional-note change passed all 42 isolated MySQL reimbursement,
+net-settlement and payout-integrity tests. The repair-library checks passed
+3 tests, and both JavaScript confirmation-reset regressions passed. These checks
+used synthetic data and do not establish production recording or a bank transfer.
+No new migration is required.
 
 The required schema change is `database/migrations/2026_11_02_220000_add_event_payout_corrections.php` (unique nullable correction link and reason), explicitly listed in `deploy.config`. Its down/up round trip passed against isolated MySQL, and this exact migration was applied to the verified local `ct` database. Other pending migrations were not run. This allowlist is not production execution authority.
 

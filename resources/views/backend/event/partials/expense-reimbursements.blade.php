@@ -43,11 +43,11 @@
       </div>
       <div class="col-md-6"><label for="reimbursement-date" class="form-label">Payment date (optional)</label><input id="reimbursement-date" name="paid_at" type="date" max="{{ now()->toDateString() }}" value="{{ old('paid_at') }}" class="form-control"><small class="text-muted">Leave blank if the payment date is unknown.</small></div>
       <div class="col-md-6"><label for="reimbursement-reference" class="form-label" data-reference-label>Payment reference (optional)</label><input id="reimbursement-reference" name="reference" maxlength="150" value="{{ old('reference') }}" class="form-control"></div>
-      <div class="col-md-6"><label for="reimbursement-note" class="form-label">{{ auth()->user()?->hasRole('super-user') ? 'Note (required for an advance / overpayment)' : 'Note (optional)' }}</label><input id="reimbursement-note" name="description" maxlength="255" value="{{ old('description') }}" class="form-control"></div>
+      <div class="col-md-6"><label for="reimbursement-note" class="form-label">Note (optional)</label><input id="reimbursement-note" name="description" maxlength="255" value="{{ old('description') }}" class="form-control"></div>
       @if(auth()->user()?->hasRole('super-user'))
       <div class="col-12" data-already-paid-excess>
         <label class="form-check-label"><input type="checkbox" name="already_paid_excess_confirmed" value="1" class="form-check-input ct-super-admin-control me-2" @checked(old('already_paid_excess_confirmed'))> I confirm this money was already paid, even if it exceeds the calculated amount owed.</label>
-        <small class="d-block text-muted mt-2">Super Admin: record a completed payment for expenses, profit share, or both. Explain the advance or overpayment in the note (up to 200 characters). The excess remains an advance / overpayment for reconciliation; this does not transfer money or change expenses or profit share.</small>
+        <small class="d-block text-muted mt-2">Super Admin: record a completed payment for expenses, profit share, or both. A note is optional (up to 200 characters with this confirmation). The excess remains an advance / overpayment for reconciliation; this does not transfer money or change expenses or profit share.</small>
       </div>
       @endif
       <div class="col-12"><button class="btn btn-primary" type="submit" data-payment-submit>Record payment</button></div>
