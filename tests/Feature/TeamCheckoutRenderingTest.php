@@ -10,6 +10,36 @@ class TeamCheckoutRenderingTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_onsite_team_checkout_keeps_terms_gate_then_uses_opaque_handoff(): void
+    {
+        config(['services.payfast.onsite_enabled' => true]);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $order = $this->order();
+        $this->actingAs($order->user)->get(route('team.checkout', $order))->assertOk()
+            ->assertSee('id="teamPayfastTerms" required', false)
+            ->assertDontSee('name="merchant_key"', false)->assertDontSee('checkout_token');
+        $this->assertNull($order->fresh()->payfast_handed_off_at);
+
+        $order->update(['payfast_handed_off_at' => now()]);
+        $payfast = new \App\Services\Payfast;
+        $payfast->setEvent($order->event);
+        $payfast->setPlayerInfo($order->player);
+        $payfast->setAmount(450);
+        $payfast->custom_int4 = $order->user_id;
+        $payfast->custom_int5 = $order->id;
+        $payfast->custom_str5 = 'TeamOrder';
+        $response = $this->view('frontend.payfast.team_payment', [
+            'payfast' => $payfast, 'event' => $order->event, 'user' => $order->user,
+            'regionFee' => 90, 'team' => $order->team, 'player' => $order->player, 'order' => $order,
+            'cancelUrl' => route('team.checkout', $order), 'total' => 490, 'walletBalance' => 40,
+            'walletReserved' => 40, 'payfastDue' => 450, 'autoSubmitPayfast' => true,
+        ]);
+        $response->assertSee('name="checkout_token"', false)->assertDontSee('name="merchant_key"', false);
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        $this->assertDatabaseCount('payfast_onsite_attempts', 0);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+    }
+
     public function test_checkout_renders_team_controls_and_stored_amounts_without_mutating_payment(): void
     {
         $order = $this->order();

@@ -273,6 +273,14 @@ class Payfast
     ];
 
     $fields = array_merge($fields, $this->subscriptionFields);
+    return $this->renderCheckoutForm($fields);
+  }
+
+  public function renderCheckoutForm(array $fields): string
+  {
+    if (config('services.payfast.onsite_enabled')) {
+      return app(PayfastOnsiteService::class)->form($fields, $this->mode);
+    }
     $signature = $this->generateFormSignature($fields);
 
     $html = '<form id="payfastForm" action="' . $this->url . '" method="post">';

@@ -516,8 +516,10 @@
       {{-- =========================
            PAYFAST FIELDS
       ========================== --}}
-      <input type="hidden" name="merchant_id" value="{{ $payfast->id }}">
-      <input type="hidden" name="merchant_key" value="{{ $payfast->key }}">
+      @unless(config('services.payfast.onsite_enabled'))
+        <input type="hidden" name="merchant_id" value="{{ $payfast->id }}">
+        <input type="hidden" name="merchant_key" value="{{ $payfast->key }}">
+      @endunless
       <input type="hidden" name="return_url" value="https://www.capetennis.co.za/public/events/success/{{ $event->id }}?email={{ $user->email }}">
       <input type="hidden" name="cancel_url" value="{{ $payfast->cancel_url }}">
       <input type="hidden" name="notify_url" value="{{ $payfast->notify_url }}">

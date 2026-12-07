@@ -119,6 +119,21 @@
               Complete your payment within {{ \App\Domain\Payments\Services\CheckoutExpiryPolicy::MINUTES }} minutes of being sent to PayFast. If payment confirmation arrives after checkout expires, including a provider delay, it will need an administrator's review before registration is confirmed. If money has left your account, do not pay again; contact Cape Tennis with your payment reference.
             </div>
             <div class="border rounded p-4">
+              @if(config('services.payfast.onsite_enabled') && $autoSubmitPayfast)
+                {!! $payfast->getForm() !!}
+                <p role="status">Opening secure payment…</p>
+                <button type="submit" form="payfastForm" class="btn btn-danger btn-lg w-100">Continue to PayFast</button>
+                <script>document.getElementById('payfastForm').requestSubmit();</script>
+              @elseif(config('services.payfast.onsite_enabled'))
+                <form method="post" action="{{ route('team.payment.payfast.handoff', ['team' => $team->id, 'player' => $player->id, 'event' => $event->id]) }}">
+                  @csrf
+                  <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="terms_accepted" value="1" id="teamPayfastTerms" required>
+                    <label class="form-check-label" for="teamPayfastTerms">I have read and accept the registration terms and refund policy above.</label>
+                  </div>
+                  <button class="btn btn-danger btn-lg w-100">Pay now with Payfast</button>
+                </form>
+              @else
               <form id="teamPayfastForm" action="{{ $autoSubmitPayfast ? $payfast->url : route('team.payment.payfast.handoff', ['team' => $team->id, 'player' => $player->id, 'event' => $event->id]) }}" method="post">
                 @unless($autoSubmitPayfast)
                   @csrf
@@ -194,6 +209,7 @@
               @if($autoSubmitPayfast)
                 <div class="text-center text-muted" role="status">Redirecting securely to PayFast…</div>
                 <script>document.getElementById('teamPayfastForm').submit();</script>
+              @endif
               @endif
             </div>
           @else

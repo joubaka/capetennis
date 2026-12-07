@@ -30,6 +30,7 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
   'payfast' => [
+    'onsite_enabled'     => env('PAYFAST_ONSITE_ENABLED', false),
     'merchant_id'        => env('PAYFAST_MERCHANT_ID'),
     'merchant_key'       => env('PAYFAST_MERCHANT_KEY'),
     'sandbox_id'         => env('PAYFAST_SANDBOX_ID'),

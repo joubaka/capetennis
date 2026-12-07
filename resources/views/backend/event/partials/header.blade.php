@@ -3,6 +3,7 @@
   $eventWorkspaceSubtitle = $eventWorkspaceSubtitle ?? null;
   $eventWorkspaceHomeUrl = $eventWorkspaceHomeUrl ?? route('admin.events.overview', $event);
   $eventWorkspaceShowHome = $eventWorkspaceShowHome ?? true;
+  $eventDashboardProfile = \App\Support\EventDashboardProfile::forEvent($event);
 @endphp
 <div class="event-workspace-chrome no-print" data-super-admin-shared>
   <x-backend.page-header
@@ -11,6 +12,7 @@
     :subtitle="$eventWorkspaceSubtitle"
     :icon="$eventWorkspaceIcon">
     <x-slot:meta>
+      <span class="badge bg-label-primary" data-event-dashboard-profile="{{ $eventDashboardProfile->key }}">{{ $eventDashboardProfile->label }}</span>
       @if($event->isCtrCertified())<span class="badge bg-success">CTR Certified</span>@endif
       @if($event->start_date)
         <span><i class="ti ti-calendar-event me-1" aria-hidden="true"></i>{{ $event->start_date->format('d M Y') }}</span>
@@ -19,6 +21,14 @@
       @if($event->status_label)<span class="badge bg-label-primary">{{ $event->status_label }}</span>@endif
     </x-slot:meta>
     <x-slot:actions>
+      @if($eventWorkspaceCollapseActions ?? false)
+        <button type="button" class="event-workspace-action d-md-none w-100" data-bs-toggle="collapse"
+                data-bs-target="#event-overview-actions-{{ $event->id }}" aria-controls="event-overview-actions-{{ $event->id }}" aria-expanded="false">
+          <i class="ti ti-adjustments" aria-hidden="true"></i><span>Event actions</span>
+        </button>
+        <div class="collapse d-md-block event-workspace-collapsible-actions" id="event-overview-actions-{{ $event->id }}">
+          <div class="d-flex flex-wrap gap-2">
+      @endif
       @if(auth()->check() && (auth()->user()->hasRole('super-user') || (auth()->user()->hasRole('admin') && auth()->user()->is_event_admin($event->id))))
       <a class="event-workspace-action" href="{{ route('admin.events.payout-requests', $event) }}"><i class="ti ti-cash" aria-hidden="true"></i><span>Request payment / complete event</span></a>
       @endif
@@ -52,6 +62,10 @@
         </a>
       @endif
       @endunless
+      @if($eventWorkspaceCollapseActions ?? false)
+          </div>
+        </div>
+      @endif
     </x-slot:actions>
   </x-backend.page-header>
   @include('backend.event.partials.workspace-nav')

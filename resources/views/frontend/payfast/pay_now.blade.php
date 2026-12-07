@@ -21,6 +21,37 @@
     }
 @endphp
 
+@if(config('services.payfast.onsite_enabled'))
+    @php
+        // This template is rendered behind the existing payer and handoff gates.
+        // Keep the legacy signed tracking contract for ordinary registrations.
+        $onsiteFields = [
+            'merchant_id' => $payfast->id, 'merchant_key' => $payfast->key,
+            'return_url' => $return_url, 'cancel_url' => $cancel_url, 'notify_url' => $notify_url,
+            'amount' => number_format((float) $amount, 2, '.', ''),
+            'item_name' => $event ? $event->name : 'Event Registration',
+            'custom_int1' => $categoryEvent?->id, 'custom_int2' => $player?->id,
+            'custom_int3' => $event?->id, 'custom_int4' => auth()->id(), 'custom_int5' => $orderId,
+            'custom_str1' => $category?->name,
+            'custom_str2' => $player ? trim($player->name.' '.$player->surname) : null,
+            'custom_str3' => $event?->name, 'custom_str4' => auth()->user()?->name,
+        ];
+        if ($notify_url === \App\Support\PayfastCallbackUrl::for('notify_team')) {
+            $teamOrder = \App\Models\TeamPaymentOrder::findOrFail($orderId);
+            $onsiteFields['custom_int1'] = null;
+            $onsiteFields['custom_int2'] = $teamOrder->effective_player_id;
+            $onsiteFields['custom_int3'] = $teamOrder->event_id;
+            $onsiteFields['custom_str1'] = null;
+            $onsiteFields['custom_str2'] = null;
+            $onsiteFields['custom_str3'] = $teamOrder->event?->name;
+            $onsiteFields['item_name'] = $teamOrder->event?->name ?? 'Team Registration';
+            $onsiteFields['custom_str5'] = 'TeamOrder';
+        }
+    @endphp
+    {!! $payfast->renderCheckoutForm($onsiteFields) !!}
+    <p>Opening secure payment…</p><button type="submit" form="payfastForm">Continue to PayFast</button>
+    <script>document.getElementById('payfastForm').requestSubmit();</script>
+@else
 <form id="payfastForm" action="{{ $payfast->url }}" method="post" data-audit-order-id="{{ $orderId ?? '' }}">
     <input type="hidden" name="merchant_id" value="{{ $payfast->id }}">
     <input type="hidden" name="merchant_key" value="{{ $payfast->key }}">
@@ -128,4 +159,5 @@
         form.requestSubmit();
     })();
 </script>
+@endif
 

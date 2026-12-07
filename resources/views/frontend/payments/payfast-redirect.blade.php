@@ -1,3 +1,8 @@
+@if(config('services.payfast.onsite_enabled'))
+{!! $payfast->getForm() !!}
+<p>Opening secure payment…</p><button type="submit" form="payfastForm">Continue to PayFast</button>
+<script>document.getElementById('payfastForm').requestSubmit();</script>
+@else
 <form action="{{ $payfast->url }}" method="post" id="payfastForm">
   <input type="hidden" name="merchant_id" value="{{ $payfast->id }}">
   <input type="hidden" name="merchant_key" value="{{ $payfast->key }}">
@@ -37,3 +42,4 @@
 <script>
   document.getElementById('payfastForm').submit();
 </script>
+@endif

@@ -81,6 +81,12 @@
     </div>
   </div>
 
+  @if(!empty($teamDashboard))
+    <div class="col-12">
+      @include('backend.event.team.nominations')
+    </div>
+  @endif
+
   @if(auth()->user() && app(\App\Services\TeamSelection\RegionManagerAccessService::class)->isEventManager(auth()->user(), $event))
   <div class="col-12">
     <a class="btn btn-outline-primary w-100" href="{{ route('backend.team-selection.index', [$event, 'workspace' => 'invitations']) }}"><i class="ti ti-mail-forward me-1"></i>Teams · Invitations</a>
@@ -93,13 +99,18 @@
       <summary>Setup tools</summary>
 
       <div class="card-body d-grid gap-2">
+        @if($teamDashboard['can_view_communications'] ?? false)
         <a class="btn btn-outline-primary" href="{{ route('backend.event-communications.index', $event) }}"><i class="ti ti-mail me-1"></i>Communications &amp; send reports</a>
+        @endif
 
+        @if($teamDashboard['can_view_clothing'] ?? false)
         <a class="btn btn-outline-primary" href="{{ route('backend.event.clothing.index', $event) }}">
           <i class="ti ti-shirt me-1"></i>
           Clothing Setup
         </a>
+        @endif
 
+        @can('draw.create', $event)
         <button type="button"
                 class="btn btn-outline-success"
                 id="sync-team-categories-btn"
@@ -107,6 +118,7 @@
           <i class="ti ti-upload me-1"></i>
           Sync Categories from Teams
         </button>
+        @endcan
 
       </div>
     </details>

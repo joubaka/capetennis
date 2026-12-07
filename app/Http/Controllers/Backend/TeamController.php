@@ -1423,6 +1423,10 @@ class TeamController extends Controller
         $payfast = new \App\Services\Payfast();
         $payfast->setMode($user->id == 584 ? 0 : 1);
 
+        if (config('services.payfast.onsite_enabled')) {
+          $order = app(TeamPaymentService::class)->recordPayfastHandoff($order, $user, (float) $order->payfast_amount_due);
+        }
+
         return view('frontend.payfast.pay_now', [
           'payfast' => $payfast,
           'amount' => $remaining,

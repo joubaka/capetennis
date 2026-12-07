@@ -1,5 +1,10 @@
 # Event workflow capabilities
 
+Administrator workspaces share five presentation profiles with a safe unknown-format
+fallback. See [event dashboard presentation](event-dashboard-presentation.md) for
+the profile precedence, legacy-tool preservation and read-only progress summaries.
+These profiles do not replace the workflow capabilities or authorization below.
+
 Competition family and admission workflow are separate. `isIndividual()` is
 not permission to nominate or invite players: Masters, Cavaliers Trials and
 camps reuse individual competition or payment behavior while retaining their

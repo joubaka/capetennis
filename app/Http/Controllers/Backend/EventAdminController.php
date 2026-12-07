@@ -1060,12 +1060,21 @@ class EventAdminController extends Controller
       ));
     }
 
+    $dashboardProfile = \App\Support\EventDashboardProfile::forEvent($event);
+
     return view('backend.event.overview', [
       'event' => $event,
       'stats' => $stats,
       'teamData' => $teamData,
       'venues' => \App\Models\Venue::all(), // <-- this line is required!
       'operations' => $operations,
+      'dashboardProfile' => $dashboardProfile,
+      'individualDashboard' => $dashboardProfile->key === 'individual'
+        ? app(\App\Support\IndividualEventDashboard::class)->forEvent($event, $operations)
+        : null,
+      'teamDashboard' => $dashboardProfile->key === 'team'
+        ? app(\App\Support\TeamEventDashboard::class)->forEvent($event, request()->user(), $stats)
+        : null,
     ] + $financeData);
   }
 

@@ -30,6 +30,7 @@ class EventOverviewPresentationTest extends TestCase
     public function test_team_overview_keeps_tools_and_finances_reachable_in_closed_sections(): void
     {
         $event = $this->overview(EventType::TEAM);
+        $event->regions()->attach(\App\Models\TeamRegion::create(['region_name' => 'Synthetic overview region']));
         Draw::factory()->create(['event_id' => $event->id]);
         $html = $this->get(route('admin.events.overview', $event))->assertOk()->getContent();
         $this->assertStringNotContainsString('>Event home</span>', $html);

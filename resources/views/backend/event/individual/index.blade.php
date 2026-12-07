@@ -38,6 +38,7 @@
   </div>
 
   {{-- QUICK STATS --}}
+  @if(empty($individualDashboard))
   <div class="col-xl-8 col-md-6">
     <div class="card h-100">
       <div class="card-header d-flex align-items-center gap-2">
@@ -65,6 +66,7 @@
       </div>
     </div>
   </div>
+  @endif
 
 </div>
 

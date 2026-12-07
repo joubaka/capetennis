@@ -673,6 +673,13 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   processing and saved state; a missing callback log is not proof of deadlock.
   See `docs/payfast-registration-confirmation.md`.
 
+- Optional Onsite Payments preserve the existing handoff and verified-ITN
+  settlement boundaries. Commit the durable identifier-attempt claim before
+  contacting PayFast; an uncertain request must remain blocked across cache
+  loss. Reuse an encrypted result only after rechecking the current typed order
+  and payer. See `docs/payfast-onsite.md` and `PayfastOnsiteTest`; mocked local
+  checkout tests do not establish provider or production readiness.
+
 - Callback URL construction uses `PayfastCallbackUrl` and deployment
   configuration before signing, never the checkout request origin. The first
   global `PayfastCallbackTelemetry` records bounded unverified file ingress and

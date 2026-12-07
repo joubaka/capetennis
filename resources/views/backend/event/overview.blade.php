@@ -91,10 +91,16 @@
   .budget-over { color: #dc3545; font-weight: 600; }
   .budget-under { color: #28a745; }
   .recon-table th { background: #343a40; color: #fff; }
+  .event-overview-page:is([data-individual-overview], [data-team-overview]) .event-workspace-chrome .ct-page-header { padding: 18px 20px; gap: 14px; }
+  .event-overview-page:is([data-individual-overview], [data-team-overview]) .event-workspace-chrome .ct-page-header h1 { font-size: clamp(21px, 1.8vw, 27px); }
+  .event-overview-page:is([data-individual-overview], [data-team-overview]) .event-workspace-chrome .ct-context-nav { padding: 10px 16px; }
+  .event-overview-page:is([data-individual-overview], [data-team-overview]) .event-workspace-chrome .ct-page-mark { display: none; }
   @media (max-width: 1199.98px) {
     .event-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 767.98px) {
+    .event-overview-page[data-team-overview] .ct-page-actions { display: block; width: 100%; }
+    .event-overview-page[data-team-overview] .event-workspace-collapsible-actions > div { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .75rem; }
     .event-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; }
     .event-operations__heading { padding: 19px 18px; }
     .event-warnings { padding-inline: 18px; }
@@ -123,10 +129,21 @@
 @endsection
 
 @section('content')
-<div class="container-xl event-overview-page">
+@php
+  $dashboardProgressView = !empty($individualDashboard) ? 'backend.event.individual.progress'
+    : (!empty($teamDashboard) && !($rosterOnly ?? false) && !($eventWorkspaceRegionalOnly ?? false) ? 'backend.event.team.progress' : null);
+@endphp
+<div class="container-xl event-overview-page" @if(!empty($individualDashboard)) data-individual-overview @elseif(!empty($teamDashboard)) data-team-overview @endif>
 
-  @include('backend.event.partials.header', ['event' => $event, 'eventWorkspaceShowHome' => false])
+  @include('backend.event.partials.header', ['event' => $event, 'eventWorkspaceShowHome' => false, 'eventWorkspaceCollapseActions' => !empty($teamDashboard)])
 
+  @if($dashboardProgressView)
+    @if($operations['warnings']->isEmpty())
+      @include($dashboardProgressView, ['dashboard' => $individualDashboard ?? $teamDashboard])
+    @endif
+    <details class="event-overview-disclosure mb-4" @if($operations['warnings']->isNotEmpty()) open @endif>
+      <summary>Registration and payment details @if($operations['warnings']->isNotEmpty()) · {{ $operations['warnings']->count() }} need attention @endif</summary>
+  @endif
   @if(!empty($operations))
     <section class="card event-operations mb-4" aria-labelledby="event-operations-title">
       <div class="card-body">
@@ -167,6 +184,12 @@
         </div>
       </div>
     </section>
+  @endif
+  @if($dashboardProgressView)
+    </details>
+    @if($operations['warnings']->isNotEmpty())
+      @include($dashboardProgressView, ['dashboard' => $individualDashboard ?? $teamDashboard])
+    @endif
   @endif
 
   @if(session('success'))

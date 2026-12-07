@@ -1,5 +1,8 @@
 <?php
 
+Route::post('/payments/payfast/onsite', \App\Http\Controllers\Frontend\PayfastOnsiteController::class)
+    ->middleware(['auth', 'agreement', 'profile.updated', 'throttle:10,1'])->name('payfast.onsite');
+
 
 
 Route::middleware(['auth', 'throttle:60,1'])->prefix('backend/events/{event}/ctr-planner')->name('backend.ctr-planner.')->group(function () {

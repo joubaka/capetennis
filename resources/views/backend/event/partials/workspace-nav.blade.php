@@ -98,6 +98,9 @@
         <i class="ti ti-dots" aria-hidden="true"></i>More
       </button>
       <div class="dropdown-menu dropdown-menu-end">
+        @if($canSeeWorkspaceStandings || $canSeeWorkspaceCategories)
+          <h6 class="dropdown-header">Competition</h6>
+        @endif
         @if($canSeeWorkspaceStandings)
           <a class="dropdown-item" href="{{ route($event->isTeam() ? 'admin.events.standings' : 'admin.events.results.individual', $event) }}" @if(in_array($eventWorkspaceActive, ['results', 'standings'])) aria-current="page" @endif><i class="ti ti-trophy" aria-hidden="true"></i>Standings</a>
         @endif
@@ -105,6 +108,12 @@
           <a class="dropdown-item" href="{{ route('admin.events.categories', $event) }}" @if($eventWorkspaceActive === 'categories') aria-current="page" @endif><i class="ti ti-list-details" aria-hidden="true"></i>Categories</a>
         @endif
         @if($canSeeEventTools)
+        <h6 class="dropdown-header">Administration</h6>
+        @if(\App\Support\EventDashboardProfile::forEvent($event)->legacyWorkspace)
+          @can('event-draw.view', $event)
+            <a class="dropdown-item" href="{{ route('eventAdmin.show', $event) }}"><i class="ti ti-history" aria-hidden="true"></i>Existing tournament tools</a>
+          @endcan
+        @endif
         @if($event->isTeam() && auth()->user() && app(\App\Services\TeamSelection\RegionManagerAccessService::class)->isEventManager(auth()->user(), $event))
           <a class="dropdown-item" href="{{ route('backend.event.clothing.index', $event) }}"><i class="ti ti-shirt" aria-hidden="true"></i>Clothing setup</a>
         @endif
@@ -120,6 +129,7 @@
         @endcan
         @if($event->series && (auth()->user()?->can('event-draw.view', $event) || auth()->user()?->can('event-category.manage', $event) || auth()->user()?->can('event.manage', $event)))
           <div class="dropdown-divider"></div>
+          <h6 class="dropdown-header">Series</h6>
           <a class="dropdown-item" href="{{ route('series.show', $event->series) }}"><i class="ti ti-layers" aria-hidden="true"></i>{{ $event->series->name }}</a>
           @if(!$event->isTeam())
             <a class="dropdown-item" href="{{ route('ranking.series.list', $event->series) }}" target="_blank" rel="noopener"><i class="ti ti-printer" aria-hidden="true"></i>Print series rankings</a>
