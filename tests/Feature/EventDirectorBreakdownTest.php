@@ -119,6 +119,14 @@ class EventDirectorBreakdownTest extends TestCase
         $detail = $this->get($this->url())->assertOk();
         $this->assertSame(14, $detail->viewData('expenseHistory')->total()); $this->assertCount(10, $detail->viewData('expenseHistory'));
         $this->assertSame(16, $detail->viewData('paymentHistory')->total()); $this->assertCount(10, $detail->viewData('paymentHistory'));
+        $paginationDocument = new \DOMDocument(); @$paginationDocument->loadHTML($detail->getContent());
+        $paginationXpath = new \DOMXPath($paginationDocument);
+        foreach (['director-expense-history', 'director-payment-history'] as $section) {
+            $this->assertGreaterThan(0, $paginationXpath->query('//*[@id="'.$section.'"]//ul[contains(concat(" ", normalize-space(@class), " "), " pagination ")]')->length);
+            $this->assertSame(0, $paginationXpath->query('//*[@id="'.$section.'"]//svg')->length);
+        }
+        $this->assertStringContainsString('expense_page=2#director-expense-history', $detail->getContent());
+        $this->assertStringContainsString('payment_page=2#director-payment-history', $detail->getContent());
         $second = $this->get($this->url().'?expense_page=2&payment_page=2')->assertOk();
         $this->assertCount(4, $second->viewData('expenseHistory')); $this->assertCount(6, $second->viewData('paymentHistory'));
         $this->assertSame($detail->viewData('row')['final_payout'], $second->viewData('row')['final_payout']);

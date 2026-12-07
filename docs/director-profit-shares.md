@@ -60,6 +60,8 @@ combined historical transfer must retain its recorded tournament/clothing legs.
 
 Card previews are bounded and identify their record count. Full histories are
 event/director-authorized and paginated; pagination must not alter totals.
+Use the Bootstrap-compatible paginator view in the shared Bootstrap layout;
+Tailwind pagination is not styled there and can render oversized navigation.
 On the Breakdown tab, place tournament director balances first and the separate
 Clothing breakdown directly below them, before entry statistics and supporting
 summary cards. Keep a single instance of each section and its anchor IDs.
