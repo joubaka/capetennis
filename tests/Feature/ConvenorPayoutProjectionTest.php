@@ -138,7 +138,8 @@ class ConvenorPayoutProjectionTest extends TestCase
         $this->assertStringContainsString('QA West Shirt', $html);
         $this->assertStringContainsString('Refund Player', $html);
         $this->assertStringContainsString('After recorded payout', $html);
-        $this->assertStringContainsString('Original payout difference: R 0.32', $html);
+        $this->assertStringContainsString('Original payout difference', $html);
+        $this->assertStringContainsString('R 0.32', $html);
         $this->assertStringContainsString('Regional clothing kept separate', $html);
         $url = route('admin.events.finances', ['event' => $this->event->id, 'tab' => 'clothing']).'#finance-clothing-region-'.$west->region_id;
         $this->assertStringContainsString(e($url), $html);

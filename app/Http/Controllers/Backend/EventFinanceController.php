@@ -97,6 +97,7 @@ class EventFinanceController extends Controller
             'netRegistrationIncome' => $data['netRegistrationIncome'], 'totalExpenses' => $data['totalExpenses'], 'netProfit' => $data['netProfit'],
             'expenseHistory' => $paginate($expenses, 'expense_page'), 'paymentHistory' => $paginate($payments, 'payment_page'),
             'regionalReports' => $regionalReports, 'supplierCosts' => $data['supplierCosts'],
+            'allocationSources' => $data['allocationSources'],
             'clothingHistory' => $paginate($settlements, 'clothing_page'), 'clothingRefundHistory' => $paginate($refunds, 'refund_page'),
         ])->header('Cache-Control', 'private, no-store, max-age=0');
     }
@@ -189,6 +190,12 @@ class EventFinanceController extends Controller
 
         // ── Per-convenor totals for reconciliation (operational only) ─────
         $reimbursementPayments = \App\Domain\Finance\Services\EventDirectorReconciliation::paymentsForEvent($event);
+        $allocationSources = \Illuminate\Support\Facades\Schema::hasTable('director_payment_clothing_allocations')
+            ? \App\Models\DirectorPaymentClothingAllocation::where('event_id', $event->id)
+                ->whereIn('registration_adjustment_id', $reimbursementPayments->pluck('id'))
+                ->whereIn('source_payout_id', $reimbursementPayments->pluck('id'))
+                ->get(['id', 'registration_adjustment_id', 'source_payout_id'])->keyBy('registration_adjustment_id')
+            : collect();
         $recon = \App\Domain\Finance\Services\EventDirectorReconciliation::build($convenors, $operationalExpenses, $reimbursementPayments, $netProfit);
         $convenorPayoutProjection = app(\App\Domain\Finance\Services\ConvenorPayoutProjection::class)
             ->build($event, $recon, $clothingReconciliation);
@@ -262,6 +269,7 @@ class EventFinanceController extends Controller
             'recon',
             'convenorPayoutProjection',
             'reimbursementPayments',
+            'allocationSources',
             'budgetCapWarning',
             'netProfit',
             'venueEntrySummary',

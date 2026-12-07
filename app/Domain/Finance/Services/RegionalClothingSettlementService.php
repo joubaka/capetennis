@@ -53,6 +53,7 @@ class RegionalClothingSettlementService
 
             return [
                 'scope' => $scope, 'entries' => $regionEntries, 'refunds' => $regionRefunds,
+                'receipt_count' => $regionRows->where('type', 'clothing_payment')->count(),
                 'association_count' => $associations->count(),
                 'recording_available' => $associations->count() === 1 && $scope->region !== null,
                 'balance_cents' => $balance, 'pending_cents' => $pending,

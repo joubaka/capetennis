@@ -5,15 +5,32 @@
       $recon->pluck('convenor'), collect($reimbursementPayments ?? []), $row['convenor'])->sortByDesc('id');
 @endphp
 <details class="mt-3 border-top pt-2" data-director-card-breakdown>
-<summary class="fw-semibold">Breakdown: tournament payments, expenses and profit</summary>
+<summary class="fw-semibold">Payment and expense details</summary>
 <div class="small pt-2">
-@if($row['payment_resolution_required'] ?? false)<p class="text-warning fw-semibold">Recorded payment identities require review. This balance is provisional; no recipient is inferred from names.</p>@endif
-<p>R {{ number_format($row['total_paid'], 2) }} expenses − R {{ number_format($row['reimbursed'], 2) }} reimbursements + R {{ number_format($row['profit_share_amount'], 2) }} earned profit share − R {{ number_format($row['director_paid'] ?? 0, 2) }} signed tournament payments = R {{ number_format($row['final_payout'], 2) }} tournament balance.</p>
-<p>Earned profit is calculated before payments. General payments have no recorded expense / profit split.</p>
+@if($row['payment_resolution_required'] ?? false)<div class="alert alert-warning py-2">Recipient identity needs review; balance provisional.</div>@endif
 <h6 class="small fw-bold">Tournament expenses ({{ $cardExpenses->count() }})</h6>
-<ul class="list-unstyled">@forelse($cardExpenses->take(5) as $expense)<li class="border-top py-2"><div class="d-flex justify-content-between gap-2"><span class="text-break"><a href="{{ route('admin.events.finances', ['event' => $event, 'tab' => 'expenses']) }}#director-expense-{{ $expense->id }}">Expense #{{ $expense->id }}</a> · {{ $expense->description ?: ($expenseTypes[$expense->expense_type] ?? $expense->expense_type) }}@if($expense->reimbursed_at)<small class="d-block">Already reimbursed via expense record</small>@endif</span><span class="text-nowrap">R {{ number_format($expense->calculatedAmount(), 2) }}</span></div></li>@empty<li>No tournament expenses assigned to this director.</li>@endforelse</ul>
-<h6 class="small fw-bold">Recorded tournament payments / corrections ({{ $cardPayments->count() }})</h6>
-<ul class="list-unstyled">@forelse($cardPayments->take(5) as $payment)<li class="border-top py-2">@include('backend.event.partials.director-payment-source', ['director' => $row['convenor']])</li>@empty<li>No attributed tournament payment records.</li>@endforelse</ul>
-<p class="text-muted">Showing up to five records in each list. The separate Clothing breakdown below does not adjust this tournament balance.</p>
-<a class="btn btn-sm btn-outline-primary" href="{{ route('admin.events.director-breakdown', [$event, $row['convenor']]) }}" aria-label="View full financial breakdown for {{ $row['convenor']->user?->name ?? 'director' }}">View full breakdown and source records</a>
+<div class="table-responsive"><table class="table table-sm" data-director-expense-preview><thead><tr><th>Source / expense</th><th class="text-end">Amount</th></tr></thead><tbody>
+@forelse($cardExpenses->take(5) as $expense)<tr><td class="text-break"><a href="{{ route('admin.events.finances', ['event' => $event, 'tab' => 'expenses']) }}#director-expense-{{ $expense->id }}">#{{ $expense->id }}</a> {{ $expense->description ?: ($expenseTypes[$expense->expense_type] ?? $expense->expense_type) }}@if($expense->reimbursed_at)<small class="d-block">Reimbursed via expense record</small>@endif</td><td class="text-end text-nowrap">R {{ number_format($expense->calculatedAmount(), 2) }}</td></tr>@empty<tr><td colspan="2">No attributed expenses.</td></tr>@endforelse
+</tbody></table></div>
+<h6 class="small fw-bold">Payments / corrections ({{ $cardPayments->count() }})</h6>
+<div class="table-responsive"><table class="table table-sm" data-director-payment-preview><caption class="small pt-0">Latest five. Allocations reclassify cash; they are not another payment.</caption><thead><tr><th>Source / type</th><th class="text-end">Tournament amount</th></tr></thead><tbody>
+@forelse($cardPayments->take(5) as $payment)
+@php
+  $allocation = ($allocationSources ?? collect())->get($payment->id);
+  $kind = match($payment->purpose) {
+      'expense_reimbursement' => 'Expense reimbursement',
+      'clothing_allocation_adjustment' => 'Clothing allocation (no new cash)',
+      'payout_reversal' => 'Correction (no transfer)',
+      default => 'Original recorded payment',
+  };
+@endphp
+<tr><td class="text-break"><a href="{{ route('admin.events.finances', ['event' => $event, 'tab' => 'reconciliation']) }}#director-payment-{{ $payment->id }}">#{{ $payment->id }}</a> · {{ $kind }}
+@if($allocation)<small class="d-block">Allocation #{{ $allocation->id }} from <a href="{{ route('admin.events.finances', ['event' => $event, 'tab' => 'reconciliation']) }}#director-payment-{{ $allocation->source_payout_id }}">payment #{{ $allocation->source_payout_id }}</a></small>@endif
+<small class="d-block text-muted">{{ $payment->paid_at?->format('d M Y') ?? 'Date unknown' }} · {{ $payment->reference ?: 'No reference' }}</small>
+@if(isset($payment->settlement_details['cash_cents']))<small class="d-block">Combined cash: R {{ number_format($payment->settlement_details['cash_cents'] / 100, 2) }} · tournament leg shown</small>@endif
+@if($payment->recipient_user_id && (int) $payment->recipient_user_id !== (int) $row['convenor']->user_id)<small class="d-block text-warning">Recipient conflict: user #{{ $payment->recipient_user_id }}</small>@endif
+</td><td class="text-end text-nowrap">R {{ number_format((float) $payment->amount, 2) }}</td></tr>
+@empty<tr><td colspan="2">No attributed payments.</td></tr>@endforelse
+</tbody><tfoot><tr><th>Reimbursement payments (all records)</th><td class="text-end text-nowrap">R {{ number_format($cardPayments->where('purpose', 'expense_reimbursement')->sum('amount'), 2) }}</td></tr><tr class="fw-bold"><th>General payments / corrections net (all records)</th><td class="text-end text-nowrap">R {{ number_format($row['director_paid'] ?? 0, 2) }}</td></tr></tfoot></table></div>
+<a class="btn btn-sm btn-outline-primary" href="{{ route('admin.events.director-breakdown', [$event, $row['convenor']]) }}" aria-label="View full financial breakdown for {{ $row['convenor']->user?->name ?? 'director' }}">Full source records</a>
 </div></details>

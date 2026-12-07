@@ -147,6 +147,14 @@ class DirectorPaymentClothingAllocationTest extends TestCase
         $this->assertSame('-31000.27', $allocation->adjustment->amount);
         $this->assertNull($allocation->adjustment->settlement_details);
         $this->assertNull($allocation->adjustment->reversal_of_id);
+        $cards = $this->get(route('admin.events.finances', $this->event))->assertOk();
+        $document = new \DOMDocument(); @$document->loadHTML($cards->getContent()); $xpath = new \DOMXPath($document);
+        $paymentTable = $xpath->query('//*[@data-director-payment-preview]')->item(0);
+        $this->assertStringContainsString('Clothing allocation (no new cash)', $paymentTable->textContent);
+        $this->assertStringContainsString('Allocation #'.$allocation->id.' from payment #'.$this->source->id, preg_replace('/\s+/', ' ', $paymentTable->textContent));
+        $this->assertStringContainsString('R -31,000.27', $paymentTable->textContent);
+        $this->assertStringContainsString('R 95,000.73', $paymentTable->textContent);
+        $this->assertStringContainsString('R 64,000.46', $paymentTable->getElementsByTagName('tfoot')->item(0)->textContent);
         $detail = $this->get(route('admin.events.director-breakdown', [$this->event, $this->director]))->assertOk()
             ->assertSee('Verified clothing allocation correction (no new cash)')->assertSee('R -31,000.27');
         $this->assertSame(64000.46, $detail->viewData('row')['director_paid']);

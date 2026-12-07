@@ -91,6 +91,8 @@ class ConvenorPayoutProjection
             }
             if ($reason) {
                 if ($hasBalance) $unmatched->push([
+                    'region_id' => $scope->region_id,
+                    'has_activity' => ($region['receipt_count'] ?? 0) > 0 || $hasHistory || $hasBalance,
                     'region_name' => $scope->region?->region_name ?? 'Region not recorded',
                     'manager_name' => $manager?->name, 'reason' => $reason,
                     'balance_cents' => $region['balance_cents'], 'pending_cents' => $region['pending_cents'],

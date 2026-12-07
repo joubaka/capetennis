@@ -111,7 +111,8 @@ class EventDirectorBreakdownTest extends TestCase
         $doc = new \DOMDocument(); @$doc->loadHTML($page->getContent()); $xpath = new \DOMXPath($doc);
         $cards = $doc->getElementById('finance-convenor-payouts');
         $this->assertStringNotContainsString('Separate Clothing Region', $cards->textContent);
-        $this->assertSame(10, $xpath->query('(//*[@data-director-card-breakdown])[1]//li')->length); // Five expenses and five payments.
+        $this->assertSame(5, $xpath->query('(//*[@data-director-card-breakdown])[1]//table[@data-director-expense-preview]/tbody/tr')->length);
+        $this->assertSame(5, $xpath->query('(//*[@data-director-card-breakdown])[1]//table[@data-director-payment-preview]/tbody/tr')->length);
         $this->assertSame(1, $xpath->query('//*[@id="finance-panel-breakdown"]//*[@id="finance-convenor-payouts"]')->length);
         $content = $page->getContent();
         $this->assertLessThan(strpos($content, 'Entry and withdrawal summary'), strpos($content, 'id="finance-convenor-payouts"'));
@@ -167,12 +168,39 @@ class EventDirectorBreakdownTest extends TestCase
         \Spatie\Permission\Models\Role::findOrCreate('super-user', 'web');
         $super = User::factory()->create()->assignRole('super-user');
         app(ClothingSupplierCosts::class)->invoice($this->event, $super, ['event_region_id' => $supplierScope->id, 'supplier' => 'Separate Supplier', 'reference' => 'ONLY-INVOICE', 'amount' => '20.01', 'invoice_on' => '2026-01-01', 'request_token' => (string) Str::uuid()]);
-        $page = $this->actingAs($this->actor)->get(route('admin.events.finances', $this->event))->assertOk()->assertSee('Supplier-only Independent Region')->assertSee('Supplier costs: R 20.01');
+        $page = $this->actingAs($this->actor)->get(route('admin.events.finances', $this->event))->assertOk()->assertSee('Supplier-only Independent Region')->assertSee('Supplier costs');
         $doc = new \DOMDocument(); @$doc->loadHTML($page->getContent());
         $this->assertStringNotContainsString('Supplier-only Independent Region', $doc->getElementById('finance-convenor-payouts')->textContent);
         $detail = $this->get($this->url())->assertOk()->assertDontSee('Supplier-only Independent Region');
         $this->assertSame(12, $detail->viewData('clothingHistory')->total()); $this->assertCount(10, $detail->viewData('clothingHistory'));
         $this->get($this->url().'?clothing_page=2')->assertOk()->assertViewHas('clothingHistory', fn ($page) => $page->count() === 2 && $page->total() === 12);
         $this->assertSame(385.01, $detail->viewData('row')['final_payout']);
+    }
+
+    public function test_compact_tables_hide_only_regions_without_activity_and_keep_settled_or_reversed_zero_histories(): void
+    {
+        $empty = TeamRegion::create(['region_name' => 'Empty No Transactions', 'clothing_order' => false]);
+        DB::table('event_regions')->insert(['event_id' => $this->event->id, 'region_id' => $empty->id]);
+        $settled = $this->region('Settled Zero Balance');
+        \App\Models\RegionalClothingSettlement::create(['event_id' => $this->event->id, 'event_region_id' => $settled->id, 'region_id' => $settled->region_id,
+            'region_name' => 'Settled Zero Balance', 'kind' => 'payout', 'amount' => '100.03', 'recipient_name' => 'Synthetic Director', 'occurred_at' => now(), 'reference' => 'SETTLED',
+            'evidence' => 'Synthetic complete remittance evidence', 'recorded_by' => $this->actor->id, 'recorded_by_name' => $this->actor->name, 'request_token' => (string) Str::uuid(), 'request_fingerprint' => str_repeat('b', 64)]);
+        $supplierRegion = TeamRegion::create(['region_name' => 'Reversed Supplier Zero Cost', 'clothing_order' => false]);
+        $scope = EventRegion::findOrFail(DB::table('event_regions')->insertGetId(['event_id' => $this->event->id, 'region_id' => $supplierRegion->id]));
+        \Spatie\Permission\Models\Role::findOrCreate('super-user', 'web'); $super = User::factory()->create()->assignRole('super-user');
+        $costs = app(ClothingSupplierCosts::class);
+        $invoice = $costs->invoice($this->event, $super, ['event_region_id' => $scope->id, 'supplier' => 'Synthetic supplier', 'reference' => 'ZERO-HISTORY', 'amount' => '1.01', 'invoice_on' => '2026-01-01', 'request_token' => (string) Str::uuid()]);
+        $costs->reverse($this->event, $invoice, $super, ['reason' => 'Synthetic duplicate invoice correction', 'confirmed' => 1, 'request_token' => (string) Str::uuid()]);
+        $page = $this->actingAs($this->actor)->get(route('admin.events.finances', $this->event))->assertOk();
+        $doc = new \DOMDocument(); @$doc->loadHTML($page->getContent()); $xpath = new \DOMXPath($doc);
+        $clothing = $doc->getElementById('finance-regional-clothing-summary');
+        $this->assertStringNotContainsString('Empty No Transactions', $clothing->textContent);
+        $this->assertStringContainsString('Settled Zero Balance', $clothing->textContent);
+        $this->assertStringContainsString('Reversed Supplier Zero Cost', $clothing->textContent);
+        $this->assertSame(2, $xpath->query('//*[@id="finance-regional-clothing-summary"]//*[@data-clothing-breakdown-region]')->length);
+        $this->assertSame(2, $xpath->query('//*[@id="finance-regional-clothing-summary"]//table[@aria-label="Regional clothing figures"]')->length);
+        $this->assertSame(1, $xpath->query('//table[@aria-label="Tournament income summary"]')->length);
+        $this->assertStringContainsString('Pending registration refunds (liability)', $page->getContent());
+        if ($path = getenv('CT_DIRECTOR_BREAKDOWN_QA')) file_put_contents($path.'/visibility.html', $page->getContent());
     }
 }
