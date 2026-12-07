@@ -219,8 +219,9 @@ final class DirectorPaymentClothingAllocationService
     {
         if ((int) $source->event_id !== $event->id || ! $this->plainSource($source)) $this->fail('payment', 'Choose an original, positive general director payment without net-settlement or reversal links.');
         $director = $base['directors']->firstWhere('id', $source->convenor_id);
+        // Staff access dates do not invalidate the recorded financial recipient.
         if (! $director || ! $director->user || $director->role === 'score-keeper' || (int) $director->user_id !== (int) $source->recipient_user_id
-            || $base['directors']->where('user_id', $director->user_id)->count() !== 1 || $director->starts_at?->isFuture() || $director->expires_at?->isPast()
+            || $base['directors']->where('user_id', $director->user_id)->count() !== 1
             || EventDirectorReconciliation::hasUnresolvedPayments($base['directors'], $base['payments'], $director)
             || $source->reversal()->exists() || RegionalClothingSettlement::where('event_payout_id', $source->id)->exists()) $this->fail('payment', 'The original payment recipient or its linked history needs reconciliation.');
         $allocations = DirectorPaymentClothingAllocation::with(['adjustment', 'clothing'])->where('source_payout_id', $source->id)->orderBy('id')->limit(501)->get();

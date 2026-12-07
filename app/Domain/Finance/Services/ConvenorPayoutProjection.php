@@ -72,7 +72,6 @@ class ConvenorPayoutProjection
                                 || (int) $link->source_manager_user_id !== (int) $manager->id
                                 || ! $target || ! $target->user || (int) $target->user_id !== (int) $link->target_user_id
                                 || (int) $link->confirmed_by !== (int) $link->target_user_id
-                                || $target->starts_at?->isFuture() || $target->expires_at?->isPast()
                                 || $directorUsers->get($manager->id, collect())->isNotEmpty()) {
                                 $reason = 'The confirmed financial recipient link is stale or conflicts with current director or regional assignments.';
                             } else {

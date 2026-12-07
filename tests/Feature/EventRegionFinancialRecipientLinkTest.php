@@ -98,12 +98,14 @@ class EventRegionFinancialRecipientLinkTest extends TestCase
         $this->rejected(fn () => $this->record($input), 'source_manager_user_id');
     }
 
-    public function test_expired_or_changed_target_disables_the_financial_link(): void
+    public function test_operational_access_windows_preserve_existing_financial_link_but_changed_target_disables_it(): void
     {
         $this->record($this->input());
         $this->director->update(['expires_at' => now()->subDay()]);
-        $this->assertSame(0, $this->project()['cards'][$this->director->id]['clothing_cents']);
-        $this->director->update(['expires_at' => null, 'user_id' => User::factory()->create()->id]);
+        $this->assertSame(-17604, $this->project()['cards'][$this->director->id]['clothing_cents']);
+        $this->director->update(['expires_at' => null, 'starts_at' => now()->addDay()]);
+        $this->assertSame(-17604, $this->project()['cards'][$this->director->id]['clothing_cents']);
+        $this->director->update(['user_id' => User::factory()->create()->id]);
         $this->assertSame(0, $this->project()['cards'][$this->director->id]['clothing_cents']);
         $this->assertDatabaseCount('event_region_financial_recipient_links', 1);
     }

@@ -15,6 +15,16 @@ class DirectorPaymentClothingAllocationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public static function historicalAccessWindows(): array
+    {
+        return [
+            'expired direct recipient' => ['2026-10-18 23:59:59', null, false],
+            'future direct recipient' => [null, '2026-10-23 00:00:00', false],
+            'expired confirmed recipient link' => ['2026-10-18 23:59:59', null, true],
+            'future confirmed recipient link' => [null, '2026-10-23 00:00:00', true],
+        ];
+    }
+
     private Event $event;
     private User $actor;
     private EventConvenor $director;
@@ -53,6 +63,62 @@ class DirectorPaymentClothingAllocationTest extends TestCase
     {
         return $this->post(route('admin.events.director-clothing-allocations.store', [$this->event, $this->source]),
             $extra + ['review_token' => $review['review_token'], 'confirmed' => 1]);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('historicalAccessWindows')]
+    public function test_historical_allocation_uses_financial_identity_without_changing_operational_access(?string $expiresAt, ?string $startsAt, bool $confirmedLink): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        // Synthetic original evidence: an already-paid clothing-inclusive director payment.
+        DB::table('event_payouts')->where('id', $this->source->id)->update(['amount' => '32868.44', 'reference' => 'SYNTHETIC-CLOTHING-PAYMENT']);
+        $this->source->refresh();
+        $this->order->update(['total' => '32868.44', 'amount_paid' => '32868.44']);
+        if ($confirmedLink) {
+            $manager = User::factory()->create(['name' => 'Separate synthetic regional account']);
+            EventRegionManager::where('event_region_id', $this->scope->id)->update(['user_id' => $manager->id]);
+            \App\Models\EventRegionFinancialRecipientLink::create([
+                'event_id' => $this->event->id, 'event_region_id' => $this->scope->id, 'region_id' => $this->scope->region_id,
+                'source_manager_user_id' => $manager->id, 'target_convenor_id' => $this->director->id, 'target_user_id' => $this->director->user_id,
+                'source_name' => $manager->name, 'target_name' => $this->director->user->name,
+                'confirmed_by' => $this->director->user_id, 'confirmed_by_name' => $this->director->user->name,
+                'evidence' => 'Synthetic existing same-person confirmation for this exact event and region.',
+                'request_token' => (string) Str::uuid(), 'request_fingerprint' => str_repeat('a', 64), 'confirmed_at' => now()->subDays(5),
+            ]);
+        }
+        $this->director->update(['expires_at' => $expiresAt, 'starts_at' => $startsAt]);
+        $sourceBefore = $this->source->fresh()->getAttributes();
+        $directorBefore = $this->director->fresh()->getAttributes();
+        $rolesBefore = DB::table(config('permission.table_names.model_has_roles'))->orderBy('model_id')->get()->toJson();
+        $ledger = app(FinancialLedgerService::class);
+        $before = $ledger->buildForEvent($this->event)['totals'];
+        $review = $this->preview('32868.44');
+        $this->assertSame(3286844, $review['remaining_cents']);
+        $this->assertSame(3286844, $review['allocation_cents']);
+        $this->assertDatabaseCount('event_payouts', 1);
+        $this->assertDatabaseCount('director_payment_clothing_allocations', 0);
+        $this->record($review)->assertRedirect()->assertSessionHasNoErrors();
+        $this->record($review)->assertRedirect()->assertSessionHasNoErrors();
+        $allocation = DirectorPaymentClothingAllocation::sole();
+        $this->assertSame(3286844, $allocation->amount_cents);
+        $this->assertSame('-32868.44', $allocation->adjustment->amount);
+        $this->assertSame('32868.44', $allocation->clothing->amount);
+        $this->assertSame($this->source->recipient_user_id, $allocation->recipient_user_id);
+        $this->assertSame($sourceBefore, $this->source->fresh()->getAttributes());
+        $this->assertSame($directorBefore, $this->director->fresh()->getAttributes());
+        $this->assertSame($rolesBefore, DB::table(config('permission.table_names.model_has_roles'))->orderBy('model_id')->get()->toJson());
+        $this->assertDatabaseCount('event_payouts', 2);
+        $this->assertDatabaseCount('regional_clothing_settlements', 1);
+        $this->assertDatabaseCount('director_payment_clothing_allocations', 1);
+        $after = $ledger->buildForEvent($this->event)['totals'];
+        foreach (['combined_paid_out', 'balance', 'registration_net', 'clothing_net'] as $key) $this->assertSame($before[$key], $after[$key], $key);
+        $this->assertSame(0.0, $after['total_paid_out']);
+        $this->assertSame(32868.44, $after['clothing_paid_out']);
+        $this->assertSame(0.0, $after['clothing_balance']);
+        $this->assertSame(1, DB::table('audit_events')->where('action', 'director_payment.clothing_allocated')->count());
+        $this->assertDatabaseCount('wallet_transactions', 0);
+        $this->assertDatabaseCount('transactions_pf', 0);
+        Http::assertNothingSent();
+        \Illuminate\Support\Facades\Mail::assertNothingOutgoing();
     }
 
     public function test_allocation_reclassifies_exact_cash_once_in_full_and_fy_ledgers_without_changing_profit_or_original(): void
@@ -98,6 +164,22 @@ class DirectorPaymentClothingAllocationTest extends TestCase
         $this->assertDatabaseCount('wallet_transactions', 0);
         $this->assertDatabaseCount('transactions_pf', 0);
         Http::assertNothingSent();
+    }
+
+    public function test_historical_recipient_access_does_not_bypass_super_user_or_exact_identity_and_financial_role_guards(): void
+    {
+        $this->director->update(['expires_at' => now()->subDay()]);
+        $url = route('admin.events.director-clothing-allocations.preview', [$this->event, $this->source]);
+        $input = ['event_region_id' => $this->scope->id, 'amount' => '1.23'];
+        $this->actingAs($this->director->user)->post($url, $input)->assertForbidden();
+        DB::table('event_payouts')->where('id', $this->source->id)->update(['recipient_user_id' => User::factory()->create()->id]);
+        $this->actingAs($this->actor)->post($url, $input)->assertSessionHasErrors('payment');
+        DB::table('event_payouts')->where('id', $this->source->id)->update(['recipient_user_id' => $this->director->user_id]);
+        DB::table('event_convenors')->where('id', $this->director->id)->update(['role' => 'score-keeper']);
+        $this->post($url, $input)->assertSessionHasErrors('payment');
+        $this->assertDatabaseCount('director_payment_clothing_allocations', 0);
+        $this->assertDatabaseCount('event_payouts', 1);
+        $this->assertDatabaseCount('regional_clothing_settlements', 0);
     }
 
     public function test_partial_allocations_reject_independent_stale_review_and_never_exceed_source_or_region(): void
