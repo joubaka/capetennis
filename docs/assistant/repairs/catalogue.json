@@ -959,19 +959,20 @@
     {
       "id": "RK-009",
       "title": "Registration payout retries or corrections distort director balances",
-      "scope": "Super Admin evidence recording for already-paid registration payouts, signed accounting corrections and event director reconciliation.",
-      "symptoms": "Repeated payout submission creates duplicates, deletion removes original evidence, or a recorded recipient payment is still offered through director settlement.",
-      "cause": "Legacy recording lacked payload-bound idempotency and immutable correction links; director projections included only dedicated director or expense purposes.",
-      "fix": "Use FinancialLedgerService and EventPayoutRecordingService. Lock the event, validate exact cents and event-bound recipient, bind a UUID retry to actor/event/payload, and require canonical audit evidence in the same transaction. Correct only an incorrect eligible record through a confirmed reasoned opposite entry; retain both originals and corrections immutable. Include signed generic and legacy payments consistently in director general/full-net projections. Unidentified, unmatched, orphaned, conflicting or ambiguous recipient allocations block affected settlement; never match names.",
-      "verification": "The local isolated MySQL dashboard run passed 130 tests and 1088 assertions on 2026-11-02, including 17 payout integrity regressions, both wallet entry points and existing director/ledger suites. The correction migration passed a MySQL down/up round trip; DeploymentConfigTest passed 42 tests and 190 assertions.",
+      "scope": "Already-paid registration payouts, director advances and signed accounting corrections.",
+      "symptoms": "Payout retries duplicate evidence, corrections lose history, or recording an already-paid director payment fails because calculated entitlement is zero.",
+      "cause": "Legacy recording lacked immutable, idempotent evidence; director payments also capped historical cash evidence at current entitlement.",
+      "fix": "Use FinancialLedgerService and canonical payout services: lock the event, enforce recipient/actor scope, exact cents, idempotency and critical atomic audit. Retain original evidence; reasoned opposite corrections move no money. Include signed generic/legacy payouts in director balances and block unresolved recipient identity; never match names. For already-paid excess, require Super User confirmation and a reason through EventExpenseReimbursementService. Retain normal administrator caps and separate full-net clothing guards. Negative director balances are advances/overpayments, not new expenses or profit entitlements. See docs/superadmin-dashboard-audit.md.",
+      "verification": "Historical MySQL: 130 tests/1088 assertions and migration round trip passed. On 2026-12-07, isolated SQLite director/payout suites passed 48 tests/454 assertions; JavaScript 2/2. No live verification.",
       "limits": "Requires database/migrations/2026_11_02_220000_add_event_payout_corrections.php. Recording or correcting evidence transfers no money and is not a bank refund. Linked director/clothing settlements require their own reconciliation. No production execution or automatic assistant action is authorized.",
       "assistant_action": "guide_only",
       "sources": [
         "app/Domain/Finance/Services/EventPayoutRecordingService.php",
+        "app/Domain/Finance/Services/EventExpenseReimbursementService.php",
         "app/Domain/Finance/Services/EventDirectorReconciliation.php",
         "docs/superadmin-dashboard-audit.md"
       ],
-      "tests": ["tests/Feature/SuperAdminPayoutIntegrityTest.php", "tests/Feature/ManualWalletAdjustmentTest.php"]
+      "tests": ["tests/Feature/SuperAdminPayoutIntegrityTest.php", "tests/Feature/ManualWalletAdjustmentTest.php", "tests/Feature/EventExpenseReimbursementTest.php"]
     },
     {
       "id": "RK-010",

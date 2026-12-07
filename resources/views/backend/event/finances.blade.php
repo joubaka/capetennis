@@ -940,7 +940,7 @@
               <th class="text-end">Reimbursed</th>
               <th class="text-end">Expenses before general payments</th>
               <th class="text-end">Profit Share</th>
-              <th class="text-end">Final Payout</th>
+              <th class="text-end">Owed / advance</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -970,11 +970,14 @@
                   @endif
                 </td>
                 <td class="text-end fw-bold {{ $row['final_payout'] > 0 ? 'text-primary' : 'text-muted' }}">
-                  R {{ number_format($row['final_payout'], 2) }}
+                  R {{ number_format(abs($row['final_payout']), 2) }}
+                  @if($row['final_payout'] < 0)<small class="d-block">Advance / overpayment</small>@endif
                   <small class="d-block text-muted">General payments deducted: R {{ number_format($row['director_paid'], 2) }}</small>
                 </td>
                 <td>
-                  @if($row['final_payout'] <= 0)
+                  @if($row['final_payout'] < 0)
+                    <span class="badge bg-warning text-dark">Advance / overpayment</span>
+                  @elseif($row['final_payout'] === 0.0)
                     <span class="badge bg-success"><i class="ti ti-check me-1"></i>Settled</span>
                   @else
                     <span class="badge bg-danger"><i class="ti ti-alert-circle me-1"></i>Outstanding</span>
@@ -995,7 +998,8 @@
                 R {{ number_format($recon->sum('profit_share_amount'), 2) }}
               </td>
               <td class="text-end fw-bold text-primary">
-                R {{ number_format($recon->sum('final_payout'), 2) }}
+                R {{ number_format(abs($recon->sum('final_payout')), 2) }}
+                @if($recon->sum('final_payout') < 0)<small class="d-block">Net advance / overpayment</small>@endif
                 <small class="d-block text-muted">General payments deducted: R {{ number_format($recon->sum('director_paid'), 2) }}</small>
               </td>
               <td></td>

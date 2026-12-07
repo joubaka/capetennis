@@ -50,6 +50,30 @@ Recording a payout records evidence of an already-paid amount; it does not trans
 
 Generic and legacy recipient-bound payouts and their signed corrections now reduce or restore director balances consistently. Unknown, unmatched, orphaned, conflicting or ambiguous recipient allocations block affected settlements; names are never used to infer financial identity.
 
+### Already-paid director advances
+
+The event reconciliation form records completed payments for expenses, profit
+share or both. Ordinary administrators remain capped at the director's current
+calculated outstanding amount. A Super User may explicitly confirm an already-paid
+amount above that balance and supply a reason. Retain this confirmation and reason
+in immutable payout evidence, with a critical audit recorded in the same transaction.
+The payment reduces the event's registration cash balance once; it creates no
+expense, profit entitlement, wallet debit or bank transfer. A negative director
+balance is an advance/overpayment, not a settled or still-payable amount.
+
+Keep the exact event/director authorization and unresolved-recipient protections.
+Retries must not create another payout or audit; changing amount, reason or
+confirmation must not reuse the original submission. Full-net clothing settlement
+retains its separate server-calculated preview and cannot use this confirmation
+to bypass its guards. See `EventExpenseReimbursementService` and
+`EventExpenseReimbursementTest`.
+
+On 7 December 2026 the isolated SQLite reimbursement, net-settlement, payout
+projection and payout-integrity suites passed 48 tests and 454 assertions.
+Two JavaScript regressions passed for clearing confirmation when the director
+or payment mode changes. These checks used synthetic data and do not establish
+production recording or a bank transfer. No new migration is required.
+
 The required schema change is `database/migrations/2026_11_02_220000_add_event_payout_corrections.php` (unique nullable correction link and reason), explicitly listed in `deploy.config`. Its down/up round trip passed against isolated MySQL, and this exact migration was applied to the verified local `ct` database. Other pending migrations were not run. This allowlist is not production execution authority.
 
 ## Settings audit contract

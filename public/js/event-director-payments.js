@@ -10,6 +10,12 @@
     const reference = form.querySelector('[name="reference"]');
     const button = form.querySelector('[data-payment-submit]');
     const date = form.querySelector('[name="paid_at"]');
+    const excess = form.querySelector('[data-already-paid-excess]');
+    if (excess) {
+      excess.hidden = full;
+      excess.querySelector('input').disabled = full;
+      if (full) excess.querySelector('input').checked = false;
+    }
     panel.hidden = !full;
     panel.querySelectorAll('input').forEach(input => {
       input.disabled = !full;
@@ -66,6 +72,8 @@
     if (form && (event.target.name === 'payment_mode' || event.target.name === 'convenor_id')) {
       const confirmation = form.querySelector('[name="settlement_confirmed"]');
       if (confirmation) confirmation.checked = false;
+      const excessConfirmation = form.querySelector('[name="already_paid_excess_confirmed"]');
+      if (excessConfirmation) excessConfirmation.checked = false;
       refresh(form);
     }
   });

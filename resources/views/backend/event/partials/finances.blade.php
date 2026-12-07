@@ -613,7 +613,7 @@
             <th>Role</th>
             <th class="text-end">Paid Out</th>
             <th class="text-end">Already paid</th>
-            <th class="text-end">Total still owed</th>
+            <th class="text-end">Owed / advance</th>
             <th>Status</th>
           </tr>
         </thead>
@@ -632,10 +632,13 @@
               <td class="text-end">R {{ number_format($row['total_paid'], 2) }}<small class="d-block text-muted">Profit share: R {{ number_format($row['profit_share_amount'], 2) }}</small></td>
               <td class="text-end text-success">R {{ number_format($row['reimbursed'] + $row['director_paid'], 2) }}</td>
               <td class="text-end {{ $outstanding > 0 ? 'text-danger fw-bold' : 'text-success' }}">
-                R {{ number_format($outstanding, 2) }}
+                R {{ number_format(abs($outstanding), 2) }}
+                @if($outstanding < 0)<small class="d-block">Advance / overpayment</small>@endif
               </td>
               <td>
-                @if($outstanding <= 0)
+                @if($outstanding < 0)
+                  <span class="badge bg-warning text-dark">Advance / overpayment</span>
+                @elseif($outstanding === 0.0)
                   <span class="badge bg-success"><i class="ti ti-check me-1"></i>Settled</span>
                 @else
                   <span class="badge bg-danger"><i class="ti ti-alert-circle me-1"></i>Outstanding</span>
@@ -650,7 +653,8 @@
             <td class="text-end fw-bold">R {{ number_format($recon->sum('total_paid'), 2) }}</td>
             <td class="text-end fw-bold text-success">R {{ number_format($recon->sum('reimbursed') + $recon->sum('director_paid'), 2) }}</td>
             <td class="text-end fw-bold {{ $recon->sum('final_payout') > 0 ? 'text-danger' : 'text-success' }}">
-              R {{ number_format($recon->sum('final_payout'), 2) }}
+              R {{ number_format(abs($recon->sum('final_payout')), 2) }}
+              @if($recon->sum('final_payout') < 0)<small class="d-block">Net advance / overpayment</small>@endif
             </td>
             <td></td>
           </tr>

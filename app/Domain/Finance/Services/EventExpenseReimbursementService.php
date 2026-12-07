@@ -7,14 +7,35 @@ use App\Models\EventConvenor;
 use App\Models\EventExpense;
 use App\Models\EventPayout;
 use App\Models\User;
+use App\Support\Audit\AuditWriter;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class EventExpenseReimbursementService
 {
     public function record(Event $event, User $actor, array $data): EventPayout
     {
-        return DB::transaction(function () use ($event, $actor, $data) {
+        Gate::forUser($actor)->authorize('event-finance.manage', $event);
+        validator($data, [
+            'amount' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
+            'already_paid_excess_confirmed' => ['nullable', 'boolean'],
+            'description' => ['nullable', 'string', 'max:255'],
+        ])->validate();
+        $confirmed = in_array($data['already_paid_excess_confirmed'] ?? false, [true, 1, '1'], true);
+        if (! $confirmed && str_starts_with(trim((string) ($data['description'] ?? '')), 'Already-paid advance/overpayment confirmed:')) {
+            throw ValidationException::withMessages(['already_paid_excess_confirmed' => 'Use the explicit Super Admin confirmation to record an already-paid advance or overpayment.']);
+        }
+        if ($confirmed) {
+            abort_unless($actor->hasRole('super-user'), 403);
+            $note = trim((string) ($data['description'] ?? ''));
+            if ($note === '' || mb_strlen($note) > 200) {
+                throw ValidationException::withMessages(['description' => 'Explain the already-paid advance or overpayment in a note of up to 200 characters.']);
+            }
+            $data['description'] = 'Already-paid advance/overpayment confirmed: '.$note;
+        }
+
+        return DB::transaction(function () use ($event, $actor, $data, $confirmed) {
             Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
             $director = EventConvenor::where('event_id', $event->id)->whereKey($data['convenor_id'])->lockForUpdate()->first();
             if (! $director) {
@@ -47,14 +68,28 @@ class EventExpenseReimbursementService
             $balance = EventDirectorReconciliation::build($directors, $expenses, $payments, $profit)
                 ->firstWhere('convenor.id', $director->id)['final_payout'];
             $amount = EventExpenseAmounts::cents($data['amount']);
-            if ($amount <= 0 || $amount > (int) round($balance * 100)) {
-                throw ValidationException::withMessages(['amount' => 'The payment must be positive and cannot exceed the total still owed to this director for expenses and profit share.']);
+            if ($amount <= 0 || (! $confirmed && $amount > (int) round($balance * 100))) {
+                throw ValidationException::withMessages(['amount' => 'The payment must be positive and cannot exceed the total still owed, unless a Super Admin explicitly confirms an already-paid advance or overpayment.']);
             }
-            return EventPayout::create($fields + [
+            $payment = EventPayout::create($fields + [
                 'recipient_name' => $director->user->name, 'paid_by' => $actor->id,
                 'recipient_user_id' => $director->user_id, 'recorded_by_name' => $actor->name,
                 'payment_method' => 'recorded_payment', 'idempotency_key' => $data['idempotency_key'],
             ]);
+            if ($confirmed) {
+                $auditId = app(AuditWriter::class)->record([
+                    'category' => 'business', 'action' => 'director_payment.already_paid_excess_recorded',
+                    'actor' => $actor, 'subject' => $payment, 'event_id' => $event->id,
+                    'reason' => $data['description'],
+                    'after' => $payment->only(['event_id', 'convenor_id', 'recipient_user_id', 'amount', 'purpose', 'paid_by', 'paid_at', 'description']),
+                    'metadata' => ['moves_money' => false, 'already_paid_confirmed' => true,
+                        'outstanding_before_cents' => (int) round($balance * 100), 'recorded_cents' => $amount],
+                ], critical: true);
+                if ($auditId === null) {
+                    throw new \RuntimeException('The payment could not be recorded because its required audit evidence is unavailable.');
+                }
+            }
+            return $payment;
         });
     }
 

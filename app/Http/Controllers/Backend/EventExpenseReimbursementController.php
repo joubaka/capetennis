@@ -25,6 +25,7 @@ class EventExpenseReimbursementController extends Controller
             'paid_at' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'reference' => ['nullable', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:255'],
+            'already_paid_excess_confirmed' => ['nullable', 'boolean'],
             'idempotency_key' => ['required', 'uuid'],
         ]);
         $ledger->recordExpenseReimbursement($event, $request->user(), $data);
