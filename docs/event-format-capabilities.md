@@ -31,8 +31,8 @@ realized net income; pending refunds remain a separate liability display.
 Ordinary team refunds and Trials participation refunds must each appear once.
 Their ledger rows must also supply the finance view's `paid_at` compatibility
 field, explicitly null when no verified original payment date is available.
-A missing payment date
-must not be inferred from a refund, handoff or last-update timestamp.
+A missing payment date must not be inferred from a refund, handoff or
+last-update timestamp.
 An authorized recorded cash refund can retain the player's entry, so accounting
 refunds must not require a withdrawal timestamp. Showing historical evidence
 never grants a new entry or clothing purchase permission; existing canonical
