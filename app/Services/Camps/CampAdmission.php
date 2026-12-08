@@ -36,6 +36,7 @@ final class CampAdmission
         }
         $rules = $config->divisions[$division->id] ?? null;
         if (! $rules) throw new RuntimeException('This division is not configured for camp entry.');
+        if ($admin && $config->participation_fees) throw new RuntimeException('Choose the player’s camp or capping option through event registration so the correct fee and attendance are recorded.');
         $event = DB::transactionLevel() > 0 ? Event::whereKey($division->event_id)->lockForUpdate()->firstOrFail() : $division->event;
         $player = Player::whereKey($playerId)->when(DB::transactionLevel() > 0, fn ($q) => $q->sharedLock())->firstOrFail();
         if (! $player->dateOfBirth) throw new RuntimeException('Confirm the player date of birth before camp entry.');

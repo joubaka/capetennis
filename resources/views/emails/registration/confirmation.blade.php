@@ -26,6 +26,9 @@ Your registration for **{{ $eventName }}** has been confirmed.
 @endphp
 - **Player:** {{ $player ? trim($player->name . ' ' . $player->surname) : '—' }}
   **Category:** {{ $category }}
+@if($item->camp_participation)
+  **Attendance:** {{ data_get($item->camp_participation,'label') }}
+@endif
   **Entry Fee:** R{{ $fee }}
 @endforeach
 

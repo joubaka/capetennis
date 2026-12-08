@@ -1350,6 +1350,7 @@ class RegisterController extends Controller
     // ----------------------------
     $playerIds = $request->input('player');
     $categoryIds = $request->input('category');
+    $request->validate(['camp_option' => 'sometimes|array', 'camp_option.*' => 'nullable|string|in:camp,capping,both']);
     if (!is_array($playerIds) || !is_array($categoryIds) || !array_is_list($playerIds) || !array_is_list($categoryIds)
         || !$playerIds || count($playerIds) !== count($categoryIds)) {
       return back()->withErrors(['msg' => 'Please select a player and category for each entry.']);
@@ -1507,10 +1508,22 @@ class RegisterController extends Controller
       $regorder->save();
 
       $totalFee = 0;
+      $campPlayers = [];
 
       for ($i = 0; $i < count($playerIds); $i++) {
 
         $categoryEvent = CategoryEvent::findOrFail((int) $categoryIds[$i]);
+        $campParticipation = app(\App\Services\Camps\CampParticipation::class);
+        $campChoice = $request->input('camp_option.'.$i);
+        if ($campParticipation->choices((int) $categoryEvent->event_id)) {
+          $key = $categoryEvent->event_id.':'.$playerIds[$i];
+          if (isset($campPlayers[$key])) throw \Illuminate\Validation\ValidationException::withMessages(['camp_option' => 'Choose one participation option per player for this event.']);
+          $campPlayers[$key] = true;
+          $orderItem = app(\App\Domain\Entries\Services\EntryService::class)->createCampCheckoutItem($regorder, $categoryEvent, (int) $playerIds[$i], $authUser, $campChoice);
+          $totalFee += $orderItem->item_price;
+          continue;
+        }
+        $campParticipation->quote($categoryEvent, $campChoice);
         app(\App\Services\Camps\CampAdmission::class)->assertAvailable($categoryEvent, (int) $playerIds[$i]);
         app(\App\Services\DivisionCapacityService::class)->assertAvailable($categoryEvent);
         $currentPlayerId = (int) $playerIds[$i];

@@ -101,6 +101,36 @@ rule when January arrives. These limits are configurable for other camps.
 
 ## Invitations and payments
 
+### Camp and capping choices
+
+Camp setup can opt into **Camp only**, **Capping only**, or **Camp and capping**
+without creating duplicate age/gender divisions. The combined fee is the sum of
+the two activity fees. Ordinary camps retain their existing division pricing.
+The programme and activity fees are editable; checkout resolves the selected
+option and amount on the server and retains the purchase snapshot. Later fee or
+programme changes must not rewrite an existing purchase. Separate attendance
+lists use active paid purchases: a combined purchase appears in both lists.
+Ordinary administrative entry and category-repricing shortcuts cannot infer an
+activity choice. Use the attendance-choice checkout; package category moves
+require a separately reviewed workflow and are blocked by the ordinary move path.
+
+### Published ranking nominations
+
+Use the camp's ranking preview to map a published final-ranking division to a
+camp division, review positions 1–20, then approve the nominees. This uses
+`EventPositionRankingService`'s public finishing-position projection, not private
+selector rosters, registration order, CTR or a similarly named points series.
+Missing positions do not promote position 21 into the top 20. Unpublished or
+incomplete source divisions cannot be imported. Approval rechecks the source,
+player details and camp configuration; changed reviews must be previewed again.
+Approving nominees does not send invitations.
+
+The saved ranking's season may already be the following calendar year even when
+the source trials occurred in December. Review the actual ranking year and camp
+age/gender rules rather than shifting divisions using the source event date.
+Younger players may have competed in an older ranking division; preserve the
+explicit division mapping instead of inferring a unique division from age.
+
 Actionable invitations use the existing primary-contact policy. Resolve optional
 notification contacts through `TeamSelectionContactService::emails()`; normalize
 and deduplicate addresses. Additional contacts receive notification-only copies
@@ -130,26 +160,39 @@ not re-gated by later camp settings or approval changes.
 
 ## Cavaliers 2027 and local setup
 
-The existing Cavaliers Practice Camp 2027 draft starts with **7–9 January 2027,
-provisional**. Venue, fee, capacity, deadlines and eligible divisions need review.
-It remains unpublished with registration closed. Its nullable plan fee means
-unknown; the backing legacy event's numeric zero is not a free-entry offer.
+The Cavaliers practice camp and capping programme is **16 January 2027**, with
+camp sessions **09:00–12:00** and **13:30–16:00**, then capping at **17:00**.
+Activity fees are **R450** for camp, **R250** for capping, or **R700** for both.
+The programme remains editable. The intended nomination source is the published
+**Cavaliers Primary School Rankings 2027**, with positions 1–20 from each
+age/gender division eligible for both activities. Venue, capacity, deadlines and
+division mappings still require organiser review.
+Older private drafts may retain their original provisional dates until their
+setup is explicitly updated. An unknown nullable plan fee, or the backing
+legacy event's numeric zero, is not a free-entry offer.
 The local-only idempotent `camp:prepare-2027 --actor=<local-super-user-id>` can
 prepare/reopen that private draft and correct its earlier ordinary-type fallback
 to the recognised existing Camp type without opening or publishing it.
+Adding `--programme --ranking=<published-final-ranking-id>` prepares the known
+date, activity fees, programme and suggested divisions only on an untouched
+private draft. It derives suggested age ranges from the reviewed ranking cohort,
+leaves venue/contact/deadlines for normal setup review and creates no nominees.
+Existing configuration or registration history is never replaced by this preset.
 
 Required schema paths are explicitly allowlisted in `deploy.config`:
 
 - `database/migrations/2026_11_20_120000_create_practice_camp_plans.php`
 - `database/migrations/2026_11_20_160000_create_camp_workflows.php`
+- `database/migrations/2026_12_08_120000_add_camp_participation_options.php`
 
 Apply only the exact missing required path(s) in the authorised environment.
 Allowlisting is not permission to migrate production. Local tests and fixture
 previews do not send real mail, take payments, publish or deploy.
 
 Owning code: `PracticeCampPlanner`, `CampWorkflow`, `CampAdmission`,
+`CampParticipation`, `CampRankingNominations`,
 `CampInvitations`, camp controllers/models and `SendCampInvitation`.
 Regression coverage: `PracticeCampPlannerTest`, `CampWorkflowTest`,
-`CampCheckoutTest`, `DeploymentConfigTest` and
+`CampCheckoutTest`, `EventPositionRankingTest`, `DeploymentConfigTest` and
 `tests/Support/camp-current-read-mysql.php`. Browser checks render fictional
 management, coach, invitation and mail-review pages with local assets.

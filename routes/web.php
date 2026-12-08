@@ -157,6 +157,9 @@ Route::middleware(['auth', 'role:super-user|admin', 'throttle:60,1', \App\Http\M
   Route::post('/events/{event}', [$c, 'attach'])->name('attach');
   Route::get('/{plan}', [$c, 'show'])->name('show');
   Route::put('/{plan}/settings', [$c, 'settings'])->name('settings');
+  Route::post('/{plan}/ranking-preview', [$c, 'rankingPreview'])->name('ranking-preview');
+  Route::post('/{plan}/ranking-approval', [$c, 'rankingApprove'])->name('ranking-approve');
+  Route::get('/{plan}/attendance/{activity}', [$c, 'attendance'])->whereIn('activity', ['camp', 'capping'])->name('attendance');
   Route::post('/{plan}/nominees', [$c, 'approve'])->name('approve');
   Route::post('/{plan}/roster-approval', [$c, 'approveRoster'])->name('approve-roster');
   Route::post('/{plan}/nominees/{nominee}/revoke', [$c, 'revokeNominee'])->name('revoke-nominee');

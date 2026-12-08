@@ -9,6 +9,17 @@ class RegistrationOrderItems extends Model
 {
     use HasFactory;
 
+    protected $casts = ['camp_participation' => 'array'];
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $item) {
+            if ($item->getOriginal('camp_participation') !== null && $item->isDirty(['camp_participation', 'item_price', 'player_id', 'category_event_id', 'registration_id', 'order_id', 'user_id'])) {
+                throw new \RuntimeException('The purchased camp participation snapshot cannot be changed.');
+            }
+        });
+    }
+
     public function registration()
     {
         return $this->belongsTo(Registration::class);

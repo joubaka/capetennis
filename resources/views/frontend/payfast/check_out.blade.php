@@ -157,6 +157,9 @@
   </div>
 
   @include('frontend.partials.registration-terms', ['refundTermsEvent' => $order->items->first()?->category_event?->event])
+  @foreach($order->items->filter(fn ($item) => $item->camp_participation) as $item)
+  <p>{{ $item->player?->full_name }} · {{ data_get($item->camp_participation,'label') }} · R{{ number_format($item->item_price,2) }}</p>
+  @endforeach
 
   <div class="row align-items-stretch">
 
