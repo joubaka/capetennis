@@ -13,7 +13,7 @@
           </ul>
         </x-event.category-list>
       @endforeach
-      {{ $campNominees->fragment('camp-nominations')->links() }}
+      {{ $campNominees->fragment('camp-nominations')->links('pagination::bootstrap-5') }}
     @else
       <p class="text-muted mb-0">No camp nominees are available yet.</p>
     @endif

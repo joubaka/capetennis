@@ -22,9 +22,15 @@ class CampManagementController extends Controller
         app(PracticeCampPlanner::class)->authorizePlan($request->user(), $plan);
         $config = app(CampAdmission::class)->configuration($plan->event_id);
         $divisions = $plan->event->categoryEvents()->with('category')->orderBy('id')->get();
-        $nominees = CampNominee::where('event_id', $plan->event_id)->with('player', 'categoryEvent.category')->orderByDesc('id')->paginate(50, ['*'], 'nominees_page');
-        $links = CampCoachLink::where('event_id', $plan->event_id)->latest('id')->paginate(20, ['*'], 'links_page');
-        $submissions = CampCoachSubmission::where('event_id', $plan->event_id)->with('coachLink')->latest('id')->paginate(30, ['*'], 'submissions_page');
+        $filters = $request->validate(['division_id' => 'nullable|integer|min:1', 'nominee_search' => 'nullable|string|max:100',
+            'nominee_status' => 'nullable|in:'.implode(',', array_keys(\App\Services\Camps\CampNominationRegister::FILTERS)), 'nominees_page' => 'nullable|integer|min:1|max:100000']);
+        $filters['nominee_status'] = $filters['nominee_status'] ?? 'all';
+        abort_if(! empty($filters['division_id']) && ! $divisions->contains('id', (int) $filters['division_id']), 404);
+        $register = app(\App\Services\Camps\CampNominationRegister::class)->forPlan($request->user(), $plan, $filters);
+        $nominees = $register['rows'];
+        $links = CampCoachLink::where('event_id', $plan->event_id)->latest('id')->paginate(20, ['*'], 'links_page')->withQueryString();
+        $submissions = CampCoachSubmission::where('event_id', $plan->event_id)->with('coachLink')->latest('id')->paginate(30, ['*'], 'submissions_page')->withQueryString();
+        $pendingCoachCount = CampCoachSubmission::where('event_id', $plan->event_id)->where('status', 'pending')->count();
         $search = $request->validate(['player_search' => 'nullable|string|min:2|max:100'])['player_search'] ?? null;
         $players = $search ? Player::where(fn ($q) => $q->where('name', 'like', '%'.$search.'%')->orWhere('surname', 'like', '%'.$search.'%'))
             ->orderBy('surname')->limit(30)->get(['id', 'name', 'surname', 'dateOfBirth']) : collect();
@@ -37,7 +43,7 @@ class CampManagementController extends Controller
                 ->whereRaw('LOWER(TRIM(surname)) = ?', [mb_strtolower(trim($submission->surname))])->whereDate('dateOfBirth', $submission->date_of_birth)
                 ->limit(10)->get(['id', 'name', 'surname', 'dateOfBirth'])->merge($players)->unique('id')->values();
         }
-        $logs = BulkEmailLog::where('mail_type', 'camp_invitation')->where('payload->event_id', $plan->event_id)->latest('id')->paginate(30, ['*'], 'mail_page');
+        $logs = BulkEmailLog::where('mail_type', 'camp_invitation')->where('payload->event_id', $plan->event_id)->latest('id')->paginate(30, ['*'], 'mail_page')->withQueryString();
         $recorded = CampNominee::where('event_id', $plan->event_id)->whereIn('player_id', $candidateIds)->limit(15000)->get(['player_id', 'category_event_id', 'status']);
         $rosterRows = collect($plan->candidates)->take(500)->map(function ($candidate) use ($playerChoices, $config, $plan, $recorded) {
             $player = $playerChoices->firstWhere('id', $candidate['player_id'] ?? null);
@@ -58,7 +64,7 @@ class CampManagementController extends Controller
             if ($matches->count() === 1) $ranking = $matches->first();
         }
         $rankingProjection = $ranking ? app(\App\Services\Ranking\EventPositionRankingService::class)->project($ranking, true) : null;
-        return view('backend.practice-camps.manage', compact('plan', 'config', 'divisions', 'nominees', 'links', 'submissions', 'players', 'playerChoices', 'coachChoices', 'logs', 'rosterRows', 'rankings', 'ranking', 'rankingProjection'));
+        return view('backend.practice-camps.manage', compact('plan', 'config', 'divisions', 'nominees', 'links', 'submissions', 'players', 'playerChoices', 'coachChoices', 'logs', 'rosterRows', 'rankings', 'ranking', 'rankingProjection', 'register', 'filters', 'pendingCoachCount'));
     }
 
     public function rankingPreview(Request $request, PracticeCampPlan $plan, \App\Services\Camps\CampRankingNominations $service)

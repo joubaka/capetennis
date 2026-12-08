@@ -11,6 +11,19 @@ use Illuminate\Validation\ValidationException;
 
 final class CampInvitations
 {
+    public const PROTECTED_DELIVERY_STATUSES = ['queued', 'sending', 'sent', 'acceptance_unknown'];
+
+    /** Same actionable contact and notification-only copies for review and the manager register. */
+    public function recipients(\App\Models\Player $player): array
+    {
+        $contacts = app(TeamSelectionContactService::class);
+        $primary = $contacts->primaryEmail($player);
+        if (! $primary) return ['primary' => null, 'emails' => []];
+        $copies = $contacts->emails($player)->intersect(collect([$player->email_2, $player->email_3])
+            ->map(fn ($email) => mb_strtolower(trim((string) $email))))->reject(fn ($email) => $email === $primary);
+
+        return ['primary' => $primary, 'emails' => collect([$primary])->merge($copies)->unique()->values()->all()];
+    }
     public function eventHash(CampNominee $nominee): string
     {
         return hash('sha256', json_encode([$nominee->event->only(['name', 'start_date', 'end_date', 'venue_notes', 'email', 'organizer', 'entryFee', 'published', 'signUp']),
@@ -74,11 +87,11 @@ final class CampInvitations
             app(CampAdmission::class)->assertEligible($nominee->categoryEvent, (int) $nominee->player_id);
             abort_unless($nominee->categoryEvent && (int) $nominee->categoryEvent->event_id === (int) $event->id, 422);
             abort_if(in_array($this->participation($nominee), ['paid', 'checkout_pending', 'withdrawn'], true), 422, 'A selected player has entered or has an active checkout. Refresh the invitation selection.');
-            $primary = $contacts->primaryEmail($nominee->player);
+            $recipients = $this->recipients($nominee->player);
+            $primary = $recipients['primary'];
             if (! $primary) throw ValidationException::withMessages(['recipients' => $nominee->player->full_name.' has no actionable invitation email.']);
             $current = $contacts->emails($nominee->player)->sort()->values()->all();
-            $copies = $contacts->emails($nominee->player)->intersect(collect([$nominee->player->email_2, $nominee->player->email_3])->map(fn ($email) => mb_strtolower(trim((string) $email))))->reject(fn ($email) => $email === $primary);
-            foreach (collect([$primary])->merge($copies)->unique() as $email) {
+            foreach ($recipients['emails'] as $email) {
                 $notification = $email !== $primary;
                 $url = $notification ? route('events.show', $event) : route('camp.invitation.show', $nominee->token_encrypted);
                 $html = view('emails.camp-invitation', ['event' => $event, 'name' => $nominee->player->full_name, 'division' => $nominee->categoryEvent->category?->name,
@@ -116,7 +129,7 @@ final class CampInvitations
             foreach ($fresh['rows'] as $row) {
                 $exists = BulkEmailLog::where('mail_type', 'camp_invitation')->where('related_type', CampNominee::class)
                     ->where('related_id', $row['nominee_id'])->where('recipient_email', $row['email'])
-                    ->where(fn ($q) => $q->whereIn('status', ['queued', 'sending', 'sent', 'acceptance_unknown'])->orWhereNotNull('sent_at'))->exists();
+                    ->where(fn ($q) => $q->whereIn('status', self::PROTECTED_DELIVERY_STATUSES)->orWhereNotNull('sent_at'))->exists();
                 if ($exists) continue;
                 $payload = ['event_id' => $plan->event_id, 'related_type' => CampNominee::class, 'related_id' => $row['nominee_id'],
                     'recipient_email' => $row['email'], 'recipient_name' => $row['name'], 'notification_only' => $row['notification_only'],
