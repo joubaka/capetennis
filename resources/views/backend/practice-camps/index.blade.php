@@ -27,7 +27,7 @@
       <a class="btn btn-outline-primary" href="{{ route('backend.practice-camps.show', $plan) }}">Open camp planner</a>
     </div></div>
   @empty<p>No camp drafts yet.</p>@endforelse
-  {{ $plans->links() }}
+  {{ $plans->links('pagination::bootstrap-5') }}
 </div>
 @endsection
 

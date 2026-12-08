@@ -67,7 +67,7 @@
       const status = form.querySelector('[data-camp-selection-count]');
       if (status) status.textContent = count ? count+' players selected.' : 'Choose players to continue (up to 200 at once).';
       const button = form.querySelector('button:not([type]),button[type="submit"]');
-      if (button) button.disabled = count===0;
+      if (button) button.disabled = count===0 || form.dataset.campSelectionClosed==='1';
     };
     form.addEventListener('change',event => {
       const confirmation = form.querySelector('[name="identity_confirmed"]');

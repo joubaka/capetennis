@@ -26,10 +26,20 @@ are not renamed or remapped. Camp entry uses the canonical individual checkout.
 
 ## Organiser workflow
 
-Keep the main journey to **Camp setup → Choose and approve players → Review
-invitations**. Setup is completed once; coach tools, manual identity resolution,
-advanced options and delivery history use progressive disclosure rather than
-competing with the next action. Ordinary open registration can skip invitations.
+Set up the camp once, then use **Nominations & invitations** as the everyday
+workspace. Follow the familiar Cavaliers division-list presentation while keeping
+camp decisions and records independent of trials selection. Show source ranking
+order, player search and distinct nomination, delivery and registration states;
+approval alone does not mean an email was sent or a place was purchased.
+Coach tools, ranking imports, manual identity resolution and delivery history use
+progressive disclosure rather than competing with the player register. Ordinary
+open registration can skip invitations.
+
+Camp pages use explicit Bootstrap pagination views to match the shared layout.
+Laravel's default Tailwind arrows depend on unavailable sizing utilities and can
+expand across the page when a list exceeds one page. Verify populated multi-page
+lists as well as empty and single-page states; do not change the global paginator
+theme to repair only the camp workspace.
 
 Open **Practice camps**, or the camp-management link for an existing Camp event.
 The regional roster planner and camp-management workspace are separate steps of
@@ -154,6 +164,13 @@ use managed mail, immutable signed snapshots, after-commit dispatch and the
 participation decision suppress stale queued mail. Queued is not delivered.
 A fresh review can retry safely skipped/known-failed messages; queued, sending,
 sent and acceptance-unknown attempts are protected against duplicate delivery.
+The organiser register keeps that duplicate protection separate from confirmed
+delivery: an acceptance-unknown attempt can have a timestamp and must still say
+that delivery needs review. The register’s participation status and selected
+activity come from active paid entries or the current unresolved checkout;
+attendance lists remain active-paid only. A withdrawn historical purchase must
+not supply the activity choice for a newer attempt. Event-wide counters remain
+independent of the selected division, search and visible page.
 
 `CampAdmission` integrates with canonical eligibility, entry creation and
 capacity checks. Camp-wide limits count distinct beneficiaries in active paid
@@ -200,9 +217,9 @@ Allowlisting is not permission to migrate production. Local tests and fixture
 previews do not send real mail, take payments, publish or deploy.
 
 Owning code: `PracticeCampPlanner`, `CampWorkflow`, `CampAdmission`,
-`CampParticipation`, `CampRankingNominations`,
+`CampParticipation`, `CampRankingNominations`, `CampNominationRegister`,
 `CampInvitations`, camp controllers/models and `SendCampInvitation`.
 Regression coverage: `PracticeCampPlannerTest`, `CampWorkflowTest`,
-`CampCheckoutTest`, `EventPositionRankingTest`, `DeploymentConfigTest` and
+`CampCheckoutTest`, `CampManagementRegisterTest`, `EventPositionRankingTest`, `DeploymentConfigTest` and
 `tests/Support/camp-current-read-mysql.php`. Browser checks render fictional
 management, coach, invitation and mail-review pages with local assets.
