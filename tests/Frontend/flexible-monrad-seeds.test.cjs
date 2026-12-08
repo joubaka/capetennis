@@ -13,6 +13,18 @@ function context() {
   return ctx;
 }
 
+test('ordinary viewers ignore saved browser seed choices while managers retain them', () => {
+  const preferences = source.slice(source.indexOf('  const seedDisplayKey ='), source.indexOf('  const publicSeedsVisible ='));
+  for (const canChooseSeedDisplay of [false, true]) {
+    let reads = 0;
+    const ctx = {config: {drawId: 1, canChooseSeedDisplay}, localStorage: {getItem() {reads++; return '0';}}};
+    vm.createContext(ctx);
+    vm.runInContext(preferences, ctx);
+    assert.equal(vm.runInContext('viewerSeedLimit', ctx), canChooseSeedDisplay ? 0 : 'all');
+    assert.equal(reads, canChooseSeedDisplay ? 1 : 0);
+  }
+});
+
 test('automatic seeding stores every sorted rank by player identity, including ranks after 16', () => {
   const ctx = context();
   vm.runInContext("automaticPlacement('mixed')", ctx);

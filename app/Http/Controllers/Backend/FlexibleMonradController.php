@@ -64,7 +64,7 @@ class FlexibleMonradController extends Controller
     {
         $players = array_map(fn ($id) => ['id' => $id, 'name' => sprintf('Demo Player %02d', $id)], range(1, 22));
         return view('backend.draw.flexible-monrad', ['title' => 'Flexible Monrad demo', 'config' => [
-            'demo' => true, 'readOnly' => false, 'canEdit' => true, 'canScore' => true, 'canPublish' => false,
+            'demo' => true, 'readOnly' => false, 'canChooseSeedDisplay' => true, 'canEdit' => true, 'canScore' => true, 'canPublish' => false,
             'backUrl' => null, 'publicUrl' => null, 'urls' => ['generate' => route('flexible-monrad.demo-preview')],
             'state' => ['revision' => 0, 'draft' => ['size' => 32, 'slots' => (object) []],
                 'players' => $players, 'matches' => (object) [], 'positions' => [], 'generated' => false, 'published' => false, 'locked' => false],
@@ -299,6 +299,7 @@ class FlexibleMonradController extends Controller
             'notes' => $draw->settings?->notes ?? [],
             'setupUrl' => $public ? null : route('draw.setup.show', $draw),
             'demo' => false, 'readOnly' => $public,
+            'canChooseSeedDisplay' => ! $public || (auth()->user()?->hasAnyRole(['admin', 'super-user']) ?? false),
             'canPreviewSchedule' => $public && (auth()->user()?->hasRole('super-user') ?? false),
             'canEdit' => ! $public && auth()->user()->can('view', $draw),
             'canAddPlayer' => ! $public && (auth()->user()->hasRole('super-user') || auth()->user()->is_event_admin($draw->event_id)),

@@ -21,7 +21,7 @@
     return value === 'all' ? 'all' : /^\d+$/.test(String(value)) && Number(value) <= 64 ? Number(value) : 'all';
   }
   let viewerSeedLimit = 'all';
-  try { viewerSeedLimit = seedDisplayLimit(localStorage.getItem(seedDisplayKey) ?? 'all'); } catch (_) { /* Storage may be unavailable. */ }
+  try { if (config.canChooseSeedDisplay) viewerSeedLimit = seedDisplayLimit(localStorage.getItem(seedDisplayKey) ?? 'all'); } catch (_) { /* Storage may be unavailable. */ }
   const publicSeedsVisible = () => Boolean(state.draft.show_seeds_publicly);
   const seedSuffix = id => {
     const seed = draft.seeds?.[Number(id)];

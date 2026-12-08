@@ -121,12 +121,15 @@ seed map unless **Show seed positions publicly** is enabled. Even when visible,
 the public map is restricted to participants in the generated graph. Role-specific
 public pages are private/no-store. Raw placement ratings are not seed labels.
 
-The shared Flexible Monrad **Draw options → Show seeds** dialog filters labels
-for the viewer: none, seeds 1–4, seeds 1–8, all available seeds, or a custom upper
+The shared Flexible Monrad **Draw options → Show seeds** dialog is available
+in the management editor and to Administrators and Super Users on the public
+viewer. Guests and other-role public viewers receive neither the option nor its
+dialog, and ignore stored browser preferences, following the organiser’s public
+seed visibility instead. The dialog filters labels for authorized viewers:
+none, seeds 1–4, seeds 1–8, all available seeds, or a custom upper
 limit. This preference is stored in that browser per draw and applies to browser
 printing. It only filters the seed map already authorized by the server; it
-does not change saved seeds, starting positions or public visibility. Guests
-cannot reveal seeds omitted from their response by choosing All.
+does not change saved seeds, starting positions or public visibility.
 The individual event draw list exposes the same preference through each
 Flexible Monrad row's **Actions → Show/hide seeds**. Its modal opens the stored
 choice for that draw and writes the same `ct-draw-seeds:<drawId>` browser key;

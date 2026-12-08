@@ -90,6 +90,42 @@ class FlexibleMonradSeedTest extends TestCase
         return json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
     }
 
+    public function test_seed_display_choice_is_omitted_for_public_viewers_even_when_seeds_are_published(): void
+    {
+        [$draw, $admin, $draft] = $this->context();
+        $service = app(FlexibleMonradService::class);
+        $service->save($draw, $draft, 0);
+        $service->generate($draw->fresh(), 1);
+        $service->publish($draw->fresh(), 2, true);
+
+        foreach ([false, true] as $publicSeeds) {
+            if ($publicSeeds) $service->showSeedsPublicly($draw->fresh(), 3, true);
+            auth()->logout();
+            foreach ([null, User::factory()->create()] as $viewer) {
+                if ($viewer) $this->actingAs($viewer);
+                $this->get(route('public.flexible-monrad.show', $draw))->assertOk()
+                    ->assertDontSee('id="fm-draw-options"', false)
+                    ->assertDontSee('id="fm-seed-display-dialog"', false)
+                    ->assertDontSee('id="fm-seed-display-open"', false);
+                $config = $this->pageConfig($draw);
+                $this->assertFalse($config['canChooseSeedDisplay']);
+                if ($publicSeeds) $this->assertEquals($draft['seeds'], $config['state']['draft']['seeds']);
+                else $this->assertArrayNotHasKey('seeds', $config['state']['draft']);
+                if ($viewer) $this->putJson(route('flexible-monrad.seed-visibility', $draw), [
+                    'revision' => $publicSeeds ? 4 : 3, 'show_seeds_publicly' => ! $publicSeeds,
+                ])->assertForbidden();
+            }
+        }
+
+        Role::firstOrCreate(['name' => 'super-user', 'guard_name' => 'web']);
+        foreach ([$admin, User::factory()->create()->assignRole('super-user')] as $manager) {
+            $this->actingAs($manager)->get(route('public.flexible-monrad.show', $draw))->assertOk()
+                ->assertSee('id="fm-seed-display-open"', false)
+                ->assertSee('id="fm-seed-display-dialog"', false);
+            $this->assertTrue($this->pageConfig($draw)['canChooseSeedDisplay']);
+        }
+    }
+
     public function test_seed_identity_survives_moves_and_generation_and_public_visibility_is_presentation_only(): void
     {
         [$draw, $admin, $draft] = $this->context();
