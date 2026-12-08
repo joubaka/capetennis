@@ -50,6 +50,114 @@ class CampCheckoutTest extends TestCase
         return $this->actingAs($payer)->post(route('pay.now.payfast'), ['terms_accepted' => '1', 'player' => [$player->id], 'category' => [$division->id]]);
     }
 
+    private function packages(Event $event): void
+    {
+        CampConfiguration::where('event_id', $event->id)->firstOrFail()->update([
+            'participation_fees' => ['camp' => 45000, 'capping' => 25000, 'both' => 70000],
+            'programme' => ['morning_start' => '09:00', 'morning_end' => '12:00', 'afternoon_start' => '13:30', 'afternoon_end' => '16:00', 'capping_start' => '17:00'],
+        ]);
+    }
+
+    public function test_participation_choices_use_exact_server_prices_and_preserve_sponsored_checkout(): void
+    {
+        foreach (['camp' => 450, 'capping' => 250, 'both' => 700] as $choice => $fee) {
+            [$admin, $payer, $event, $division, $player, $plan] = $this->scenario('invitation_only');
+            $this->packages($event);
+            $nominee = app(CampWorkflow::class)->approve($admin, $plan, $player->id, $division->id, 'Reviewed ranking');
+            $payment = $this->actingAs($payer)->post(route('pay.now.payfast'), ['terms_accepted' => 1, 'player' => [$player->id], 'category' => [$division->id],
+                'camp_option' => [$choice], 'amount' => '0.01', 'item_price' => '0.01'])->assertOk()->assertSee(\App\Services\Camps\CampParticipation::LABELS[$choice]);
+            $order = RegistrationOrder::where('user_id', $payer->id)->sole();
+            $this->assertSame((float) $fee, (float) $order->total_fee);
+            $item = $order->items()->sole();
+            $this->assertSame($fee * 100, $item->camp_participation['fee_cents']);
+            $this->assertSame($choice, $item->camp_participation['option']);
+            $this->assertSame('17:00', $item->camp_participation['programme']['capping_start']);
+            if ($choice === 'both' && getenv('CAMP_RENDER_FIXTURE')) {
+                @mkdir(storage_path('framework/testing'), 0777, true);
+                $registration = $this->get(route('register.register', [$event->id, 'camp_nominee' => $nominee->id]))->assertOk();
+                file_put_contents(storage_path('framework/testing/camp-package-checkout.html'), $registration->getContent());
+                file_put_contents(storage_path('framework/testing/camp-package-payment.html'), $payment->getContent());
+            }
+            $otherPayer = User::factory()->create();
+            $this->actingAs($otherPayer)->post(route('pay.now.payfast'), ['terms_accepted' => 1, 'player' => [$player->id], 'category' => [$division->id], 'camp_option' => ['both']])->assertSessionHasErrors('camp_option');
+            $this->assertSame(1, RegistrationOrder::where('user_id', $payer->id)->count());
+        }
+        $this->assertDatabaseCount('registration_orders', 3);
+        $this->assertDatabaseCount('registration_order_items', 3);
+        $this->assertDatabaseCount('user_players', 0);
+    }
+
+    public function test_choice_is_required_and_ordinary_events_reject_forged_options_and_admin_bypass(): void
+    {
+        [$admin, $payer, $event, $division, $player] = $this->scenario('open');
+        $this->packages($event);
+        $this->checkout($payer, $division, $player)->assertSessionHasErrors('camp_option');
+        $this->assertDatabaseCount('registration_orders', 0);
+        try { app(\App\Domain\Entries\Services\EntryService::class)->addPlayerAsAdmin($division, $player->id, $admin); $this->fail('Unpriced admin registration accepted'); }
+        catch (\RuntimeException $exception) { $this->assertStringContainsString('attendance', $exception->getMessage()); }
+        [, $otherPayer, , $ordinary, $otherPlayer] = $this->scenario('open');
+        $this->actingAs($otherPayer)->post(route('pay.now.payfast'), ['terms_accepted' => 1, 'player' => [$otherPlayer->id], 'category' => [$ordinary->id], 'camp_option' => ['capping']])->assertSessionHasErrors('camp_option');
+        $this->assertDatabaseCount('registration_orders', 0);
+        $this->assertDatabaseCount('category_event_registrations', 0);
+    }
+
+    public function test_package_wallet_settlement_is_idempotent_attendance_is_separate_and_withdrawal_removes_it(): void
+    {
+        foreach (['camp' => 450, 'capping' => 250, 'both' => 700] as $choice => $fee) {
+            [, $payer, $event, $division, $player] = $this->scenario('open'); $this->packages($event);
+            $payer->wallet()->create()->transactions()->create(['type' => 'credit', 'amount' => $fee, 'source_type' => 'test']);
+            $this->actingAs($payer)->post(route('pay.now.payfast'), ['terms_accepted' => 1, 'player' => [$player->id], 'category' => [$division->id], 'camp_option' => [$choice]])->assertOk();
+            $order = RegistrationOrder::where('user_id', $payer->id)->sole();
+            $payments = app(RegistrationPaymentService::class);
+            $payments->reservePayment($order, $fee, 0); $payments->finalizeWalletPayment($order->fresh(), ['user_id' => $payer->id]);
+            $payments->finalizeWalletPayment($order->fresh(), ['user_id' => $payer->id]);
+            $attendance = app(\App\Services\Camps\CampParticipation::class);
+            $this->assertSame($choice === 'capping' ? 0 : 1, $attendance->attendance($event->id, 'camp')->total());
+            $this->assertSame($choice === 'camp' ? 0 : 1, $attendance->attendance($event->id, 'capping')->total());
+            DB::table('category_event_registrations')->where('category_event_id', $division->id)->update(['status' => 'withdrawn', 'withdrawn_at' => now()]);
+            $this->assertSame(0, $attendance->attendance($event->id, 'camp')->total());
+            $this->assertSame(0, $attendance->attendance($event->id, 'capping')->total());
+        }
+        $this->assertDatabaseCount('wallet_transactions', 6);
+        $this->assertDatabaseCount('registration_orders', 3);
+    }
+
+    public function test_package_payfast_settlement_retains_choice_and_amount_after_repricing_and_rejects_wrong_amount(): void
+    {
+        [, $payer, $event, $division, $player] = $this->scenario('open'); $this->packages($event);
+        $this->actingAs($payer)->post(route('pay.now.payfast'), ['terms_accepted' => 1, 'player' => [$player->id], 'category' => [$division->id], 'camp_option' => ['both']])->assertOk();
+        $order = RegistrationOrder::where('user_id', $payer->id)->sole();
+        app(RegistrationPaymentService::class)->preparePayfastHandoff($order, $payer, 0, 700);
+        CampConfiguration::where('event_id', $event->id)->first()->update(['participation_fees' => ['camp' => 50000, 'capping' => 30000, 'both' => 80000]]);
+        $payload = ['merchant_id' => 'test-merchant', 'payment_status' => 'COMPLETE', 'pf_payment_id' => 'PF-CAMP-PACKAGE', 'amount_gross' => '700.00',
+            'custom_int5' => $order->id, 'custom_int4' => $payer->id, 'custom_int3' => $event->id, 'custom_int2' => $player->id, 'custom_int1' => $division->id];
+        $send = function (array $fields) { $fields['signature'] = md5(http_build_query($fields).'&passphrase=test-passphrase'); return $this->call('POST', route('notify'), $fields, [], [], ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], http_build_query($fields)); };
+        $send([...$payload, 'amount_gross' => '699.99'])->assertStatus(400);
+        $send($payload)->assertOk(); $send($payload)->assertOk();
+        $this->assertSame(70000, $order->items()->sole()->camp_participation['fee_cents']);
+        $this->assertDatabaseCount('transactions_pf', 1); $this->assertDatabaseCount('category_event_registrations', 1);
+    }
+
+    public function test_package_purchase_cannot_move_division_or_replace_immutable_choice(): void
+    {
+        [$admin, $payer, $event, $division, $player] = $this->scenario('open'); $this->packages($event);
+        $this->actingAs($payer)->post(route('pay.now.payfast'), ['terms_accepted' => 1, 'player' => [$player->id], 'category' => [$division->id], 'camp_option' => ['both']])->assertOk();
+        $order = RegistrationOrder::where('user_id', $payer->id)->sole(); $item = $order->items()->sole();
+        $snapshot = $item->camp_participation;
+        try { $item->forceFill(['camp_participation' => [...$snapshot, 'option' => 'capping']])->save(); $this->fail('Saved attendance changed'); }
+        catch (\RuntimeException $exception) { $this->assertStringContainsString('snapshot', $exception->getMessage()); }
+        $item->refresh();
+        $target = CategoryEvent::factory()->create(['event_id' => $event->id, 'entry_fee' => 100]);
+        $entry = \App\Models\CategoryEventRegistration::where('registration_id', $item->registration_id)->sole();
+        try { app(\App\Domain\Entries\Services\EntryService::class)->transferEntry($entry, $target, $admin, true); $this->fail('Package transferred'); }
+        catch (\Illuminate\Validation\ValidationException $exception) { $this->assertStringContainsString('attendance option', $exception->getMessage()); }
+        try { app(\App\Domain\Entries\Services\CategoryAdjustmentService::class)->quote($entry, $target, $payer); $this->fail('Package repriced as ordinary category'); }
+        catch (\Illuminate\Validation\ValidationException $exception) { $this->assertStringContainsString('attendance option', $exception->getMessage()); }
+        $this->assertSame($snapshot, $item->fresh()->camp_participation);
+        $this->assertSame($division->id, $entry->fresh()->category_event_id);
+        $this->assertDatabaseCount('registration_order_items', 1); $this->assertDatabaseCount('category_adjustments', 0);
+    }
+
     public function test_open_and_open_with_invitations_allow_unlinked_sponsor_free_checkout_and_replay_does_not_duplicate(): void
     {
         foreach (['open', 'open_with_invitations'] as $method) {

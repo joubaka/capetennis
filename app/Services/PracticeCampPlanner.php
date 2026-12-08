@@ -11,6 +11,53 @@ use Illuminate\Validation\ValidationException;
 /** Private candidate preparation only. No registration, nomination publication or mail. */
 final class PracticeCampPlanner
 {
+    /** Local command adapter: prepare a private draft, never replace configured setup or history. */
+    public function prepareCavaliersProgramme(User $actor, PracticeCampPlan $plan, \App\Models\EventPositionRanking $ranking): PracticeCampPlan
+    {
+        abort_unless(app()->environment('local') && $actor->hasRole('super-user'), 403);
+        return DB::transaction(function () use ($actor, $plan, $ranking) {
+            $plan = PracticeCampPlan::lockForUpdate()->findOrFail($plan->id);
+            abort_unless($plan->camp_key === 'cavaliers-practice-camp-2027', 422);
+            $event = Event::lockForUpdate()->findOrFail($plan->event_id);
+            if (\App\Models\CampConfiguration::where('event_id', $event->id)->exists()) return $plan;
+            abort_if($event->published || $event->signUp, 422, 'Keep this preparation limited to the private closed draft.');
+            abort_unless($event->name === 'Cavaliers Practice Camp 2027' && $event->start_date->toDateString() === '2027-01-07'
+                && $event->end_date->toDateString() === '2027-01-09' && $plan->entry_fee === null
+                && $event->information === '<p>Practice camp planning draft. Dates are provisional. Venue, fees, capacity and entry arrangements are still to be confirmed.</p>',
+                422, 'This private draft has been edited. Review its setup in the camp workspace instead of replacing it with a preset.');
+            $categoryIds = $event->categoryEvents()->pluck('id');
+            abort_if(DB::table('category_event_registrations')->whereIn('category_event_id', $categoryIds)->exists()
+                || DB::table('registration_order_items')->whereIn('category_event_id', $categoryIds)->exists()
+                || $categoryIds->isNotEmpty(), 422, 'Existing camp divisions or registration history require normal reviewed setup.');
+            $projection = app(\App\Services\Ranking\EventPositionRankingService::class)->project($ranking, true);
+            abort_unless((int) $ranking->year === 2027, 422, 'Choose the saved 2027 ranking list for this preparation.');
+            $divisions = [];
+            foreach ($projection['divisions'] as $source) {
+                abort_unless($source['complete'], 422, 'All source divisions must have published final positions.');
+                $ids = collect($source['rows'])->where('position', '<=', 20)->pluck('player_id');
+                $players = \App\Models\Player::whereIn('id', $ids)->get();
+                abort_unless($players->count() === $ids->count() && $players->isNotEmpty()
+                    && $players->every(fn ($player) => (bool) $player->dateOfBirth) && $players->pluck('gender')->unique()->count() === 1, 422,
+                    'Review missing identities or mixed gender divisions before preparing this camp.');
+                $ages = $players->map(fn ($player) => 2027 - \Carbon\Carbon::parse($player->dateOfBirth)->year);
+                $category = \App\Models\Category::firstOrCreate(['name' => $source['name']]);
+                $division = \App\Models\CategoryEvent::create(['event_id' => $event->id, 'category_id' => $category->id, 'entry_fee' => 450]);
+                $divisions[$division->id] = ['min_age' => $ages->min(), 'max_age' => $ages->max(), 'gender' => (int) $players->first()->gender];
+            }
+            abort_unless($divisions, 422, 'Choose a ranking with available divisions.');
+            \App\Models\CampConfiguration::create(['event_id' => $event->id, 'method' => 'invitation_only', 'divisions' => $divisions,
+                'participation_fees' => ['camp' => 45000, 'capping' => 25000, 'both' => 70000],
+                'programme' => ['morning_start' => '09:00', 'morning_end' => '12:00', 'afternoon_start' => '13:30', 'afternoon_end' => '16:00', 'capping_start' => '17:00'],
+                'revision' => (string) Str::uuid(), 'updated_by' => $actor->id]);
+            $event->update(['name' => 'Cavaliers Practice Camp and Capping 2027', 'start_date' => '2027-01-16', 'end_date' => '2027-01-16', 'entryFee' => 450,
+                'information' => '<p>Camp: 09:00–12:00 and 13:30–16:00. Capping: 17:00. Programme may change.</p><p>Choose camp only (R450), capping only (R250), or both (R700). Top 20 players in each reviewed Primary School ranking division will be invited. Venue and registration deadline will be confirmed before registration opens.</p>']);
+            $plan->update(['entry_fee' => 450, 'dates_provisional' => false, 'revision' => (string) Str::uuid(), 'updated_by' => $actor->id]);
+            activity('camp')->performedOn($plan)->causedBy($actor)->withProperties(['ranking_id' => $ranking->id])->log('Prepared private camp and capping setup; no nominees or invitations created');
+
+            return $plan->fresh();
+        });
+    }
+
     public function authorizeManager(User $actor, Event $event): void
     {
         abort_unless($actor->hasRole('super-user') || ($actor->hasRole('admin') && $actor->is_event_admin($event->id)), 403);

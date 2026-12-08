@@ -217,6 +217,7 @@ class EntryEligibilityService
         User $actingUser,
         bool $adminOverride = false
     ): void {
+        app(\App\Services\Camps\CampParticipation::class)->assertCategoryChangeAllowed((int) $entry->categoryEvent->event_id, (int) $targetCategory->event_id);
         $playerId = $entry->registration?->players()->value('players.id');
         if ($playerId) {
             app(\App\Services\Camps\CampAdmission::class)->assertEligible($targetCategory, (int) $playerId, $adminOverride);

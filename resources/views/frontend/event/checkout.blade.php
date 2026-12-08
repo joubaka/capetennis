@@ -174,6 +174,8 @@
 </h4>
 
 <p>Sign up for {{ $event->name }}</p>
+@include('frontend.camp.programme',['campEventId'=>$event->id])
+@php($campChoices = app(\App\Services\Camps\CampParticipation::class)->choices((int)$event->id))
 
 @if($errors->any())
   <div class="alert alert-danger" role="alert">
@@ -298,6 +300,9 @@
                     </div>
                   @endif
 
+                  @if($campChoices)
+                  <div class="col-12 mb-4"><label class="form-label d-block">Attendance<select name="camp_option[]" class="form-select form-select-lg camp-participation mt-2" required><option value="">Choose what this player will attend</option>@foreach($campChoices as $key=>$choice)<option value="{{ $key }}" data-price="{{ $choice['fee'] }}">{{ $choice['label'] }} — R{{ number_format($choice['fee'],2) }}</option>@endforeach</select><span class="invalid-feedback">Choose what this player will attend before continuing.</span></label></div>
+                  @endif
                   {{-- CATEGORY --}}
                   <div class="col-md-5 mb-4">
                     <label class="form-label">Category</label>

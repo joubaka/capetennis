@@ -17,6 +17,7 @@ class CampWorkflowTest extends PracticeCampPlannerTest
         parent::setUp();
         $this->travelTo(\Carbon\Carbon::parse('2026-11-20 10:00:00'));
         (require database_path('migrations/2026_11_20_160000_create_camp_workflows.php'))->up();
+        (require database_path('migrations/2026_12_08_120000_add_camp_participation_options.php'))->up();
         (require database_path('migrations/2026_06_18_112113_create_bulk_email_logs_table.php'))->up();
         Schema::table('registration_orders', fn ($t) => $t->string('status')->nullable());
         Schema::table('category_events', fn ($t) => $t->unsignedInteger('entry_limit')->nullable());
@@ -100,6 +101,32 @@ class CampWorkflowTest extends PracticeCampPlannerTest
         $this->assertTrue($plan->fresh()->event->isCamp());
         $this->put(route('backend.camps.settings', $plan), $data)->assertConflict();
         $this->get(route('backend.camps.show', $plan))->assertOk()->assertSee('Approved nominees only')->assertSee('Whole-camp player capacity');
+        Mail::assertNothingSent(); Bus::assertNothingDispatched();
+    }
+
+    public function test_package_setup_uses_activity_fees_without_redundant_division_prices_and_stales_mail_review(): void
+    {
+        [$actor, $plan, $division] = $this->configured();
+        $data = $this->settingsData($plan);
+        $data['divisions'][0]['id'] = $division->id;
+        unset($data['entry_fee'], $data['divisions'][0]['fee']);
+        $data['participation_options'] = 1;
+        $data['participation_fees'] = ['camp' => '450.00', 'capping' => '250.00'];
+        $data['programme'] = ['morning_start' => '09:00', 'morning_end' => '12:00', 'afternoon_start' => '13:30', 'afternoon_end' => '16:00', 'capping_start' => '17:00'];
+        $this->actingAs($actor)->put(route('backend.camps.settings', $plan), $data)->assertRedirect();
+        $config = CampConfiguration::where('event_id', $plan->event_id)->first();
+        $this->assertSame(['camp' => 45000, 'capping' => 25000, 'both' => 70000], $config->participation_fees);
+        $this->assertSame(450.0, (float) $division->fresh()->entry_fee);
+        $nominee = app(CampWorkflow::class)->approve($actor, $plan->fresh(), $this->child()->id, $division->id, 'Reviewed');
+        $review = app(CampInvitations::class)->review($actor, $plan->fresh(), [$nominee->id], 'Invitation', 'Choose your attendance.');
+        $this->assertStringContainsString('Capping only', $review->snapshot['rows'][0]['html']);
+        $this->assertStringContainsString('17:00', $review->snapshot['rows'][0]['html']);
+        $data['revision'] = $plan->fresh()->revision;
+        $data['participation_fees']['capping'] = '275';
+        $this->put(route('backend.camps.settings', $plan), $data)->assertRedirect();
+        try { app(CampInvitations::class)->queue($actor, $plan->fresh(), $review); $this->fail('Stale package mail queued'); }
+        catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) { $this->assertSame(409, $exception->getStatusCode()); }
+        $this->assertDatabaseCount('bulk_email_logs', 0);
         Mail::assertNothingSent(); Bus::assertNothingDispatched();
     }
 

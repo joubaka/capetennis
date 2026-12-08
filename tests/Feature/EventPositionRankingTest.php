@@ -12,6 +12,74 @@ class EventPositionRankingTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function campForRanking($draws): array
+    {
+        \Spatie\Permission\Models\Role::findOrCreate('super-user', 'web');
+        $actor = User::factory()->create()->assignRole('super-user');
+        DB::table('eventtypes')->insert(['id' => 2000, 'name' => 'Camp', 'type' => 3]);
+        $event = Event::factory()->create(['eventType' => 2000, 'name' => 'Fictional Camp and Capping', 'start_date' => '2027-01-16', 'end_date' => '2027-01-16', 'published' => false, 'signUp' => false]);
+        $plan = \App\Models\PracticeCampPlan::create(['event_id' => $event->id, 'camp_key' => 'fictional-camp-'.$event->id,
+            'created_by' => $actor->id, 'updated_by' => $actor->id, 'revision' => (string) \Illuminate\Support\Str::uuid(), 'candidates' => []]);
+        $mapping = []; $rules = [];
+        foreach ($draws as $draw) {
+            $division = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => $draw->categoryEvent->category_id, 'entry_fee' => 450]);
+            $mapping[$draw->id] = $division->id;
+            $rules[$division->id] = ['min_age' => 11, 'max_age' => 11, 'gender' => 1];
+        }
+        Player::query()->update(['dateOfBirth' => '2016-05-01', 'gender' => 1]);
+        \App\Models\CampConfiguration::create(['event_id' => $event->id, 'method' => 'invitation_only', 'divisions' => $rules,
+            'participation_fees' => ['camp' => 45000, 'capping' => 25000, 'both' => 70000],
+            'programme' => ['morning_start' => '09:00', 'morning_end' => '12:00', 'afternoon_start' => '13:30', 'afternoon_end' => '16:00', 'capping_start' => '17:00'],
+            'revision' => (string) \Illuminate\Support\Str::uuid(), 'updated_by' => $actor->id]);
+        return [$actor, $plan, $mapping];
+    }
+
+    public function test_camp_ranking_import_uses_exact_public_top20_with_gaps_and_atomic_review_without_sending(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake(); \Illuminate\Support\Facades\Bus::fake();
+        [$source, $draws] = $this->sources(2); $ranking = $this->ranking($source, $draws);
+        [$actor, $plan, $mapping] = $this->campForRanking($draws);
+        $service = app(\App\Services\Camps\CampRankingNominations::class);
+        $preview = $service->preview($actor, $plan, $ranking, $mapping);
+        $this->assertCount(34, $preview['rows']); // 17 per division: missing positions 2,4,6 are not backfilled.
+        $this->assertSame(20, collect($preview['rows'])->max('position'));
+        $data = ['ranking_id' => $ranking->id, 'mapping' => $mapping, 'fingerprint' => $preview['fingerprint'], 'confirmed' => 1];
+        $this->actingAs(User::factory()->create())->post(route('backend.camps.ranking-approve', $plan), $data)->assertForbidden();
+        $review = $this->actingAs($actor)->post(route('backend.camps.ranking-preview', $plan), $data)->assertOk()->assertSee('34 players');
+        if (getenv('CAMP_RENDER_FIXTURE')) {
+            @mkdir(storage_path('framework/testing'), 0777, true);
+            file_put_contents(storage_path('framework/testing/camp-ranking-review.html'), $review->getContent());
+            $manage = $this->get(route('backend.camps.show', [$plan, 'ranking_id' => $ranking->id]))->assertOk();
+            file_put_contents(storage_path('framework/testing/camp-package-manage.html'), $manage->getContent());
+        }
+        $this->post(route('backend.camps.ranking-approve', $plan), $data)->assertRedirect();
+        $this->assertDatabaseCount('camp_nominees', 34);
+        $this->post(route('backend.camps.ranking-approve', $plan), $data)->assertConflict();
+        $this->assertDatabaseCount('camp_nominees', 34);
+        $this->assertFalse($plan->fresh()->event->published); $this->assertFalse($plan->fresh()->event->signUp);
+        $nominee = \App\Models\CampNominee::first();
+        $this->assertSame('published_event_position_ranking', json_decode($nominee->provenance, true)['source']);
+        $this->assertDatabaseCount('registration_orders', 0); $this->assertDatabaseCount('user_players', 0);
+        \Illuminate\Support\Facades\Mail::assertNothingSent(); \Illuminate\Support\Facades\Bus::assertNothingDispatched();
+    }
+
+    public function test_camp_ranking_review_rejects_stale_results_foreign_mapping_and_unpublished_sources(): void
+    {
+        [$source, $draws, $registrations] = $this->sources(1); $ranking = $this->ranking($source, $draws);
+        [$actor, $plan, $mapping] = $this->campForRanking($draws);
+        $preview = app(\App\Services\Camps\CampRankingNominations::class)->preview($actor, $plan, $ranking, $mapping);
+        $data = ['ranking_id' => $ranking->id, 'mapping' => $mapping, 'fingerprint' => $preview['fingerprint'], 'confirmed' => 1];
+        $registrations[0][0]->players->first()->update(['name' => 'Changed after review']);
+        $this->actingAs($actor)->post(route('backend.camps.ranking-approve', $plan), $data)->assertConflict();
+        $foreign = CategoryEvent::factory()->create();
+        $this->post(route('backend.camps.ranking-preview', $plan), [...$data, 'mapping' => [$draws[0]->id => $foreign->id]])->assertNotFound();
+        $draws[0]->update(['published' => false]);
+        $this->post(route('backend.camps.ranking-preview', $plan), $data)->assertUnprocessable();
+        $draws[0]->update(['published' => true]); $ranking->update(['published' => false]);
+        $this->post(route('backend.camps.ranking-preview', $plan), $data)->assertNotFound();
+        $this->assertDatabaseCount('camp_nominees', 0);
+    }
+
     public function test_homepage_series_rankings_include_only_public_event_lists_and_preserve_series_links(): void
     {
         [$event, $draws] = $this->sources(1);

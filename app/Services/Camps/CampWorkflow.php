@@ -35,6 +35,21 @@ final class CampWorkflow
                 ?? \App\Models\EventType::where(fn ($q) => $q->whereNull('type')->orWhere('type', 0))->whereRaw('LOWER(TRIM(name)) = ?', ['camp'])->orderBy('id')->first();
             abort_unless($campType, 422, 'A recognised Camp event type is required before saving camp settings.');
             $existingIds = CategoryEvent::where('event_id', $event->id)->pluck('id');
+            $previousConfig = app(CampAdmission::class)->configuration($event->id);
+            $fees = null;
+            if (! empty($data['participation_options'])) {
+                $campCents = (int) round((float) $data['participation_fees']['camp'] * 100);
+                $cappingCents = (int) round((float) $data['participation_fees']['capping'] * 100);
+                $fees = ['camp' => $campCents, 'capping' => $cappingCents, 'both' => $campCents + $cappingCents];
+            }
+            $defaultFee = $fees ? $fees['camp'] / 100 : $data['entry_fee'];
+            $programme = array_filter($data['programme'] ?? [], fn ($value) => $value !== null && $value !== '');
+            // Never infer attendance for legacy purchases when switching a live camp's pricing model.
+            if ((bool) $previousConfig?->participation_fees !== (bool) $fees) {
+                $hasEntries = DB::table('category_event_registrations')->whereIn('category_event_id', $existingIds)->exists();
+                $hasOrders = DB::table('registration_order_items')->whereIn('category_event_id', $existingIds)->exists();
+                abort_if($hasEntries || $hasOrders, 422, 'Participation choices cannot be switched on or off after registration history exists. Keep the existing pricing model.');
+            }
             abort_if($existingIds->diff(collect($data['divisions'])->pluck('id')->filter())->isNotEmpty(), 422, 'Keep existing camp divisions so entry history and checkouts remain attached.');
             $divisions = [];
             foreach ($data['divisions'] as $input) {
@@ -47,7 +62,7 @@ final class CampWorkflow
                 if (($input['limit'] ?? null) !== null && app(\App\Services\DivisionCapacityService::class)->occupied($division, true) > (int) $input['limit']) {
                     throw ValidationException::withMessages(['divisions' => 'A division limit cannot be below its occupied or held places.']);
                 }
-                $division->update(['entry_fee' => $input['fee'], 'entry_limit' => $input['limit'] ?? null]);
+                $division->update(['entry_fee' => $fees ? $defaultFee : $input['fee'], 'entry_limit' => $input['limit'] ?? null]);
                 $divisions[$division->id] = ['min_age' => (int) $input['min_age'], 'max_age' => (int) $input['max_age'], 'gender' => (int) $input['gender']];
             }
             if (($data['capacity'] ?? null) !== null && count(app(CampAdmission::class)->occupied($event->id, true)) > (int) $data['capacity']) {
@@ -58,12 +73,13 @@ final class CampWorkflow
                 'registration_closes_at' => $data['registration_closes_at'] ?? null, 'coach_closes_at' => $data['coach_closes_at'] ?? null,
                 'coach_min_age' => $data['coach_min_age'], 'coach_max_age' => $data['coach_max_age'],
                 'revision' => (string) Str::uuid(), 'updated_by' => $actor->id,
+                'participation_fees' => $fees, 'programme' => $programme ?: null,
             ]);
             // Never change publication/registration switches while saving camp configuration.
             $event->update(['eventType' => $campType->id, 'name' => $data['name'], 'start_date' => $data['start_date'], 'end_date' => $data['end_date'],
-                'entryFee' => $data['entry_fee'], 'venue_notes' => $data['venue'], 'organizer' => $data['organizer'], 'email' => $data['email'],
+                'entryFee' => $defaultFee, 'venue_notes' => $data['venue'], 'organizer' => $data['organizer'], 'email' => $data['email'],
                 'withdrawal_deadline' => $data['withdrawal_deadline'] ?? $event->withdrawal_deadline]);
-            $plan->update(['entry_fee' => $data['entry_fee'], 'capacity' => $data['capacity'] ?? null,
+            $plan->update(['entry_fee' => $defaultFee, 'capacity' => $data['capacity'] ?? null,
                 'dates_provisional' => $data['dates_provisional'] ?? false, 'revision' => (string) Str::uuid(), 'updated_by' => $actor->id]);
             activity('camp')->performedOn($plan)->causedBy($actor)->log('Saved camp configuration');
         });

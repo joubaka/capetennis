@@ -30,6 +30,21 @@ $(function () {
     linear: false,
     animation: true
   });
+  // A user can also navigate by the step headers. Bring an invalid attendance
+  // choice back into view if browser validation catches it at final submission.
+  wizardCheckout.addEventListener('invalid', function (event) {
+    if (!event.target.matches('.camp-participation')) return;
+    event.preventDefault();
+    stepper.to(1);
+    event.target.classList.add('is-invalid');
+    event.target.setAttribute('aria-invalid', 'true');
+    requestAnimationFrame(() => event.target.focus());
+  }, true);
+  wizardCheckout.addEventListener('change', function (event) {
+    if (!event.target.matches('.camp-participation')) return;
+    event.target.classList.remove('is-invalid');
+    event.target.removeAttribute('aria-invalid');
+  });
 
   // Always allow next (except confirm-details step which has its own gated button)
   wizardCheckoutNext.forEach(btn => {
@@ -37,6 +52,12 @@ $(function () {
       // When leaving Step 1 (Registration) heading to Confirm Details, build cards
       var currentStep = $(wizardCheckout).find('.step.active').index('.step');
       if (currentStep === 0) {
+        const missingAttendance = wizardCheckout.querySelector('.camp-participation:invalid');
+        if (missingAttendance) {
+          missingAttendance.focus();
+          missingAttendance.reportValidity();
+          return;
+        }
         buildConfirmPlayerCards();
       }
       stepper.next();
@@ -517,6 +538,7 @@ $(function () {
     // Reset cloned selects – clear options for AJAX player select
     $clone.find('.select2player').html('<option value="0">Please select</option>');
     $clone.find('.select2category').val('0');
+    $clone.find('.camp-participation').val('');
 
     $clone.insertBefore('#tool-placeholder');
 
@@ -559,7 +581,7 @@ $(function () {
   // ===============================
   // UPDATE CART ON CHANGE
   // ===============================
-  $(document).on('change', '.select2player, .select2category', function () {
+  $(document).on('change', '.select2player, .select2category, .camp-participation', function () {
     appendPlayers($('.playerRow'));
   });
 
@@ -713,10 +735,11 @@ function appendPlayers(rows) {
     const playerName = $playerSelect.find(':selected').text().trim();
     const categoryName = $categorySelect.find(':selected').data('name');
 
-    const categoryPrice = $categorySelect.find(':selected').attr('data-price');
+    const $participation = $(this).find('.camp-participation');
+    const categoryPrice = $participation.length ? ($participation.find(':selected').attr('data-price') || '0') : $categorySelect.find(':selected').attr('data-price');
     const price = parseFloat(categoryPrice !== undefined && categoryPrice !== '' ? categoryPrice : $('#eventPrice').val());
 
-    const label = playerName + ' – ' + categoryName;
+    const label = playerName + ' – ' + categoryName + ($participation.length ? ' – ' + $participation.find(':selected').text().trim() : '');
     $('.playersCart').append($('<div>').text(label));
     const item = $('<li>').addClass('list-group-item d-flex justify-content-between');
     item.append($('<span>').text(label), $('<strong>').text('R' + price.toFixed(2)));

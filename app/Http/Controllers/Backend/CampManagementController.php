@@ -7,7 +7,7 @@ use App\Models\{BulkEmailLog, CampCoachLink, CampCoachSubmission, CampMailReview
 use App\Services\Camps\{CampAdmission, CampInvitations, CampWorkflow};
 use App\Services\PracticeCampPlanner;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, Schema};
 
 class CampManagementController extends Controller
 {
@@ -50,7 +50,47 @@ class CampManagementController extends Controller
                 || ($matches->count() === 1 && (int) $nominee->category_event_id === (int) $matches->keys()->first()));
             return ['candidate' => $candidate, 'player' => $player, 'matches' => $matches, 'decision' => $decision?->status];
         });
-        return view('backend.practice-camps.manage', compact('plan', 'config', 'divisions', 'nominees', 'links', 'submissions', 'players', 'playerChoices', 'coachChoices', 'logs', 'rosterRows'));
+        $rankings = Schema::hasTable('event_position_rankings') ? \App\Models\EventPositionRanking::where('published', true)->orderByDesc('year')->limit(50)->get()
+            ->filter(fn ($ranking) => app(\App\Services\Ranking\EventPositionRankingService::class)->visible($ranking)) : collect();
+        $ranking = $rankings->firstWhere('id', (int) $request->query('ranking_id'));
+        if (! $request->has('ranking_id') && $plan->camp_key === 'cavaliers-practice-camp-2027') {
+            $matches = $rankings->where('title', 'Cavaliers Primary School Rankings 2027')->where('year', 2027);
+            if ($matches->count() === 1) $ranking = $matches->first();
+        }
+        $rankingProjection = $ranking ? app(\App\Services\Ranking\EventPositionRankingService::class)->project($ranking, true) : null;
+        return view('backend.practice-camps.manage', compact('plan', 'config', 'divisions', 'nominees', 'links', 'submissions', 'players', 'playerChoices', 'coachChoices', 'logs', 'rosterRows', 'rankings', 'ranking', 'rankingProjection'));
+    }
+
+    public function rankingPreview(Request $request, PracticeCampPlan $plan, \App\Services\Camps\CampRankingNominations $service)
+    {
+        $data = $this->rankingData($request);
+        $ranking = \App\Models\EventPositionRanking::findOrFail($data['ranking_id']);
+        $mapping = array_filter($data['mapping']);
+        $preview = $service->preview($request->user(), $plan, $ranking, $mapping);
+
+        return view('backend.practice-camps.ranking-review', compact('plan', 'ranking', 'preview'));
+    }
+
+    public function rankingApprove(Request $request, PracticeCampPlan $plan, \App\Services\Camps\CampRankingNominations $service)
+    {
+        $data = $this->rankingData($request);
+        $request->validate(['confirmed' => 'accepted', 'fingerprint' => 'required|string|size:64']);
+        $count = $service->approve($request->user(), $plan, \App\Models\EventPositionRanking::findOrFail($data['ranking_id']), array_filter($data['mapping']), $request->input('fingerprint'));
+
+        return redirect()->route('backend.camps.show', $plan)->with('status', $count.' ranking players approved for this event. No invitations sent.');
+    }
+
+    private function rankingData(Request $request): array
+    {
+        return $request->validate(['ranking_id' => 'required|integer|min:1', 'mapping' => 'required|array|min:1|max:6', 'mapping.*' => 'nullable|integer|min:1|distinct']);
+    }
+
+    public function attendance(Request $request, PracticeCampPlan $plan, string $activity, \App\Services\Camps\CampParticipation $participation)
+    {
+        app(PracticeCampPlanner::class)->authorizePlan($request->user(), $plan);
+        $items = $participation->attendance((int) $plan->event_id, $activity);
+
+        return view('backend.practice-camps.attendance', compact('plan', 'activity', 'items'));
     }
 
     public function approveRoster(Request $request, PracticeCampPlan $plan, CampWorkflow $workflow)
@@ -91,13 +131,21 @@ class CampManagementController extends Controller
         $data = $request->validate([
             'revision' => 'required|uuid', 'name' => 'required|string|max:255', 'start_date' => 'required|date', 'end_date' => 'required|date|after_or_equal:start_date',
             'dates_provisional' => 'sometimes|boolean', 'venue' => 'required|string|max:2000', 'organizer' => 'required|string|max:255', 'email' => 'required|email|max:255',
-            'entry_fee' => 'required|numeric|min:0|max:100000', 'capacity' => 'nullable|integer|min:1|max:100000',
+            'entry_fee' => 'required_unless:participation_options,1|nullable|numeric|min:0|max:100000', 'capacity' => 'nullable|integer|min:1|max:100000',
             'method' => 'required|in:open,invitation_only,open_with_invitations', 'registration_closes_at' => 'required|date|before_or_equal:start_date',
             'coach_closes_at' => 'nullable|date|before_or_equal:start_date', 'coach_min_age' => 'required|integer|min:0|max:100', 'coach_max_age' => 'required|integer|gte:coach_min_age|max:100',
             'withdrawal_deadline' => 'nullable|date|before_or_equal:start_date',
+            'participation_options' => 'sometimes|boolean',
+            'participation_fees' => 'required_if:participation_options,1|array:camp,capping',
+            'participation_fees.camp' => 'required_if:participation_options,1|numeric|min:0|max:100000|decimal:0,2',
+            'participation_fees.capping' => 'required_if:participation_options,1|numeric|min:0|max:100000|decimal:0,2',
+            'programme' => 'sometimes|array:morning_start,morning_end,afternoon_start,afternoon_end,capping_start',
+            'programme.morning_start' => 'nullable|date_format:H:i', 'programme.morning_end' => 'nullable|date_format:H:i|after:programme.morning_start',
+            'programme.afternoon_start' => 'nullable|date_format:H:i|after:programme.morning_end', 'programme.afternoon_end' => 'nullable|date_format:H:i|after:programme.afternoon_start',
+            'programme.capping_start' => 'nullable|date_format:H:i|after:programme.afternoon_end',
             'divisions' => 'required|array|min:1|max:30', 'divisions.*.id' => 'nullable|integer|distinct', 'divisions.*.name' => 'required|string|max:100',
             'divisions.*.min_age' => 'required|integer|min:0|max:100', 'divisions.*.max_age' => 'required|integer|gte:divisions.*.min_age|max:100',
-            'divisions.*.gender' => 'required|integer|in:0,1,2', 'divisions.*.fee' => 'required|numeric|min:0|max:100000', 'divisions.*.limit' => 'nullable|integer|min:1|max:100000',
+            'divisions.*.gender' => 'required|integer|in:0,1,2', 'divisions.*.fee' => 'required_unless:participation_options,1|nullable|numeric|min:0|max:100000', 'divisions.*.limit' => 'nullable|integer|min:1|max:100000',
         ]);
         $workflow->settings($request->user(), $plan, $data);
         return back()->with('status', 'Camp settings saved. Publication and registration switches were not changed.');

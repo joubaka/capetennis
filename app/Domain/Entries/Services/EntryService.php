@@ -41,6 +41,30 @@ use Illuminate\Validation\ValidationException;
  */
 class EntryService
 {
+    /** Create the pending camp purchase under the event/division locks held by checkout. */
+    public function createCampCheckoutItem(\App\Models\RegistrationOrder $order, CategoryEvent $division, int $playerId, User $payer, ?string $choice): \App\Models\RegistrationOrderItems
+    {
+        abort_unless(DB::transactionLevel() > 0 && (int) $order->user_id === (int) $payer->id && ! $order->pay_status, 403);
+        $camp = app(\App\Services\Camps\CampParticipation::class);
+        $snapshot = $camp->quote($division, $choice);
+        abort_unless($snapshot, 422, 'This camp has no participation choices.');
+        try { $this->eligibility->assertCanRegister($division, $playerId); }
+        catch (\RuntimeException $exception) { throw ValidationException::withMessages(['camp_option' => $exception->getMessage()]); }
+        $camp->assertNoOtherCheckout($division, $playerId, (int) $payer->id);
+        app(\App\Services\Camps\CampAdmission::class)->assertAvailable($division, $playerId);
+        app(\App\Services\DivisionCapacityService::class)->assertAvailable($division);
+        $registration = Registration::create([]);
+        $item = new \App\Models\RegistrationOrderItems();
+        $item->forceFill(['order_id' => $order->id, 'category_event_id' => $division->id, 'registration_id' => $registration->id,
+            'player_id' => $playerId, 'user_id' => $payer->id, 'item_price' => $snapshot['fee_cents'] / 100,
+            'camp_participation' => $snapshot])->save();
+        $registration->players()->syncWithoutDetaching([$playerId]);
+        $registration->categoryEvents()->syncWithoutDetaching([$division->id => ['payment_status_id' => 0,
+            'user_id' => $payer->id, 'refund_status' => CategoryEventRegistration::REFUND_NOT_REFUNDED]]);
+
+        return $item;
+    }
+
     public function finishAdminWalletCorrection(CategoryEventRegistration $entry, User $actor): void
     {
         abort_unless($actor->fresh()->hasRole('super-user') && DB::transactionLevel() > 0
@@ -795,6 +819,7 @@ class EntryService
             app(\App\Services\Camps\CampAdmission::class)->lockEvents([(int) $targetCategory->event_id]);
             CategoryEvent::whereIn('id', [$entry->category_event_id, $targetCategory->id])->orderBy('id')->lockForUpdate()->get();
             $targetCategory = $targetCategory->fresh();
+            app(\App\Services\Camps\CampParticipation::class)->assertCategoryChangeAllowed((int) $entry->categoryEvent->event_id, (int) $targetCategory->event_id);
             $campPlayerId = (int) $entry->registration->players()->value('players.id');
             app(\App\Services\Camps\CampAdmission::class)->assertEligible($targetCategory, $campPlayerId, $adminOverride);
             app(\App\Services\Camps\CampAdmission::class)->assertAvailable($targetCategory, $campPlayerId);

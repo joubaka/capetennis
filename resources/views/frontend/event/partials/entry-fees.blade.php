@@ -21,7 +21,11 @@
   $singleEntryFee = $distinctFees->first() ?? (float) ($event->entryFee ?? 0);
 @endphp
 
-@if($hasCategorySpecificFees)
+@php($campChoices = app(\App\Services\Camps\CampParticipation::class)->choices((int)$event->id))
+@if($campChoices)
+<li class="mb-2"><strong>Choose your attendance:</strong><ul class="list-unstyled ms-3 mt-2 mb-0">@foreach($campChoices as $choice)<li class="mb-2">{{ $choice['label'] }}: <span class="badge bg-label-primary">R{{ number_format($choice['fee'],2) }}</span></li>@endforeach</ul></li>
+<li class="list-unstyled">@include('frontend.camp.programme',['campEventId'=>$event->id])</li>
+@elseif($hasCategorySpecificFees)
   <li class="mb-2">
     <strong>Entry fees:</strong>
     <ul class="list-unstyled ms-3 mt-2 mb-0">

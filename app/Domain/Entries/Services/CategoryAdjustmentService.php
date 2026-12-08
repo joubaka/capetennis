@@ -126,6 +126,7 @@ class CategoryAdjustmentService
             $this->reject('This corrected participation requires separate review before changing category.');
         }
         $target = CategoryEvent::with('event.eventTypeModel', 'category')->findOrFail($target->id);
+        app(\App\Services\Camps\CampParticipation::class)->assertCategoryChangeAllowed((int) $event->id, (int) $target->event_id);
         if ($admin) {
             abort_unless($actor->hasRole('super-user'), 403);
         } else {

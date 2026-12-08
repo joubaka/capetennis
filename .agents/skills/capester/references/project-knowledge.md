@@ -505,6 +505,12 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   Keep the main UI to setup, player approval and invitation review; optional tools
   stay folded away, known roster approvals can be grouped, and camp actions use
   concise escaped toast feedback with persistent inline errors.
+  Optional camp/capping choices retain one age/gender division and a saved
+  server-priced purchase. Ranking nominations use the public final-position
+  projection, positions 1–20 without gap backfilling, with reviewed division
+  mapping and source revalidation. A ranking season can already refer to the
+  following year; do not infer it from the source trials date or substitute a
+  private selected roster or a similarly named points series.
   See `docs/practice-camp-planner.md`, `CampWorkflowTest`, `CampCheckoutTest` and
   the disposable MySQL current-read regression in `tests/Support`.
 
