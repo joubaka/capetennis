@@ -12,6 +12,17 @@ independent. Provider callbacks and paid-order returns do not request consent.
 guidance. Pass the exact event and the `team` funding context for team checkouts;
 individual hybrid bank refunds and team refunds use different fee bases.
 
+The shared wording is collapsed behind “View terms and conditions”, including
+the refund instructions. Keep the acceptance checkbox outside the disclosure.
+Ordinary registration carries explicit consent to its payment-selection page
+through `RegistrationTermsConsent`: a server-side session record bound to the
+authenticated payer, exact order and basket, rendered terms and event deadlines.
+It expires after 30 minutes; changed terms, another order/payer, or a new session
+require acceptance again. Wallet allocation alone does not change the basket.
+No submitted hidden flag establishes prior consent. Existing/resumed orders
+without a matching record still show and validate the checkbox. Team and signed
+recovery flows retain their independent consent validation.
+
 Keep guidance aligned with `Event::withdrawalCloseAt()`, the event-start
 self-service cutoff, `SiteSetting::calculateWithdrawalFee()`, the individual
 refund controller and `TeamRefundCalculator`. Withdrawal is separate from a

@@ -28,7 +28,10 @@ class RegistrationPricingTest extends TestCase
 
         $response = $this->register($user, [$player], [$categoryEvent]);
 
-        $response->assertOk()->assertViewIs('frontend.payfast.check_out');
+        $response->assertOk()->assertViewIs('frontend.payfast.check_out')
+            ->assertSee('View terms and conditions')
+            ->assertSee('Terms and conditions accepted for this registration.')
+            ->assertDontSee('name="terms_accepted"', false);
         $order = RegistrationOrder::query()->sole();
         $this->assertSame(300.0, (float) $order->total_fee);
         $this->assertSame(300.0, (float) $order->payfast_amount_due);
@@ -44,6 +47,16 @@ class RegistrationPricingTest extends TestCase
         ]);
         $this->assertDatabaseCount('registration_orders', 1);
         $this->assertDatabaseCount('registration_order_items', 1);
+
+        $this->get(route('registration.checkout', $order))
+            ->assertOk()->assertDontSee('name="terms_accepted"', false);
+        config()->set('services.payfast.merchant_id', 'test-merchant');
+        config()->set('services.payfast.merchant_key', 'test-key');
+        $this->post(route('registration.hybrid.pay'), ['custom_int5' => $order->id])
+            ->assertOk()->assertViewIs('frontend.payfast.pay_now');
+        $this->assertNotNull($order->fresh()->payfast_handed_off_at);
+        $this->assertFalse($order->fresh()->pay_status);
+        $this->assertDatabaseCount('registration_orders', 1);
     }
 
     public function test_explicit_zero_category_fee_remains_free(): void

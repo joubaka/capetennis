@@ -114,12 +114,10 @@
 
           <div class="row g-3 mt-1">
             <div class="col-12">
-              <label class="form-label" for="event-type">Event type</label>
-              <select id="event-type" class="form-select autosave" name="eventType">
-                @foreach(\App\Models\EventType::all() as $type)
-                  <option value="{{ $type->id }}" @selected($event->eventType == $type->id)>{{ $type->name }}</option>
-                @endforeach
-              </select>
+              @include('backend.event.partials.setup-field', [
+                'setupId' => 'event-type', 'setupTypes' => \App\Models\EventType::all(),
+                'setupSelected' => $event->eventType, 'setupClass' => 'form-select autosave', 'setupRequired' => false,
+              ])
             </div>
           </div>
 

@@ -191,15 +191,10 @@
 
             {{-- Event Type --}}
             <div class="mb-3">
-              <label for="event-field-4" class="form-label">Event Type</label>
-              <select id="event-field-4" name="eventType" class="form-select" required>
-                @foreach($eventTypes as $type)
-                  <option value="{{ $type->id }}"
-                    @selected(old('eventType', $event->eventType) == $type->id)>
-                    {{ $type->type }}
-                  </option>
-                @endforeach
-              </select>
+              @include('backend.event.partials.setup-field', [
+                'setupId' => 'event-field-4', 'setupTypes' => $eventTypes,
+                'setupSelected' => old('eventType', $event->eventType),
+              ])
             </div>
 
             {{-- QUILL --}}

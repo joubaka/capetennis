@@ -113,17 +113,12 @@
 
             {{-- Event Type --}}
             <div class="mb-3">
-              <label for="event-field-4" class="form-label">Event Type <span class="text-danger">*</span></label>
-              <select id="event-field-4" name="eventType"
-                      class="form-select @error('eventType') is-invalid @enderror"
-                      required>
-                <option value="">— Select type —</option>
-                @foreach($eventTypes as $type)
-                  <option value="{{ $type->id }}" @selected(old('eventType', $sourceEvent?->eventType) == $type->id)>
-                    {{ $type->name }}
-                  </option>
-                @endforeach
-              </select>
+              @include('backend.event.partials.setup-field', [
+                'setupId' => 'event-field-4', 'setupTypes' => $eventTypes,
+                'setupSelected' => old('eventType', $sourceEvent?->eventType ?? 1),
+                'setupPlaceholder' => true, 'setupShowRequired' => true,
+                'setupClass' => 'form-select'.($errors->has('eventType') ? ' is-invalid' : ''),
+              ])
               @error('eventType')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>
 
@@ -444,7 +439,7 @@
       const admins = [...form.querySelectorAll('[name="admins[]"] option:checked')].map(option => option.text);
       const rows = [
         ['Event name', value('name')], ['Dates', [value('start_date'), value('end_date')].filter(Boolean).join(' to ')],
-        ['Event type', type], ['Entry fee', value('entryFee') ? `R${value('entryFee')}` : 'Not set'],
+        ['Event setup', type], ['Entry fee', value('entryFee') ? `R${value('entryFee')}` : 'Not set'],
         ['Registration deadline', value('deadline') ? `${value('deadline')} days before start` : 'Not set'],
         ['Withdrawal deadline', value('withdrawal_deadline') || 'Not set'], ['Organizer', value('organizer') || 'Not set'],
         ['Contact email', value('email') || 'Not set'], ['Event admins', admins.join(', ') || 'None selected'],

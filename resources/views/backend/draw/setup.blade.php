@@ -62,34 +62,11 @@
       <legend class="visually-hidden">Draw format</legend>
       <section data-format-stage="format">
       <div class="card card-body mb-3" data-interpro-format-summary hidden><strong>Interpro — round robin → feed-in</strong><p class="mb-2">Four groups of three or four players. Playoffs decide positions 1–12.</p><button type="button" class="btn btn-link p-0 align-self-start" data-edit-format>Choose another format</button></div>
-      <div class="row g-3 mb-4" data-format-options>
-        @foreach($options as $value => [$label, $description])
-          <div class="col-12 col-md-6">
-            <label class="card h-100 p-4 d-flex flex-row gap-3" style="cursor:pointer">
-              <input type="radio" name="workflow" value="{{ $value }}" class="form-check-input flex-shrink-0" required
-                @checked(old('workflow', \App\Services\Draw\InterproRoundRobinFormat::selected($draw) ? 'interpro_rr_feed_in' : $draw->settings?->workflow) === $value)>
-              <span>
-                <strong class="d-flex align-items-center gap-2 mb-2">
-                  {{ $label }}
-                  @if($value === 'round_robin_playoffs')<span class="badge bg-label-primary">Recommended</span>@endif
-                  @if($value === 'custom_monrad')<span class="badge bg-label-secondary">Advanced</span>@endif
-                </strong>
-                <span class="text-muted d-block">{{ $description }}</span>
-                <small class="d-block mt-2">
-                  @if($value === 'round_robin') Best when every player should meet everyone in their group.
-                  @elseif($value === 'round_robin_playoffs') Best for a full tournament with group play and a championship finish.
-                  @elseif($value === 'round_robin_round_robin') Best for a second group stage, or top-four playoffs with a lower round robin.
-                  @elseif($value === 'playoffs') Fastest format, but eliminated players do not continue.
-                  @elseif($value === 'monrad') Best when finishing positions and additional matches matter.
-                  @elseif($value === 'feed_in_monrad') Use crossed feed-in paths and placement matches, as in the Interpro trials draws.
-                  @elseif($value === 'custom_monrad') Use when seeded players must enter in different rounds.
-                  @endif
-                </small>
-              </span>
-            </label>
-          </div>
-        @endforeach
-      </div>
+      @php
+        $formatFamilies = \App\Support\DrawSetupChoices::families($options);
+        $selectedWorkflow = old('workflow', \App\Services\Draw\InterproRoundRobinFormat::selected($draw) ? 'interpro_rr_feed_in' : $draw->settings?->workflow);
+      @endphp
+      @include('backend.draw.partials.format-families')
       </section>
       <section id="format-group-question" class="card card-body mb-4" hidden>
         <h4>How many groups do you want?</h4>
@@ -219,6 +196,7 @@
   refresh();
 })();
 </script>
+<script src="{{ asset('js/draw-format-families.js') }}?v={{ filemtime(public_path('js/draw-format-families.js')) }}"></script>
 <script src="{{ asset('js/interpro-setup-steps.js') }}?v={{ filemtime(public_path('js/interpro-setup-steps.js')) }}"></script>
 @if($resetSummary['has_format_state'])
 <script>
@@ -258,7 +236,7 @@ document.getElementById('confirm-format-reset')?.addEventListener('change', even
   <h2 id="draw-progress-title" class="h5">Updating draw…</h2>
   <p id="draw-progress-description" class="mb-0" role="status" aria-live="polite">Please wait while we save the draw setup. This can take a moment.</p>
 </dialog>
-<style>#draw-progress-modal::backdrop{background:rgba(15,23,42,.55)}#format-group-question[hidden]{display:none!important}</style>
+<style>#draw-progress-modal::backdrop{background:rgba(15,23,42,.55)}#format-group-question[hidden],[data-format-family-controls][hidden],[data-format-family-panel][hidden]{display:none!important}</style>
 <script>
 (() => {
   const form = document.getElementById('draw-format-form');

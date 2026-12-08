@@ -112,7 +112,11 @@ class RegistrationPaymentController extends Controller
       return back()->withErrors('This order has no items and cannot be paid.');
     }
 
-    $request->validate(['terms_accepted' => ['required', 'accepted']]);
+    if ($type === 'team') {
+      $request->validate(['terms_accepted' => ['required', 'accepted']]);
+    } else {
+      app(\App\Services\RegistrationTermsConsent::class)->validate($request, $order);
+    }
 
     // --- Server-side financial calculations (never trust client input) ---
     $orderTotal    = round((float) $order->items->sum('item_price'), 2);
@@ -357,7 +361,7 @@ class RegistrationPaymentController extends Controller
         ->route('frontend.registration.success', $orderId);
     }
 
-    request()->validate(['terms_accepted' => ['required', 'accepted']]);
+    app(\App\Services\RegistrationTermsConsent::class)->validate(request(), $order);
 
     try {
       $eventName = optional($order->items->first()?->category_event?->event)->name ?? 'Event Registration';

@@ -168,8 +168,22 @@ class RegistrationWalletCheckoutTest extends TestCase
         $this->assertFalse((bool) $order->fresh()->wallet_debited);
         $this->assertDatabaseCount('wallet_transactions', 1);
 
+        // The initial registration has already explicitly accepted these exact terms.
+        $consentRequest = \Illuminate\Http\Request::create('/registration', 'POST', ['terms_accepted' => '1']);
+        $consentRequest->setUserResolver(fn () => $user);
+        $consentRequest->setLaravelSession(app('session.store'));
+        app(\App\Services\RegistrationTermsConsent::class)->remember($consentRequest, $order);
+        $this->withSession($consentRequest->session()->all());
+
+        $this->withoutMiddleware([EnsureAgreementAccepted::class, EnsurePlayerProfileUpdated::class])
+            ->get(route('registration.checkout', $order))
+            ->assertOk()
+            ->assertSee('View terms and conditions')
+            ->assertSee('Terms and conditions accepted for this registration.')
+            ->assertDontSee('name="terms_accepted"', false);
+
         $this->actingAs($user)
-            ->post(route('registration.hybrid.complete', ['orderId' => $order->id]), ['terms_accepted' => '1'])
+            ->post(route('registration.hybrid.complete', ['orderId' => $order->id]))
             ->assertRedirect();
         $this->post(route('registration.hybrid.complete', ['orderId' => $order->id]))
             ->assertRedirect();

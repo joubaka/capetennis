@@ -99,7 +99,7 @@
               <input type="hidden" name="type" value="team">
               <div class="form-check mb-3">
                 <input class="form-check-input" type="checkbox" name="terms_accepted" value="1" id="teamWalletTerms" required>
-                <label class="form-check-label" for="teamWalletTerms">I have read and accept the registration terms and refund policy above.</label>
+                <label class="form-check-label" for="teamWalletTerms">I have read and accept the terms and conditions, including the withdrawal and refund policy.</label>
               </div>
               <button type="submit" class="btn btn-primary w-100" id="applyWalletBtn">
                 <i class="ti ti-wallet me-1"></i>
@@ -129,7 +129,7 @@
                   @csrf
                   <div class="form-check mb-3">
                     <input class="form-check-input" type="checkbox" name="terms_accepted" value="1" id="teamPayfastTerms" required>
-                    <label class="form-check-label" for="teamPayfastTerms">I have read and accept the registration terms and refund policy above.</label>
+                    <label class="form-check-label" for="teamPayfastTerms">I have read and accept the terms and conditions, including the withdrawal and refund policy.</label>
                   </div>
                   <button class="btn btn-danger btn-lg w-100">Pay now with Payfast</button>
                 </form>
@@ -201,7 +201,7 @@
                 @unless($autoSubmitPayfast)
                   <div class="form-check mb-3">
                     <input class="form-check-input" type="checkbox" name="terms_accepted" value="1" id="teamPayfastTerms" required>
-                    <label class="form-check-label" for="teamPayfastTerms">I have read and accept the registration terms and refund policy above.</label>
+                    <label class="form-check-label" for="teamPayfastTerms">I have read and accept the terms and conditions, including the withdrawal and refund policy.</label>
                   </div>
                   <button class="btn btn-danger btn-lg w-100">Pay now with Payfast</button>
                 @endunless
@@ -221,7 +221,7 @@
               @csrf
               <div class="form-check mb-3">
                 <input class="form-check-input" type="checkbox" name="terms_accepted" value="1" id="teamCompleteTerms" required>
-                <label class="form-check-label" for="teamCompleteTerms">I have read and accept the registration terms and refund policy above.</label>
+                <label class="form-check-label" for="teamCompleteTerms">I have read and accept the terms and conditions, including the withdrawal and refund policy.</label>
               </div>
               <button type="submit" class="btn btn-success btn-lg w-100">Confirm Wallet Payment</button>
             </form>

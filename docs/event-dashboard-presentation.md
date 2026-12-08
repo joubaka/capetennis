@@ -15,7 +15,10 @@ individual/team presentation fallbacks are descriptive only. Types 10, 11 and
 endpoint and screen permissions. Public templates and backend controller dispatch
 remain unchanged, including parent-child and specialized admissions.
 
-The common header identifies the profile. The More menu groups its existing
+The common header displays the descriptive event setup label from
+`EventSetupPresentation`, while retaining its `data-event-dashboard-profile`
+attribute for the existing workspace profile. Setup labels and explanations are
+also shared by creation, editing, settings and dashboard event badges. The More menu groups its existing
 links into Competition, Administration and Series without replacing their gates.
 Regional and roster-only navigation retains its narrower scope.
 

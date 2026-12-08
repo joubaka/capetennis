@@ -4,6 +4,7 @@
   $eventWorkspaceHomeUrl = $eventWorkspaceHomeUrl ?? route('admin.events.overview', $event);
   $eventWorkspaceShowHome = $eventWorkspaceShowHome ?? true;
   $eventDashboardProfile = \App\Support\EventDashboardProfile::forEvent($event);
+  $eventSetupCopy = \App\Support\EventSetupPresentation::forEvent($event);
 @endphp
 <div class="event-workspace-chrome no-print" data-super-admin-shared>
   <x-backend.page-header
@@ -12,7 +13,7 @@
     :subtitle="$eventWorkspaceSubtitle"
     :icon="$eventWorkspaceIcon">
     <x-slot:meta>
-      <span class="badge bg-label-primary" data-event-dashboard-profile="{{ $eventDashboardProfile->key }}">{{ $eventDashboardProfile->label }}</span>
+      <span class="badge bg-label-primary text-wrap text-start" title="{{ $eventSetupCopy['description'] }}" data-event-dashboard-profile="{{ $eventDashboardProfile->key }}">{{ $eventSetupCopy['label'] }}</span>
       @if($event->isCtrCertified())<span class="badge bg-success">CTR Certified</span>@endif
       @if($event->start_date)
         <span><i class="ti ti-calendar-event me-1" aria-hidden="true"></i>{{ $event->start_date->format('d M Y') }}</span>

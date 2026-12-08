@@ -157,6 +157,9 @@
   </div>
 
   @include('frontend.partials.registration-terms', ['refundTermsEvent' => $order->items->first()?->category_event?->event])
+  @if(app(\App\Services\RegistrationTermsConsent::class)->accepted(request(), $order))
+    <p class="text-muted small">Terms and conditions accepted for this registration.</p>
+  @endif
   @foreach($order->items->filter(fn ($item) => $item->camp_participation) as $item)
   <p>{{ $item->player?->full_name }} · {{ data_get($item->camp_participation,'label') }} · R{{ number_format($item->item_price,2) }}</p>
   @endforeach
@@ -250,7 +253,7 @@
             <form action="{{ route('registration.hybrid.complete', $orderId) }}"
                   method="POST" onsubmit="this.querySelector('button[type=submit]').disabled = true;">
               @csrf
-              @include('frontend.partials.registration-terms-acceptance', ['termsCheckboxId' => 'wallet-registration-terms'])
+              @include('frontend.partials.registration-terms-acceptance', ['termsCheckboxId' => 'wallet-registration-terms', 'termsOrder' => $order])
 
               <button type="submit"
                       class="btn btn-success btn-lg w-100">
@@ -319,7 +322,7 @@
               @csrf
               <input type="hidden" name="type" value="registration">
               <input type="hidden" name="custom_int5" value="{{ $orderId }}">
-              @include('frontend.partials.registration-terms-acceptance', ['termsCheckboxId' => 'payfast-registration-terms'])
+              @include('frontend.partials.registration-terms-acceptance', ['termsCheckboxId' => 'payfast-registration-terms', 'termsOrder' => $order])
               <button type="submit" data-audit-action="payment.payfast-submit" data-audit-order-id="{{ $orderId }}" class="btn btn-danger btn-lg w-100 payfast-submit">
                 Pay R {{ number_format($payfastDue, 2) }} with PayFast
               </button>

@@ -57,7 +57,7 @@ class TeamCheckoutRenderingTest extends TestCase
                 ->assertViewHas('autoSubmitPayfast', false)
                 ->assertSee('R490.00')
                 ->assertSee('R450.00')
-                ->assertSee('I have read and accept the registration terms and refund policy above.')
+                ->assertSee('I have read and accept the terms and conditions, including the withdrawal and refund policy.')
                 ->assertSee('name="terms_accepted" value="1"', false)
                 ->assertSee('name="notify_url" value="https://canonical.example/notify_team"', false)
                 ->assertDontSee('https://individual.example/notify', false)

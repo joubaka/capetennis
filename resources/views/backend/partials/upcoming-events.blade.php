@@ -14,7 +14,7 @@
             <article class="upcoming-event-card d-flex flex-column">
               <div class="d-flex flex-wrap gap-2 mb-2">
                 @if($event->eventTypeModel?->name)
-                  <span class="badge bg-label-primary">{{ $event->eventTypeModel->name }}</span>
+                  <span class="badge bg-label-primary text-wrap text-start">{{ \App\Support\EventSetupPresentation::forEvent($event)['label'] }}</span>
                 @endif
                 @if($event->series?->name)
                   <span class="badge bg-label-secondary">{{ $event->series->name }}</span>

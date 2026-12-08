@@ -1580,6 +1580,7 @@ class RegisterController extends Controller
       return $regorder;
     }, 3);
 
+    app(\App\Services\RegistrationTermsConsent::class)->remember($request, $regorder);
     $totalFee = $regorder->total_fee ?? $regorder->payfast_amount_due ?? 0;
 
     // Free event confirmation email + redirect

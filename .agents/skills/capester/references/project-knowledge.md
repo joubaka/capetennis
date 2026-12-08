@@ -529,6 +529,18 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   deducts completed refunds only; Trials orders appear once. See
   `docs/event-format-capabilities.md` and `EventFormatCapabilitiesTest`.
 
+- Event setup display copy must remain separate from stored workflow identity.
+  Use `EventSetupPresentation` for labels and descriptions; do not rename stored
+  types to improve wording while Camp and Interprovincial detection retain name
+  fallbacks. Draw discipline, progression, scoring and team tie composition are
+  separate choices. The event family/preset selector and three-family draw
+  selector preserve canonical IDs/workflow keys and existing selections; they
+  do not merge stored types or rebuild draws. New ordinary individual events
+  default to ID 1; ID 6 remains Advanced and retains its compatibility limits
+  (the CTR Certified planner currently requires ID 1). See
+  `docs/draw-knowledge/setup-taxonomy-audit.md` and verify the owning setup
+  controller before changing selectors or existing records.
+
 - Cavaliers draw nomination rankings and automatic-placement suggestions use the
   exact saved private selected roster for authorized roster readers, filtered to
   eligible draw registrations while retaining original list positions. A saved

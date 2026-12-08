@@ -1,5 +1,9 @@
 # Draw knowledge library
 
+For the grouped event setups and three-family draw selector, including retained
+legacy identities and compatibility limits, see
+[Event setup and draw choices](setup-taxonomy-audit.md).
+
 For a live, gap-preserving ranking list sourced from final event positions, see
 [Finishing-position rankings](finishing-position-rankings.md).
 

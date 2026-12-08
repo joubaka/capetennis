@@ -5,6 +5,31 @@ fallback. See [event dashboard presentation](event-dashboard-presentation.md) fo
 the profile precedence, legacy-tool preservation and read-only progress summaries.
 These profiles do not replace the workflow capabilities or authorization below.
 
+`EventSetupPresentation` supplies display-only labels and explanations for the
+Event setup selector and workspace badges. It does not rename stored event-type
+records or change their IDs, codes, family, admission, capabilities or templates.
+In particular, Individual PDF remains a distinct legacy option labelled as direct
+individual registration; Selection trials explicitly mentions nominations and a
+roster without claiming that every such event is nominee-only. Unclassified
+legacy options retain their stored name and a review explanation. Event setup is
+separate from a draw's format and scoring rules. See `EventSetupPresentationTest`.
+
+New-event creation defaults to the canonical ordinary Individual setup (ID 1).
+The visible selector offers seven event families; Team tournament reveals the
+existing team/school/Platteland presets. Advanced retains legacy and other stored
+setups, including ID 6 (Individual PDF), which is not a second ordinary new-event
+choice. Existing/edit/copied/rejected-form selections keep their exact stored ID
+and automatically show Advanced when needed. A missing catalogue selection is
+retained visibly for review rather than silently replaced. The submitted field
+remains `eventType`; only the canonical control autosaves. Assistant-filled drafts
+still set that exact control and its change event synchronizes the visible family.
+Neither ID 1/6 nor the team preset IDs are merged: active capabilities can still
+depend on their original identities (for example CTR planning uses ID 1).
+The simplified family control is progressive enhancement: until its script
+initializes, the original exact-ID selector stays visible and the family control
+is disabled. A script failure must not display a new family while submitting an
+unchanged hidden event type.
+
 Competition family and admission workflow are separate. `isIndividual()` is
 not permission to nominate or invite players: Masters, Cavaliers Trials and
 camps reuse individual competition or payment behavior while retaining their
