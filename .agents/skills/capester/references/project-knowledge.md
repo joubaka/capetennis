@@ -511,6 +511,10 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   mapping and source revalidation. A ranking season can already refer to the
   following year; do not infer it from the source trials date or substitute a
   private selected roster or a similarly named points series.
+  Camp nomination names open an event-scoped response page without exposing
+  private invitation tokens. Public nominee IDs permit sponsored registration
+  when open, but declining requires a linked player account or the exact camp
+  manager; private invitation-link holder rules remain separate.
   See `docs/practice-camp-planner.md`, `CampWorkflowTest`, `CampCheckoutTest` and
   the disposable MySQL current-read regression in `tests/Support`.
 

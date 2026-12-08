@@ -5,6 +5,9 @@
   <div class="col-xl-8 col-lg-7 col-md-7">
 
     @include('frontend.event.partials.event-announcements')
+    @if($event->isCamp())
+      @include('frontend.camp.nominees', ['campNominees' => $campNominees ?? null])
+    @endif
 
     @if(($drawPublicationSummary['total'] ?? 0) > 0)
       <div class="mb-4">
