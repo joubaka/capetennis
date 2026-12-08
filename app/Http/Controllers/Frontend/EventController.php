@@ -509,8 +509,10 @@ class EventController extends Controller
     }
 
     $privateRegistrationLinks = app(\App\Domain\Entries\Services\PrivateRegistrationLinkService::class)->forEvent($event, $user);
+    $campNominees = $event->isCamp() ? app(\App\Services\Camps\CampNominationAccess::class)->listing($event, $user) : null;
 
 return view('frontend.event.show', compact(
+      'campNominees',
       'privateRegistrationLinks',
       'matchProgress',
       'fixturesPerVenueGrouped',

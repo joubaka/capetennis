@@ -173,6 +173,8 @@ Route::get('/camp-coaches/{token}', [\App\Http\Controllers\Frontend\CampControll
 Route::post('/camp-coaches/{token}', [\App\Http\Controllers\Frontend\CampController::class, 'submit'])->middleware(['throttle:10,1', \App\Http\Middleware\CampActionFeedback::class])->name('camp.coach.submit');
 Route::get('/camp-invitations/{token}', [\App\Http\Controllers\Frontend\CampController::class, 'invitation'])->middleware('throttle:30,1')->name('camp.invitation.show');
 Route::post('/camp-invitations/{token}/decline', [\App\Http\Controllers\Frontend\CampController::class, 'decline'])->middleware(['auth', 'throttle:10,1', \App\Http\Middleware\CampActionFeedback::class])->name('camp.invitation.decline');
+Route::get('/events/{event}/camp-nominees/{nominee}', [\App\Http\Controllers\Frontend\CampController::class, 'nominee'])->whereNumber('nominee')->middleware('throttle:60,1')->name('camp.nominee.show');
+Route::post('/events/{event}/camp-nominees/{nominee}/decline', [\App\Http\Controllers\Frontend\CampController::class, 'declineNominee'])->whereNumber('nominee')->middleware(['auth', 'throttle:10,1', \App\Http\Middleware\CampActionFeedback::class])->name('camp.nominee.decline');
 
 Route::middleware('auth')->prefix('host-an-event')->name('host-events.')->group(function () {
     Route::get('create', [\App\Http\Controllers\HostEventApplicationController::class, 'create'])->name('create');

@@ -9,6 +9,27 @@ use Illuminate\Support\Str;
 
 class CampController extends Controller
 {
+    public function nominee(Request $request, \App\Models\Event $event, int $nominee, \App\Services\Camps\CampNominationAccess $access)
+    {
+        $nominee = $access->resolve($event, $nominee, $request->user());
+        $participation = app(CampInvitations::class)->participation($nominee);
+        $config = app(CampAdmission::class)->configuration((int) $event->id);
+        $registrationOpen = $event->published && $event->registrationIsOpen()
+            && (! $config?->registration_closes_at || now()->lte($config->registration_closes_at));
+        $canDecline = $access->canDecline($request->user(), $nominee);
+        $canRespond = $registrationOpen && $nominee->status === 'approved' && ! in_array($participation, ['paid', 'checkout_pending', 'withdrawn'], true);
+
+        return view('frontend.camp.nominee', compact('event', 'nominee', 'participation', 'config', 'registrationOpen', 'canDecline', 'canRespond'));
+    }
+
+    public function declineNominee(Request $request, \App\Models\Event $event, int $nominee, \App\Services\Camps\CampNominationAccess $access)
+    {
+        $request->validate(['confirmed' => 'accepted']);
+        $access->decline($request->user(), $event, $nominee);
+
+        return redirect()->route('camp.nominee.show', [$event, $nominee])->with('status', 'This player’s nomination has been declined.');
+    }
+
     public function coach(string $token, CampWorkflow $workflow)
     {
         $link = $workflow->coachByToken($token);

@@ -75,10 +75,20 @@ Inline errors belong to the submitted form, not every field with the same name.
 `CampActionFeedback` redirects routine browser 409/422 failures to the relevant
 camp page; API statuses and permission/not-found denials remain unchanged.
 
-A previous team decline is historical evidence only. Camp declines require an
-explicit confirmed action by a signed-in invitation-link holder and record the
-actual actor. An active paid entry, unresolved checkout or pending category move
+A previous team decline is historical evidence only. Declining through a private
+camp invitation requires an explicit confirmed action by a signed-in link holder
+and records the actual actor. An active paid entry, unresolved checkout or pending
+category move
 must be resolved through its canonical workflow before declining/revoking.
+
+The event's camp nomination list uses approved `CampNominee` records, separately
+from generic event nominations. Player names open an event-scoped registration
+and response page without exposing invitation tokens, private contacts or birth
+dates. Private lists remain limited to camp managers. Registration remains
+payer-sponsored; declining from a public nominee-ID page requires an existing
+player/account link or the exact camp manager's authority. The private invitation
+link retains its existing link-holder rules. Neither preview path bypasses
+publication, closed registration, deadlines or paid/in-flight checkout protection.
 
 ## Coach nominations
 

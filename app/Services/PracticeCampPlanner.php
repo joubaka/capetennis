@@ -50,7 +50,8 @@ final class PracticeCampPlanner
                 'programme' => ['morning_start' => '09:00', 'morning_end' => '12:00', 'afternoon_start' => '13:30', 'afternoon_end' => '16:00', 'capping_start' => '17:00'],
                 'revision' => (string) Str::uuid(), 'updated_by' => $actor->id]);
             $event->update(['name' => 'Cavaliers Practice Camp and Capping 2027', 'start_date' => '2027-01-16', 'end_date' => '2027-01-16', 'entryFee' => 450,
-                'information' => '<p>Camp: 09:00–12:00 and 13:30–16:00. Capping: 17:00. Programme may change.</p><p>Choose camp only (R450), capping only (R250), or both (R700). Top 20 players in each reviewed Primary School ranking division will be invited. Venue and registration deadline will be confirmed before registration opens.</p>']);
+                'logo' => $ranking->event->logo ?: $event->logo,
+                'information' => '<p>Camp: 09:00–12:00 and 13:30–16:00. Capping: 17:00.</p><p>Choose camp only (R450), capping only (R250), or both (R700). Top 20 players in each reviewed Primary School ranking division will be invited. Venue and registration deadline will be confirmed before registration opens.</p>']);
             $plan->update(['entry_fee' => 450, 'dates_provisional' => false, 'revision' => (string) Str::uuid(), 'updated_by' => $actor->id]);
             activity('camp')->performedOn($plan)->causedBy($actor)->withProperties(['ranking_id' => $ranking->id])->log('Prepared private camp and capping setup; no nominees or invitations created');
 

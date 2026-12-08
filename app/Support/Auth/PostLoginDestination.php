@@ -140,6 +140,7 @@ class PostLoginDestination
             'events.show',
             'events.results',
             'register.register',
+            'camp.nominee.show',
             'frontend.fixtures.index',
             'frontend.fixtures.show',
             'frontend.fixtures.indexRound',
