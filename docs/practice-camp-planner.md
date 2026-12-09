@@ -188,12 +188,18 @@ not re-gated by later camp settings or approval changes.
 ## Cavaliers 2027 and local setup
 
 The Cavaliers practice camp and capping programme is **16 January 2027**, with
-camp sessions **09:00–12:00** and **13:30–16:00**, then capping at **17:00**.
+camp sessions **09:00–12:30** and **14:00–16:00**, then capping **16:15–17:15**.
 Activity fees are **R450** for camp, **R250** for capping, or **R700** for both.
 The programme remains editable. The intended nomination source is the published
 **Cavaliers Primary School Rankings 2027**, with positions 1–20 from each
-age/gender division eligible for both activities. Venue, capacity, deadlines and
-division mappings still require organiser review.
+age/gender division eligible for both activities. The organiser's reviewed letter
+places the camp at Stellenbosch venues and capping at Paul Roos centrum, with an
+unsupervised lunch break from 12:30 to 14:00. The confirmed entry deadline is
+11 January 2027 at 17:00. The proposed top-16 capping restriction and mandatory
+full-camp attendance remain unconfirmed and must not become admission rules.
+Capacity and division mappings still require organiser review. The optional
+programme `capping_end` retains start-only programmes and existing purchase
+snapshots; when supplied, it requires a start and must be later than that start.
 Older private drafts may retain their original provisional dates until their
 setup is explicitly updated. An unknown nullable plan fee, or the backing
 legacy event's numeric zero, is not a free-entry offer.
@@ -201,8 +207,10 @@ The local-only idempotent `camp:prepare-2027 --actor=<local-super-user-id>` can
 prepare/reopen that private draft and correct its earlier ordinary-type fallback
 to the recognised existing Camp type without opening or publishing it.
 Adding `--programme --ranking=<published-final-ranking-id>` prepares the known
-date, activity fees, programme and suggested divisions only on an untouched
-private draft. It derives suggested age ranges from the reviewed ranking cohort,
+date, activity fees, original bootstrap timetable and suggested divisions only on
+an untouched private draft. That bootstrap timetable predates the reviewed letter;
+use normal camp settings for the current programme above. It derives suggested
+age ranges from the reviewed ranking cohort,
 leaves venue/contact/deadlines for normal setup review and creates no nominees.
 Existing configuration or registration history is never replaced by this preset.
 

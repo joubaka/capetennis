@@ -130,6 +130,39 @@ class CampWorkflowTest extends PracticeCampPlannerTest
         Mail::assertNothingSent(); Bus::assertNothingDispatched();
     }
 
+    public function test_optional_capping_finish_validates_interval_and_keeps_start_only_programmes_and_prior_quotes(): void
+    {
+        [$actor, $plan, $division] = $this->configured();
+        $plan->event->update(['published' => false, 'signUp' => false]);
+        $data = $this->settingsData($plan);
+        $data['divisions'][0]['id'] = $division->id;
+        $data['participation_options'] = 1;
+        $data['participation_fees'] = ['camp' => 450, 'capping' => 250];
+        $data['programme'] = ['morning_start' => '09:00', 'morning_end' => '12:30', 'afternoon_start' => '14:00', 'afternoon_end' => '16:00', 'capping_start' => '16:15'];
+        $url = route('backend.camps.settings', $plan);
+        $this->actingAs($actor)->put($url, $data)->assertRedirect()->assertSessionHasNoErrors();
+        $oldQuote = app(\App\Services\Camps\CampParticipation::class)->quote($division, 'both');
+        $oldHtml = view('frontend.camp.programme', ['campEventId' => $plan->event_id])->render();
+        $this->assertStringContainsString('Capping: 16:15</li>', $oldHtml);
+        $this->assertArrayNotHasKey('capping_end', $oldQuote['programme']);
+        $data['revision'] = $plan->fresh()->revision;
+        foreach (['16:00', '16:15'] as $invalidEnd) {
+            $this->put($url, [...$data, 'programme' => [...$data['programme'], 'capping_end' => $invalidEnd]])->assertSessionHasErrors('programme.capping_end');
+            $this->assertSame($data['revision'], $plan->fresh()->revision);
+        }
+        $this->put($url, [...$data, 'programme' => ['capping_end' => '17:15']])->assertSessionHasErrors('programme.capping_start');
+        $this->flushSession();
+        $data['programme']['capping_end'] = '17:15';
+        $this->put($url, $data)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('17:15', CampConfiguration::where('event_id', $plan->event_id)->first()->programme['capping_end']);
+        $this->assertStringContainsString('Capping: 16:15–17:15</li>', view('frontend.camp.programme', ['campEventId' => $plan->event_id])->render());
+        $this->get(route('backend.camps.show', $plan))->assertOk()->assertSee('name="programme[capping_end]"', false)->assertSee('Capping finish (optional)');
+        $this->assertSame('17:15', app(\App\Services\Camps\CampParticipation::class)->quote($division, 'both')['programme']['capping_end']);
+        $this->assertArrayNotHasKey('capping_end', $oldQuote['programme']);
+        $this->assertFalse($plan->fresh()->event->published); $this->assertFalse($plan->fresh()->event->signUp);
+        $this->assertDatabaseCount('registration_orders', 0); Mail::assertNothingSent(); Bus::assertNothingDispatched();
+    }
+
     public function test_methods_require_exact_approved_division_only_for_invitation_only_and_never_account_link(): void
     {
         [$actor, $plan, $division] = $this->configured(); $player = $this->child();
