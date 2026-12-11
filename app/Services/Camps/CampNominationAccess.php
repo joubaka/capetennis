@@ -32,20 +32,33 @@ final class CampNominationAccess
         $this->ensureVisible($event, $actor);
         if (! Schema::hasTable('camp_nominees')) return null;
 
-        return CampNominee::query()->where('event_id', $event->id)->where('status', 'approved')
+        $manager = $this->manager($actor, $event);
+        $linked = $actor?->ownedPlayerIds() ?? [];
+        $configuration = app(CampAdmission::class)->configuration((int) $event->id);
+        $open = $event->published && $event->registrationIsOpen()
+            && (! $configuration?->registration_closes_at || now()->lte($configuration->registration_closes_at));
+        $query = CampNominee::query()->where('event_id', $event->id)->where('status', 'approved')
             ->whereHas('categoryEvent', fn ($q) => $q->where('event_id', $event->id))->whereHas('player')
-            ->select(['id', 'event_id', 'category_event_id', 'player_id', 'provenance'])
+            ->select(['id', 'event_id', 'category_event_id', 'player_id', 'provenance', 'status'])
             ->with(['player:id,name,surname', 'categoryEvent:id,event_id,category_id', 'categoryEvent.category:id,name'])
-            ->orderBy('category_event_id')->orderBy('id')->paginate(200, ['*'], 'camp_nominees_page')->withQueryString()
-            ->through(function (CampNominee $nominee) use ($event) {
+            ->orderBy('category_event_id')->orderBy('id');
+
+        return app(CampInvitations::class)->projectParticipation($query)->paginate(200, ['*'], 'camp_nominees_page')->withQueryString()
+            ->through(function (CampNominee $nominee) use ($event, $actor, $open, $manager, $linked) {
                 $provenance = json_decode((string) $nominee->provenance, true);
                 $position = is_array($provenance) && ($provenance['source'] ?? null) === 'published_event_position_ranking'
                     ? ($provenance['position'] ?? null) : null;
 
+                $canRespond = $open && $nominee->participation_state === 'approved';
                 return ['id' => (int) $nominee->id, 'name' => $nominee->player->full_name,
                     'division' => $nominee->categoryEvent->category?->name ?? 'Division',
                     'position' => is_int($position) && $position > 0 ? $position : null,
-                    'url' => route('camp.nominee.show', [$event, $nominee])];
+                    'url' => route('camp.nominee.show', [$event, $nominee]),
+                    'registered' => $nominee->participation_state === 'paid',
+                    'notice' => match ($nominee->participation_state) { 'checkout_pending' => 'Registration in progress', 'withdrawn' => 'Withdrawn', default => null },
+                    'register_url' => $canRespond ? route('register.register', ['id' => $event->id, 'camp_nominee' => $nominee->id]) : null,
+                    'decline_url' => $canRespond && (!$actor || $manager || in_array((int)$nominee->player_id,$linked,true))
+                        ? route('camp.nominee.decline.preview', [$event,$nominee]) : null];
             });
     }
 

@@ -31,26 +31,10 @@
       <p>This nomination is no longer available for registration.</p>
     @endif
 
-    @if($canRespond)
-      @php($registrationUrl = route('register.register',[$event->id,'camp_nominee'=>$nominee->id]))
-      <a class="btn btn-primary mb-3" style="min-height:44px" href="{{ auth()->check() ? $registrationUrl : route('login',['redirect'=>route('register.register',[$event->id,'camp_nominee'=>$nominee->id],false)]) }}">Register this player</a>
-      <p>An eligible signed-in parent or sponsor may register this player without linking to the player’s account.</p>
-      @if($canDecline)
-        <details class="mt-3"><summary style="min-height:44px;cursor:pointer">Decline nomination</summary>
-          <form method="POST" action="{{ route('camp.nominee.decline',[$event,$nominee]) }}" class="mt-3">@csrf
-            <p>{{ $choices ? 'Declining confirms that this player will attend neither the camp nor the capping.' : 'Declining confirms that this player will not attend the camp.' }}</p>
-            <label class="d-block mb-3"><input type="checkbox" name="confirmed" value="1" required> {{ $choices ? 'Confirm that this player will not attend either activity.' : 'Confirm that this player will not attend the camp.' }}</label>
-            <button class="btn btn-outline-secondary" style="min-height:44px">Confirm decline</button>
-          </form>
-        </details>
-      @else
-        @guest
-          <a class="btn btn-outline-secondary mb-3" style="min-height:44px" href="{{ route('login',['redirect'=>route('camp.nominee.show',[$event,$nominee],false)]) }}">Sign in to review or decline</a>
-        @endguest
-        <p class="small text-muted">A linked player or family account, or the camp organiser, can decline this nomination. The private invitation also allows its signed-in holder to respond.</p>
-      @endif
-    @endif
-  </div></div>
+    <x-event.nomination-actions :registered="$participation==='paid'"
+      :register-url="$canRespond ? route('register.register',['id'=>$event->id,'camp_nominee'=>$nominee->id]) : null"
+      :decline-url="$canRespond && (auth()->guest() || $canDecline) ? route('camp.nominee.decline.preview',[$event,$nominee]) : null" />
+    @if($canRespond)<p class="small mt-3">An eligible parent or sponsor may register this player. Declining through the public list requires a linked player or family account, or the camp organiser.</p>@endif  </div></div>
 </div>
 @endsection
 @section('page-script')

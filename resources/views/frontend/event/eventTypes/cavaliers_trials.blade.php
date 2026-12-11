@@ -62,16 +62,10 @@
                                     @endif
 
 
-                                    @if($nomineeRegistered)
-                                        <span class="badge cavaliers-registered-badge ms-1">Registered</span>
-                                    @elseif (($cavaliersRegistrationOpen ?? false) && $nomination->player_id && !$eventCategory->isLocked())
-                                        <div class="d-flex flex-wrap gap-2 mt-2">
-                                            <a class="btn btn-sm btn-outline-primary" href="{{ route('register.register', ['id' => $event->id, 'nomination' => $nomination->id]) }}">Register</a>
-                                            @if (auth()->guest() || ($cavaliersCanManageNominations ?? false) || in_array((int) $nomination->player_id, $cavaliersDeclinePlayerIds ?? [], true))
-                                                <a class="btn btn-sm btn-outline-danger" href="{{ route('cavaliers.nominations.decline', [$event, $eventCategory, $nomination->id]) }}">Decline</a>
-                                            @endif
-                                        </div>
-                                    @endif
+                                    @php $nomineeCanRespond = !$nomineeRegistered && ($cavaliersRegistrationOpen ?? false) && $nomination->player_id && !$eventCategory->isLocked(); @endphp
+                                    <x-event.nomination-actions :registered="$nomineeRegistered" registered-class="cavaliers-registered-badge"
+                                      :register-url="$nomineeCanRespond ? route('register.register', ['id'=>$event->id,'nomination'=>$nomination->id]) : null"
+                                      :decline-url="$nomineeCanRespond && (auth()->guest() || ($cavaliersCanManageNominations ?? false) || in_array((int)$nomination->player_id,$cavaliersDeclinePlayerIds??[],true)) ? route('cavaliers.nominations.decline',[$event,$eventCategory,$nomination->id]) : null" />
 
                                     </li>
                                     @endforeach

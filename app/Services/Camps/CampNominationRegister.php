@@ -64,19 +64,6 @@ final class CampNominationRegister
 
     private function query(int $eventId)
     {
-        $entry = DB::table('category_event_registrations as entry')->join('player_registrations as beneficiary', 'beneficiary.registration_id', '=', 'entry.registration_id')
-            ->whereColumn('entry.category_event_id', 'camp_nominees.category_event_id')->whereColumn('beneficiary.player_id', 'camp_nominees.player_id');
-        $paid = (clone $entry)->where('entry.payment_status_id', 1)->whereNull('entry.deleted_at')->whereNull('entry.withdrawn_at')
-            ->where(fn ($q) => $q->whereNull('entry.status')->orWhereNotIn('entry.status', ['withdrawn', 'withdrawn_pending_refund', 'withdrawn_refunded', 'cancelled']))->selectRaw('1');
-        $pending = DB::table('registration_order_items as item')->join('registration_orders as checkout', 'checkout.id', '=', 'item.order_id')
-            ->whereColumn('item.category_event_id', 'camp_nominees.category_event_id')->whereColumn('item.player_id', 'camp_nominees.player_id')
-            ->where('checkout.pay_status', 0)->where(fn ($q) => $q->whereNull('checkout.status')->orWhereNotIn('checkout.status', ['expired', 'cancelled']))->selectRaw('1');
-        $move = DB::table('category_adjustments')->whereColumn('event_id', 'camp_nominees.event_id')
-            ->whereColumn('target_category_id', 'camp_nominees.category_event_id')->whereColumn('player_id', 'camp_nominees.player_id')->where('status', 'pending')->selectRaw('1');
-        $withdrawn = (clone $entry)->where(fn ($q) => $q->whereNotNull('entry.withdrawn_at')
-            ->orWhereIn('entry.status', ['withdrawn', 'withdrawn_pending_refund', 'withdrawn_refunded'])
-            ->orWhere(fn ($q) => $q->where('entry.payment_status_id', 1)->whereNotNull('entry.deleted_at')))->selectRaw('1');
-        $state = 'CASE WHEN EXISTS ('.$paid->toSql().") THEN 'paid' WHEN EXISTS (".$pending->toSql().') OR EXISTS ('.$move->toSql().") THEN 'checkout_pending' WHEN EXISTS (".$withdrawn->toSql().") THEN 'withdrawn' ELSE camp_nominees.status END";
         $snapshot = DB::table('registration_order_items as purchase')->join('registration_orders as purchase_order', 'purchase_order.id', '=', 'purchase.order_id')
             ->whereColumn('purchase.category_event_id', 'camp_nominees.category_event_id')->whereColumn('purchase.player_id', 'camp_nominees.player_id')
             ->where(fn ($q) => $q->whereNull('purchase_order.status')->orWhereNotIn('purchase_order.status', ['expired', 'cancelled']))
@@ -95,10 +82,11 @@ final class CampNominationRegister
         }
         $rank = "CASE WHEN JSON_VALID(camp_nominees.provenance) THEN CASE WHEN {$source} = 'published_event_position_ranking' AND {$integer} AND CAST({$position} AS UNSIGNED) > 0 THEN CAST({$position} AS UNSIGNED) END END";
 
-        return CampNominee::where('event_id', $eventId)->whereHas('player')->whereHas('categoryEvent', fn ($q) => $q->where('event_id', $eventId))
+        $query = CampNominee::where('event_id', $eventId)->whereHas('player')->whereHas('categoryEvent', fn ($q) => $q->where('event_id', $eventId))
             ->select(['camp_nominees.id', 'camp_nominees.event_id', 'camp_nominees.category_event_id', 'camp_nominees.player_id', 'camp_nominees.status', 'camp_nominees.provenance'])
-            ->selectRaw($state.' as participation_state', array_merge($paid->getBindings(), $pending->getBindings(), $move->getBindings(), $withdrawn->getBindings()))
             ->selectSub($snapshot, 'purchase_snapshot')->selectRaw($rank.' as source_rank');
+
+        return app(CampInvitations::class)->projectParticipation($query);
     }
 
     private function deliveries($nominees): array

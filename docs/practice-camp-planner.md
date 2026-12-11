@@ -92,13 +92,22 @@ category move
 must be resolved through its canonical workflow before declining/revoking.
 
 The event's camp nomination list uses approved `CampNominee` records, separately
-from generic event nominations. Player names open an event-scoped registration
-and response page without exposing invitation tokens, private contacts or birth
+from generic event nominations. Reuse the Cavaliers nomination-list presentation:
+direct **Register** and **Decline** controls, the normal registration checkout,
+and a shared explicit decline-confirmation layout. Camp attendance choices remain
+part of checkout; do not add a separate acceptance state that implies payment.
+After confirmation, return to the event's updated nomination list with feedback.
+Existing player and invitation links retain their event-scoped response pages
+without exposing invitation tokens on public lists, private contacts or birth
 dates. Private lists remain limited to camp managers. Registration remains
 payer-sponsored; declining from a public nominee-ID page requires an existing
 player/account link or the exact camp manager's authority. The private invitation
 link retains its existing link-holder rules. Neither preview path bypasses
 publication, closed registration, deadlines or paid/in-flight checkout protection.
+Presentation reuse does not merge the Cavaliers review tokens, linked-account
+camp decline authority, or private invitation-holder capability. Login returns
+only to explicitly reviewed navigation routes; a confirmation GET must not record
+a decline or create a checkout.
 
 ## Coach nominations
 

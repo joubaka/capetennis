@@ -17,6 +17,31 @@ class EventAdminLoginRedirectTest extends TestCase
 {
     use RefreshDatabase;
 
+    public static function nominationResponseDestinations(): array
+    {
+        $destinations = ['camp-id' => ['camp.nominee.decline.preview',[123,456]],
+            'camp-invitation' => ['camp.invitation.decline.preview',['fictional-private-invitation-token']],
+            'cavaliers' => ['cavaliers.nominations.decline',[252,123,456]]];
+        $cases = [];
+        foreach ($destinations as $key => [$name,$parameters]) foreach ([false,true] as $twoFactor) $cases[$key.($twoFactor?'-2fa':'-normal')] = [$name,$parameters,$twoFactor];
+        return $cases;
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('nominationResponseDestinations')]
+    public function test_nomination_decline_returns_to_exact_safe_preview_after_normal_or_two_factor_login(string $name, array $parameters, bool $twoFactor): void
+    {
+        $user = $twoFactor ? $this->twoFactorUser('nomination-response-recovery') : User::factory()->create();
+        $destination = route($name,$parameters,false);
+        $response = $this->withSession(['url.intended'=>url($destination)])->post('/login',['email'=>$user->email,'password'=>'password']);
+        if ($twoFactor) {
+            $response->assertRedirect(route('two-factor.login'));
+            $this->post(route('two-factor.login'),['recovery_code'=>'nomination-response-recovery'])->assertRedirect($destination);
+        } else $response->assertRedirect($destination);
+        $this->assertAuthenticatedAs($user); $this->assertFalse(session()->has('url.intended'));
+        $this->assertSame($name,app('router')->getRoutes()->match(\Illuminate\Http\Request::create($destination,'GET'))->getName());
+        $this->assertDatabaseCount('camp_nominees',0); $this->assertDatabaseCount('event_nominations',0); $this->assertDatabaseCount('registration_orders',0);
+    }
+
     public function test_event_admin_returns_to_the_gated_event_settings_instead_of_dashboard(): void
     {
         $user = User::factory()->create();

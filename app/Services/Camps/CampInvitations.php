@@ -24,6 +24,25 @@ final class CampInvitations
 
         return ['primary' => $primary, 'emails' => collect([$primary])->merge($copies)->unique()->values()->all()];
     }
+    /** Read-only participation projection shared by camp lists; mutation guards retain locking reads. */
+    public function projectParticipation(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        $entry = DB::table('category_event_registrations as entry')->join('player_registrations as beneficiary', 'beneficiary.registration_id', '=', 'entry.registration_id')
+            ->whereColumn('entry.category_event_id', 'camp_nominees.category_event_id')->whereColumn('beneficiary.player_id', 'camp_nominees.player_id');
+        $paid = (clone $entry)->where('entry.payment_status_id', 1)->whereNull('entry.deleted_at')->whereNull('entry.withdrawn_at')
+            ->where(fn ($q) => $q->whereNull('entry.status')->orWhereNotIn('entry.status', ['withdrawn', 'withdrawn_pending_refund', 'withdrawn_refunded', 'cancelled']))->selectRaw('1');
+        $pending = DB::table('registration_order_items as item')->join('registration_orders as checkout', 'checkout.id', '=', 'item.order_id')
+            ->whereColumn('item.category_event_id', 'camp_nominees.category_event_id')->whereColumn('item.player_id', 'camp_nominees.player_id')
+            ->where('checkout.pay_status', 0)->where(fn ($q) => $q->whereNull('checkout.status')->orWhereNotIn('checkout.status', ['expired', 'cancelled']))->selectRaw('1');
+        $move = DB::table('category_adjustments')->whereColumn('event_id', 'camp_nominees.event_id')
+            ->whereColumn('target_category_id', 'camp_nominees.category_event_id')->whereColumn('player_id', 'camp_nominees.player_id')->where('status', 'pending')->selectRaw('1');
+        $withdrawn = (clone $entry)->where(fn ($q) => $q->whereNotNull('entry.withdrawn_at')
+            ->orWhereIn('entry.status', ['withdrawn', 'withdrawn_pending_refund', 'withdrawn_refunded'])
+            ->orWhere(fn ($q) => $q->where('entry.payment_status_id', 1)->whereNotNull('entry.deleted_at')))->selectRaw('1');
+        $state = 'CASE WHEN EXISTS ('.$paid->toSql().") THEN 'paid' WHEN EXISTS (".$pending->toSql().') OR EXISTS ('.$move->toSql().") THEN 'checkout_pending' WHEN EXISTS (".$withdrawn->toSql().") THEN 'withdrawn' ELSE camp_nominees.status END";
+        return $query->selectRaw($state.' as participation_state', array_merge($paid->getBindings(), $pending->getBindings(), $move->getBindings(), $withdrawn->getBindings()));
+    }
+
     public function eventHash(CampNominee $nominee): string
     {
         return hash('sha256', json_encode([$nominee->event->only(['name', 'start_date', 'end_date', 'venue_notes', 'email', 'organizer', 'entryFee', 'published', 'signUp']),
@@ -64,14 +83,20 @@ final class CampInvitations
             \App\Models\CategoryEvent::whereKey($reference->category_event_id)->lockForUpdate()->firstOrFail();
             $nominee = CampNominee::lockForUpdate()->findOrFail($reference->id);
             if ($nominee->status === 'declined') return;
-            abort_unless($nominee->status === 'approved', 422, 'This camp nomination is no longer active.');
-            abort_unless($nominee->event->published && $nominee->event->registrationIsOpen(), 422, 'Camp decisions are closed.');
-            $config = app(CampAdmission::class)->configuration($nominee->event_id);
-            abort_if($config?->registration_closes_at && now()->gt($config->registration_closes_at), 422, 'Camp decisions are closed.');
-            abort_if(in_array($this->participation($nominee), ['paid', 'checkout_pending'], true), 422, 'Resolve the existing entry or checkout before declining the camp invitation.');
+            $this->assertDeclinable($nominee);
             $nominee->update(['status' => 'declined', 'declined_at' => now(), 'declined_by' => $actor->id]);
             activity('camp')->performedOn($nominee)->causedBy($actor)->log('Declined camp invitation');
         });
+    }
+
+    /** Read-only confirmation preview shares the canonical lifecycle checks. */
+    public function assertDeclinable(CampNominee $nominee): void
+    {
+        abort_unless($nominee->status === 'approved', 422, 'This camp nomination is no longer active.');
+        abort_unless($nominee->event->published && $nominee->event->registrationIsOpen(), 422, 'Camp decisions are closed.');
+        $config = app(CampAdmission::class)->configuration($nominee->event_id);
+        abort_if($config?->registration_closes_at && now()->gt($config->registration_closes_at), 422, 'Camp decisions are closed.');
+        abort_if(in_array($this->participation($nominee), ['paid', 'checkout_pending'], true), 422, 'Resolve the existing entry or checkout before declining the camp invitation.');
     }
 
     private function snapshot(PracticeCampPlan $plan, array $ids, string $subject, string $message): array
