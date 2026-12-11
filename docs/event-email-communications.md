@@ -8,6 +8,12 @@ Choose everyone, nominees, a region, a team or an individual, then refine the pl
 
 Review the exact recipients and every message before approving. Contact, roster or message changes invalidate a preview. Approval queues the reviewed snapshot once. Transactional messages retain their owning workflow: automatic payment confirmations and withdrawal notices are exceptions to manual review; refund messages remain system drafts. Reminder schedules identify when review is due; they never send automatically. Existing managed mail transport and the `outbound-mail` rate limit remain in use.
 
+## Camp nominee updates
+
+For configured camps, **All event players and approved camp nominees** includes the exact camp's approved nominees in its configured divisions; **Approved camp nominees** limits the audience to those nominees. It does not email everyone in the source ranking or include declined or revoked nominees. Only a Super User or an assigned event administrator with the admin role may access this private nominee audience or its individual search. Other authorised communications users retain their existing registered-player audience.
+
+Contacts use `TeamSelectionContactService::emails()`, including valid, normalized additional notification contacts. Shared addresses receive one message covering their players. Additional-only addresses are marked notification-only in the review and queued payload; this generic message does not add private invitation or decision links. Review the authored message and sender before approval. Approval locks the camp event/configuration and rechecks nominee decisions, divisions and contacts against the reviewed fingerprint before queueing. Registration and publication settings remain independent. Regression coverage: `CampEventCommunicationsTest`.
+
 ## Withdrawal notices
 
 Completed team withdrawals automatically queue notification-only notices through managed mail, without a Communications approval step. A paid entry's refund-choice page is not a completed withdrawal: the notice follows actual roster removal. Unpaid team withdrawals use the same completion workflow without creating a payment order. Each completion retains an audit record identifying its event, team, player, actual account actor and completion time; managed mail deduplicates against that record and checks the source and recipients again before transport. Existing drafts are not sent retroactively.

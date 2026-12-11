@@ -27,6 +27,9 @@
 @if($isWrapUp)
 <p>{{ $coveredPlayers + count($batch->issues ?? []) }} confirmed participants · {{ $addressCount }} unique email {{ Str::plural('address', $addressCount) }} · {{ count($batch->issues ?? []) }} missing contacts. Shared addresses receive one email.</p>
 @elseif($coveredPlayers)<p>{{ $coveredPlayers }} distinct players covered; {{ count($batch->issues ?? []) }} missing contacts. @if(($batch->options['source'] ?? null) === 'team_selection_lifecycle' && ($batch->options['lifecycle_action'] ?? '') !== 'reminder')Invitation emails retain each player’s personal links.@else Shared addresses receive one email.@endif</p>@endif
+@if($event->isCamp() && collect($batch->recipients)->contains(fn ($recipient) => !empty($recipient['notification_only'])))
+<p>{{ collect($batch->recipients)->where('notification_only', true)->count() }} additional-contact notification-only emails. Review the message for personal invitation or decision links.</p>
+@endif
 @if(($batch->options['scope'] ?? null)==='rankings')
 
 <div class="card card-body mb-3"><h5>Review ranked players</h5>

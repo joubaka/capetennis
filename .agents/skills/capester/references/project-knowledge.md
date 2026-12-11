@@ -517,6 +517,13 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   manager; private invitation-link holder rules remain separate.
   See `docs/practice-camp-planner.md`, `CampWorkflowTest`, `CampCheckoutTest` and
   the disposable MySQL current-read regression in `tests/Support`.
+  General camp correspondence uses the exact configured camp's approved
+  `CampNominee` records, independently of generic tournament nominations and
+  the source ranking list. Preserve the camp-manager contact boundary,
+  canonical notification contacts, shared-address deduplication and fresh
+  recipient review; email audiences never grant admission or queue actionable
+  camp invitations.
+  See `docs/event-email-communications.md` and `CampEventCommunicationsTest`.
 
 - Competition family does not grant nomination or invitation capability. Ordinary
   individual events exclude generic nominations from management, follow-up and

@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\{BulkEmailLog, Event, EventCommunicationBatch, EventNomination, EventRegion, NoProfileTeamPlayer, Player, Team, TeamPlayer, TeamSelectionImport, TeamSelectionInvitation, User};
 use App\Services\TeamSelection\{RegionManagerAccessService, TeamSelectionContactService};
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, Schema};
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -95,7 +95,7 @@ class EventCommunicationService
     {
         $regions = $this->regions($event, $actor);
         if (! $event->isTeam() && ! $event->isInterprovincialTrials()) {
-            return $this->registrationEntries($event);
+            return $this->registrationEntries($event, !$event->isCamp() || $this->canContactCampNominees($event,$actor));
         }
         $rows = collect();
         $imports = TeamSelectionImport::where('event_id', $event->id)->whereIn('status', ['draft', 'sent'])->orderBy('id')->get()->groupBy('region_id')->map(fn ($group) => $group->last()->id);
@@ -147,7 +147,7 @@ class EventCommunicationService
     }
 
     /** Keep category-specific statuses until filtering, then deduplicate email messages. */
-    private function registrationEntries(Event $event): Collection
+    private function registrationEntries(Event $event, bool $includeCampNominees = true): Collection
     {
         $rows = collect();
         $registrations = $event->registrations()->with(['players.user', 'players.users', 'categoryEvent.category'])->get();
@@ -169,6 +169,7 @@ class EventCommunicationService
                     'nominated' => false,
                     'registered' => true,
                     'invited' => false,
+                    ...($event->isCamp() ? ['notification_emails' => $this->notificationEmails($player)] : []),
                 ]);
             }
         }
@@ -206,6 +207,28 @@ class EventCommunicationService
             ]);
         }
 
+        if ($includeCampNominees && $event->isCamp() && Schema::hasTable('camp_nominees')) {
+            $configuration = app(\App\Services\Camps\CampAdmission::class)->configuration((int)$event->id);
+            $query = $this->campNominees($event)->with(['player.user','player.users','categoryEvent.category']);
+            foreach (app(\App\Services\Camps\CampInvitations::class)->projectParticipation($query)->get() as $nominee) {
+                $key = 'player:'.$nominee->player_id;
+                $emails = $this->contacts->emails($nominee->player)->all();
+                $state = match ($nominee->participation_state) { 'paid' => 'paid_confirmed', 'checkout_pending' => 'accepted_pending_payment', 'approved' => 'not_registered', default => $nominee->participation_state };
+                $evidence = ['camp_nominee_id' => $nominee->id, 'camp_nominee_status' => $nominee->status,
+                    'camp_nominee_updated_at' => $nominee->updated_at?->toISOString(),
+                    'camp_configuration' => $configuration?->only(['revision','method','divisions','participation_fees','programme','registration_closes_at']),
+                    'notification_emails' => $this->notificationEmails($nominee->player)];
+                $existing = $rows->filter(fn ($row) => $row['key'] === $key && (int)$row['category_event_id'] === (int)$nominee->category_event_id);
+                if ($existing->isNotEmpty()) {
+                    foreach ($existing as $index => $row) $rows->put($index,[...$row,...$evidence,'nominated'=>true,'emails'=>$emails,'status'=>$state]);
+                } else {
+                    $rows->push([...$evidence,'key'=>$key,'name'=>$nominee->player->full_name,'emails'=>$emails,'status'=>$state,
+                        'team_id'=>null,'region_id'=>null,'category'=>$nominee->categoryEvent->category?->name ?? 'Camp nominee',
+                        'category_event_id'=>$nominee->category_event_id,'team'=>'','nominated'=>true,'registered'=>false,'invited'=>false]);
+                }
+            }
+        }
+
         if ($event->isMasters()) {
             foreach ($this->mastersInvitations($event)->with(['player.user', 'player.users', 'categoryEvent.category'])->get() as $invitation) {
                 if (! $invitation->player) continue;
@@ -239,6 +262,32 @@ class EventCommunicationService
             ->whereIn('status', ['reserve', 'invited', 'accepted_pending_payment', 'paid_confirmed', 'declined', 'withdrawn']);
     }
 
+    private function campNominees(Event $event): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = \App\Models\CampNominee::where('event_id',$event->id)->where('status','approved')
+            ->whereHas('player')->whereHas('categoryEvent',fn($q)=>$q->where('event_id',$event->id))
+            ->select(['camp_nominees.id','camp_nominees.event_id','camp_nominees.category_event_id','camp_nominees.player_id','camp_nominees.status','camp_nominees.updated_at']);
+        $configuration = app(\App\Services\Camps\CampAdmission::class)->configuration((int)$event->id);
+        if (! $event->isCamp() || ! $configuration) return $query->whereRaw('1 = 0');
+        $divisions = $configuration->divisions;
+        if (! is_array($divisions) || ! $divisions || collect($divisions)->contains(fn($rule,$id)=>!ctype_digit((string)$id) || (int)$id<1 || !is_array($rule))) {
+            throw ValidationException::withMessages(['audience'=>'Review the camp division configuration before preparing nominee emails.']);
+        }
+        return $query->whereIn('category_event_id',array_keys($divisions));
+    }
+
+    public function canContactCampNominees(Event $event, User $actor): bool
+    {
+        return $event->isCamp() && app(\App\Services\Camps\CampNominationAccess::class)->manager($actor,$event);
+    }
+
+    private function notificationEmails(Player $player): array
+    {
+        $primary = $this->contacts->primaryEmail($player);
+        return $this->contacts->emails($player)->intersect(collect([$player->email_2,$player->email_3])->map(fn($email)=>mb_strtolower(trim((string)$email))))
+            ->reject(fn($email)=>$email===$primary)->values()->all();
+    }
+
     public function individualOptions(Event $event, User $actor, string $search): Collection
     {
         $regions = $this->regions($event, $actor);
@@ -250,9 +299,10 @@ class EventCommunicationService
             $nominations = EventNomination::where('event_id', $event->id)
                 ->when(! \App\Support\EventCapabilities::nominations($event), fn ($q) => $q->whereRaw('1 = 0'))
                 ->where(fn ($q) => $q->whereNull('category_event_id')->orWhereHas('categoryEvent', fn ($q) => $q->where('event_id', $event->id)));
-            $players = Player::where(function ($q) use ($playerIds, $nominations, $event) {
+            $players = Player::where(function ($q) use ($playerIds, $nominations, $event, $actor) {
                 $q->whereIn('id', $playerIds)->orWhereIn('id', (clone $nominations)->select('player_id'));
                 if ($event->isMasters()) $q->orWhereIn('id', $this->mastersInvitations($event)->select('player_id'));
+                if ($this->canContactCampNominees($event,$actor) && Schema::hasTable('camp_nominees')) $q->orWhereIn('id',$this->campNominees($event)->select('player_id'));
             })
                 ->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('surname', 'like', $term))
                 ->orderBy('surname')->orderBy('id')->limit(100)->get()
@@ -395,7 +445,7 @@ class EventCommunicationService
         if (($options['scope'] ?? null) === 'legacy_registered') {
             $this->regions($event, $actor);
             abort_unless($this->managesWholeEvent($event, $actor), 403);
-            $rows = $this->registrationEntries($event)->where('registered', true);
+            $rows = $this->registrationEntries($event,false)->where('registered', true);
             if (! empty($options['category_event_id'])) {
                 abort_unless($event->categoryEvents()->whereKey($options['category_event_id'])->exists(), 404);
                 $rows = $rows->where('category_event_id', (int) $options['category_event_id']);
@@ -420,8 +470,9 @@ class EventCommunicationService
         }
         if (! $event->isTeam() && ! $event->isInterprovincialTrials()) {
             $this->regions($event, $actor);
+            if ($event->isCamp() && ($options['scope']??null)==='nominations') app(PracticeCampPlanner::class)->authorizeManager($actor,$event);
             $scopes = ['all', 'registrations', 'individual'];
-            if (\App\Support\EventCapabilities::nominations($event)) $scopes[] = 'nominations';
+            if (\App\Support\EventCapabilities::nominations($event) || $event->isCamp()) $scopes[] = 'nominations';
             if ($event->isMasters()) $scopes[] = 'invitations';
             abort_unless(in_array($options['scope'] ?? null, $scopes, true)
                 && ($options['recipients'] ?? null) === 'players', 422);
@@ -470,6 +521,14 @@ class EventCommunicationService
         } elseif ($scope === 'nominations') {
             $rows = $rows->where('nominated', true);
         }
+        if ($event->isCamp()) {
+            if (!empty($options['category_event_id'])) {
+                $configuration = app(\App\Services\Camps\CampAdmission::class)->configuration((int)$event->id);
+                abort_unless($event->categoryEvents()->whereKey($options['category_event_id'])->exists(),404);
+                if ($scope === 'nominations') abort_unless(isset($configuration?->divisions[(int)$options['category_event_id']]),404);
+                $rows = $rows->where('category_event_id',(int)$options['category_event_id']);
+            }
+        }
         $filter = $options['filter'];
         $rows = $rows->filter(fn ($row) => match ($filter) {
             'not_registered' => ! in_array($row['status'], ['paid_confirmed', 'declined', 'withdrawn'], true),
@@ -487,7 +546,8 @@ class EventCommunicationService
             $byEmail = collect();
             foreach ($rows as $row) foreach ($row['emails'] as $email) $byEmail->put($email, ($byEmail->get($email, collect()))->push($row));
             foreach ($byEmail as $email => $players) {
-                $messages->push(['email' => $email, 'name' => $players->first()['name'], 'kind' => 'players', 'player_keys' => $players->pluck('key')->unique()->values()->all(), 'subject' => $subject, 'html' => nl2br(e($body))]);
+                $messages->push(['email' => $email, 'name' => $players->first()['name'], 'kind' => 'players', 'player_keys' => $players->pluck('key')->unique()->values()->all(), 'subject' => $subject, 'html' => nl2br(e($body)),
+                    ...($event->isCamp() ? ['notification_only'=>$players->every(fn($row)=>in_array($email,$row['notification_emails']??[],true))] : [])]);
             }
         }
         if (in_array($options['recipients'], ['managers', 'both'], true)) {
@@ -746,6 +806,10 @@ class EventCommunicationService
         abort_unless((int) $batch->created_by === (int) $actor->id, 403);
 
         return DB::transaction(function () use ($batch, $actor, $acknowledgeMissing, $confirmFinished, $confirmResend) {
+            if ($batch->event->isCamp()) {
+                app(\App\Services\Camps\CampAdmission::class)->lockEvents([(int)$batch->event_id]);
+                $batch->setRelation('event',$batch->event->fresh());
+            }
             // Serialize different wrap-up previews for one event before locking either batch.
             $event = ! empty($batch->options['wrap_up']) ? Event::whereKey($batch->event_id)->lockForUpdate()->firstOrFail() : null;
             $batch = EventCommunicationBatch::whereKey($batch->id)->lockForUpdate()->firstOrFail();
@@ -861,7 +925,7 @@ class EventCommunicationService
             $selectedRegionIds = $selectedTeamIds
                 ? Team::withoutGlobalScopes()->whereIn('id', $selectedTeamIds)->pluck('region_id')->unique()->values() : collect();
             foreach ($batch->recipients as $recipient) {
-                $result = $this->mailer->dispatch($batch->event->isInterprovincialTrials() ? 'trial_communication' : ($batch->event->isTeam() ? 'team_email' : 'bulk_event_mail'), $related, [$recipient], ['event_id' => $batch->event_id, 'created_by' => $actor->id, 'region_id' => in_array($batch->options['source'] ?? null, ['roster_target', 'roster_region_selection'], true) || ($batch->options['scope'] ?? null) === 'region' ? $batch->options['region_id'] : ($selectedRegionIds->count() === 1 ? $selectedRegionIds->first() : null), 'team_id' => count($selectedTeamIds) === 1 ? $selectedTeamIds[0] : null, 'team_ids' => $selectedTeamIds, 'event_communication_batch_id' => $batch->id, 'subject' => $recipient['subject'], 'body' => $recipient['html'], 'recipient_kind' => $recipient['kind'], 'player_keys' => $recipient['player_keys'] ?? [], 'from_address' => $batch->options['from_address'] ?? config('mail.from.address'), 'from_name' => $batch->options['from_name'] ?? $actor->name, 'reply_to' => $batch->options['reply_to'] ?? $actor->email, 'manual_retry_only' => true, 'wrap_up' => (bool) ($batch->options['wrap_up'] ?? false), 'results_fingerprint' => $batch->options['results_fingerprint'] ?? null, 'context_fingerprint' => $batch->options['context_fingerprint'] ?? null], true);
+                $result = $this->mailer->dispatch($batch->event->isInterprovincialTrials() ? 'trial_communication' : ($batch->event->isTeam() ? 'team_email' : 'bulk_event_mail'), $related, [$recipient], ['event_id' => $batch->event_id, 'created_by' => $actor->id, 'region_id' => in_array($batch->options['source'] ?? null, ['roster_target', 'roster_region_selection'], true) || ($batch->options['scope'] ?? null) === 'region' ? $batch->options['region_id'] : ($selectedRegionIds->count() === 1 ? $selectedRegionIds->first() : null), 'team_id' => count($selectedTeamIds) === 1 ? $selectedTeamIds[0] : null, 'team_ids' => $selectedTeamIds, 'event_communication_batch_id' => $batch->id, 'subject' => $recipient['subject'], 'body' => $recipient['html'], 'recipient_kind' => $recipient['kind'], ...array_intersect_key($recipient, ['notification_only'=>true]), 'player_keys' => $recipient['player_keys'] ?? [], 'from_address' => $batch->options['from_address'] ?? config('mail.from.address'), 'from_name' => $batch->options['from_name'] ?? $actor->name, 'reply_to' => $batch->options['reply_to'] ?? $actor->email, 'manual_retry_only' => true, 'wrap_up' => (bool) ($batch->options['wrap_up'] ?? false), 'results_fingerprint' => $batch->options['results_fingerprint'] ?? null, 'context_fingerprint' => $batch->options['context_fingerprint'] ?? null], true);
                 foreach (['queued', 'failed', 'skipped'] as $outcome) {
                     $stats[$outcome] += $result[$outcome] ?? 0;
                 }
