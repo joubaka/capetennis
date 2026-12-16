@@ -275,7 +275,7 @@ class CavaliersTrialRosterDraftTest extends TestCase
             $receipt->forceFill($change)->saveQuietly();
             $this->putJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('nomination');
             $this->getJson($url)->assertJsonPath('revision', $revision)->assertJsonPath('selected.0.id', $player->id)->assertJsonPath('declined', []);
-            $receipt->forceFill($original)->saveQuietly();
+            $receipt::withoutTimestamps(fn () => $receipt->forceFill($original)->saveQuietly());
         }
         // A provider ID is unique in the current schema; an additional receipt
         // with another provider ID must still block this exact player/order.
