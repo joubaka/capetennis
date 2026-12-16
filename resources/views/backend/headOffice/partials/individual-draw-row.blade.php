@@ -105,6 +105,9 @@
   </div>
   <div class="draw-overview-actions">
     @can('event.manage', $draw->event)
+      @if(!$draw->setup_complete)
+        <a class="btn btn-outline-primary" data-draw-guide-open href="{{ route('draw.guide.show', [$draw->event_id, $draw]) }}">Continue setup</a>
+      @endif
       @if($scheduleState['saved'] > 0 && !$draw->locked)<a class="btn btn-outline-primary" href="{{ route('backend.event-venue-schedule.rain-delay', ['event' => $draw->event_id, 'draw_id' => $draw->id]) }}">Rain delay</a>@endif
     @endcan
     <div class="dropdown">
@@ -112,6 +115,11 @@
               aria-expanded="false" aria-label="Actions for {{ $draw->drawName }}">Actions</button>
       <ul class="dropdown-menu dropdown-menu-end">
     <li><a class="dropdown-item" href="{{ $drawUrl }}">Manage draw</a></li>
+    @can('event.manage', $draw->event)
+      @if($draw->setup_complete)
+        <li><a class="dropdown-item" data-draw-guide-open href="{{ route('draw.guide.show', [$draw->event_id, $draw]) }}">Review setup</a></li>
+      @endif
+    @endcan
     @if($isFlexible)
       @can('update', $draw)
         <li><a class="dropdown-item" href="{{ $drawUrl }}#edit-starting-positions">Edit draw</a></li>
