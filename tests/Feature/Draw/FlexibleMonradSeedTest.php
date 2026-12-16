@@ -143,7 +143,7 @@ class FlexibleMonradSeedTest extends TestCase
         $map = $record->fresh()->fixture_map;
 
         // The management role sees every assigned seed, even on the public viewer.
-        $this->get(route('public.flexible-monrad.show', $draw))->assertOk()->assertHeader('Cache-Control', 'max-age=0, no-store, private');
+        $this->get(route('public.flexible-monrad.show', $draw))->assertOk()->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-cache, no-store, private');
         $this->assertEquals($draft['seeds'], $this->pageConfig($draw)['state']['draft']['seeds']);
         $this->assertEquals($draft['seeds'], $this->getJson(route('public.flexible-monrad.live', $draw))->assertOk()->json('state.draft.seeds'));
         auth()->logout();
