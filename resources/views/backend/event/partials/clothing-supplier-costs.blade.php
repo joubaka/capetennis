@@ -21,11 +21,12 @@
 @if($cost['history_count'] > 50)<p>Showing latest 50 of {{ $cost['history_count'] }} records. <a href="{{ route('admin.events.clothing-suppliers.history', [$event, $clothing['scope']]) }}">View paginated supplier history</a>. Totals include all records.</p>@endif
 </div>
 @endforeach
-@if(auth()->user()?->hasRole('super-user'))
+@php($recordableSupplierRegions = $clothingReconciliation->where('recording_available', true))
+@if(auth()->user()?->hasRole('super-user') && $recordableSupplierRegions->isNotEmpty())
 <details class="mt-3" data-super-admin-only @if($errors->any()) open @endif><summary>Record supplier invoice</summary>
 <form data-super-admin-only method="POST" action="{{ route('admin.events.clothing-suppliers.store', $event) }}" class="row g-3 mt-1">@csrf
 <input type="hidden" name="request_token" value="{{ old('request_token', (string) \Illuminate\Support\Str::uuid()) }}">
-<div class="col-md-6"><label class="form-label" for="supplier-event_region_id">Region</label><select id="supplier-event_region_id" name="event_region_id" class="form-select" required>@foreach($clothingReconciliation->where('recording_available', true) as $clothing)<option value="{{ $clothing['scope']->id }}" @selected((string) old('event_region_id') === (string) $clothing['scope']->id)>{{ $clothing['scope']->region?->region_name }}</option>@endforeach</select></div>
+<div class="col-md-6"><label class="form-label" for="supplier-event_region_id">Region</label><select id="supplier-event_region_id" name="event_region_id" class="form-select" required>@foreach($recordableSupplierRegions as $clothing)<option value="{{ $clothing['scope']->id }}" @selected((string) old('event_region_id') === (string) $clothing['scope']->id)>{{ $clothing['scope']->region?->region_name }}</option>@endforeach</select></div>
 <div class="col-md-6"><label class="form-label" for="supplier-supplier">Supplier</label><input id="supplier-supplier" name="supplier" value="{{ old('supplier') }}" maxlength="150" required class="form-control"></div>
 <div class="col-md-6"><label class="form-label" for="supplier-reference">Invoice reference</label><input id="supplier-reference" name="reference" value="{{ old('reference') }}" maxlength="150" required class="form-control"></div>
 <div class="col-md-6"><label class="form-label" for="supplier-amount">Total invoice cost (R)</label><input id="supplier-amount" name="amount" value="{{ old('amount') }}" type="number" min="0.01" step="0.01" max="99999999.99" required class="form-control"></div>
