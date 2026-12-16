@@ -17,7 +17,8 @@ final class DrawSetupGuide
         if ($draws->isEmpty()) return collect();
         $fixtures = Fixture::whereIn('draw_id', $draws->pluck('id'))
             ->select(['id', 'draw_id', 'draw_group_id', 'stage', 'match_nr', 'registration1_id', 'registration2_id', 'winner_registration', 'match_status'])
-            ->with('fixtureResults')->withCount('fixtureResults')->get()->groupBy('draw_id');
+            ->with(['fixtureResults:fixture_id,set_nr,registration1_score,registration2_score'])
+            ->withCount('fixtureResults')->get()->groupBy('draw_id');
         $schedules = OrderOfPlay::query()->leftJoin('venues', 'venues.id', '=', 'order_of_plays.venue_id')
             ->whereIn('fixture_id', $fixtures->flatten(1)->pluck('id'))
             ->get(['fixture_id', 'time', 'court', 'venue_id', 'venues.name as venue_name'])->keyBy('fixture_id');
