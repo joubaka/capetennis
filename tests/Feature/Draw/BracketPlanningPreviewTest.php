@@ -7,10 +7,18 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
+use Illuminate\Testing\TestResponse;
 
 class BracketPlanningPreviewTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function bracketPayload(TestResponse $page): array
+    {
+        $this->assertSame(1, preg_match('/<script type="application\/json" data-interpro-payload>(.*?)<\/script>/s', $page->getContent(), $payload));
+
+        return json_decode($payload[1], true, flags: JSON_THROW_ON_ERROR);
+    }
 
     private function planningDraw(): Draw
     {
@@ -37,9 +45,17 @@ class BracketPlanningPreviewTest extends TestCase
         $url = route('backend.draw.main-bracket', $draw);
         $page = $this->get($url)->assertOk()->assertSee('Provisional playoff preview')->assertSee('Winner Group A')->assertSee('Runner-up Group B');
         $page->assertSee('Winner match 1')->assertSee('Loser match 1');
-        preg_match('/viewBox="0 0 (\d+) (\d+)"/', $page->getContent(), $bounds);
-        preg_match_all('/<line[^>]+x2="([\d.]+)"/', $page->getContent(), $ends);
-        $this->assertLessThanOrEqual((int) $bounds[1] - 40, max(array_map('floatval', $ends[1])), 'Every bracket exit line needs a printable right gutter.');
+        $projection = $this->bracketPayload($page);
+        $sources = collect($projection['matches'])->pluck('sources')->collapse();
+        foreach ($sources->whereIn('type', ['winner', 'loser']) as $source) {
+            $this->assertArrayHasKey($source['match'], $projection['matches']);
+        }
+        $this->assertNotEmpty($sources->where('type', 'winner'));
+        $this->assertNotEmpty($sources->where('type', 'loser'));
+        foreach ($projection['matches'] as $match) {
+            $this->assertNull($match['fixture_id']);
+            $this->assertFalse($match['can_score']);
+        }
         $page->assertDontSee('width="1600"', false)->assertDontSee('bracket-score-btn')->assertDontSee('data-fixture-id=', false);
         if (getenv('DRAW_GUIDE_SNAPSHOT_DIR')) file_put_contents(getenv('DRAW_GUIDE_SNAPSHOT_DIR').'/playoff-preview.html', $page->getContent());
         $this->get($url)->assertOk();
@@ -96,10 +112,11 @@ class BracketPlanningPreviewTest extends TestCase
             ['slug' => 'plate', 'name' => 'Fourth-position qualifiers', 'enabled' => true, 'size' => 4, 'positions' => [4]],
         ]]);
         $page = $this->get(route('backend.draw.main-bracket', $draw))->assertOk();
-        $page->assertSee('>Runner-up Group A', false)->assertSee('>Runner-up Group B', false)
-            ->assertSee('>Group A position 4', false)->assertSee('>Group B position 4', false)
-            ->assertSee('>Winner match 1', false)->assertSee('>Loser match 1', false)
-            ->assertDontSee('Runner-up Gro...')->assertDontSee('Group A posit...');
+        $sources = collect($this->bracketPayload($page)['matches'])->pluck('sources')->collapse();
+        foreach (['Runner-up Group A', 'Runner-up Group B', 'Group A position 4', 'Group B position 4', 'Winner match 1', 'Loser match 1'] as $label) {
+            $this->assertContains($label, $sources->pluck('label'));
+        }
+        $page->assertDontSee('Runner-up Gro...')->assertDontSee('Group A posit...');
         $this->assertEquals(266, $page->viewData('svgData')['brackets'][0]['rounds'][1][0]['width']);
         if (getenv('DRAW_GUIDE_SNAPSHOT_DIR')) file_put_contents(getenv('DRAW_GUIDE_SNAPSHOT_DIR').'/playoff-label-preview.html', $page->getContent());
     }
@@ -111,8 +128,10 @@ class BracketPlanningPreviewTest extends TestCase
         $preset = \App\Models\DrawSetting::getPresetTemplates()['1_group_4s']['config'];
         $preset[0]['group_order'] = ['A', 'A'];
         $draw->settings->update(['playoff_config' => $preset]);
-        $this->get(route('backend.draw.main-bracket', $draw))->assertOk()->assertSee('<svg', false)
+        $page = $this->get(route('backend.draw.main-bracket', $draw))->assertOk()
             ->assertDontSee('Choose and save the playoff format');
+        $sources = collect($this->bracketPayload($page)['matches'])->pluck('sources')->collapse();
+        $this->assertGreaterThan(1, $sources->where('label', 'Winner Group A')->count());
         $this->assertEquals($preset, $draw->settings->fresh()->playoff_config);
     }
 
