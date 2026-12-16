@@ -109,7 +109,13 @@
   <p id="fm-score-error" role="alert"></p>
   <div id="fm-absence-panel" hidden>
     <label for="fm-absence-scope">Unavailable for</label>
-    <select id="fm-absence-scope" class="form-select"><option value="match">This match only</option>@can('recordEventAbsence', $draw)<option value="event">Rest of this event</option>@endcan</select>
+    <select id="fm-absence-scope" class="form-select"><option value="match">This match only</option>
+      @isset($draw)
+        @can('recordEventAbsence', $draw)
+          <option value="event">Rest of this event</option>
+        @endcan
+      @endisset
+    </select>
     <p class="fm-help">Applies to the retired player or the player conceding the walkover. Completed results remain; future matches advance without them.</p>
   </div>
   <label id="fm-reset-label" hidden><input type="checkbox" id="fm-reset"> Reset the affected later results listed above</label>

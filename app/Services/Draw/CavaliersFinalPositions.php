@@ -13,7 +13,8 @@ final class CavaliersFinalPositions
 {
     public function project(Draw $draw, Collection $rows, string $identity = 'registration_id'): Collection
     {
-        if (EventTypePresentation::template($draw->event) !== 'cavaliers_trials') return $rows;
+        $event = $draw->event;
+        if (!$event || EventTypePresentation::template($event) !== 'cavaliers_trials') return $rows;
 
         $conceded = [];
         $record = $draw->flexibleMonrad;
