@@ -42,10 +42,10 @@ final class EventVenueScheduleService
         return $options;
     }
 
-    public function preview(Event $event, array $options, ?callable $progress = null): array
+    public function preview(Event $event, array $options, ?callable $progress = null, bool $retainReviewedSlots = true): array
     {
         $reviews = app(DayBatchSlotReview::class);
-        $structure = $reviews->supports($event, $options) ? $reviews->fingerprint($event, $options) : null;
+        $structure = $retainReviewedSlots && $reviews->supports($event, $options) ? $reviews->fingerprint($event, $options) : null;
         $preview = ScheduleGraphSnapshot::run([], fn()=> $this->buildPreview($event, $options, false, $progress));
         if ($structure !== null) {
             if (!hash_equals($structure, $reviews->fingerprint($event, $options))) throw new \InvalidArgumentException('The draw structure or saved court slots changed. Generate a fresh preview.');

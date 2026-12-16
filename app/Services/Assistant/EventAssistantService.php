@@ -179,7 +179,7 @@ final class EventAssistantService
             'allow_partial' => false, 'reschedule_existing' => false,
         ];
         // Deliberately bypass controller preview: it can prepare playoff fixtures.
-        $preview = $this->scheduler->preview($event->fresh(), $schedulerOptions);
+        $preview = $this->scheduler->preview($event->fresh(), $schedulerOptions, retainReviewedSlots: false);
         $payload = ['options' => $schedulerOptions, 'revision' => $preview['revision'], 'intent' => $options];
         $proposal = $this->storeProposal($event, $actor, $conversation, 'schedule', $payload, $preview);
         return $this->reply($conversation, 'Review this private schedule preview. Existing saved bookings stay fixed. Saving does not publish the order of play.', ['options' => $options, 'outcome' => 'preview'], $proposal);
@@ -245,9 +245,9 @@ final class EventAssistantService
             if ($proposal->type === 'category_copy') {
                 $result = app(AssistantCategoryCopy::class)->apply($actor, $payload);
             } elseif ($proposal->type === 'schedule') {
-                $current = $this->scheduler->preview($event->fresh(), $payload['options']);
+                $current = $this->scheduler->preview($event->fresh(), $payload['options'], retainReviewedSlots: false);
                 abort_if(empty($current['matches']) || ! empty($current['unscheduled']), 422, 'Resolve unscheduled matches before saving a nonempty schedule.');
-                $result = $this->scheduler->apply($event->fresh(), $payload['options'], $payload['revision']);
+                $result = $this->scheduler->apply($event->fresh(), $payload['options'], $payload['revision'], $current);
             } elseif ($proposal->type === 'publication') {
                 $this->boundPublicationWork($event);
                 Venue::orderBy('id')->limit(1)->lockForUpdate()->get();
