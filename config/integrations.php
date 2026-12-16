@@ -8,5 +8,7 @@ return [
         'require_https' => env('JTA_API_REQUIRE_HTTPS', true),
         'publication_webhook_url' => env('JTA_PUBLICATION_WEBHOOK_URL'),
         'publication_webhook_secret' => env('JTA_PUBLICATION_WEBHOOK_SECRET'),
+        'plus_signing_key' => env('JTA_PLUS_SIGNING_KEY'),
+        'plus_callback' => env('JTA_PLUS_CALLBACK_URL'),
     ],
 ];

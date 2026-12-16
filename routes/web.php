@@ -1,5 +1,12 @@
 <?php
 
+Route::middleware(['auth', 'throttle:15,1'])->prefix('integrations/jta/player-plus')->group(function () {
+    Route::get('/link', [\App\Http\Controllers\Api\V1\JtaPlusLinkController::class, 'consent'])
+        ->name('integrations.jta.plus.consent');
+    Route::post('/link', [\App\Http\Controllers\Api\V1\JtaPlusLinkController::class, 'confirm'])
+        ->name('integrations.jta.plus.confirm');
+});
+
 Route::post('/payments/payfast/onsite', \App\Http\Controllers\Frontend\PayfastOnsiteController::class)
     ->middleware(['auth', 'agreement', 'profile.updated', 'throttle:10,1'])->name('payfast.onsite');
 

@@ -9,6 +9,7 @@ class PlusDrawRatingAccess
 {
     public const REGISTRATION_LIMIT = 512;
     public const FIXTURE_LIMIT = 4096;
+    private const EMPTY_SCOPE = ['players' => [], 'anchors' => [], 'opponents' => [], 'registrations' => [], 'fixtures' => [], 'stage' => null, 'names' => []];
 
     public function draw(int $id): ?Draw
     {
@@ -20,11 +21,10 @@ class PlusDrawRatingAccess
     public function scope(Draw $draw): array
     {
         $actor = auth()->user();
-        $empty = ['players' => [], 'anchors' => [], 'opponents' => [], 'registrations' => [], 'fixtures' => [], 'stage' => null, 'names' => []];
-        if (!$actor || request()->attributes->get('public_schedule_preview') || !$this->matchesRequest($draw)) return $empty;
+        if (!$actor || request()->attributes->get('public_schedule_preview') || !$this->matchesRequest($draw)) return self::EMPTY_SCOPE;
         $key = '_plus_draw_ratings:'.$actor->id.':'.$draw->id;
         if (request()->attributes->has($key)) return request()->attributes->get($key);
-        return tap($this->resolve($draw, $actor, $empty), fn ($scope) => request()->attributes->set($key, $scope));
+        return tap($this->resolve($draw, $actor), fn ($scope) => request()->attributes->set($key, $scope));
     }
 
     private function matchesRequest(Draw $draw): bool
@@ -37,8 +37,14 @@ class PlusDrawRatingAccess
         return (int) ($routeDraw instanceof Draw ? $routeDraw->id : $routeDraw) === (int) $draw->id;
     }
 
-    private function resolve(Draw $draw, \App\Models\User $actor, array $empty): array
+    public function scopeForLinkedAccount(Draw $draw, \App\Models\User $actor, int $playerId): array
     {
+        return $this->resolve($draw, $actor, $playerId);
+    }
+
+    private function resolve(Draw $draw, \App\Models\User $actor, ?int $playerId = null): array
+    {
+        $empty = self::EMPTY_SCOPE;
         // Do not trust a submitted/partially loaded Draw's publication or field relationships.
         $draw = Draw::with(['event', 'categoryEvent'])->find($draw->id);
         if (!$draw || !$draw->published || !$draw->event || !$draw->event->published || $draw->event->isTeam()
@@ -69,7 +75,9 @@ class PlusDrawRatingAccess
         }
         $entitlement = app(PlayerPlusEntitlement::class);
         $anchors = $entitlement->activePlayers()->whereIn('players.id', array_unique(array_merge([], ...array_values($members))))
-            ->whereIn('players.id', $entitlement->linkedPlayers($actor)->select('players.id'))->pluck('players.id')->map(fn ($id) => (int) $id)->all();
+            ->whereIn('players.id', $entitlement->linkedPlayers($actor)->select('players.id'))
+            ->when($playerId !== null, fn ($query) => $query->whereKey($playerId))
+            ->pluck('players.id')->map(fn ($id) => (int) $id)->all();
         if (!$anchors) return $empty;
         $ownRegistrations = [];
         $allowed = [];

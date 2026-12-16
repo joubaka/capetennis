@@ -127,6 +127,11 @@ class RecordAuditRequest
 
     private function auditInput(Request $request): array
     {
+        if ($request->routeIs('integrations.jta.plus.*', 'api.v1.integrations.jta.plus.*', 'api.v1.integrations.jta.players.match-ratings')) {
+            // The link proof, account assertion and redemption verifier are for the integration only.
+            return [];
+        }
+
         if (Str::startsWith((string) $request->route()?->getActionName(), \App\Http\Controllers\Backend\SettingsController::class.'@')) {
             // SettingsMutationService records safe committed values. Request attempts must not duplicate raw templates or contacts.
             return ['submitted_fields' => array_slice(array_keys($request->except(['_token'])), 0, 100)];

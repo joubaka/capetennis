@@ -32,6 +32,10 @@ Route::prefix('v1/integrations/jta')
     ->group(function () {
         Route::get('calendar', [JtaIntegrationController::class, 'calendar'])->name('calendar');
         Route::get('health', [JtaIntegrationController::class, 'health'])->name('health');
+        Route::post('plus/redeem', [\App\Http\Controllers\Api\V1\JtaPlusLinkController::class, 'redeem'])
+            ->name('plus.redeem');
+        Route::post('players/{player}/match-ratings', \App\Http\Controllers\Api\V1\JtaPlusMatchRatingsController::class)
+            ->whereNumber('player')->name('players.match-ratings');
         Route::post('players/lookup', [JtaIntegrationController::class, 'lookupPlayers'])->name('players.lookup');
         Route::post('players/bulk-lookup', [JtaIntegrationController::class, 'bulkLookupPlayers'])->name('players.bulk-lookup');
         Route::post('players/resolve', [JtaIntegrationController::class, 'resolvePlayer'])->name('players.resolve');

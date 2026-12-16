@@ -77,6 +77,93 @@ class PlusDrawRatingBadgeTest extends TestCase
         file_put_contents(storage_path('framework/testing/plus-draw-ratings/'.$name), $content);
     }
 
+    public function test_jta_ratings_require_the_signed_cape_account_plus_and_an_actual_match(): void
+    {
+        $data = $this->setupDraw();
+        $data['field']->category->update(['name' => 'Orange ball']);
+        $fixture = $data['fixture'];
+        $fixture->update(['match_status' => 1]);
+        \App\Models\FixtureResult::factory()->create(['fixture_id' => $fixture->id]);
+        $unrelated = Fixture::where('registration1_id', $data['siblingReg']->id)->firstOrFail();
+        $unrelated->update(['match_status' => 1]);
+        \App\Models\FixtureResult::factory()->create(['fixture_id' => $unrelated->id]);
+
+        $subject = str_repeat('a', 64);
+        $accounts = app(\App\Services\Integrations\JtaPlusAccountLink::class);
+        $token = User::factory()->create()->createToken('jta-test', ['jta-results:read'])->plainTextToken;
+        $url = route('api.v1.integrations.jta.players.match-ratings', ['player' => $data['child']]);
+        $payload = [
+            'jta_subject' => $subject,
+            'account_assertion' => $accounts->issue($data['mom'], $subject),
+            'fixtures' => [$fixture->id, $unrelated->id],
+        ];
+        $this->withToken($token)->postJson($url, $payload)->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath("data.{$fixture->id}.pool", 'orange')
+            ->assertJsonCount(2, "data.{$fixture->id}.players")
+            ->assertJsonPath("data.{$fixture->id}.players.{$data['child']->id}.score", 41.2)
+            ->assertJsonPath("data.{$fixture->id}.players.{$data['opponent']->id}.score", 52.3)
+            ->assertDontSee('PRIVATE-ARTIFACT-SENTINEL');
+
+        $this->postJson($url, array_replace($payload, ['jta_subject' => str_repeat('b', 64)]))->assertForbidden();
+        $this->postJson($url, array_replace($payload, [
+            'account_assertion' => $accounts->issue(User::factory()->create(), $subject),
+        ]))->assertForbidden();
+        unset($this->snapshot['ball_ratings']['orange']['ratings'][$data['opponent']->id]);
+        $this->postJson($url, $payload)->assertOk()
+            ->assertJsonMissingPath("data.{$fixture->id}.players.{$data['opponent']->id}");
+        PlayerPlusAccessOverride::where('player_id', $data['child']->id)->update(['ends_at' => now()->subMinute()]);
+        $this->postJson($url, $payload)->assertForbidden();
+    }
+
+    public function test_jta_link_consent_uses_signed_in_account_and_code_requires_verifier_and_is_single_use(): void
+    {
+        $secret = str_repeat('k', 64);
+        config([
+            'integrations.jta.plus_signing_key' => $secret,
+            'integrations.jta.plus_callback' => 'https://jta.test/parent/matches/cape-tennis/callback',
+        ]);
+        $capeUser = User::factory()->create();
+        $serviceToken = User::factory()->create()->createToken('jta-test', ['jta-results:read'])->plainTextToken;
+        $state = str_repeat('a', 64);
+        $subject = str_repeat('b', 64);
+        $verifier = str_repeat('c', 64);
+        $challenge = hash('sha256', $verifier);
+        $expires = now()->addMinutes(5)->timestamp;
+        $signature = hash_hmac('sha256', "jta-plus-link-v1:$subject:$state:$challenge:$expires", $secret);
+        $consent = compact('state', 'subject', 'challenge', 'expires', 'signature');
+
+        $route = route('integrations.jta.plus.confirm');
+        $this->post($route, $consent)->assertRedirect(route('login'));
+        $this->actingAs($capeUser)->get(route('integrations.jta.plus.consent', $consent))
+            ->assertOk()->assertSee($capeUser->email)->assertSee('Link account');
+        $this->post($route, array_replace($consent, ['subject' => str_repeat('d', 64)]))
+            ->assertForbidden();
+        $response = $this->post($route, $consent)->assertRedirect();
+        $destination = parse_url($response->headers->get('Location'));
+        $this->assertSame('jta.test', $destination['host']);
+        parse_str($destination['query'], $query);
+        $this->assertSame($state, $query['state']);
+        $this->assertSame(['code', 'state'], array_keys($query));
+
+        auth('web')->logout();
+        app('auth')->forgetGuards();
+        $url = route('api.v1.integrations.jta.plus.redeem');
+        $payload = compact('state', 'subject', 'verifier') + ['code' => $query['code']];
+        $this->withToken($serviceToken)->postJson($url, array_replace($payload, ['verifier' => str_repeat('e', 64)]))
+            ->assertForbidden();
+        $assertion = $this->postJson($url, $payload)->assertOk()->json('assertion');
+        $this->assertSame($capeUser->id, app(\App\Services\Integrations\JtaPlusAccountLink::class)->resolve($assertion, $subject)->id);
+        $this->postJson($url, $payload)->assertForbidden();
+
+        $auditMetadata = \App\Models\AuditEvent::whereIn('route_name', [
+            'integrations.jta.plus.confirm', 'api.v1.integrations.jta.plus.redeem',
+        ])->pluck('metadata')->toJson();
+        foreach ([$signature, $challenge, $query['code'], $verifier, $assertion] as $privateValue) {
+            $this->assertStringNotContainsString($privateValue, $auditMetadata);
+        }
+    }
+
     public function test_rating_assets_reject_array_context_even_for_entitled_and_super_users(): void
     {
         $data = $this->setupDraw();
