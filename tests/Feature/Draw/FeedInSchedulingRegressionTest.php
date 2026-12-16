@@ -86,12 +86,31 @@ class FeedInSchedulingRegressionTest extends TestCase
         $this->assertSame([], $preview['unscheduled']);
         $this->assertSame([1, 2, 3, 4, 5, 6], $service->availableDrawRounds(collect([$draw]), true)[$draw->id]);
         $planned = collect($preview['matches'])->keyBy('fixture_id');
+        $challengeCount = 0;
+        $overlapsUnrelatedBaseMatch = false;
         foreach (app(FlexibleMonradService::class)->state($draw)['matches'] as $match) {
-            foreach (FlexibleMonradCompiler::dependencies($match) as $key) {
+            $start = strtotime($planned[$match['id']]['scheduled_at']);
+            $dependencies = FlexibleMonradCompiler::dependencies($match);
+            if (isset($match['challenge_positions'])) {
+                $challengeCount++;
+                $feeders = array_values(array_unique(array_column($match['sources'], 'match')));
+                $this->assertCount(2, $feeders);
+
+                foreach (array_diff($dependencies, $feeders) as $unrelated) {
+                    $baseMatch = $planned[$record->fixture_map[$unrelated]];
+                    $overlapsUnrelatedBaseMatch = $overlapsUnrelatedBaseMatch
+                        || $start < strtotime($baseMatch['scheduled_at']) + 50 * 60;
+                }
+                $dependencies = $feeders;
+            }
+
+            foreach ($dependencies as $key) {
                 $feeder = $planned[$record->fixture_map[$key]];
-                $this->assertGreaterThanOrEqual(strtotime($feeder['scheduled_at']) + 50 * 60, strtotime($planned[$match['id']]['scheduled_at']));
+                $this->assertGreaterThanOrEqual(strtotime($feeder['scheduled_at']) + 50 * 60, $start);
             }
         }
+        $this->assertSame(7, $challengeCount);
+        $this->assertTrue($overlapsUnrelatedBaseMatch);
         $this->assertDatabaseCount('order_of_plays', 0);
         $this->assertFalse((bool) $draw->fresh()->oop_published);
     }
