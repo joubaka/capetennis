@@ -16,7 +16,7 @@ class PrivateDrawPlayerOverview
             $handler->report($error);
             $response = $handler->render($request, $error);
         }
-        $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
+        $response->headers->set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
         $response->headers->set('Vary', 'Cookie, Authorization');
         return $response;
     }
