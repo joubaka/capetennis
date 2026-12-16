@@ -196,8 +196,8 @@ class IndividualDrawSelectionTest extends TestCase
         $this->assertMatchesRegularExpression('/name="workflow" value="round_robin_round_robin" checked/',$page->getContent());
         $this->assertDoesNotMatchRegularExpression('/name="workflow" value="round_robin_playoffs" checked/',$page->getContent());
         $setup = $this->get(route('draw.setup.show',$draw))->assertOk()
-            ->assertSee('Best for a second group stage, or top-four playoffs with a lower round robin.');
-        $this->assertSame(1,substr_count($setup->getContent(),'Use when seeded players must enter in different rounds.'));
+            ->assertSee('Play in groups, then choose equal-position groups, top-four and lower-four round robins, or top-four playoffs with one lower round robin.');
+        $this->assertSame(1,substr_count($setup->getContent(),'Place players in different starting rounds, then play for finishing positions.'));
         $this->assertDatabaseCount('fixtures',0);
     }
 

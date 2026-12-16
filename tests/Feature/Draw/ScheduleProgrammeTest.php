@@ -208,7 +208,10 @@ class ScheduleProgrammeTest extends TestCase
         \Illuminate\Support\Facades\DB::table('event_admins')->insert(['event_id' => $event->id, 'user_id' => $admin->id]);
         $response = $this->actingAs($admin)->get(route('backend.event-venue-schedule.index', $event))->assertOk();
         $response->assertSee('id="programme-start-0"', false)->assertSee('id="programme-start-1"', false)->assertDontSee('id="programme-start-2"', false);
-        $response->assertSee('2026-10-09T08:00', false)->assertSee('2026-10-10T18:00', false)->assertDontSee('three-day');
+        $response->assertSee('2026-10-09T08:00', false)->assertSee('2026-10-10T18:00', false);
+        $response->assertDontSee('id="three-day-feed-in-setup"', false)
+            ->assertDontSee('id="three-day-feed-in-generate"', false)
+            ->assertDontSee('data-event-three-day-open>', false);
     }
 
     public function test_apply_retains_other_age_settings_and_round_venues_and_persists_programme_options(): void

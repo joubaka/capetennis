@@ -120,7 +120,7 @@ class HeadOfficeDrawOverviewTest extends TestCase
         $this->assertStringContainsString('Custom Monrad', $html);
         $this->assertStringContainsString('12 matches', $html);
         $this->assertSame(1, substr_count($html, '>Manage draw</a>'));
-        $this->assertStringNotContainsString('Continue setup</a>', $html);
+        $this->assertStringContainsString('Continue setup</a>', $html);
         $this->assertStringNotContainsString('>Open draw ', $html);
         $this->assertStringContainsString('aria-label="Actions for U/10 Boys"', $html);
         $document = new \DOMDocument;
@@ -161,7 +161,7 @@ class HeadOfficeDrawOverviewTest extends TestCase
         foreach (['backend.draw.roundrobin.show', 'draw.toggle.publish', 'draws.destroy'] as $route) {
             $this->assertStringContainsString(route($route, 42), $html);
         }
-        $this->assertStringNotContainsString('btn-add-venues', $html);
+        $this->assertSame(1, substr_count($html, 'btn-add-venues'));
         $this->assertStringContainsString('aria-label="Publish U/10 Boys"', $html);
         $this->assertStringContainsString('12 results left', $html);
         $this->assertStringContainsString('data-progress-ready="0"', $html);
