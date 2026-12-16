@@ -175,9 +175,12 @@ class AllAgeRatingPipelineTest extends TestCase
         $this->assertArrayNotHasKey('local_score', $badges[$players[0]->id]);
         $this->assertArrayNotHasKey('strength', $badges[$players[0]->id]);
         DB::table('event_venue_courts')->where('event_id', $event->id)->update(['ball_type' => 'green']);
+        $this->assertNull((new PlayerAbilitySnapshotStore)->current()['reason'], 'Green and Yellow use the same pool.');
+        DB::table('event_venue_courts')->where('event_id', $event->id)->update(['ball_type' => 'orange']);
         $this->assertStringContainsString('withheld', (new PlayerAbilitySnapshotStore)->current()['reason']);
         $rebuilt = $ability->calculateSnapshot($asOf);
-        $this->assertSame(array_column($snapshot['all_age']['ratings'], 'score'), array_column($rebuilt['all_age']['ratings'], 'score'), 'Changing ball metadata must not change the shared head-to-head model.');
+        $this->assertSame([], $rebuilt['all_age']['ratings']);
+        $this->assertCount(4, $rebuilt['ball_ratings']['orange']['ratings'], 'The evidence belongs only in the new ball pool.');
     }
 
     public function test_corrupt_saved_shared_reference_and_nonconverged_components_are_withheld_on_read(): void
