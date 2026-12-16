@@ -85,7 +85,15 @@ class FlexibleMonradPreviousResultTest extends TestCase
             app(ScoringMatchPresentation::class)->prepare($closed);
             foreach ($closed as $fixture) {
                 $this->assertTrue($fixture->scoring_resolved);
-                $this->assertTrue($fixture->scoring_no_match_required);
+                if (count($absent) === 1 && $fixture->id === $source->id) {
+                    $this->assertFalse($fixture->scoring_no_match_required);
+                    $this->assertTrue($fixture->scoring_automatic_walkover);
+                    $this->assertSame([$a, $b], $fixture->scoring_assigned_pair);
+                    $this->assertSame($b, (int) $fixture->winner_registration);
+                } else {
+                    $this->assertTrue($fixture->scoring_no_match_required);
+                    $this->assertNull($fixture->scoring_automatic_walkover);
+                }
                 $this->assertFalse($fixture->scoring_blocked);
                 $this->assertSame(0, $fixture->fixtureResults()->count());
             }
