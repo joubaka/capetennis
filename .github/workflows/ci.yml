@@ -12,7 +12,7 @@ concurrency:
 
 env:
   PHP_VERSION: "8.5"
-  NODE_VERSION: "18.20.8"
+  NODE_VERSION: "22"
   DB_CONNECTION: sqlite
   DB_DATABASE: ":memory:"
   CT_TEST_ARRAY_TRANSPORTS: "1"

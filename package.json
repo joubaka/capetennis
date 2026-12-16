@@ -110,7 +110,8 @@
     "resolve-url-loader": "5.0.0",
     "sass-loader": "13.0.2",
     "node-libs-browser": "file:tools/npm-stubs/node-libs-browser",
-    "webpack-dev-server": "file:tools/npm-stubs/webpack-dev-server"
+    "webpack-dev-server": "file:tools/npm-stubs/webpack-dev-server",
+    "glob": "file:tools/npm-compat/glob"
   },
   "overrides": {
     "shepherd.js": {
@@ -121,9 +122,14 @@
     "webpack-cli": "^5.1.4",
     "uuid": "^14.0.2",
     "prop-types": "15.7.2",
-    "semver": "7.7.3",
-    "engine.io": "6.6.12",
-    "brace-expansion": "1.1.21"
+    "semver": "7.8.6",
+    "engine.io": "6.6.13",
+    "brace-expansion": "1.1.21",
+    "glob": "$glob",
+    "css-what": "8.1.0",
+    "terser@^4": "4.8.2",
+    "terser@^5": "5.51.3",
+    "ws": "8.23.0"
   },
   "resolutions": {
     "shepherd.js/deepmerge-ts": "8.0.0",
