@@ -116,6 +116,7 @@ mix.override(config => {
 function mixAssetsDir(query, cb) {
   (glob.sync('resources/assets/' + query) || []).forEach(f => {
     f = f.replace(/[\\\/]+/g, '/');
+    if (f.endsWith('.scss') && f.split('/').pop().startsWith('_')) return;
     cb(f, f.replace('resources/assets/', 'public/assets/'));
   });
 }
@@ -129,7 +130,7 @@ function mixAssetsDir(query, cb) {
 const sassOptions = { precision: 5 };
 
 // Core styles
-mixAssetsDir('vendor/scss/**/!(_)*.scss', (src, dest) =>
+mixAssetsDir('vendor/scss/**/*.scss', (src, dest) =>
   mix.sass(
     src,
     dest
@@ -140,7 +141,7 @@ mixAssetsDir('vendor/scss/**/!(_)*.scss', (src, dest) =>
 );
 
 // Vendor CSS
-mixAssetsDir('vendor/libs/**/!(_)*.scss', (src, dest) =>
+mixAssetsDir('vendor/libs/**/*.scss', (src, dest) =>
   mix.sass(src, dest.replace(/\.scss$/, '.css'), { sassOptions })
 );
 
