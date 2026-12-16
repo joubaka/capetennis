@@ -16,8 +16,9 @@ class CavaliersVenueScoringPanelTest extends TestCase
     protected function beforeRefreshingDatabase(): void
     {
         $this->assertSame('testing', app()->environment());
-        $this->assertSame('mysql', config('database.default'));
-        $this->assertSame('ct_testing', DB::connection()->getDatabaseName());
+        $driver = DB::connection()->getDriverName();
+        $this->assertContains($driver, ['mysql', 'sqlite']);
+        $this->assertSame($driver === 'sqlite' ? ':memory:' : 'ct_testing', DB::connection()->getDatabaseName());
     }
 
     public function test_cavaliers_shares_coloured_draw_rows_and_six_venue_links_with_scorer_scope(): void
