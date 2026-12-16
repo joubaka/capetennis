@@ -54,7 +54,7 @@ class PlayerRatingBadgeController extends Controller
                     : $players->map(fn ($player) => $badges->forPlayer($player->id, $fixture->draw))->filter()->values()->all();
             }
         }
-        return response()->json(['ratings' => $ratings, 'status' => $status])->header('Cache-Control', 'private, no-store');
+        return response()->json(['ratings' => $ratings, 'status' => $status], options: JSON_PRESERVE_ZERO_FRACTION)->header('Cache-Control', 'private, no-store');
     }
 
     private function plusDraw(array $data, PlayerRatingBadgeService $badges)

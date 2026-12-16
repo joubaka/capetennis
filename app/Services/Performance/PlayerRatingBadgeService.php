@@ -84,6 +84,7 @@ class PlayerRatingBadgeService
 
     private function present(array $rating): array
     {
+        $rating['score'] = (float) $rating['score'];
         $rating['suggested'] = SuggestedCtrPresentation::isSuggested($rating,
             !in_array($rating['rating_scope'] ?? null, ['all_age', 'ball'], true));
         if ($rating['suggested']) {
