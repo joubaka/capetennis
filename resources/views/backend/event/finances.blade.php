@@ -767,6 +767,7 @@
                     @php
                       $calcAmt  = $expense->calculatedAmount();
                       $variance = $expense->budgetVariance();
+                      $expenseItems = \App\Support\InterDistrictsExpenseItems::forExpense($expense);
                     @endphp
                     <tr class="expense-row" id="director-expense-{{ $expense->id }}">
                       <td>
@@ -778,7 +779,12 @@
                         @if($expense->recipient_name)
                           <strong>{{ $expense->recipient_name }}</strong><br>
                         @endif
-                        {{ $expense->description ?? '—' }}
+                        @if($expenseItems)
+                          <span>Grouped expense #{{ $expense->id }}</span>
+                          <span class="d-block small text-muted">Itemised below</span>
+                        @else
+                          {{ $expense->description ?? '—' }}
+                        @endif
                       </td>
                       <td class="text-center">
                         @if($expense->quantity && $expense->unit_price)
@@ -790,7 +796,11 @@
                       <td class="text-end">
                         {{ $expense->budget_amount ? 'R '.number_format($expense->budget_amount, 2) : '—' }}
                       </td>
-                      <td class="text-end fw-semibold">R {{ number_format($calcAmt, 2) }}</td>
+                      <td class="text-end fw-semibold">
+                        @if(!$expenseItems)
+                          R {{ number_format($calcAmt, 2) }}
+                        @endif
+                      </td>
                       <td class="text-end">
                         @if($variance !== null)
                           <span class="{{ $variance >= 0 ? 'budget-under' : 'budget-over' }}">
@@ -838,6 +848,15 @@
                         </form>
                       </td>
                     </tr>
+                    @foreach($expenseItems as $item)
+                      <tr>
+                        <td>{{ $expenseTypes[$expense->expense_type] ?? ucfirst($expense->expense_type) }}</td>
+                        <td>{{ $item['name'] }}</td>
+                        <td colspan="2"></td>
+                        <td class="text-end">R {{ number_format($item['cents'] / 100, 2) }}</td>
+                        <td colspan="3"></td>
+                      </tr>
+                    @endforeach
                   @endforeach
                 </tbody>
                 <tfoot class="table-light">
