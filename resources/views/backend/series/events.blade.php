@@ -60,19 +60,25 @@
               
                   <td class="text-end series-event-actions">
 
-  <a href="{{ route('backend.events.edit', $event) }}"
+  @can('event.settings.manage', $event)
+  <a href="{{ route('admin.events.settings', $event) }}"
      class="btn btn-sm btn-outline-primary">
     Edit
   </a>
 
+  @can('manageEvents', $series)
+  @can('event.create')
   <form method="POST"
+        data-next-leg-form
+        onsubmit="if (this.dataset.submitting || !confirm('Create a private next leg from this setup? Dates, entries, results and payments will not be copied.')) return false; this.dataset.submitting = '1'; this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Creating next leg…';"
         action="{{ route('series.events.copy', [$series, $event]) }}">
     @csrf
     <button class="btn btn-sm btn-outline-warning">
-      Copy
+      Create next leg
     </button>
   </form>
 
+  @endcan
   <form method="POST"
         action="{{ route('series.events.remove', [$series, $event]) }}"
         onsubmit="return confirm('Remove this event from the series?')">
@@ -83,6 +89,8 @@
     </button>
   </form>
 
+  @endcan
+  @endcan
 </td>
 
                 </tr>
@@ -99,6 +107,7 @@
       </div>
     </div>
 
+    @can('manageEvents', $series)
     {{-- ADD / CREATE EVENT --}}
     <div class="col-12">
 
@@ -131,6 +140,7 @@
           </form>
         </div>
       </details>
+@can('event.create')
 {{-- CREATE NEW EVENT --}}
 <details class="card" {{ $errors->any() && !$errors->has('event_id') ? 'open' : '' }}>
   <summary class="card-header">Create New Event in Series</summary>
@@ -142,7 +152,7 @@
 
       @csrf
 
-      <p class="small text-muted">Create a new event attached to this series. Publication and registration stay closed unless selected below.</p>
+      <p class="small text-muted">Create a new event attached to this series. The event starts as a private draft with registration closed. You will be assigned as its administrator.</p>
       {{-- Name --}}
       <div class="mb-3">
         <label class="form-label" for="series-name">Event Name</label>
@@ -175,9 +185,9 @@
                 class="form-select"
                 required>
           <option value="">Select type…</option>
-          <option value="1" @selected((string) old('eventType') === '1')>Individual</option>
-          <option value="2" @selected((string) old('eventType') === '2')>Team</option>
-          <option value="3" @selected((string) old('eventType') === '3')>Camp</option>
+          @foreach($eventTypes as $type)
+            <option value="{{ $type->id }}" @selected((string) old('eventType') === (string) $type->id)>{{ $type->name }}</option>
+          @endforeach
         </select>
       </div>
 
@@ -259,35 +269,16 @@
 </div>
 
       </div></details>
-      {{-- Flags --}}
-      <div class="form-check mb-2">
-        <input class="form-check-input"
-               type="checkbox"
-               id="series-event-published" name="published"
-               value="1" @checked(old('published'))>
-        <label class="form-check-label" for="series-event-published">
-          Publish event
-        </label>
-      </div>
-
-      <div class="form-check mb-4">
-        <input class="form-check-input"
-               type="checkbox"
-               id="series-event-registration" name="signUp"
-               value="1" @checked(old('signUp'))>
-        <label class="form-check-label" for="series-event-registration">
-          Registration open
-        </label>
-      </div>
       <button class="btn btn-success w-100">
         Create Event
       </button>
     </form>
   </div>
 </details>
-
+@endcan
 
     </div>
+    @endcan
   </div>
 </div>
 <style>
@@ -310,6 +301,15 @@
 @section('page-script')
 
 <script src="{{ asset(mix('js/seriesEvents.js')) }}"></script>
+<script>
+window.addEventListener('pageshow', () => {
+  document.querySelectorAll('[data-next-leg-form]').forEach(form => {
+    delete form.dataset.submitting;
+    form.querySelector('button').disabled = false;
+    form.querySelector('button').textContent = 'Create next leg';
+  });
+});
+</script>
 @endsection
 
 

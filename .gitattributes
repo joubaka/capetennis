@@ -6,5 +6,8 @@
 *.md diff=markdown
 *.php diff=php
 
+# Keep the bounded repair catalogue's checkout size consistent on Windows.
+docs/assistant/repairs/catalogue.json text eol=lf
+
 /.github export-ignore
 CHANGELOG.md export-ignore

@@ -1562,7 +1562,7 @@ final class EventVenueScheduleController extends Controller
     private function manualAssignmentError(Event $event, Fixture $fixture, int $venueId, string $court,
         array $data, ScheduleConflictService $conflicts): ?string
     {
-        if ($fixture->draw->settings?->score_format !== 'timed' && (int) $data['duration'] < 15) {
+        if ($fixture->draw->settings?->scoreFormatForStage($fixture->stage) !== 'timed' && (int) $data['duration'] < 15) {
             return 'Match duration must be at least 15 minutes.';
         }
         if ($fixture->draw->locked) {

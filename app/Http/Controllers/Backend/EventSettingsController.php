@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
+use App\Models\CalendarRegion;
 use App\Models\Event;
 use App\Models\CategoryEvent;
 use App\Models\EventConvenor;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
@@ -57,6 +59,7 @@ class EventSettingsController extends Controller
         ->whereIn('region_id', $event->regions()->pluck('team_regions.id'))
         ->with(['regions', 'category.category'])->orderBy('name')->get() : collect(),
       'users' => $users,
+      'adminUsers' => $event->admins()->orderBy('users.name')->get(['users.id', 'users.name']),
       'convenors' => $convenors,
       'scoringAccounts' => $scoringAccounts,
       'scoringUsers' => $scoringUsers,
@@ -88,6 +91,7 @@ class EventSettingsController extends Controller
       'end_date' => 'sometimes|nullable|date|after_or_equal:start_date',
       'information' => 'sometimes|nullable|string',
       'venue_notes' => 'sometimes|nullable|string',
+      'calendar_region' => ['sometimes', 'nullable', 'string', Rule::in(array_keys(CalendarRegion::activeOptions()))],
       'entryFee' => 'sometimes|nullable|integer',
       'deadline' => 'sometimes|nullable|integer|min:0',
       'withdrawal_deadline' => 'sometimes|nullable|date',
@@ -139,6 +143,10 @@ class EventSettingsController extends Controller
       'scoring_starts_at' => 'sometimes|nullable|date',
       'scoring_expires_at' => 'sometimes|nullable|date|after:scoring_starts_at',
     ]);
+
+    if (array_key_exists('admins', $data)) {
+      app(\App\Services\EventAdministratorSelection::class)->validate($data['admins'], $event);
+    }
 
     if (array_key_exists('eventType', $data)) {
       app(\App\Services\EventFormatTransition::class)->assertAllowed($event, (int) $data['eventType']);
@@ -401,9 +409,20 @@ class EventSettingsController extends Controller
 
     $data = $request->validate([
       'q' => 'sometimes|nullable|string|max:100',
-      'scope' => 'sometimes|in:management,scoring',
+      'scope' => 'sometimes|in:administrators,management,scoring',
     ]);
     $query = trim($data['q'] ?? '');
+
+    if (($data['scope'] ?? 'management') === 'administrators') {
+      $users = app(\App\Services\EventAdministratorSelection::class)->query($event)
+        ->when($query !== '', fn ($users) => $users->where('name', 'like', "%{$query}%"))
+        ->orderBy('name')->orderBy('id')->limit(20)->get(['users.id', 'users.name']);
+
+      return response()->json(['results' => $users->map(fn (User $user) => [
+        'id' => $user->id,
+        'text' => "{$user->name} (#{$user->id})",
+      ])->values()]);
+    }
 
     $users = User::query()
       ->with('roles:id,name')

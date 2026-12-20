@@ -12,8 +12,10 @@ Match verification to the changed risk. Never describe an unrun check as passing
 
 ## Focused Laravel tests
 
-- Use the configured `ct_testing` database and run database-refresh suites serially.
-- Keep `APP_ENV=testing`, `DB_CONNECTION=mysql`, `DB_DATABASE=ct_testing`, and `LOG_CHANNEL=null` explicit when the environment is ambiguous.
+- Prefer explicit SQLite `:memory:` for compatible focused suites; run database-refresh suites serially.
+- `Tests\Support\TestingDatabaseSafety` rejects unsafe effective configurations before providers boot and checks managed connections and their actual PDO targets before SQL/transactions. MySQL requires `CT_TEST_ALLOW_MYSQL=1`, `APP_ENV=testing` and a loopback host. The normal database is exactly `ct_testing`; the existing score-contention workflow may instead explicitly declare `CT_STALE_SAVE_MYSQL_DATABASE`, which must exactly match the target and the strict `ct_testing_stale_save_[a-z0-9_]+` pattern. The application database `ct` is always rejected. SQLite files must resolve inside `storage/framework/testing`.
+- Keep environment, connection and database explicit, clear `DATABASE_URL`/`DB_URL`, and use a unique nonexistent `APP_CONFIG_CACHE` and `APP_ROUTES_CACHE`. For SQLite runs, use deliberately unusable MySQL credentials as an additional safeguard. Environment variables alone do not establish isolation.
+- The guard covers Laravel-managed connections, not direct PDO calls, independent subprocesses or cross-database SQL. Review those separately; never point destructive test commands at an application database.
 - Use a writable `VIEW_COMPILED_PATH` if Windows permissions block compiled views.
 - Start with the smallest relevant test class or filter. Run the full feature suite for cross-cutting registration or payment changes when the database environment is known safe.
 - Financial changes need coverage for authorization, cross-event isolation, idempotency, exact amounts, and record counts.

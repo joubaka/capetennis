@@ -194,6 +194,12 @@
           <label class="form-label" for="organizer-email">Organizer email</label>
           <input id="organizer-email" type="email" class="form-control autosave" name="email" value="{{ $event->email }}">
         </div>
+        <div class="col-md-6">
+          @include('backend.event.partials.calendar-region-field', [
+            'calendarRegion' => $event->calendar_region,
+            'calendarRegionAutosave' => true,
+          ])
+        </div>
       </div>
     </div>
   </div>
@@ -346,10 +352,10 @@
       <select class="form-select select2-admins" id="event-admins"
               name="admins" multiple
               data-placeholder="Select event admins">
-        @foreach($users as $user)
+        @foreach($adminUsers as $user)
           <option value="{{ $user->id }}"
             @selected($event->admins->contains($user->id))>
-            {{ $user->name }} ({{ $user->email }})
+            {{ $user->name }} (#{{ $user->id }})
           </option>
         @endforeach
       </select>
@@ -948,6 +954,34 @@ $(function () {
     if (['basics', 'results', 'access'].includes(section)) autosave(section);
   });
 
+  const calendarRegion = $('#calendar-region');
+  const calendarRegionStatus = $('#calendar-region-status');
+  let savedCalendarRegion = calendarRegion[0]?.value;
+
+  calendarRegion.on('change', function () {
+    const selectedRegion = calendarRegion.val();
+    calendarRegion.prop('disabled', true);
+    calendarRegionStatus.text('Saving calendar region…');
+
+    $.ajax({
+      url: updateUrl,
+      method: 'PATCH',
+      headers: { 'X-CSRF-TOKEN': csrf },
+      contentType: 'application/json',
+      dataType: 'json',
+      data: JSON.stringify({ calendar_region: selectedRegion || null })
+    }).done(function () {
+      savedCalendarRegion = selectedRegion;
+      calendarRegionStatus.text('Calendar region saved.');
+    }).fail(function (xhr) {
+      calendarRegion.val(savedCalendarRegion);
+      calendarRegionStatus.text('Calendar region could not be saved. Try again.');
+      showRequestErrors(xhr, 'Calendar region could not be saved. Try again.');
+    }).always(function () {
+      calendarRegion.prop('disabled', false);
+    });
+  });
+
   $('.age-convener-select').select2({
     width: '100%', allowClear: true, placeholder: 'No convener assigned',
     ajax: {
@@ -965,7 +999,7 @@ $(function () {
       url: userSearchUrl,
       dataType: 'json',
       delay: 250,
-      data: params => ({ q: params.term || '', scope: 'management' }),
+      data: params => ({ q: params.term || '', scope: 'administrators' }),
       processResults: data => ({ results: data.results || [] }),
       cache: true
     }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\CalendarRegion;
 use App\Models\Event;
 use App\Models\EventAdmin;
 use App\Models\Series;
@@ -29,10 +30,83 @@ class TournamentListVisibilityTest extends TestCase
             ->assertOk()
             ->assertSee('Upcoming events')
             ->assertSee('Event period')
+            ->assertSee('All regions')
+            ->assertSee('Winelands')
+            ->assertSee('Metropole')
+            ->assertSee('Northern Cape')
+            ->assertSee('Eden')
+            ->assertDontSee('Rwanda')
             ->assertSee('Published Cape Series')
             ->assertDontSee('Private Draft Series')
-            ->assertViewHas('series', fn ($series) => $series->modelKeys() === [$published->id]
-                && !$series->contains('id', $draft->id));
+            ->assertViewHas('rankingLinks', fn ($links) => $links->pluck('name')->all() === [$published->name]);
+    }
+
+    public function test_region_filters_compose_with_visibility_period_and_search(): void
+    {
+        $attributes = ['start_date' => today()->addWeek(), 'end_date' => today()->addWeek()];
+        $eden = Event::factory()->create($attributes + ['name' => 'Open Eden', 'calendar_region' => 'eden']);
+        $metropole = Event::factory()->create($attributes + ['name' => 'Open Metropole', 'calendar_region' => 'metropole']);
+        $unassigned = Event::factory()->create($attributes + ['name' => 'Open Unassigned']);
+        $draft = Event::factory()->unpublished()->create($attributes + ['name' => 'Open Draft', 'calendar_region' => 'eden']);
+        Event::factory()->create($attributes + ['name' => 'Invitational Eden', 'calendar_region' => 'eden']);
+        Event::factory()->create([
+            'name' => 'Open Eden Past',
+            'calendar_region' => 'eden',
+            'start_date' => today()->subWeek(),
+            'end_date' => today()->subWeek(),
+        ]);
+
+        $filters = ['period' => 'upcoming', 'search' => 'Open'];
+
+        $this->getJson(route('home.events.get', $filters + ['region' => 'eden']))
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $eden->id)
+            ->assertJsonPath('data.0.calendar_region_label', 'Eden');
+
+        $this->getJson(route('home.events.get', $filters))
+            ->assertOk()
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonFragment(['id' => $metropole->id])
+            ->assertJsonFragment(['id' => $unassigned->id]);
+
+        $admin = User::factory()->create();
+        EventAdmin::create(['event_id' => $draft->id, 'user_id' => $admin->id]);
+
+        $this->actingAs($admin)->getJson(route('home.events.get', $filters + ['region' => 'eden']))
+            ->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonFragment(['id' => $draft->id]);
+    }
+
+    public function test_calendar_reads_added_renamed_and_inactive_regions_from_the_directory(): void
+    {
+        $region = CalendarRegion::query()->create([
+            'slug' => 'garden-route',
+            'name' => 'Garden Route',
+            'is_active' => true,
+        ]);
+        $event = Event::factory()->create(['calendar_region' => $region->slug]);
+        Event::factory()->create(['calendar_region' => 'eden']);
+        $filter = ['region' => $region->slug, 'period' => 'all'];
+
+        $this->get(route('home'))->assertOk()->assertSee('Garden Route');
+        $region->update(['name' => 'Garden Route Tennis']);
+
+        $this->getJson(route('home.events.get', $filter))
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $event->id)
+            ->assertJsonPath('data.0.calendar_region_label', 'Garden Route Tennis');
+
+        $region->update(['is_active' => false]);
+
+        $this->get(route('home'))->assertOk()->assertDontSee('Garden Route Tennis');
+        $this->getJson(route('home.events.get', $filter))
+            ->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonFragment(['id' => $event->id]);
+        $this->assertSame('garden-route', $event->fresh()->calendar_region);
     }
 
     public function test_guest_only_sees_published_tournaments_on_the_front_page_list(): void

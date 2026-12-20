@@ -277,7 +277,11 @@ class ScheduleDailyLimitTest extends TestCase
                 $this->assertContains('Main draw · Semifinals', array_column($details[3], 'label'));
                 $this->assertContains('Positions 13–16 semifinals', array_column($details[3], 'label'));
                 $this->assertContains('Positions 13–14 final', array_column($details[4], 'label'));
-                $this->assertContains('Conditional play-off · Positions 2–3', array_column($details[6], 'label'));
+                // Fixed challenges follow their own source paths, not an all-base gate.
+                $challenge = $state['challenge_2'];
+                $sourceRounds = array_map(fn ($source) => $rounds[$state[$source['match']]['id']], $challenge['sources']);
+                $this->assertSame(max($sourceRounds) + 1, $rounds[$challenge['id']]);
+                $this->assertContains('Conditional play-off · Positions 2–3', array_column($details[$rounds[$challenge['id']]], 'label'));
             }
         }
     }
@@ -289,7 +293,10 @@ class ScheduleDailyLimitTest extends TestCase
         $details = $service->programmeRoundDetails($draw);
         $placement = collect($details[4])->firstWhere('label', 'Positions 13–14 final')['matches'][0]['fixture_id'];
         $overrides = [['draw_id' => $draw->id, 'fixture_id' => $placement, 'day' => 3, 'sequence' => 1]];
-        foreach ($details[6] as $group) foreach ($group['matches'] as $match) $overrides[] = ['draw_id' => $draw->id, 'fixture_id' => $match['fixture_id'], 'day' => 3, 'sequence' => 2];
+        $challenges = collect((array) app(FlexibleMonradService::class)->state($draw)['matches'])
+            ->filter(fn ($match) => isset($match['challenge_positions']));
+        $this->assertCount(7, $challenges);
+        foreach ($challenges as $match) $overrides[] = ['draw_id' => $draw->id, 'fixture_id' => $match['id'], 'day' => 3, 'sequence' => 2];
         $options['programme']['matches'] = $overrides;
         $preview = $service->preview($event, $options);
         $this->assertSame([], $preview['unscheduled']);
@@ -297,6 +304,8 @@ class ScheduleDailyLimitTest extends TestCase
         $rows = collect($preview['matches'])->keyBy('fixture_id');
         $this->assertStringStartsWith('2026-11-01', $rows[$placement]['scheduled_at']);
         foreach ($overrides as $override) $this->assertSame(3, $rows[$override['fixture_id']]['programme_day']);
+        $dependent = $challenges->first(fn ($match) => $match['challenge_positions'] === [14, 15]);
+        $this->assertGreaterThanOrEqual(strtotime($rows[$placement]['scheduled_at']) + 90 * 60, strtotime($rows[$dependent['id']]['scheduled_at']));
         $this->assertSame(43, $service->apply($event, $options, $preview['revision'])['count']);
         $stored = json_decode(DB::table('event_venue_schedule_drafts')->where('event_id', $event->id)->value('options'), true);
         $this->assertSame($this->canonicalJson($preview['input']['programme']['matches']), $this->canonicalJson($stored['programme_settings']['individual:'.$draw->id]['programme']['matches']));

@@ -74,8 +74,8 @@ class DashboardController extends Controller
 
     // Determine which tabs to show per user
     $tabs = [
-      'events' => $user->hasRole('super-user') || $managedEventCount > 0,
-      'rankings' => $user->can('superUser'),
+      'events' => $user->can('event.create') || $managedEventCount > 0,
+      'rankings' => $user->hasAnyRole(['super-user', 'admin', 'convenor']),
       'users' => $user->can('superUser'),
       // players visible to admins and super-users
       'players' => (method_exists($user, 'hasRole') && ($user->hasRole('admin') || $user->hasRole('super-user'))) || $user->can('superUser'),

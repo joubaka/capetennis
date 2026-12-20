@@ -145,6 +145,13 @@
                         rows="3">{{ old('venue_notes', $sourceEvent?->venue_notes ?? '') }}</textarea>
             </div>
 
+            <div class="mb-3">
+              @include('backend.event.partials.calendar-region-field', [
+                'calendarRegion' => $sourceEvent?->calendar_region,
+                'preserveCalendarRegion' => false,
+              ])
+            </div>
+
             {{-- Logo --}}
             <div class="mb-3">
               <label class="form-label" for="logo-existing">Use Existing Logo</label>
@@ -247,7 +254,7 @@
                 @foreach($users as $user)
                   <option value="{{ $user->id }}"
                     @selected(is_array(old('admins', $adminIds ?? [])) ? in_array($user->id, old('admins', $adminIds ?? [])) : in_array($user->id, $adminIds ?? []))>
-                    {{ $user->name }} ({{ $user->email }})
+                    {{ $user->name }} (#{{ $user->id }})
                   </option>
                 @endforeach
               </select>
@@ -436,10 +443,11 @@
       if (!form.reportValidity()) return;
 
       const type = form.elements.eventType.options[form.elements.eventType.selectedIndex]?.text || 'Not selected';
+      const calendarRegion = form.elements.calendar_region.selectedOptions[0]?.text || 'Unassigned';
       const admins = [...form.querySelectorAll('[name="admins[]"] option:checked')].map(option => option.text);
       const rows = [
         ['Event name', value('name')], ['Dates', [value('start_date'), value('end_date')].filter(Boolean).join(' to ')],
-        ['Event setup', type], ['Entry fee', value('entryFee') ? `R${value('entryFee')}` : 'Not set'],
+        ['Event setup', type], ['Calendar region', calendarRegion], ['Entry fee', value('entryFee') ? `R${value('entryFee')}` : 'Not set'],
         ['Registration deadline', value('deadline') ? `${value('deadline')} days before start` : 'Not set'],
         ['Withdrawal deadline', value('withdrawal_deadline') || 'Not set'], ['Organizer', value('organizer') || 'Not set'],
         ['Contact email', value('email') || 'Not set'], ['Event admins', admins.join(', ') || 'None selected'],

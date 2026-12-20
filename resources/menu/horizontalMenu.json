@@ -2,8 +2,8 @@
   "menu": [
     {
       "url": "/",
-      "name": "Home",
-      "icon": "menu-icon tf-icons ti ti-smart-home",
+      "name": "Events",
+      "icon": "menu-icon tf-icons ti ti-calendar-event",
       "slug": "home",
       "type": "admin",
       "menuLevel" : "all"

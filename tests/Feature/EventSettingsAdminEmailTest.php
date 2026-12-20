@@ -14,7 +14,7 @@ class EventSettingsAdminEmailTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admin_selector_shows_emails_and_preserves_linked_accounts(): void
+    public function test_admin_selector_uses_minimal_labels_and_preserves_linked_accounts(): void
     {
         Role::firstOrCreate(['name' => 'super-user', 'guard_name' => 'web']);
         $viewer = User::factory()->create()->assignRole('super-user');
@@ -44,7 +44,8 @@ class EventSettingsAdminEmailTest extends TestCase
 
         $linkedOption = $xpath->query('//select[@name="admins"]/option[@value="'.$linked->id.'"]')->item(0);
         $this->assertNotNull($linkedOption);
-        $this->assertSame($linked->name.' ('.$linked->email.')', trim($linkedOption->textContent));
+        $this->assertSame($linked->name.' (#'.$linked->id.')', trim($linkedOption->textContent));
+        $this->assertStringNotContainsString($linked->email, $linkedOption->textContent);
         $this->assertTrue($linkedOption->hasAttribute('selected'));
         $this->assertSame(0, $linkedOption->getElementsByTagName('admin')->length);
 
@@ -52,6 +53,10 @@ class EventSettingsAdminEmailTest extends TestCase
             0,
             $xpath->query('//select[@name="admins"]/option[@value="'.$unlinked->id.'"]')->length,
         );
+        $this->actingAs($viewer)
+            ->getJson(route('admin.events.settings.users', ['event' => $event, 'scope' => 'administrators', 'q' => $unlinked->name]))
+            ->assertOk()->assertJsonCount(1, 'results')->assertJsonPath('results.0.id', $linked->id);
+        // Director and age-convener lookup retain their existing contact-aware scope.
         $this->actingAs($viewer)
             ->getJson(route('admin.events.settings.users', ['event' => $event, 'q' => 'unlinked@example.test']))
             ->assertOk()

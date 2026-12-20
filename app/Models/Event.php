@@ -46,6 +46,7 @@ class Event extends Model
     'eventType',
     'status',
     'venue_notes',
+    'calendar_region',
     'pathway_level',
     'logo',
     'published',

@@ -4,7 +4,7 @@
 
 @extends('layouts/layoutMaster')
 
-@section('title', 'Home')
+@section('title', 'Events')
 
 @section('page-style')
 <style>
@@ -15,7 +15,7 @@
     border-radius: .7rem;
     display: grid;
     gap: 1rem;
-    grid-template-columns: minmax(20rem, 1fr) minmax(15rem, .9fr);
+    grid-template-columns: minmax(20rem, 1fr) minmax(9rem, .5fr) minmax(12rem, .8fr);
     margin-bottom: 1.5rem;
     padding: 1rem;
   }
@@ -54,6 +54,7 @@
   .event-search-wrap { position: relative; }
   .event-search-wrap .ti { color: #6f6b7d; left: .9rem; position: absolute; top: 50%; transform: translateY(-50%); }
   .event-search-wrap .form-control { min-height: 2.75rem; padding-left: 2.6rem; }
+  #eventRegion { min-height: 2.75rem; }
   .events-title-row { align-items: center; display: flex; justify-content: space-between; margin: 0 .2rem .75rem; }
   #eventResults { color: #8a8794; font-size: .82rem; }
 
@@ -244,6 +245,15 @@
         </div>
       </fieldset>
       <div>
+        <label class="visually-hidden" for="eventRegion">Region</label>
+        <select id="eventRegion" class="form-select">
+          <option value="all">All regions</option>
+          @foreach ($calendarRegions as $slug => $label)
+            <option value="{{ $slug }}" @selected(request()->query('region') === (string) $slug)>{{ $label }}</option>
+          @endforeach
+        </select>
+      </div>
+      <div>
         <label class="visually-hidden" for="eventSearch">Search events</label>
         <div class="event-search-wrap">
           <i class="ti ti-search" aria-hidden="true"></i>
@@ -265,7 +275,7 @@
     <div class="home-state d-none" id="eventEmpty">
       <i class="ti ti-calendar-off ti-xl text-muted mb-2" aria-hidden="true"></i>
       <h2 class="h6 mb-1">No events found</h2>
-      <p class="text-muted mb-0">Try another period or clear your search.</p>
+      <p class="text-muted mb-0">Try another region or period, or clear your search.</p>
     </div>
     <div class="home-state d-none" id="eventError" role="alert">
       <i class="ti ti-alert-circle ti-xl text-danger mb-2" aria-hidden="true"></i>

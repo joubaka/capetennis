@@ -18,6 +18,7 @@ final class IndividualEventDashboard
         $visible = $event->draws()->where('published', true)->count();
 
         return [
+            'checklist' => app(IndividualEventChecklist::class)->forEvent($event),
             'categories' => $event->categories()->count(),
             'entries' => (int) ($operations['counts']['entries'] ?? 0),
             'draws' => $draws,

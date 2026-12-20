@@ -843,6 +843,11 @@ Route::prefix('backend')->middleware('auth')->group(function () {
   // Super Admin Dashboard
   // Platform Health Dashboard
   Route::middleware('role:super-user')->group(function () {
+    Route::prefix('superadmin/calendar-regions')->name('superadmin.calendar-regions.')->controller(\App\Http\Controllers\Backend\CalendarRegionController::class)->group(function () {
+      Route::get('/', 'index')->name('index');
+      Route::post('/', 'store')->name('store');
+      Route::patch('{calendarRegion}', 'update')->whereNumber('calendarRegion')->name('update');
+    });
     Route::get('superadmin/player-plus/addons', [\App\Http\Controllers\Backend\PlayerPlusAddonController::class, 'index'])->name('superadmin.player-plus.addons');
     Route::patch('superadmin/player-plus/addons', [\App\Http\Controllers\Backend\PlayerPlusAddonController::class, 'update'])->name('superadmin.player-plus.addons.update');
     Route::post('settings/player-plus-price', [SettingsController::class, 'storePlusPrice'])->name('settings.player-plus-price');
@@ -1359,6 +1364,8 @@ Route::delete(
     'event/{event}/entries',
     [EventEntryController::class, 'index']
   )->name('admin.events.entries.new');
+  Route::get('events/{event}/registration-assistance', \App\Http\Controllers\Backend\EventRegistrationAssistanceController::class)
+    ->middleware('throttle:20,1')->name('admin.events.registration-assistance');
   Route::post('event/{event}/categories/{categoryEvent}/nominees/{nomination}/action',
     [EventEntryController::class, 'nomineeAction'])->name('admin.events.nominees.action');
   Route::get(
@@ -2406,6 +2413,7 @@ Route::delete(
     )->name('series.events.create');
 
 
+  Route::post('series/{series}/coordinators', [SeriesController::class, 'saveCoordinators'])->name('series.coordinators');
   Route::resource('series', SeriesController::class);
  
 

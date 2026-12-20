@@ -6,6 +6,27 @@ use PHPUnit\Framework\TestCase;
 
 class DeploymentConfigTest extends TestCase
 {
+    public function test_event_calendar_region_migration_is_explicitly_allowlisted(): void
+    {
+        $config = (string) file_get_contents(dirname(__DIR__, 2).'/deploy.config');
+        preg_match('/^MIGRATION_PATHS="([^"]*)"/ms', $config, $match);
+        $migrations = preg_split('/\s+/', trim($match[1] ?? ''));
+        $this->assertContains('database/migrations/2026_12_15_120000_add_calendar_region_to_events.php', $migrations);
+        $this->assertContains('database/migrations/2026_12_15_130000_create_calendar_regions.php', $migrations);
+    }
+
+    public function test_undated_event_draft_migration_is_explicitly_allowlisted(): void
+    {
+        $config = (string) file_get_contents(dirname(__DIR__, 2).'/deploy.config');
+        preg_match('/^MIGRATION_PATHS="([^"]*)"/ms', $config, $match);
+        $this->assertContains('database/migrations/2026_12_14_130000_allow_undated_event_drafts.php', preg_split('/\s+/', trim($match[1] ?? '')));
+    }
+    public function test_series_coordinator_migration_is_explicitly_allowlisted(): void
+    {
+        $config = (string) file_get_contents(dirname(__DIR__, 2).'/deploy.config');
+        preg_match('/^MIGRATION_PATHS="([^"]*)"/ms', $config, $match);
+        $this->assertContains('database/migrations/2026_12_14_120000_add_series_coordinators.php', preg_split('/\s+/', trim($match[1] ?? '')));
+    }
     public function test_clothing_supplier_costs_migration_is_explicitly_allowlisted(): void
     {
         $config = (string) file_get_contents(dirname(__DIR__, 2).'/deploy.config');

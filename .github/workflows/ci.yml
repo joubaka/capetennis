@@ -43,6 +43,7 @@ jobs:
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
       DB_DATABASE: ct_testing
+      CT_TEST_ALLOW_MYSQL: "1"
       DB_USERNAME: root
       DB_PASSWORD: ci-test-password
       LOG_CHANNEL: "null"
