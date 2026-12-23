@@ -23,6 +23,9 @@
 @section('content')
 <div class="player-edit-admin">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div><h4 class="mb-1">Edit player</h4><p class="text-muted mb-0">{{ $player->name }} {{ $player->surname }} · Profile #{{ $player->id }}</p></div><a href="{{ route('backend.player.profile', $player->id) }}" class="btn btn-outline-secondary">Back to profile</a></div>
+  @role('super-user')
+    <a href="{{ route('superadmin.player-numbers.index', ['player' => $player->id]) }}" class="btn btn-outline-primary mb-3" data-super-admin-only>Review CT number</a>
+  @endrole
   @if($errors->any())<div class="alert alert-danger" role="alert"><strong>Review the player details.</strong><ul class="mb-0 mt-2">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
   <form action="{{ route('player.update', $player->id) }}" method="POST">
     @csrf @method('PATCH')

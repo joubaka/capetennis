@@ -45,6 +45,13 @@ class PlayerIdentityService
         return $this->findCandidates($name, $surname, $dateOfBirth, $exceptId)->first();
     }
 
+    public function matches(Player $player, string $name, string $surname, string $dateOfBirth): bool
+    {
+        return $this->normalizeName((string) $player->name) === $this->normalizeName($name)
+            && $this->normalizeName((string) $player->surname) === $this->normalizeName($surname)
+            && substr((string) $player->dateOfBirth, 0, 10) === $dateOfBirth;
+    }
+
     /**
      * Return every historical row matching the canonical identity rules.
      *

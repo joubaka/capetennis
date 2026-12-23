@@ -218,6 +218,12 @@
                         class="form-control">{{ old('venue_notes', $event->venue_notes) }}</textarea>
             </div>
 
+            <div class="mb-3">
+              @include('backend.event.partials.calendar-region-field', [
+                'calendarRegion' => $event->calendar_region,
+              ])
+            </div>
+
           </div>
         </div>
       </div>
@@ -327,7 +333,7 @@
                 @foreach($users as $user)
                   <option value="{{ $user->id }}"
                     @selected(in_array($user->id, $adminIds))>
-                    {{ $user->name }} ({{ $user->email }})
+                    {{ $user->name }} (#{{ $user->id }})
                   </option>
                 @endforeach
               </select>

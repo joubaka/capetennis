@@ -226,13 +226,18 @@ class PlayerDuplicateController extends Controller
             'reason' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
 
-        $duplicates->recordDecision(
-            $first,
-            $second,
-            $request->user(),
-            $validated['decision'],
-            $validated['reason'],
-        );
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $first, $second, $duplicates, $validated) {
+            $pair = Player::whereKey([$first->id, $second->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $first = $pair->get($first->id);
+            $second = $pair->get($second->id);
+            abort_unless($first && $second, 404);
+            $snapshot = $request->input('number_snapshot');
+            if ($snapshot !== null && (! is_string($snapshot) || ! hash_equals($duplicates->numberReviewSnapshot($first, $second), $snapshot))) {
+                throw ValidationException::withMessages(['decision' => 'The player profiles changed. Review the current details and try again.']);
+            }
+
+            $duplicates->recordDecision($first, $second, $request->user(), $validated['decision'], $validated['reason'], $snapshot);
+        }, 3);
 
         return redirect()->route('superadmin.player-duplicates.index')
             ->with('success', 'The duplicate candidate decision was recorded.');

@@ -19,6 +19,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -32,7 +33,9 @@ class WilsonU9IdentitySnapshotServiceTest extends TestCase
 
     protected function refreshTestDatabase(): void
     {
-        $path = tempnam(sys_get_temp_dir(), 'ct-ranking-clone-');
+        $directory = storage_path('framework/testing');
+        File::ensureDirectoryExists($directory);
+        $path = tempnam($directory, 'ct-ranking-clone-');
         if ($path === false) {
             throw new \RuntimeException('Unable to create isolated ranking test database.');
         }

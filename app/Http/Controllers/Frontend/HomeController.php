@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
+use App\Models\CalendarRegion;
 use App\Models\Event;
 use App\Models\EventPositionRanking;
 use App\Models\EventType;
@@ -195,7 +196,10 @@ class HomeController extends Controller
             'url' => route('frontend.ranking.show', $value->id),
         ]));
 
-        return view('frontend.home', compact('rankingLinks'));
+        return view('frontend.home', [
+            'rankingLinks' => $rankingLinks,
+            'calendarRegions' => CalendarRegion::activeOptions(),
+        ]);
     }
 
     /**
@@ -274,6 +278,11 @@ class HomeController extends Controller
       ? $request->get('period')
       : 'upcoming';
     $search = mb_substr(trim((string) $request->get('search', '')), 0, 100);
+    $calendarRegions = CalendarRegion::activeOptions();
+    $region = $request->query('region');
+    if (!is_string($region) || !array_key_exists($region, $calendarRegions)) {
+      $region = null;
+    }
 
     $eventLog = Log::channel('home-events');
     $eventLog->info('Home event feed request started.', [
@@ -297,9 +306,14 @@ class HomeController extends Controller
         'deadline',
         'logo',
         'eventType',
+        'calendar_region',
       ])->with(['eventTypeModel', 'categoryEvents' => fn ($q) => $q->with('category')->orderBy('id')->limit(21)]);
 
     if (\Illuminate\Support\Facades\Schema::hasColumn('events', 'pathway_level')) $query->addSelect('pathway_level');
+
+    if ($region !== null) {
+      $query->where('calendar_region', $region);
+    }
 
     // 🔍 SEARCH FILTER
     if (!empty($search)) {
@@ -334,7 +348,7 @@ class HomeController extends Controller
     }
 
     $events = $query->paginate(20);
-    $data = $events->getCollection()->map(function (Event $event) {
+    $data = $events->getCollection()->map(function (Event $event) use ($calendarRegions) {
       $payload = [
         'id' => $event->id,
         'name' => $event->name,
@@ -342,6 +356,8 @@ class HomeController extends Controller
         'end_date' => $event->end_date?->toDateString(),
         'deadline' => $event->deadline,
         'logo' => $event->logo,
+        'calendar_region' => $event->calendar_region,
+        'calendar_region_label' => $calendarRegions[$event->calendar_region ?? ''] ?? null,
         'pathway_badges' => app(\App\Services\Performance\PlayerPathwayEvents::class)->badgesForEvent($event),
       ];
 

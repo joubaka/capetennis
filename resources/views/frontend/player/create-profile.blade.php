@@ -29,6 +29,35 @@
 
       {{-- Info box --}}
       @unless($trialNomination ?? null)
+      <details class="card mb-4" @if($errors->getBag('playerNumberLookup')->any()) open @endif>
+        <summary class="card-body">Already have a Cape Tennis number?</summary>
+        <div class="card-body pt-0">
+          <p>Use the existing profile and request access if it isn’t linked to your account.</p>
+          <form method="POST" action="{{ route('player-access.by-ct-number') }}" class="row g-3">
+            @csrf
+            @foreach($errors->getBag('playerNumberLookup')->all() as $error)
+              <p class="text-danger mb-0" role="alert">{{ $error }}</p>
+            @endforeach
+            <div class="col-sm-6">
+              <label class="form-label" for="ct-lookup-number">Cape Tennis number</label>
+              <input class="form-control" id="ct-lookup-number" name="ct_number" value="{{ old('ct_number') }}" placeholder="CT-7911111" maxlength="10" required>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="ct-lookup-date">Date of birth</label>
+              <input type="date" class="form-control" id="ct-lookup-date" name="ct_birth_date" value="{{ old('ct_birth_date') }}" required>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="ct-lookup-name">First name</label>
+              <input class="form-control" id="ct-lookup-name" name="ct_first_name" value="{{ old('ct_first_name') }}" maxlength="255" required>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="ct-lookup-surname">Surname</label>
+              <input class="form-control" id="ct-lookup-surname" name="ct_surname" value="{{ old('ct_surname') }}" maxlength="255" required>
+            </div>
+            <div class="col-12"><button class="btn btn-outline-primary">Use existing player profile</button></div>
+          </form>
+        </div>
+      </details>
       <div class="alert alert-info mb-4" role="alert">
         <h6 class="alert-heading mb-1"><i class="ti ti-info-circle me-1"></i> What is a Player Profile?</h6>
         <p class="mb-2">A <strong>Player Profile</strong> stores the personal details of a tennis player — such as their name, date of birth, gender, and contact information. You need a profile for each player before they can enter any events.</p>

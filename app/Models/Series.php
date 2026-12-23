@@ -26,6 +26,7 @@ class Series extends Model
     'ranking_review_default_hours',
   ];
   protected $casts = [
+    'ownership_configured_at' => 'datetime',
     'year' => 'integer',
     'best_of' => 'integer',
     'published' => 'boolean',
@@ -37,6 +38,25 @@ class Series extends Model
     'use_head_to_head_tiebreak' => 'boolean',
     'ranking_review_default_hours' => 'integer',
   ];
+
+  public function coordinators()
+  {
+    return $this->belongsToMany(User::class, 'series_coordinators')->withTimestamps();
+  }
+
+  public function scopeVisibleTo($query, User $user)
+  {
+    if ($user->hasRole('super-user')) return $query;
+    if (! $user->hasAnyRole(['admin', 'convenor'])) return $query->whereRaw('1 = 0');
+
+    return $query->where(function ($query) use ($user) {
+      $query->whereHas('coordinators', fn ($users) => $users->where('users.id', $user->id))
+        ->orWhereHas('events', function ($events) use ($user) {
+          $events->whereHas('admins', fn ($users) => $users->where('users.id', $user->id))
+            ->orWhereHas('convenors', fn ($convenors) => $convenors->where('user_id', $user->id)->active());
+        });
+    });
+  }
 
   //used
   public function ranking_lists()

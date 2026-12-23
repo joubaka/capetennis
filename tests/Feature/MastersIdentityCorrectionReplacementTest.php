@@ -21,6 +21,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
@@ -42,7 +43,9 @@ class MastersIdentityCorrectionReplacementTest extends TestCase
 
     protected function refreshTestDatabase(): void
     {
-        $database = tempnam(sys_get_temp_dir(), 'ct-masters-');
+        $directory = storage_path('framework/testing');
+        File::ensureDirectoryExists($directory);
+        $database = tempnam($directory, 'ct-masters-');
         if ($database === false) {
             throw new \RuntimeException('Unable to create the isolated Masters test database.');
         }

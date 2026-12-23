@@ -52,6 +52,35 @@ class PlayerFamilyAccessTest extends TestCase
         file_put_contents(storage_path('framework/testing/family-access-qa/'.$name.'.html'), $response->getContent());
     }
 
+    public function test_ct_number_lookup_reuses_the_profile_without_granting_access_or_disclosing_a_mismatch(): void
+    {
+        [$guardian, $requester, $player] = $this->family();
+        $service = app(\App\Services\PlayerNumberService::class);
+        $number = $service->submit($player, $guardian, $service->snapshot($player));
+        $route = route('player-access.by-ct-number');
+        $data = [
+            'ct_number' => $number,
+            'ct_first_name' => 'fictional',
+            'ct_surname' => 'Child',
+            'ct_birth_date' => $player->dateOfBirth,
+        ];
+
+        $this->actingAs($requester)->post($route, [...$data, 'ct_surname' => 'Wrong'])
+            ->assertSessionHasErrorsIn('playerNumberLookup', ['ct_number']);
+        $this->assertDatabaseCount('player_access_requests', 0);
+        $this->assertDatabaseCount('bulk_email_logs', 0);
+
+        $this->post($route, $data)->assertRedirect(route('player-access.index'));
+        $this->assertDatabaseHas('player_access_requests', ['player_id' => $player->id, 'target_user_id' => $requester->id, 'status' => 'pending']);
+        $this->assertDatabaseMissing('user_players', ['user_id' => $requester->id, 'player_id' => $player->id]);
+        $this->assertDatabaseCount('players', 1);
+        $this->assertDatabaseCount('bulk_email_logs', 1);
+
+        $this->actingAs($guardian)->post($route, $data)->assertRedirect(route('my.tennis.player-number.show', $player));
+        $this->assertDatabaseCount('player_access_requests', 1);
+        Mail::assertNothingOutgoing();
+    }
+
     public function test_invitation_mailbox_confirmation_is_post_only_and_shares_only_one_players_plus_without_billing(): void
     {
         [$mom, $dad, $player] = $this->family();

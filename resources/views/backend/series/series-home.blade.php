@@ -304,6 +304,8 @@
 
   </div>
 
+  @include('backend.series.coordinators')
+
   {{-- EVENTS --}}
   <div class="card mt-4">
     <div class="card-header">
@@ -325,10 +327,12 @@
               <td>{{ $event->name }}</td>
               <td>{{ optional($event->start_date)->format('d M Y') }}</td>
               <td class="text-end">
+                @can('event-draw.view', $event)
                 <a href="{{ route('admin.events.overview', $event) }}"
                    class="btn btn-sm btn-outline-primary">
                   Open Event
                 </a>
+                @endcan
               </td>
             </tr>
           @endforeach

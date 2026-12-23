@@ -34,6 +34,8 @@
           @php
             $outstanding = $row['owed_back'] - $row['reimbursed'];
             $tournamentBalance = $row['final_payout'];
+            $overpaid = $tournamentBalance < 0;
+            $tournamentBalanceLabel = ($overpaid ? '− ' : '').'R '.number_format(abs($tournamentBalance), 2).($overpaid ? ' (Overpaid)' : '');
           @endphp
           <div class="col-12 col-lg-6">
             <div class="border rounded p-3 h-100 bg-light">
@@ -44,8 +46,8 @@
                     {{ $row['convenor']->isHoof() ? 'Head Director' : ($row['convenor']->isHulp() ? 'Assist Director' : ucfirst($row['convenor']->role)) }}
                   </span>
                 </div>
-                <span class="badge {{ $tournamentBalance < 0 ? 'bg-danger' : 'bg-primary' }} fs-6 flex-shrink-0 ms-2">
-                  R {{ number_format(abs($tournamentBalance), 2) }}
+                <span class="badge {{ $overpaid ? 'bg-danger' : 'bg-primary' }} fs-6 flex-shrink-0 ms-2">
+                  {{ $tournamentBalanceLabel }}
                 </span>
               </div>
               <table class="table table-sm small mb-0" aria-label="Director balance summary"><tbody>
@@ -53,7 +55,7 @@
                 <tr><th scope="row">Reimbursements</th><td class="text-end text-nowrap">− R {{ number_format($row['reimbursed'], 2) }}</td></tr>
                 <tr><th scope="row">Profit share <small class="d-block text-muted">{{ number_format($row['profit_share_pct'], 2) }}% · {{ $row['profit_share_source'] ?? 'Configured' }}</small></th><td class="text-end text-nowrap">R {{ number_format($row['profit_share_amount'], 2) }}</td></tr>
                 <tr><th scope="row">General payments / corrections (net)</th><td class="text-end text-nowrap">− R {{ number_format($row['director_paid'] ?? 0, 2) }}</td></tr>
-                <tr class="fw-bold"><th scope="row">{{ $tournamentBalance < 0 ? 'Tournament advance / overpayment:' : 'Tournament still owed:' }}</th><td class="text-end text-nowrap">R {{ number_format(abs($tournamentBalance), 2) }}</td></tr>
+                <tr class="fw-bold"><th scope="row">{{ $overpaid ? 'Tournament balance:' : 'Tournament still owed:' }}</th><td class="text-end text-nowrap">{{ $tournamentBalanceLabel }}</td></tr>
               </tbody></table>
               @include('backend.event.partials.director-card-breakdown')
             </div>

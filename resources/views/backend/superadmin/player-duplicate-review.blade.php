@@ -223,6 +223,7 @@
         <div class="card-header"><strong>Do not merge</strong></div>
         <div class="card-body">
           <form method="POST" action="{{ route('superadmin.player-duplicates.decision', [$first, $second]) }}">
+            <input type="hidden" name="number_snapshot" value="{{ app(\App\Services\PlayerDuplicateService::class)->numberReviewSnapshot($first, $second) }}">
             @csrf
             <label for="admin-field-3" class="form-label">Review note</label>
             <textarea id="admin-field-3" name="reason" class="form-control mb-3" rows="3" required minlength="5"></textarea>

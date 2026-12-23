@@ -307,7 +307,7 @@ class ScheduleEngine
           'This trial position is resolved without a new match and does not need a court booking.');
             abort_if($fixture->fixtureResults()->exists() || (int) $fixture->match_status !== 0, 409, 'A match with play or results cannot be rescheduled.');
       $duration ??= (int) ($fixture->orderOfPlay?->duration_minutes ?: 75);
-      $timing = app(\App\Services\Scheduling\MatchTimingService::class)->forDraw($draw, $duration, $courtGap ?? (int) ($fixture->orderOfPlay?->gap_minutes ?? 0));
+      $timing = app(\App\Services\Scheduling\MatchTimingService::class)->forFixture($fixture, $duration, $courtGap ?? (int) ($fixture->orderOfPlay?->gap_minutes ?? 0));
       if ($draw->isTwoStageRoundRobin()) $participantRest ??= $this->secondRoundRobinRest($draw);
       $duration = $timing['duration_minutes'];
       $courtGap = $timing['court_gap_minutes'];

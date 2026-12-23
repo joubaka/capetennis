@@ -336,7 +336,8 @@ class ConvenorPayoutProjectionTest extends TestCase
         $recon = collect([$this->recon(base: -25.00)]);
         $projection = $this->project($recon);
         $html = $this->html($projection, $recon);
-        $this->assertStringContainsString('Tournament advance / overpayment:', $html);
+        $this->assertStringContainsString('Tournament balance:', $html);
+        $this->assertSame(2, substr_count($html, '− R 25.00 (Overpaid)'));
         foreach (['25.00', '70.00', '50.00', 'Pending refund liability', '30.00'] as $amount) $this->assertStringContainsString($amount, $html);
         $this->assertStringNotContainsString('Projected amount to recover:', $html);
         $this->assertStringNotContainsString('Projected total to pay:', $html);

@@ -9,6 +9,7 @@
           <i class="ti ti-ball-tennis event-logo-placeholder" aria-hidden="true"></i>
         </div>
         <div class="event-details">
+          <p class="event-calendar-region text-muted small fw-semibold mb-2 d-none"></p>
           <div class="event-pathway-badges d-flex flex-wrap gap-2 mb-3" aria-label="Tournament pathway divisions"></div>
           <dl class="event-dates">
             <div class="event-date">

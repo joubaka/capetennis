@@ -138,8 +138,8 @@ $configData = Helper::appClasses();
       @endcan
       @endforeach
       @if(($drawWorkspaceShell ?? false) && isset($drawWorkspaceEvent))
-        @can('super-user')
-        <li class="menu-item" data-super-admin-only><a href="{{ route('backend.events.create') }}" class="menu-link"><i class="menu-icon ti ti-plus" aria-hidden="true"></i><div>New Event</div></a></li>
+        @can('event.create')
+        <li class="menu-item"><a href="{{ route('backend.events.create') }}" class="menu-link"><i class="menu-icon ti ti-plus" aria-hidden="true"></i><div>New Event</div></a></li>
         @endcan
         </ul>
       </li>

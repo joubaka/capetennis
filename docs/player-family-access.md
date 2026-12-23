@@ -38,6 +38,8 @@ access. They are not automatically verified authority to share a player.
 nondelegating family authority. Staff review with a recorded reason bootstraps
 existing links or resolves unclaimed and disputed relationships. Profile contact
 fields, payment history, name matches and editable dates of birth are not proof.
+The [Cape Tennis number workflow](player-number-confirmation.md) uses verified
+player-self or current guardian authority for family confirmation.
 
 Verified guardians may invite another account or approve a confirmed access
 request for that child. Delegated guardians inherit the original verified

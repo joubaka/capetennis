@@ -843,6 +843,11 @@ Route::prefix('backend')->middleware('auth')->group(function () {
   // Super Admin Dashboard
   // Platform Health Dashboard
   Route::middleware('role:super-user')->group(function () {
+    Route::prefix('superadmin/calendar-regions')->name('superadmin.calendar-regions.')->controller(\App\Http\Controllers\Backend\CalendarRegionController::class)->group(function () {
+      Route::get('/', 'index')->name('index');
+      Route::post('/', 'store')->name('store');
+      Route::patch('{calendarRegion}', 'update')->whereNumber('calendarRegion')->name('update');
+    });
     Route::get('superadmin/player-plus/addons', [\App\Http\Controllers\Backend\PlayerPlusAddonController::class, 'index'])->name('superadmin.player-plus.addons');
     Route::patch('superadmin/player-plus/addons', [\App\Http\Controllers\Backend\PlayerPlusAddonController::class, 'update'])->name('superadmin.player-plus.addons.update');
     Route::post('settings/player-plus-price', [SettingsController::class, 'storePlusPrice'])->name('settings.player-plus-price');
@@ -898,6 +903,12 @@ Route::prefix('backend')->middleware('auth')->group(function () {
 
   // Super Admin Financial Dashboard
   Route::middleware('role:super-user')->group(function () {
+    Route::get('superadmin/player-numbers', [\App\Http\Controllers\Backend\PlayerNumberReviewController::class, 'index'])
+      ->name('superadmin.player-numbers.index');
+    Route::post('superadmin/player-numbers/{player}/confirm', [\App\Http\Controllers\Backend\PlayerNumberReviewController::class, 'confirm'])
+      ->middleware('throttle:30,1')->name('superadmin.player-numbers.confirm');
+    Route::post('superadmin/player-numbers/{player}/replace', [\App\Http\Controllers\Backend\PlayerNumberReviewController::class, 'replace'])
+      ->middleware('throttle:30,1')->name('superadmin.player-numbers.replace');
     Route::get('superadmin/player-duplicates', [\App\Http\Controllers\Backend\PlayerDuplicateController::class, 'index'])
       ->name('superadmin.player-duplicates.index');
 
@@ -1360,6 +1371,8 @@ Route::delete(
     'event/{event}/entries',
     [EventEntryController::class, 'index']
   )->name('admin.events.entries.new');
+  Route::get('events/{event}/registration-assistance', \App\Http\Controllers\Backend\EventRegistrationAssistanceController::class)
+    ->middleware('throttle:20,1')->name('admin.events.registration-assistance');
   Route::post('event/{event}/categories/{categoryEvent}/nominees/{nomination}/action',
     [EventEntryController::class, 'nomineeAction'])->name('admin.events.nominees.action');
   Route::get(
@@ -2407,6 +2420,7 @@ Route::delete(
     )->name('series.events.create');
 
 
+  Route::post('series/{series}/coordinators', [SeriesController::class, 'saveCoordinators'])->name('series.coordinators');
   Route::resource('series', SeriesController::class);
  
 
@@ -2524,9 +2538,14 @@ Route::get('/admin/draws/format-options/{id}', function ($id) {
 });
 Route::middleware('auth')->group(function () {
   Route::get('/my-tennis', [MyTennisController::class, 'index'])->name('my.tennis');
+  Route::get('/my-tennis/players/{player}/number', [\App\Http\Controllers\Frontend\PlayerNumberController::class, 'show'])
+    ->whereNumber('player')->name('my.tennis.player-number.show');
+  Route::post('/my-tennis/players/{player}/number', [\App\Http\Controllers\Frontend\PlayerNumberController::class, 'store'])
+    ->whereNumber('player')->middleware('throttle:10,1')->name('my.tennis.player-number.store');
   Route::get('/my-tennis/matches-today', \App\Http\Controllers\Frontend\MatchesTodayController::class)
     ->middleware('throttle:30,1,matches-today:')->name('my.tennis.matches-today');
   Route::prefix('/my-tennis/player-access')->name('player-access.')->middleware('throttle:30,1')->controller(\App\Http\Controllers\Frontend\PlayerFamilyAccessController::class)->group(function () {
+    Route::post('/by-ct-number', 'requestByNumber')->middleware('throttle:5,1')->name('by-ct-number');
     Route::get('/', 'index')->name('index');
     Route::post('/', 'store')->middleware('throttle:5,1')->name('store');
     Route::post('/verify', 'verify')->name('verify');

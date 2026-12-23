@@ -175,6 +175,9 @@
   @endif
 
   @if($workspaceTab === 'profile')
+    @if($selectedPlayer && app(\App\Services\PlayerRelationshipAccess::class)->related(auth()->user(), $selectedPlayer))
+      <a class="btn btn-outline-primary mb-3" href="{{ route('my.tennis.player-number.show', $selectedPlayer) }}">Confirm player profile or view CT number</a>
+    @endif
     @include('frontend.my-tennis.profile-details')
   @elseif($workspaceTab === 'overview')
     @include('frontend.my-tennis.overview')

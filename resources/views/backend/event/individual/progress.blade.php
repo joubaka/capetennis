@@ -1,3 +1,6 @@
+@can('event-draw.view', $event)
+  @include('backend.event.individual.checklist', ['checklist' => $dashboard['checklist']])
+@endcan
 <section class="card mb-4" aria-labelledby="individual-tournament-progress" data-individual-dashboard>
   <div class="card-header">
     <h3 class="h5 mb-1" id="individual-tournament-progress">Tournament progress</h3>

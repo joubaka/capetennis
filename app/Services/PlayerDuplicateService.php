@@ -354,11 +354,88 @@ class PlayerDuplicateService
             ])->values()->all();
     }
 
-    private function candidatePairQuery(bool $includeReviewed)
+    /** Return unresolved candidate pairs for a single player before number issuance. */
+    public function unresolvedForPlayer(Player $player): Collection
+    {
+        $pairs = DB::query()->fromSub($this->candidatePairQuery(true, $player->id), 'pairs')
+            ->orderBy('first_player_id')->orderBy('second_player_id');
+        $decisions = DB::table('player_number_distinct_decisions')
+            ->where(fn ($query) => $query->where('first_player_id', $player->id)->orWhere('second_player_id', $player->id))
+            ->get()->keyBy(fn ($row) => $row->first_player_id.':'.$row->second_player_id);
+
+        return $pairs->cursor()->filter(function ($pair) use ($player, $decisions) {
+            $review = $decisions->get($pair->first_player_id.':'.$pair->second_player_id);
+            if (! $review) {
+                return true;
+            }
+            $other = Player::find((int) $pair->first_player_id === (int) $player->id ? $pair->second_player_id : $pair->first_player_id);
+
+            return $other && $review->snapshot !== $this->numberReviewSnapshot($player, $other);
+        })->take(25)->collect();
+    }
+
+    /** Must run while the target player is locked in an issuance transaction. */
+    public function hasUnresolvedForNumberIssuance(Player $player): bool
+    {
+        $connection = $player->getConnection();
+        if ($connection->getDriverName() !== 'mysql' && $connection->getDriverName() !== 'mariadb') {
+            return $this->unresolvedForPlayer($player)->isNotEmpty();
+        }
+
+        $isolation = collect($connection->selectFromWriteConnection(
+            "SHOW VARIABLES WHERE Variable_name IN ('transaction_isolation', 'tx_isolation')"
+        ))->first()?->Value;
+        $engine = $connection->selectFromWriteConnection(
+            "SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'players'"
+        )[0]->engine ?? null;
+        if ($connection->transactionLevel() < 1 || strtoupper((string) $engine) !== 'INNODB'
+            || ! in_array(strtoupper((string) $isolation), ['REPEATABLE-READ', 'SERIALIZABLE'], true)
+            || ! Schema::hasColumn('players', 'identity_name_hash')) {
+            throw ValidationException::withMessages(['number' => 'CT number issuance is paused until duplicate checks can lock the player identity indexes.']);
+        }
+
+        // InnoDB next-key locks cover rows and inserts/updates into each matching index range.
+        // Use separate current reads and force the non-unique secondary indexes.
+        $candidates = collect();
+        foreach (['identity_name_hash', 'identity_email_dob_hash', 'identity_cell_dob_hash'] as $column) {
+            if ($player->{$column} === null) {
+                continue;
+            }
+            $matching = Player::on($connection->getName())->forceIndex("players_{$column}_index")
+                ->where($column, $player->{$column})->lockForUpdate()->get();
+            foreach ($matching as $candidate) {
+                if (! $candidate->is($player)) {
+                    $candidates->put($candidate->id, $candidate);
+                }
+            }
+        }
+
+        foreach ($candidates as $candidate) {
+            $decision = $connection->table('player_number_distinct_decisions')
+                ->where('first_player_id', min($player->id, $candidate->id))
+                ->where('second_player_id', max($player->id, $candidate->id))
+                ->lockForUpdate()->value('snapshot');
+            if ($decision !== $this->numberReviewSnapshot($player, $candidate)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function numberReviewSnapshot(Player $first, Player $second): string
+    {
+        $ordered = collect([$first, $second])->sortBy('id');
+        return hash('sha256', serialize($ordered->map(fn (Player $player) => [
+            $player->id, $player->name, $player->surname, $player->dateOfBirth, $player->email, $player->cellNr,
+        ])->values()->all()));
+    }
+
+    private function candidatePairQuery(bool $includeReviewed, ?int $playerId = null)
     {
         if (Schema::hasColumn('players', 'identity_name_hash')) {
             $queries = collect(['identity_name_hash', 'identity_email_dob_hash', 'identity_cell_dob_hash'])
-                ->map(fn ($column) => $this->indexedCandidateQuery($column, $includeReviewed));
+                ->map(fn ($column) => $this->indexedCandidateQuery($column, $includeReviewed, $playerId));
             $query = $queries->shift();
             foreach ($queries as $candidateQuery) {
                 $query->union($candidateQuery);
@@ -392,6 +469,7 @@ class PlayerDuplicateService
                         });
                 });
             });
+            $query->when($playerId !== null, fn ($query) => $query->where(fn ($scope) => $scope->where('p1.id', $playerId)->orWhere('p2.id', $playerId)));
             $this->excludeReviewed($query, $includeReviewed);
         }
 
@@ -513,7 +591,7 @@ class PlayerDuplicateService
         return $this->collisionBlockers($keep, $remove) === [];
     }
 
-    private function indexedCandidateQuery(string $hashColumn, bool $includeReviewed)
+    private function indexedCandidateQuery(string $hashColumn, bool $includeReviewed, ?int $playerId = null)
     {
         $query = DB::table('players as p1')
             ->join('players as p2', function ($join) use ($hashColumn) {
@@ -523,6 +601,7 @@ class PlayerDuplicateService
             ->whereNotNull("p1.{$hashColumn}")
             ->select(['p1.id as first_player_id', 'p2.id as second_player_id']);
 
+        $query->when($playerId !== null, fn ($query) => $query->where(fn ($scope) => $scope->where('p1.id', $playerId)->orWhere('p2.id', $playerId)));
         $this->excludeReviewed($query, $includeReviewed);
 
         return $query;
@@ -1025,7 +1104,7 @@ class PlayerDuplicateService
     public function mergePlannedBatch(array $pairs, User $approvedBy, string $expectedDigest, string $reason): int
     {
         $this->assertTransactionalStorage([
-            'players', 'user_players', 'player_merge_audits', 'player_duplicate_decisions', 'activity_log',
+            'players', 'user_players', 'player_merge_audits', 'player_duplicate_decisions', 'activity_log', 'player_numbers', 'player_number_reviews',
             'category_event_registrations',
             'ranking_lists', 'ranking_list_category_events', 'ranking_audit_logs', 'audit_events',
             ...array_keys($this->availableReferences()),
@@ -1065,7 +1144,7 @@ class PlayerDuplicateService
     ): int {
         $this->assertTransactionalStorage([
             'players', 'user_players', 'player_merge_audits',
-            'player_duplicate_decisions', 'activity_log',
+            'player_duplicate_decisions', 'activity_log', 'player_numbers', 'player_number_reviews',
         ]);
 
         return DB::transaction(function () use ($pairs, $approvedBy, $expectedDigest, $reason) {
@@ -1157,6 +1236,7 @@ class PlayerDuplicateService
                     ],
                 ];
 
+                app(PlayerNumberService::class)->merge($keep, $remove);
                 $remove->delete();
                 PlayerMergeAudit::create([
                     'kept_player_id' => $keep->id,
@@ -1272,7 +1352,7 @@ class PlayerDuplicateService
         }
         $this->assertTransactionalStorage([
             'players', 'user_players', 'player_merge_audits',
-            'player_duplicate_decisions', 'activity_log',
+            'player_duplicate_decisions', 'activity_log', 'player_numbers', 'player_number_reviews',
             'category_event_registrations',
             'ranking_lists', 'ranking_list_category_events', 'ranking_audit_logs', 'audit_events',
             ...array_keys($this->availableReferences()),
@@ -1463,6 +1543,7 @@ class PlayerDuplicateService
             ]);
         }
 
+        app(PlayerNumberService::class)->merge($keep, $remove);
         $remove->delete();
         PlayerMergeAudit::create([
             'kept_player_id' => $keep->id,
@@ -1659,7 +1740,7 @@ class PlayerDuplicateService
         }
     }
 
-    public function recordDecision(Player $first, Player $second, User $decidedBy, string $decision, string $reason): void
+    public function recordDecision(Player $first, Player $second, User $decidedBy, string $decision, string $reason, ?string $numberSnapshot = null): void
     {
         $this->assertCandidatePair($first, $second);
         [$firstId, $secondId] = collect([$first->id, $second->id])->sort()->values()->all();
@@ -1667,6 +1748,16 @@ class PlayerDuplicateService
             ['first_player_id' => $firstId, 'second_player_id' => $secondId],
             ['decision' => $decision, 'reason' => $reason, 'decided_by' => $decidedBy->id]
         );
+
+        if (Schema::hasTable('player_number_distinct_decisions')) {
+            $numberDecision = DB::table('player_number_distinct_decisions');
+            $key = ['first_player_id' => $firstId, 'second_player_id' => $secondId];
+            if ($decision === 'not_duplicate' && $numberSnapshot !== null && hash_equals($this->numberReviewSnapshot($first, $second), $numberSnapshot)) {
+                $numberDecision->updateOrInsert($key, ['snapshot' => $this->numberReviewSnapshot($first, $second)]);
+            } else {
+                $numberDecision->where($key)->delete();
+            }
+        }
 
         activity('player-duplicate-review')->causedBy($decidedBy)
             ->withProperties(compact('firstId', 'secondId', 'decision', 'reason'))

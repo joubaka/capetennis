@@ -299,6 +299,11 @@
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 no-print">
     <div><h2 class="h4 mb-1">Entries by category</h2><p class="text-muted mb-0">Manage players, category access and event communication.</p></div>
     <div class="d-flex gap-2 flex-wrap">
+      @if(!$isMasters && !$event->isInterprovincialTrials() && $event->isIndividual() && auth()->user()->hasAnyRole(['admin', 'super-user']))
+        @can('event.settings.manage', $event)
+          <a href="{{ route('admin.events.registration-assistance', $event) }}" class="btn btn-outline-primary btn-sm">Help with a registration</a>
+        @endcan
+      @endif
        <button type="button"
         class="btn btn-outline-primary btn-sm email-btn"
         data-scope="event">

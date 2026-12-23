@@ -27,9 +27,9 @@ class SeriesController extends Controller
 
   public function index()
   {
-    $series = Series::withCount('events')
+    $series = Series::visibleTo(request()->user())->withCount('events')
       ->orderByDesc('created_at')
-      ->get();
+      ->paginate(20);
 
     $activeRankingStatuses = SeriesRanking::query()
       ->whereIn('series_id', $series->pluck('id'))
@@ -67,6 +67,7 @@ class SeriesController extends Controller
 
   public function create(RankingRulePresetService $presetService)
   {
+    $this->authorize('create', Series::class);
     $rankingTypes = RankType::orderBy('type')->get();
     $rankingRulePresets = $presetService->availableTo(request()->user());
 
@@ -75,6 +76,7 @@ class SeriesController extends Controller
 
   public function store(Request $request, RankingRulePresetService $presetService)
   {
+    $this->authorize('create', Series::class);
     $data = $request->validate([
       'name' => 'required|string|max:255',
       'rankType' => 'required|integer|exists:rank_types,id',
@@ -86,7 +88,7 @@ class SeriesController extends Controller
     $settings = [
       'name' => $data['name'],
       'rank_type' => $data['rankType'],
-      'year' => $data['year'],
+      'year' => $data['year'] ?? null,
       'best_num_of_scores' => $data['numScores'],
     ];
     if (! empty($data['ranking_rule_preset_id'])) {
@@ -96,7 +98,11 @@ class SeriesController extends Controller
       ]);
     }
 
-    Series::create($settings);
+    DB::transaction(function () use ($settings, $request) {
+      $series = Series::create($settings);
+      $series->forceFill(['ownership_configured_at' => now()])->save();
+      $series->coordinators()->sync([$request->user()->id]);
+    });
 
     return redirect()
       ->route('series.index')
@@ -106,7 +112,8 @@ class SeriesController extends Controller
   public function show(int $id)
   {
     $series = Series::with([
-      'events' => fn($q) => $q->orderBy('start_date'),
+      'events' => fn($q) => $this->scopeSeriesEvents($q, $id)->orderBy('start_date'),
+      'coordinators:id,name,email',
       'rankType',
     ])->findOrFail($id);
 
@@ -137,12 +144,62 @@ class SeriesController extends Controller
       ->latest()
       ->first();
 
-    return view('backend.series.series-home', compact('series', 'stats', 'activeRankingStatus', 'reviewCampaign'));
+    $coordinatorToken = $this->coordinatorToken($series);
+    $coordinatorCandidates = request()->user()->can('manageCoordinators', $series)
+      ? \App\Models\User::whereHas('roles', fn ($roles) => $roles->whereIn('name', ['admin', 'super-user']))->orderBy('name')->limit(200)->get(['id', 'name'])
+        ->merge($series->coordinators)->unique('id')
+      : collect();
+
+    $view = request()->user()->can('update', $series) ? 'backend.series.series-home' : 'backend.series.leg-home';
+
+    return view($view, compact('series', 'stats', 'activeRankingStatus', 'reviewCampaign', 'coordinatorToken', 'coordinatorCandidates'));
+  }
+
+  public function saveCoordinators(Request $request, Series $series)
+  {
+    $this->authorize('manageCoordinators', $series);
+    $data = $request->validate([
+      'coordinators' => ['required', 'array', 'min:1', 'max:20'],
+      'coordinators.*' => ['required', 'integer', 'distinct', 'exists:users,id'],
+      'ownership_acknowledged' => ['accepted'],
+      'coordinator_token' => ['required', 'string'],
+    ]);
+    DB::transaction(function () use ($data, $series, $request) {
+      $series = Series::lockForUpdate()->findOrFail($series->id);
+      $this->authorize('manageCoordinators', $series);
+      abort_unless(hash_equals($this->coordinatorToken($series), $data['coordinator_token']), 409, 'Series access changed. Reload and review the coordinators again.');
+      $users = \App\Models\User::whereIn('id', $data['coordinators'])->get();
+      if ($users->count() !== count($data['coordinators']) || $users->contains(fn ($user) => !$user->hasAnyRole(['admin', 'super-user']))) {
+        throw ValidationException::withMessages(['coordinators' => 'Every coordinator must already be an administrator.']);
+      }
+      $before = $series->coordinators()->pluck('users.id')->all();
+      $series->coordinators()->sync($users->modelKeys());
+      $series->forceFill(['ownership_configured_at' => now()])->save();
+      activity('series')->performedOn($series)->causedBy($request->user())
+        ->withProperties(['before' => $before, 'after' => $users->modelKeys()])
+        ->log('Explicitly configured series coordinators');
+    });
+
+    return redirect()->route('series.index')->with('success', 'Series coordinators saved. Event administrators retain their own event access.');
+  }
+
+  private function coordinatorToken(Series $series): string
+  {
+    return hash_hmac('sha256', json_encode([
+      'series' => $series->id,
+      'configured_at' => $series->getRawOriginal('ownership_configured_at'),
+      'coordinators' => $series->coordinators()->orderBy('users.id')->pluck('users.id')->all(),
+    ]), (string) config('app.key'));
   }
 
   public function destroy(int $id)
   {
-    Series::whereKey($id)->delete();
+    DB::transaction(function () use ($id) {
+      $series = Series::lockForUpdate()->findOrFail($id);
+      $this->authorize('delete', $series);
+      $series->coordinators()->detach();
+      $series->delete();
+    });
 
     return response()->json(['status' => 'deleted']);
   }
@@ -153,11 +210,12 @@ class SeriesController extends Controller
 
   public function events(Series $series)
   {
-    $seriesEvents = Event::where('series_id', $series->id)
+    $this->authorize('view', $series);
+    $seriesEvents = $this->scopeSeriesEvents(Event::where('series_id', $series->id), $series->id)
       ->orderBy('start_date')
       ->get();
 
-    $availableEvents = Event::where(function ($q) use ($series) {
+    $availableEvents = ! request()->user()->can('manageEvents', $series) ? collect() : Event::when(!auth()->user()->hasRole('super-user'), fn ($query) => $query->whereHas('admins', fn ($users) => $users->where('users.id', auth()->id())))->where(function ($q) use ($series) {
           $q->whereNull('series_id')
             ->orWhere('series_id', 0)
             ->orWhere('series_id', '!=', $series->id);
@@ -165,30 +223,54 @@ class SeriesController extends Controller
       ->orderBy('start_date')
       ->get();
 
+    $eventTypes = \App\Models\EventType::orderBy('name')->get(['id', 'name']);
     return view('backend.series.events', compact(
+      'eventTypes',
       'series',
       'seriesEvents',
       'availableEvents'
     ));
   }
 
+  private function scopeSeriesEvents($query, int $seriesId)
+  {
+    $series = Series::findOrFail($seriesId);
+    if (request()->user()->can('manageEvents', $series)) return $query;
+
+    return $query->where(function ($events) {
+      $events->whereHas('admins', fn ($users) => $users->where('users.id', auth()->id()))
+        ->orWhereHas('convenors', fn ($convenors) => $convenors->where('user_id', auth()->id())->active());
+    });
+  }
+
   public function addEvent(Request $request, Series $series)
   {
-    $request->validate([
-      'event_id' => 'required|exists:events,id',
-    ]);
-
-    Event::whereKey($request->event_id)
-      ->update(['series_id' => $series->id]);
+    $this->authorize('manageEvents', $series);
+    $request->validate(['event_id' => 'required|integer|exists:events,id']);
+    DB::transaction(function () use ($request, $series) {
+      $series = Series::lockForUpdate()->findOrFail($series->id);
+      $this->authorize('manageEvents', $series);
+      $event = Event::lockForUpdate()->findOrFail($request->integer('event_id'));
+      $this->authorize('event.settings.manage', $event);
+      if ($event->series_id && (int) $event->series_id !== (int) $series->id) {
+        $this->authorize('manageEvents', Series::findOrFail($event->series_id));
+      }
+      $event->update(['series_id' => $series->id]);
+    });
 
     return back()->with('success', 'Event added to series');
   }
 
   public function removeEvent(Series $series, Event $event)
   {
-    abort_unless((int) $event->series_id === (int) $series->id, 403);
-
-    $event->update(['series_id' => null]);
+    DB::transaction(function () use ($series, $event) {
+      $series = Series::lockForUpdate()->findOrFail($series->id);
+      $event = Event::lockForUpdate()->findOrFail($event->id);
+      $this->authorize('manageEvents', $series);
+      $this->authorize('event.settings.manage', $event);
+      abort_unless((int) $event->series_id === (int) $series->id, 403);
+      $event->update(['series_id' => null]);
+    });
 
     // AJAX request
     if (request()->expectsJson()) {
@@ -206,11 +288,13 @@ class SeriesController extends Controller
 
   public function createEvent(Request $request, Series $series)
   {
+    $this->authorize('manageEvents', $series);
+    $this->authorize('event.create');
     $data = $request->validate([
       'name' => 'required|string|max:255',
       'start_date' => 'nullable|date',
       'end_date' => 'nullable|date|after_or_equal:start_date',
-      'eventType' => 'required|integer',
+      'eventType' => 'required|integer|exists:eventtypes,id',
       'entryFee' => 'nullable|integer|min:0',
       'deadline' => 'nullable|integer|min:0',
       'email' => 'nullable|email',
@@ -220,12 +304,14 @@ class SeriesController extends Controller
       'signUp' => 'nullable|boolean',
 
       // 👇 LOGO
-      'logo_existing' => 'nullable|string',
+      'logo_existing' => ['nullable', 'string', 'max:255', function ($attribute, $value, $fail) {
+        if ($value && (!is_file(public_path('assets/img/logos/'.basename($value))) || basename($value) !== $value)) $fail('Select an available event logo.');
+      }],
       'logo_upload' => 'nullable|image|max:2048',
     ]);
 
     // ---------------- LOGO HANDLING ----------------
-    $logoPath = null;
+    $logoPath = '';
 
     // 1) Uploaded logo wins
     if ($request->hasFile('logo_upload')) {
@@ -242,13 +328,16 @@ class SeriesController extends Controller
     }
 
     // ---------------- CREATE EVENT ----------------
-    $event = Event::create([
+    $event = DB::transaction(function () use ($data, $series, $logoPath) {
+      $series = Series::lockForUpdate()->findOrFail($series->id);
+      $this->authorize('manageEvents', $series);
+      $event = Event::create([
       'name' => $data['name'],
       'start_date' => $data['start_date'] ?? null,
       'end_date' => $data['end_date'] ?? null,
       'eventType' => $data['eventType'],
-      'entryFee' => $data['entryFee'] ?? null,
-      'deadline' => $data['deadline'] ?? null,
+      'entryFee' => $data['entryFee'] ?? 0,
+      'deadline' => $data['deadline'] ?? 7,
       'email' => $data['email'] ?? null,
       'information' => $data['information'] ?? null,
       'venue_notes' => $data['venue_notes'] ?? null,
@@ -260,12 +349,17 @@ class SeriesController extends Controller
       'logo' => $logoPath,
 
       // flags
-      'published' => $request->boolean('published'),
-      'signUp' => $request->boolean('signUp'),
+      'published' => false,
+      'signUp' => false,
+      'status' => 'draft',
+      'results_published' => false,
     ]);
+      $event->admins()->sync([auth()->id()]);
+      return $event;
+    });
 
     return redirect()
-      ->route('backend.events.edit', $event)
+      ->route('admin.events.settings', $event)
       ->with('success', 'Event created. You can now configure it.');
   }
 
@@ -502,37 +596,18 @@ class SeriesController extends Controller
       return false;
     }
   }
-  public function copyEvent(Series $series, Event $event)
+  public function copyEvent(Series $series, Event $event, \App\Services\SeriesLegService $legs)
   {
-   abort_unless((int) $event->series_id === (int) $series->id, 403);
+    $newEvent = $legs->copy($series, $event, request()->user());
 
-    // 1️⃣ Copy event
-    $newEvent = $event->replicate(['result_notifications_enabled']);
-
-    $newEvent->start_date = $event->start_date;
-    $newEvent->end_date = $event->end_date;
-
-    $newEvent->name = $event->name . ' (Copy)';
-    $newEvent->series_id = $series->id;
-    $newEvent->published = 0;
-    $newEvent->signUp = 0;
-
-    $newEvent->save();
-
-    // 2️⃣ Copy categories
-    $event->categoryEvents()->each(function ($categoryEvent) use ($newEvent) {
-      $newCategoryEvent = $categoryEvent->replicate();
-      $newCategoryEvent->event_id = $newEvent->id;
-      $newCategoryEvent->save();
-    });
-
-    return redirect()
-      ->route('backend.events.edit', $newEvent)
-      ->with('success', 'Event and categories copied. You are now editing the new event.');
+    return redirect()->route('admin.events.settings', $newEvent)
+      ->with('success', 'Private next leg created. Set its name, dates and venues, then review registration before publishing.');
   }
 
   public function editEvent(Series $series, Event $event)
   {
+    $this->authorize('view', $series);
+    $this->authorize('event.settings.manage', $event);
     abort_unless($event->series_id === $series->id, 403);
 
     return redirect()->route('events.edit', $event);

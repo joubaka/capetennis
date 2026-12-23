@@ -18,7 +18,7 @@ Search is deterministic, case-insensitive and requires every search word. It rea
 4. Run `php vendor/bin/phpunit tests/Unit/Assistant/AssistantRepairLibraryTest.php` and the referenced regression. Record exactly what passed and what remains unverified. A reference alone is not passing evidence.
 5. Report local, committed, pushed, deployed and live-verified states separately. A recorded historical repair never authorizes repeating a production mutation.
 
-The catalogue allows up to 100 records and is read with a 256 KiB size limit. Keep entries concise. Domain-specific detail stays in the existing domain library, with references here instead of duplicated repair scripts.
+The catalogue allows up to 100 records and is read with a 256 KiB size limit. Keep entries concise. Its path-specific `.gitattributes` rule preserves LF endings so Windows checkout conversion cannot unexpectedly exceed that byte limit. Domain-specific detail stays in the existing domain library, with references here instead of duplicated repair scripts.
 
 ## Promote a guide to an assistant action
 

@@ -286,10 +286,10 @@ $emailIssueCount = 0;
         </li>
       @endif
 
-      {{-- Super-user: Add New Event --}}
-      @if(!($drawWorkspaceShell ?? false) && auth()->check() && auth()->user()->hasRole('super-user'))
+      {{-- Create an event through the existing authorised setup. --}}
+      @if(!($drawWorkspaceShell ?? false) && auth()->check() && auth()->user()->can('event.create'))
         <li class="nav-item me-2 mobile-navbar-action">
-          <a href="{{ route('backend.events.create') }}" class="btn btn-success btn-sm" data-super-admin-only>
+          <a href="{{ route('backend.events.create') }}" class="btn btn-success btn-sm">
             <i class="ti ti-plus me-1"></i> New Event
           </a>
         </li>

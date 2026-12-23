@@ -5,6 +5,19 @@ release inventory. Read `AGENTS.md` first, then verify the relevant owning code
 and tests. A chat's local test result does not establish current production
 behavior. Do not turn an audit recommendation or an unfinished chat into policy.
 
+## Test database isolation
+
+- `Tests\CreatesApplication` installs `Tests\Support\TestingDatabaseSafety`
+  before providers boot. It validates effective URL/read/write configuration,
+  managed aliases and actual PDO targets before SQL and transactions. MySQL
+  requires explicit `CT_TEST_ALLOW_MYSQL=1` and loopback. It allows `ct_testing`
+  or the exact explicitly declared `CT_STALE_SAVE_MYSQL_DATABASE` matching the
+  strict `ct_testing_stale_save_[a-z0-9_]+` pattern; `ct` remains forbidden.
+  SQLite is memory-only or confined to the resolved testing directory. See
+  `TestingDatabaseSafetyTest` and the engineering verification playbook.
+  Direct PDO, subprocesses and cross-database SQL require separate review;
+  explicit environment variables alone do not prove isolation.
+
 ## Ratings, evidence and pathway
 
 - Standing user decision (2026-11-16): Red, Orange and normal CTR (Green/Yellow)
@@ -239,6 +252,14 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   and their owning services before support changes.
 
 ## Product and browser preferences
+
+- Super Admins manage the Events calendar directory through `CalendarRegion`.
+  Each event keeps an optional calendar slug in `events.calendar_region`.
+  Keep slugs stable across renames and retain assignments when a region is
+  deactivated. Inactive and unclassified events remain available through All
+  regions, subject to normal event visibility. `Event::regions()` describes
+  team participation. Classify historical rows only against verified event
+  IDs. See `TournamentListVisibilityTest` and `EventCalendarRegionSettingsTest`.
 
 - Public event pages use a consistent hierarchy across formats: announcements
   lead the main content above information, draws and registration controls,
@@ -547,6 +568,27 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   (the CTR Certified planner currently requires ID 1). See
   `docs/draw-knowledge/setup-taxonomy-audit.md` and verify the owning setup
   controller before changing selectors or existing records.
+
+- Wilson/ordinary individual organisers use the existing event workspace plus
+  an advisory setup/close-out checklist and bounded exact-name registration
+  assistance. Assistance returns minimal event-scoped status, never the Super
+  User pending-checkout panel or payer/payment details. Series coordinators are
+  explicitly reviewed; historical ranking access remains until ownership is
+  configured. Coordinator status does not grant private event or mail access.
+  Next-leg copying preserves setup only and assigns the creator, with publication
+  and registration closed. It retains a saved calendar region only when that
+  optional source column exists, without requiring the calendar module.
+  See `docs/wilson-admin-workflow.md` and verify
+  `SeriesPolicy`, `SeriesLegService`, `WilsonSeriesAdministrationTest` and
+  `WilsonEventAssistanceTest` before changing these boundaries.
+  Legacy MySQL event dates may still be required although canonical/test schemas
+  allow null. Private undated drafts require the reviewed date-alignment
+  migration in that guide; SQLite-only tests do not prove MySQL schema parity.
+  Use canonical settings after creating/editing series legs. Legacy and canonical
+  administrator pickers must share eligibility validation and expose bounded
+  names/IDs, preserving existing assignments without loading account emails or
+  granting global roles. Director/scorer lookup scopes remain separate. See
+  `EventAdminPickerPrivacyTest` and the workflow guide.
 
 - Cavaliers draw nomination rankings and automatic-placement suggestions use the
   exact saved private selected roster for authorized roster readers, filtered to

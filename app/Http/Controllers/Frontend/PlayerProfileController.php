@@ -98,7 +98,7 @@ class PlayerProfileController extends Controller
 
         return redirect()->route('backend.dashboard')
             ->with('success', $result['created']
-                ? "Player profile for \"{$player->name} {$player->surname}\" created successfully."
+                ? "Player profile for \"{$player->name} {$player->surname}\" created. Open the Profile tab in My Tennis to get a Cape Tennis number."
                 : "The existing profile for \"{$player->name} {$player->surname}\" was linked to your account.");
     }
 

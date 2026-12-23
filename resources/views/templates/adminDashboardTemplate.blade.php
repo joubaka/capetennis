@@ -105,11 +105,14 @@
                       data-bs-target="#addEvent">
                 <i class="ti ti-plus me-1"></i> Create Event
               </button>
+            @elsecan('event.create')
+              <a class="btn btn-primary btn-sm" href="{{ route('backend.events.create') }}">Create Event</a>
             @endcan
           </div>
           <div class="card-body">
             @forelse($managedEvents as $event)
               @php
+                $isUndated = ! $event->start_date;
                 $isUpcoming = $event->start_date?->isFuture();
                 $isCurrent = ! $isUpcoming && (! $event->end_date || $event->end_date->copy()->endOfDay()->isFuture());
               @endphp
@@ -118,8 +121,8 @@
                   <div>
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                       <h5 class="mb-0">{{ $event->name }}</h5>
-                      <span class="badge {{ $isUpcoming ? 'bg-label-info' : ($isCurrent ? 'bg-label-success' : 'bg-label-secondary') }}">
-                        {{ $isUpcoming ? 'Upcoming' : ($isCurrent ? 'In progress' : 'Completed') }}
+                      <span class="badge {{ $isUndated ? 'bg-label-secondary' : ($isUpcoming ? 'bg-label-info' : ($isCurrent ? 'bg-label-success' : 'bg-label-secondary')) }}">
+                        {{ $isUndated ? 'Dates not set' : ($isUpcoming ? 'Upcoming' : ($isCurrent ? 'In progress' : 'Completed')) }}
                       </span>
                       @unless($event->published)
                         <span class="badge bg-label-warning">Not published</span>
@@ -208,6 +211,11 @@
       @if($tabs['rankings'] ?? false)
       <div class="tab-pane fade {{ $primaryDashboardTab === 'rankings' ? 'show active' : '' }}" id="tab-rankings" role="tabpanel">
         <div class="mb-4">
+          @unless(auth()->user()->hasRole('super-user'))
+            <h5>My series</h5>
+            <p>Open your series to manage its events and review rankings.</p>
+            <a class="btn btn-primary" href="{{ route('series.index') }}">Open my series</a>
+          @else
           <h5 class="card-header">Series List</h5>
           <div class="table-responsive">
             <table class="table datatable-series border-top w-100">
@@ -222,6 +230,7 @@
               </thead>
             </table>
           </div>
+          @endunless
         </div>
       </div>
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
 use App\Domain\Finance\Services\FinancialLedgerService;
+use App\Models\CalendarRegion;
 use App\Models\Event;
 use App\Models\Series;
 use Barryvdh\DomPDF\Facade\Pdf as FacadePdf;
@@ -22,13 +23,15 @@ use App\Models\EventType;
 use App\Models\User;
 use App\Services\EventBriefAiService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\Rule;
 
 
 class EventController extends Controller
 {
   public function saveCategories(Request $request)
   {
-    $event = Event::find($request->event_id);
+    $event = Event::findOrFail($request->event_id);
+    $this->authorize('event-category.manage', $event);
     $event->categories()->sync($request->selected);
 
     return $event->categories;
@@ -36,6 +39,7 @@ class EventController extends Controller
 
   public function getEventCategories($eventId)
   {
+    $this->authorize('event-draw.view', Event::findOrFail($eventId));
     Log::info('[getEventCategories] Called', [
       'eventId' => $eventId,
       'user_id' => auth()->id(),
@@ -171,6 +175,7 @@ class EventController extends Controller
 
   public function create(Request $request)
   {
+    $this->authorize('event.create');
     $hostApplication = null;
     $sourceEvent = null;
     if ($request->filled('host_application')) {
@@ -187,7 +192,7 @@ class EventController extends Controller
       ]);
     }
     $eventTypes = EventType::orderBy('name')->get();
-    $users = User::orderBy('name')->get();
+    $users = $this->eventAdminCandidates();
 
     return view('backend.event.create', [
       'eventTypes'  => $eventTypes,
@@ -202,6 +207,7 @@ class EventController extends Controller
 
   public function previewBrief(Request $request, EventBriefAiService $assistant): JsonResponse
   {
+    $this->authorize('event.create');
     $data = $request->validate([
       'brief' => 'required|string|min:20|max:10000',
     ]);
@@ -228,7 +234,7 @@ class EventController extends Controller
 
   public function store(Request $request)
   {
-    if ($request->exists('pathway_level')) $this->authorize('event.create');
+    $this->authorize('event.create');
     if ($request->filled('source_event_id') && !auth()->user()->hasRole('super-user')) {
       abort(403, 'Only super users can duplicate events.');
     }
@@ -239,6 +245,7 @@ class EventController extends Controller
       'end_date'            => 'nullable|date|after_or_equal:start_date',
       'information'         => 'nullable|string',
       'venue_notes'         => 'nullable|string',
+      'calendar_region'     => ['nullable', 'string', Rule::in(array_keys(CalendarRegion::activeOptions()))],
       'entryFee'            => 'nullable|integer',
       'deadline'            => 'nullable|integer',
       'withdrawal_deadline' => 'nullable|date',
@@ -276,6 +283,7 @@ class EventController extends Controller
         'admins:id',
       ])->findOrFail($data['source_event_id']);
     }
+    $this->validateEventAdminSelection($data['admins'] ?? [], $sourceEvent);
 
     // Production's legacy schema requires a non-null logo. A copied event
     // keeps the source logo unless the user uploads a replacement.
@@ -301,6 +309,8 @@ class EventController extends Controller
       $newAdmins = $sourceEvent->admins->pluck('id')->toArray();
     }
 
+    $newAdmins = array_values(array_unique(array_merge($newAdmins, [auth()->id()])));
+
     $event = DB::transaction(function () use ($data, $request, $logo, $sourceEvent, $newAdmins) {
       $hostApplication = null;
       if (!empty($data['host_application_id'])) {
@@ -314,6 +324,7 @@ class EventController extends Controller
         'end_date'            => $data['end_date'] ?? null,
         'information'         => $data['information'] ?? null,
         'venue_notes'         => $data['venue_notes'] ?? null,
+        'calendar_region'     => $data['calendar_region'] ?? null,
         'pathway_level'       => $data['pathway_level'] ?? null,
         'entryFee'            => $data['entryFee'] ?? null,
         'deadline'            => $data['deadline'] ?? 7,
@@ -354,8 +365,9 @@ class EventController extends Controller
 
   public function edit(Event $event)
   {
+    $this->authorize('event.settings.manage', $event);
     $eventTypes = EventType::orderBy('type')->get();
-    $users = User::orderBy('name')->get();
+    $users = $this->eventAdminCandidates($event);
     $adminIds = $event->admins()->pluck('users.id')->toArray();
 
     $event->load(['series', 'categoryEvents.category']);
@@ -379,7 +391,7 @@ class EventController extends Controller
 
   public function update(Request $request, Event $event)
   {
-    if ($request->exists('pathway_level')) $this->authorize('event-category.manage', $event);
+    $this->authorize('event.settings.manage', $event);
     Log::info('🛠 Event update START', [
       'event_id' => $event->id,
       'user_id' => auth()->id(),
@@ -391,6 +403,7 @@ class EventController extends Controller
       'end_date' => 'nullable|date|after_or_equal:start_date',
       'information' => 'nullable|string',
       'venue_notes' => 'nullable|string',
+      'calendar_region' => ['nullable', 'string', Rule::in(array_keys(CalendarRegion::activeOptions()))],
       'entryFee' => 'nullable|integer',
       'deadline' => 'nullable|integer',
       'withdrawal_deadline' => 'nullable|date',
@@ -407,6 +420,7 @@ class EventController extends Controller
     ]);
 
     app(\App\Services\EventFormatTransition::class)->assertAllowed($event, (int) $data['eventType']);
+    if ($request->has('admins')) $this->validateEventAdminSelection($data['admins'] ?? [], $event);
 
     /*
     |--------------------------------------------------------------------------
@@ -445,6 +459,7 @@ class EventController extends Controller
       'end_date' => $data['end_date'] ?? null,
       'information' => $data['information'] ?? null,
       'venue_notes' => $data['venue_notes'] ?? null,
+      ...array_intersect_key($data, ['calendar_region' => true]),
       'pathway_level' => array_key_exists('pathway_level', $data) ? $data['pathway_level'] : $event->pathway_level,
       'entryFee' => $data['entryFee'] ?? null,
       'deadline' => $data['deadline'] ?? null,
@@ -462,7 +477,7 @@ class EventController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    $event->admins()->sync($request->input('admins', []));
+    if ($request->has('admins')) $event->admins()->sync($request->input('admins', []));
 
     Log::info('✅ Event update COMPLETE', [
       'event_id' => $event->id,
@@ -481,7 +496,7 @@ class EventController extends Controller
     }
 
     $eventTypes = EventType::orderBy('name')->get();
-    $users = User::orderBy('name')->get();
+    $users = $this->eventAdminCandidates($event);
     $adminIds = $event->admins()->pluck('users.id')->toArray();
 
     return view('backend.event.create', [
@@ -493,6 +508,16 @@ class EventController extends Controller
       'isCopy'      => true,
       'logoFiles'   => $this->availableEventLogos(),
     ]);
+  }
+
+  private function eventAdminCandidates(?Event $event = null)
+  {
+    return app(\App\Services\EventAdministratorSelection::class)->candidates($event);
+  }
+
+  private function validateEventAdminSelection(array $ids, ?Event $event = null): void
+  {
+    app(\App\Services\EventAdministratorSelection::class)->validate($ids, $event);
   }
 
   private function availableEventLogos(): array

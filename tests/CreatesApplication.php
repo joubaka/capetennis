@@ -15,6 +15,10 @@ trait CreatesApplication
     {
         $app = require __DIR__.'/../bootstrap/app.php';
 
+        $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\LoadConfiguration::class, function ($app): void {
+            \Tests\Support\TestingDatabaseSafety::install($app);
+        });
+
         $app->make(Kernel::class)->bootstrap();
 
         if (getenv('CT_TEST_ARRAY_TRANSPORTS') === '1') {

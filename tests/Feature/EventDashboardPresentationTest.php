@@ -13,6 +13,15 @@ class EventDashboardPresentationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_undated_private_draft_is_not_labelled_in_progress_on_admin_home(): void
+    {
+        [$event] = $this->scenario();
+        $event->update(['start_date' => null, 'end_date' => null, 'published' => false, 'signUp' => false, 'status' => 'draft']);
+        $this->get(route('backend.dashboard'))->assertOk()->assertSee('Dates not set')->assertDontSee('In progress');
+        $this->assertFalse($event->fresh()->published);
+        $this->assertNull($event->fresh()->start_date);
+    }
+
     private function scenario(): array
     {
         Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);

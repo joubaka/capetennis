@@ -17,7 +17,7 @@ debug('Bundle evaluated', {
 });
 
 window.homeEventsRuntime = {
-  version: '2026-08-17.1',
+  version: '2026-12-15.1',
   initialized: false
 };
 
@@ -52,6 +52,19 @@ $(function () {
   const $results = $('#eventResults');
   const $loadMoreWrap = $('#eventLoadMoreWrap');
   const $loadMore = $('#eventLoadMore');
+  const $region = $('#eventRegion');
+  const regionPreferenceKey = 'cape-tennis-event-region';
+  const calendarUrl = new URL(window.location.href);
+  let requestedRegion = calendarUrl.searchParams.get('region');
+  if (requestedRegion === null) {
+    try {
+      requestedRegion = window.localStorage.getItem(regionPreferenceKey);
+    } catch {
+      // The calendar works without persistent browser storage.
+    }
+  }
+  $region.val(requestedRegion);
+  if (!$region.val()) $region.val('all');
   const periodLabels = { upcoming: 'Upcoming events', past: 'Past events', all: 'All events' };
   const dateOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 
@@ -121,6 +134,9 @@ $(function () {
     const url = eventUrl(event.id);
 
     $card.find('.eventName').text(event.name).attr('href', url);
+    if (event.calendar_region_label) {
+      $card.find('.event-calendar-region').text(event.calendar_region_label).removeClass('d-none');
+    }
     for (const badge of (Array.isArray(event.pathway_badges) ? event.pathway_badges : [])) {
       if (!badge?.category || !badge?.stage) continue;
       $card.find('.event-pathway-badges').append($('<span>', { class: 'badge bg-label-primary', text: badge.category + ' · ' + badge.stage }));
@@ -152,6 +168,7 @@ $(function () {
   function loadEvents(page = 1) {
     const period = $('.time_period input:checked').val() || 'upcoming';
     const search = $('#eventSearch').val().trim();
+    const region = $region.val();
     const appending = page > 1;
     const requestId = ++requestSequence;
 
@@ -171,14 +188,15 @@ $(function () {
     if (!appending) {
       $list.empty();
       renderedTotal = 0;
-      $('#eventsHeading').text(periodLabels[period]);
+      const regionLabel = $region.find('option:selected').text();
+      $('#eventsHeading').text(region === 'all' ? periodLabels[period] : `${periodLabels[period]} · ${regionLabel}`);
       $loadMoreWrap.addClass('d-none');
       setLoading(true);
     } else {
       $loadMore.prop('disabled', true).text('Loading…');
     }
 
-    activeRequest = $.ajax({ url: getEvents, data: { period, search, page } })
+    activeRequest = $.ajax({ url: getEvents, data: { period, search, page, region: region === 'all' ? undefined : region } })
       .done(function (response, _status, xhr) {
         const events = Array.isArray(response?.data) ? response.data : [];
         const meta = response?.meta || {};
@@ -263,6 +281,20 @@ $(function () {
     $(`label[for="${$('.time_period input:checked').attr('id')}"]`)
       .removeClass('btn-label-secondary')
       .addClass('btn-primary');
+    loadEvents();
+  });
+
+  $region.on('change', function () {
+    clearTimeout(searchTimer);
+    const region = $region.val();
+    const url = new URL(window.location.href);
+    url.searchParams.set('region', region);
+    window.history.replaceState(window.history.state, '', url.toString());
+    try {
+      window.localStorage.setItem(regionPreferenceKey, region);
+    } catch {
+      // The selected calendar remains in the URL.
+    }
     loadEvents();
   });
 

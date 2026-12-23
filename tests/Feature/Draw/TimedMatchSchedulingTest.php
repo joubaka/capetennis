@@ -96,6 +96,65 @@ class TimedMatchSchedulingTest extends TestCase
         return [$event, $venue, $draw];
     }
 
+    public function test_manual_options_and_assignment_use_the_playoff_format_for_short_matches(): void
+    {
+        [$event, $venue, $draw] = $this->setupDraw(false);
+        $draw->settings->update(['workflow' => 'round_robin_playoffs', 'playoff_score_format' => 'timed',
+            'match_duration_minutes' => 10, 'changeover_minutes' => 5]);
+        $fixture = $this->fixture($draw);
+        $fixture->update(['stage' => 'MAIN']);
+        Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+        $admin = User::factory()->create()->assignRole('admin');
+        DB::table('event_admins')->insert(['event_id' => $event->id, 'user_id' => $admin->id]);
+        $this->actingAs($admin);
+        $data = ['scheduled_at' => '2026-09-10 09:00:00', 'venue_id' => $venue->id, 'court' => '1',
+            'duration' => 10, 'court_gap' => 5, 'player_rest' => 0];
+        $this->postJson(route('backend.event-venue-schedule.manual-options', $event), $data + ['fixture_ids' => [$fixture->id]])
+            ->assertOk()->assertJsonPath('eligible_fixture_ids', [$fixture->id]);
+        $this->postJson(route('backend.event-venue-schedule.manual-assignment', $event), $data + ['fixture_id' => $fixture->id])->assertOk();
+        $this->assertDatabaseHas('order_of_plays', ['fixture_id' => $fixture->id, 'duration_minutes' => 10, 'gap_minutes' => 5]);
+        $saved = app(\App\Services\ScheduleEngine::class)->saveFixture($draw, $fixture->id, '2026-09-10 09:00:00',
+            $venue->id, '1', 60, true, true, 0, 15);
+        $this->assertSame(10, (int) $saved->duration_minutes);
+        $this->assertSame(5, (int) $saved->gap_minutes);
+
+        $draw->settings->update(['score_format' => 'timed', 'playoff_score_format' => 'one_set_to_6']);
+        $data['scheduled_at'] = '2026-09-10 10:00:00';
+        $this->postJson(route('backend.event-venue-schedule.manual-options', $event), $data + ['fixture_ids' => [$fixture->id]])
+            ->assertOk()->assertJsonPath('eligible_fixture_ids', [])->assertJsonPath('blocked.'.$fixture->id, 'Match duration must be at least 15 minutes.');
+        $this->postJson(route('backend.event-venue-schedule.manual-assignment', $event), $data + ['fixture_id' => $fixture->id])->assertUnprocessable();
+        $this->assertDatabaseHas('order_of_plays', ['fixture_id' => $fixture->id, 'time' => '2026-09-10 09:00:00', 'duration_minutes' => 10]);
+        $data['duration'] = 60;
+        $this->postJson(route('backend.event-venue-schedule.manual-assignment', $event), $data + ['fixture_id' => $fixture->id])->assertOk();
+        $this->assertDatabaseHas('order_of_plays', ['fixture_id' => $fixture->id, 'time' => '2026-09-10 10:00:00', 'duration_minutes' => 60]);
+        $this->assertDatabaseCount('order_of_plays', 1);
+        $this->assertFalse((bool) $draw->fresh()->oop_published);
+    }
+
+    public function test_move_explanations_use_the_stage_duration_for_dependent_release_and_court_conflicts(): void
+    {
+        [$event, $venue, $draw] = $this->setupDraw(false);
+        $draw->settings->update(['workflow' => 'round_robin_playoffs', 'playoff_score_format' => 'timed',
+            'match_duration_minutes' => 10, 'changeover_minutes' => 5]);
+        $moving = ['fixture_key' => 'individual:11', 'draw_id' => $draw->id, 'draw_name' => 'Stage timing',
+            'stage' => 'MAIN', 'match' => 1, 'scheduled_at' => '2026-09-10 08:00:00', 'venue_id' => $venue->id,
+            'court' => '1', 'duration' => 10, 'dependencies' => [], 'participant_ids' => []];
+        $later = array_replace($moving, ['fixture_key' => 'individual:12', 'match' => 2,
+            'scheduled_at' => '2026-09-10 09:20:00', 'dependencies' => ['individual:11']]);
+        $preview = ['matches' => [$moving, $later], 'existing_matches' => [], 'unscheduled' => [],
+            'venues' => [['id' => $venue->id, 'name' => $venue->name]]];
+        $move = ['fixture_key' => 'individual:11', 'scheduled_at' => '2026-09-10 09:00:00', 'venue_id' => $venue->id, 'court' => '1'];
+        $options = ['duration' => 60, 'court_gap' => 5, 'player_rest' => 30];
+        $report = app(\App\Services\Scheduling\ScheduleMoveConflictService::class)->report($event, $options, $preview, $move, 'Synthetic conflict', false);
+        $this->assertSame('2026-09-10 09:40:00', collect($report['issues'])->firstWhere('type', 'dependent')['required_at']);
+        $this->assertNotContains('court', array_column($report['issues'], 'type'));
+        $draw->settings->update(['score_format' => 'timed', 'playoff_score_format' => 'one_set_to_6']);
+        $report = app(\App\Services\Scheduling\ScheduleMoveConflictService::class)->report($event, $options, $preview, $move, 'Synthetic conflict', false);
+        $this->assertSame('2026-09-10 10:30:00', collect($report['issues'])->firstWhere('type', 'dependent')['required_at']);
+        $this->assertContains('court', array_column($report['issues'], 'type'));
+        $this->assertDatabaseCount('order_of_plays', 0);
+    }
+
     private function fixture(Draw $draw, int $number = 1): Fixture
     {
         return Fixture::factory()->create(['draw_id' => $draw->id, 'stage' => 'RR', 'round' => 1,

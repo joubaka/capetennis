@@ -4,6 +4,7 @@
 <div class="operational-page">
 @include('backend.partials.operational-controls')
 <div class="container-xxl flex-grow-1 container-p-y">
+  <a class="btn btn-outline-primary mb-3" href="{{ route('superadmin.player-numbers.index') }}">Cape Tennis player numbers</a>
   <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
     <div>
       <h4 class="mb-1"><i class="ti ti-user-search me-2 text-primary"></i>Duplicate Player Review</h4>

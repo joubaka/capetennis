@@ -5,7 +5,11 @@ namespace App\Http\Controllers\Frontend;
 use App\Http\Controllers\Controller;
 use App\Models\{Player, PlayerAccessRequest, PlayerFamilyRelationship, User};
 use App\Services\{MyTennisService, PlayerFamilyAccessService, PlayerRelationshipAccess};
+use App\Services\PlayerIdentityService;
+use App\Services\PlayerNumberService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PlayerFamilyAccessController extends Controller
 {
@@ -38,6 +42,48 @@ class PlayerFamilyAccessController extends Controller
         return redirect()->route('player-access.index')->with('success', $data['type'] === 'invite'
             ? 'Invitation saved. The other parent must sign in with the invited email and confirm it.'
             : 'Request saved. Check your email to confirm it, then an approved guardian or Cape Tennis support can review it.');
+    }
+
+    public function requestByNumber(
+        Request $request,
+        PlayerNumberService $numbers,
+        PlayerIdentityService $identities,
+        PlayerFamilyAccessService $family,
+        PlayerRelationshipAccess $relationships,
+    ) {
+        $data = $request->validateWithBag('playerNumberLookup', [
+            'ct_number' => ['required', 'string', 'regex:/^CT-[0-9]{7}$/iD'],
+            'ct_first_name' => ['required', 'string', 'max:255'],
+            'ct_surname' => ['required', 'string', 'max:255'],
+            'ct_birth_date' => ['required', 'date_format:Y-m-d'],
+        ]);
+
+        $actor = $request->user();
+        $number = strtoupper($data['ct_number']);
+        $linked = DB::transaction(function () use ($data, $number, $actor, $numbers, $identities, $family, $relationships) {
+            $match = $numbers->findByNumber($number);
+            $player = $match ? Player::whereKey($match->id)->lockForUpdate()->first() : null;
+            if ($player && $relationships->related($actor, $player)) {
+                return $player;
+            }
+
+            // Mailbox proof names the player, so an unlinked requester must already know their identity.
+            if (! $player || ! $identities->matches($player, $data['ct_first_name'], $data['ct_surname'], $data['ct_birth_date'])) {
+                throw ValidationException::withMessages([
+                    'ct_number' => 'We could not match those details. Check the CT number, name and date of birth, or contact Cape Tennis support.',
+                ])->errorBag('playerNumberLookup');
+            }
+
+            $family->create($actor, $player, 'request');
+
+            return null;
+        }, 3);
+
+        if ($linked) {
+            return redirect()->route('my.tennis.player-number.show', $linked);
+        }
+
+        return redirect()->route('player-access.index')->with('success', 'Check your email to confirm the access request. Cape Tennis or an authorized guardian then reviews it.');
     }
 
     public function showConfirmation(Request $request, PlayerAccessRequest $access, PlayerFamilyAccessService $service)

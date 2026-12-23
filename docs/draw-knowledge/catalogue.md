@@ -229,6 +229,12 @@ migration. See the [Interpro scoring guide](interpro-round-robin-feed-in.md) and
 
 **Rule:** A timed court booking does not select a draw's scoring format. Confirm both settings. Playing time, court changeover and player rest are separate constraints.
 
+Manual eligibility and saving must resolve `scoreFormatForStage(fixture.stage)`:
+a timed playoff may be shorter than 15 minutes even when its RR is set-based;
+a set-based playoff retains the 15-minute minimum even when its RR is timed.
+Move-conflict explanations must pass the preview match's stage to the timing
+resolver, so court occupancy and dependent release use that stage's duration.
+
 **Solution:** `app/Services/Scheduling/MatchTimingService.php` resolves timed defaults and saved booking timing. A 15-minute game with a 5-minute court gap reserves 20 court minutes; this does not mean 20 minutes of play or automatically define rest.
 
 **Regression:** `tests/Feature/Draw/TimedMatchSchedulingTest.php`, `tests/Feature/Draw/ScheduleAuditTest.php::test_saved_court_turnaround_is_checked_separately_from_playing_time()`.

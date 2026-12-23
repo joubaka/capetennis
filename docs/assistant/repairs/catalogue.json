@@ -717,15 +717,15 @@
     {
       "id": "RK-018",
       "title": "Dashboard directories truncate records or expose account tools",
-      "scope": "Dashboard Users and Players tables and backend account directory, role definitions, role assignment and account deletion.",
-      "symptoms": "Search misses users or players outside the first 25 records, ranking publication fails silently, or an ordinary/admin account can read the user directory or mutate account roles/deletion.",
-      "cause": "Client-side DataTables consumed bounded server pages; user/data was shadowed by resource binding; some account controllers trusted authentication or self identity rather than Super Admin authority. Names were concatenated as HTML and publication used an absent GET route.",
-      "fix": "Require super-user at account-tool controllers and role POST routes. Retire legacy GET role mutations. Keep role writes and successful critical audit atomic. Register static directory data before user/{user}. Use server-side DataTables with matching sortable indexes and escaped text fields. Navigate to canonical series settings/publication review without a dashboard publication mutation. See docs/dashboard-launch-readiness.md.",
-      "verification": "On 2026-11-03 isolated SQLite DashboardLaunchSafetyTest passed 10 tests and 73 assertions; existing dashboard/account suites passed 20 tests and 135 assertions. Three executable JavaScript regressions passed for table configuration, text escaping and ranking navigation. PHP lint, route registration, Blade compilation and diff checks passed. Independent quality and security source reviews found no remaining material scoped defect.",
-      "limits": "No production, MySQL concurrency or responsive browser verification is established. Historical player relationships remain usable but unverified; this repair does not revoke family access, change billing, publish rankings, execute role operations on live accounts or authorize deployment.",
+      "scope": "Dashboard Users and Players tables, backend account tools, and event/series organiser discovery and authorisation.",
+      "symptoms": "Directory search truncates, ranking navigation fails, account tools accept ordinary admins, or organisers cannot find/manage their own event setup.",
+      "cause": "Client tables consumed bounded pages; resource binding shadowed users; controllers trusted authentication instead of resource authority; names used HTML concatenation and publication an absent GET route.",
+      "fix": "Follow docs/dashboard-launch-readiness.md: Super User account/role POST gates, no role GET writes, atomic role audits, static routes before user/{user}, server-side tables with aligned sorting/escaped text, canonical ranking review. Follow docs/wilson-admin-workflow.md for explicit coordinators, reviewed legacy transition, locked event/series gates and private setup copying (optional region) with creator access. Exact-name assistance exposes minimal status, never payment repair or checkout records.",
+      "verification": "2026-11-03 isolated SQLite: DashboardLaunchSafetyTest 10 tests/73 assertions; dashboard/account suites 20/135. Three JS checks covered table configuration, escaping and ranking navigation. Lint, routes, Blade and diff passed; independent reviews found no material issue. 2026-12-14 assistance/dashboard/privacy: 12 tests/115 assertions; synthetic rendered forms/checklist passed at 320/390/768/1440px. Series evidence is in docs/wilson-admin-workflow.md.",
+      "limits": "Local evidence only; no production or MySQL concurrency proof. Historical family links remain usable but unverified. No live account, billing, ranking publication or deployment action is authorised.",
       "assistant_action": "guide_only",
-      "sources": ["app/Http/Controllers/Backend/UserController.php", "app/Http/Controllers/Backend/RoleController.php", "docs/dashboard-launch-readiness.md"],
-      "tests": ["tests/Feature/DashboardLaunchSafetyTest.php", "tests/Feature/DashboardDatasetBoundingTest.php", "tests/Feature/DashboardWorkHubTest.php", "tests/Feature/AdminAccountBrowsingTest.php"]
+      "sources": ["app/Http/Controllers/Backend/UserController.php", "app/Http/Controllers/Backend/RoleController.php", "docs/dashboard-launch-readiness.md", "docs/wilson-admin-workflow.md"],
+      "tests": ["tests/Feature/DashboardLaunchSafetyTest.php", "tests/Feature/AdminAccountBrowsingTest.php", "tests/Feature/WilsonSeriesAdministrationTest.php", "tests/Feature/WilsonEventAssistanceTest.php", "tests/Feature/EventAdminPickerPrivacyTest.php"]
     },
     {
       "id": "RK-017",
@@ -1102,15 +1102,15 @@
     {
       "id": "RK-032",
       "title": "Live results block scheduling or score entry waits for schedule apply",
-      "scope": "Venue schedule saves, team score contention and new individual Monrad day-batch slots.",
-      "symptoms": "Score entry times out on the event lock, or routine results repeatedly invalidate a future-slot preview. Correlate timestamps; a timeout alone does not identify its holder.",
-      "cause": "Allocation search held the event lock; event-wide result hashes also invalidated compatible future slots.",
-      "fix": "Search before locks. New Monrad day-batch slots retain an actor/event-bound signed review: preserve exact tuples, compare structure and revalidate fresh player paths, courts, dependencies, rest and daily limits under locks without allocation search. Reject expired, altered, started or conflicting selections. Other modes retain strict revisions. Preserve fixture-scoped inputs for pre-commit score contention; post-commit errors may follow a saved score. See day-batch-live-results.md.",
-      "verification": "Local: 77 scheduling tests passed on SQLite; four MySQL cases passed, including two real lock waits. Exact slots, today, results, publication and audits are covered. Deployment is separate.",
+      "scope": "Venue schedule saves, stage timing, team score contention and Monrad day-batch slots.",
+      "symptoms": "Results block scheduling, invalidate future slots, or mixed RR/playoff formats reject short timed bookings or misstate move conflicts.",
+      "cause": "Search held event locks; result hashes invalidated compatible slots. Manual checks and move explanations used RR timing for playoffs.",
+      "fix": "Search before locks. Monrad day-batch signed reviews bind actor/event and exact tuples; revalidate structure, fresh player paths, courts, dependencies, rest and daily limits under locks. Reject expired, altered, started or conflicting slots; other modes retain strict revisions. Preserve fixture-scoped score contention inputs; post-commit errors may follow a saved score. See day-batch-live-results.md. Resolve each fixture's stage in manual validation, timing saves and move explanations; see DK-03.",
+      "verification": "Historical concurrency checks passed on SQLite/MySQL. Stage timing: TimedMatchSchedulingTest; current local counts are in the handoff.",
       "limits": "Guide only. The final save still uses locks. This does not authorize changing production database settings, replaying requests, or deploying.",
       "assistant_action": "guide_only",
       "sources": ["app/Services/Scheduling/EventVenueScheduleService.php", "app/Services/Scheduling/DayBatchSlotReview.php", "docs/draw-knowledge/day-batch-live-results.md", "app/Services/TeamFixtureScoreService.php", "app/Http/Controllers/Frontend/TeamFixtureFrontendController.php"],
-      "tests": ["tests/Feature/Draw/VenueScheduleScoreConcurrencyTest.php", "tests/Feature/Draw/DayBatchLiveResultsTest.php", "tests/Feature/Draw/DayBatchSlotReviewMySqlTest.php", "tests/Feature/TeamDraw/TeamScoringRulesWorkflowTest.php", "tests/Feature/TeamDraw/TeamScoreTransactionBoundaryTest.php"]
+      "tests": ["tests/Feature/Draw/VenueScheduleScoreConcurrencyTest.php", "tests/Feature/Draw/DayBatchLiveResultsTest.php", "tests/Feature/Draw/DayBatchSlotReviewMySqlTest.php", "tests/Feature/TeamDraw/TeamScoringRulesWorkflowTest.php", "tests/Feature/TeamDraw/TeamScoreTransactionBoundaryTest.php", "tests/Feature/Draw/TimedMatchSchedulingTest.php"]
     },
     {
       "id": "RK-033",
