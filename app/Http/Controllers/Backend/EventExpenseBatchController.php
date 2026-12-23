@@ -16,6 +16,10 @@ class EventExpenseBatchController extends Controller
     {
         $this->authorize('event-finance.manage', $event);
 
+        if ($event->expenses_finalized_at) {
+            return redirect()->route('admin.events.finances', ['event' => $event, 'tab' => 'expenses']);
+        }
+
         return view('backend.event.expense-batch', [
             'event' => $event,
             'expenses' => EventExpense::where('event_id', $event->id)

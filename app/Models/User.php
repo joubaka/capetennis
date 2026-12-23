@@ -24,6 +24,9 @@ class User extends Authenticatable
             if (EventPayout::where('recipient_user_id', $user->id)->whereIn('purpose', ['expense_reimbursement', 'director_payment'])->exists()) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['user' => 'This account has recorded event director payments and must be retained for reconciliation.']);
             }
+            if (EventConvenor::where('user_id', $user->id)->withProtectedExpenseAttribution()->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['user' => 'This account must be retained to preserve finalized or individually reimbursed expense records.']);
+            }
         });
     }
 

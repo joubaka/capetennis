@@ -35,6 +35,27 @@ submissions. Original request details cannot be edited or deleted. Canonical
 audit failure rolls back completion, creation and review. Completion and request
 rows are operational records, never settlement evidence.
 
+## Locking tournament expenses after payout
+
+Authorized event staff can correct or delete operational expenses while payouts
+are in progress. Interim director payments remain recorded at their original
+amounts. An expense individually marked reimbursed is itself payment evidence,
+so its amount and attribution are protected even before finalization.
+
+After reviewing the expenses and registration reconciliation, a Super Admin
+can open **Confirm payouts complete** on the **Expenses** tab. They attest that
+all tournament payouts have been made and confirm the permanent expense lock.
+The application records the event, actor and time in the audit log and rejects
+confirmation if the reviewed expense or recorded payout rows have changed, or
+if director reconciliation shows a positive balance or an unresolved payout.
+The confirmation is an operator attestation. It does not initiate or verify
+a bank transfer and does not freeze independently recorded receipts, refunds
+or clothing transactions.
+
+Implementation: `EventExpenseFinalizationService` and `EventExpense`.
+Regression: `tests/Feature/EventExpenseReimbursementTest.php`.
+Required migration: `database/migrations/2026_12_23_120000_add_expenses_finalized_at_to_events.php`.
+
 Implementation: `EventPayoutRequestService`, `EventPayoutRequestController`,
 `EventPayoutRequest`. Regression: `tests/Feature/EventPayoutRequestTest.php`.
 Required migration: `database/migrations/2026_11_24_130000_create_event_payout_requests.php`.

@@ -8,3 +8,5 @@
 
 /.github export-ignore
 CHANGELOG.md export-ignore
+/docs/assistant/repairs/catalogue.json text eol=lf
+/deploy.config text eol=lf

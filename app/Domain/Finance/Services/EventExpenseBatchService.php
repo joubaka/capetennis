@@ -17,7 +17,8 @@ class EventExpenseBatchService
     public function save(Event $event, array $lines): void
     {
         DB::transaction(function () use ($event, $lines) {
-            Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $event = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+            EventExpenseFinalizationService::ensureOpen($event);
             foreach ($lines as $index => $line) {
                 $query = EventExpense::where('event_id', $event->id)->lockForUpdate();
                 $expense = ! empty($line['id']) ? $query->findOrFail($line['id'])

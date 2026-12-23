@@ -1223,6 +1223,7 @@ Route::get('event/{event}/finances/report.pdf', [\App\Http\Controllers\Backend\E
 Route::post('event/{event}/finances/report/email', [\App\Http\Controllers\Backend\EventFinanceController::class, 'emailReport'])->middleware('throttle:10,1')->name('admin.events.finances.report.email');
 
 Route::get('event/{event}/expenses/edit', [\App\Http\Controllers\Backend\EventExpenseBatchController::class, 'index'])->name('admin.events.expenses.edit');
+Route::post('event/{event}/expenses/finalize', [\App\Http\Controllers\Backend\EventFinanceController::class, 'finalizeExpenses'])->middleware('role:super-user')->name('admin.events.expenses.finalize');
 Route::put('event/{event}/expenses', [\App\Http\Controllers\Backend\EventExpenseBatchController::class, 'update'])->name('admin.events.expenses.update');
 Route::post('event/{event}/expense-reimbursements', [\App\Http\Controllers\Backend\EventExpenseReimbursementController::class, 'store'])->name('admin.events.expense-reimbursements.store');
 Route::get('event/{event}/director-payments/{payout}/clothing-allocation', [\App\Http\Controllers\Backend\DirectorPaymentClothingAllocationController::class, 'show'])->middleware('role:super-user')->name('admin.events.director-clothing-allocations.show');

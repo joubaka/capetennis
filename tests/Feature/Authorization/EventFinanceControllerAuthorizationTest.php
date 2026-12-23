@@ -51,7 +51,7 @@ class EventFinanceControllerAuthorizationTest extends TestCase
         $convenor = EventConvenor::create(['event_id' => $this->eventA->id, 'user_id' => $this->admin->id, 'role' => 'hoof', 'profit_share_pct' => 50]);
         $this->expenseA->update(['paid_by_convenor_id' => $convenor->id]);
         $response = $this->actingAs($this->admin)->get(route('admin.events.finances', $this->eventA));
-        $response->assertSuccessful()->assertSeeInOrder(['Registration net income', 'id="finance-convenor-payouts"', 'id="finance-receipts"'], false);
+        $response->assertSuccessful()->assertSeeInOrder(['id="finance-convenor-payouts"', 'Registration net income', 'id="finance-receipts"'], false);
         $row = $response->viewData('recon')->first();
         $this->assertSame(100.0, $row['total_paid']);
         $document = new \DOMDocument;
@@ -61,7 +61,7 @@ class EventFinanceControllerAuthorizationTest extends TestCase
             $xpath = new \DOMXPath($document);
             $section = $xpath->query('//*[@id="finance-convenor-payouts"]')->item(0);
             $this->assertNotNull($section);
-            $this->assertStringContainsString('Convenor Payout Breakdown', $section->textContent);
+            $this->assertStringContainsString('Tournament director balances', $section->textContent);
             $this->assertStringContainsString(number_format($row['final_payout'], 2), $section->textContent);
             $this->assertStringContainsString(number_format($row['total_paid'], 2), $section->textContent);
             $this->assertSame(0, $xpath->query('//*[@id="finance-convenor-payouts"]/ancestor::*[self::details or contains(concat(" ", normalize-space(@class), " "), " collapse ") or contains(concat(" ", normalize-space(@class), " "), " tab-pane ")]')->length);

@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Domain\Finance\Services\EventExpenseFinalizationService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 class EventExpense extends Model
 {
@@ -11,19 +13,31 @@ class EventExpense extends Model
 
     protected static function booted(): void
     {
+        static::creating(fn (self $expense) => $expense->ensureEventOpen($expense->event_id));
         static::updating(function (self $expense) {
+            $expense->ensureEventOpen($expense->getRawOriginal('event_id'));
+            if ($expense->isDirty('event_id')) {
+                $expense->ensureEventOpen($expense->event_id);
+            }
             if ($expense->isDirty(['event_id', 'paid_by_convenor_id', 'expense_type', 'amount', 'quantity', 'unit_price', 'reimbursed_at', 'reimbursed_by'])) {
                 $expense->guardReimbursementHistory();
             }
         });
-        static::deleting(fn (self $expense) => $expense->guardReimbursementHistory());
+        static::deleting(function (self $expense) {
+            $expense->ensureEventOpen($expense->getRawOriginal('event_id'));
+            $expense->guardReimbursementHistory();
+        });
+    }
+
+    private function ensureEventOpen(int $eventId): void
+    {
+        EventExpenseFinalizationService::ensureOpen(Event::query()->findOrFail($eventId));
     }
 
     private function guardReimbursementHistory(): void
     {
-        $directorId = $this->getRawOriginal('paid_by_convenor_id');
-        if ($directorId && \App\Domain\Finance\Services\EventExpenseReimbursementService::recordedCents((int) $this->getRawOriginal('event_id'), (int) $directorId) > 0) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['expense' => 'This director has recorded payments. Expense amounts, category and paying director cannot be changed or deleted.']);
+        if ($this->getRawOriginal('reimbursed_at') !== null) {
+            throw ValidationException::withMessages(['expense' => 'This expense was individually reimbursed. Its payment details cannot be changed and the expense cannot be deleted.']);
         }
     }
 

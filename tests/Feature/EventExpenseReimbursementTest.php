@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Finance\Services\EventExpenseBatchService;
+use App\Domain\Finance\Services\EventExpenseFinalizationService;
 use App\Domain\Finance\Services\EventProfitAllocation;
 use App\Domain\Finance\Services\FinancialLedgerService;
 use App\Models\Event;
@@ -13,6 +14,7 @@ use App\Models\EventPayout;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -124,24 +126,85 @@ class EventExpenseReimbursementTest extends TestCase
         $this->assertDatabaseCount('event_payouts', 2);
     }
 
-    public function test_reimbursement_protects_expense_mutations_director_and_receipt(): void
+    public function test_interim_payment_allows_expense_corrections_without_rewriting_the_payment(): void
+    {
+        $this->record($this->data())->assertRedirect();
+        $payout = EventPayout::firstOrFail()->getRawOriginal();
+        $this->patchJson(route('admin.events.finances.expense.update', $this->expense), [
+            'expense_type' => 'balls', 'amount' => '63620.01',
+        ])->assertOk();
+        $this->assertSame('63620.01', $this->expense->fresh()->amount);
+        $this->deleteJson(route('admin.events.finances.expense.destroy', $this->expense))->assertOk();
+        $this->assertDatabaseCount('event_expenses', 0);
+        $this->assertDatabaseCount('event_payouts', 1);
+        $this->assertSame($payout, EventPayout::firstOrFail()->getRawOriginal());
+        $this->delete(route('admin.events.finances.convenor.destroy', $this->director))->assertSessionHasErrors('convenor');
+    }
+
+    public function test_finalization_is_explicit_stale_safe_event_scoped_and_idempotent(): void
+    {
+        $route = route('admin.events.expenses.finalize', $this->event);
+        $super = User::factory()->create();
+        $super->assignRole(Role::firstOrCreate(['name' => 'super-user', 'guard_name' => 'web']));
+        $data = ['confirmed' => 1, 'version' => EventExpenseFinalizationService::version($this->event)];
+        $this->actingAs($this->admin)->postJson($route, $data)->assertForbidden();
+        $this->actingAs($super)->postJson($route, ['version' => $data['version']])->assertUnprocessable()->assertJsonValidationErrors('confirmed');
+        $this->record($this->data())->assertRedirect();
+        $this->actingAs($super)->postJson($route, $data)->assertUnprocessable()->assertJsonValidationErrors('expense');
+        $this->assertNull($this->event->fresh()->expenses_finalized_at);
+
+        $page = route('admin.events.finances', ['event' => $this->event, 'tab' => 'expenses']);
+        $data['version'] = $this->get($page)->assertOk()->assertSee('Confirm payouts complete')->viewData('expenseVersion');
+        $this->postJson($route, $data)->assertUnprocessable()
+            ->assertJsonPath('message', 'Resolve outstanding tournament director payouts in Registration reconciliation before locking expenses.');
+        $this->record($this->data(['amount' => '3630.00']))->assertRedirect();
+        $data['version'] = $this->actingAs($super)->get($page)->assertOk()->viewData('expenseVersion');
+        $other = Event::factory()->create();
+        $this->postJson(route('admin.events.expenses.finalize', $other), $data)->assertUnprocessable();
+        $this->post($route, $data)->assertRedirect($page);
+        $finalized = $this->event->fresh()->getRawOriginal('expenses_finalized_at');
+        $this->assertNotNull($finalized);
+        $this->post($route, $data)->assertRedirect($page);
+        $this->assertSame($finalized, $this->event->fresh()->getRawOriginal('expenses_finalized_at'));
+        $this->assertNull($other->fresh()->expenses_finalized_at);
+        $this->assertSame(1, DB::table('audit_events')->where('event_id', $this->event->id)->where('action', 'event_expenses.finalized')->count());
+        $this->get($page)->assertOk()->assertSee('Tournament expenses are locked.')
+            ->assertDontSee('aria-label="Delete expense"', false)->assertDontSee('Confirm payouts complete');
+        $this->get(route('admin.events.expenses.edit', $this->event))->assertRedirect($page);
+        $update = ['expense_type' => 'balls', 'amount' => '1.01'];
+        $this->postJson(route('admin.events.finances.expense.store', $this->event), $update)->assertUnprocessable()->assertJsonValidationErrors('expense');
+        $this->patchJson(route('admin.events.finances.expense.update', $this->expense), $update)->assertUnprocessable()->assertJsonValidationErrors('expense');
+        $this->deleteJson(route('admin.events.finances.expense.destroy', $this->expense))->assertUnprocessable()->assertJsonValidationErrors('expense');
+        $this->postJson(route('admin.events.finances.expense.reimburse', $this->expense))->assertUnprocessable()->assertJsonValidationErrors('expense');
+        $this->putJson(route('admin.events.expenses.update', $this->event), ['form_complete' => 1, 'lines' => []])->assertUnprocessable()->assertJsonValidationErrors('expense');
+        $this->assertSame('63630.00', $this->expense->fresh()->amount);
+        $this->assertDatabaseCount('event_expenses', 1);
+        $this->assertDatabaseCount('event_payouts', 2);
+        $this->postJson(route('admin.events.finances.expense.store', $other), $update)->assertOk();
+    }
+
+    public function test_individually_reimbursed_expense_retains_payment_amount_and_receipt(): void
     {
         Storage::fake('public');
         Storage::disk('public')->put('receipts/original.pdf', 'receipt');
         $this->expense->update(['receipt_path' => 'receipts/original.pdf']);
-        $this->record($this->data())->assertRedirect();
+        $this->actingAs($this->admin)->post(route('admin.events.finances.expense.reimburse', $this->expense))->assertRedirect();
         $this->actingAs($this->admin)->patch(route('admin.events.finances.expense.update', $this->expense), ['expense_type' => 'balls', 'amount' => '1', 'receipt' => UploadedFile::fake()->create('new.pdf', 5, 'application/pdf')])->assertSessionHasErrors('expense');
         $this->delete(route('admin.events.finances.expense.destroy', $this->expense))->assertSessionHasErrors('expense');
         Storage::disk('public')->assertExists('receipts/original.pdf');
-        $this->delete(route('admin.events.finances.convenor.destroy', $this->director))->assertSessionHasErrors('convenor');
         $line = $this->expense->fresh()->toArray() + ['version' => EventExpenseBatchService::version($this->expense->fresh())];
         $line['amount'] = '1';
         $line['date'] = '2026-10-20';
         $this->put(route('admin.events.expenses.update', $this->event), ['form_complete' => 1, 'lines' => [$line]])->assertSessionHasErrors();
+        $this->delete(route('admin.events.finances.convenor.destroy', $this->director))->assertSessionHasErrors('convenor');
+        try {
+            $this->director->user->delete();
+            $this->fail('The individually reimbursed expense must retain its director.');
+        } catch (\Illuminate\Validation\ValidationException) {
+            $this->assertSame($this->director->id, $this->expense->fresh()->paid_by_convenor_id);
+        }
         $this->assertSame(63630.0, $this->expense->fresh()->calculatedAmount());
-        $payout = EventPayout::first();
-        try { $payout->delete(); $this->fail('Must retain reimbursement'); } catch (\Illuminate\Validation\ValidationException) {}
-        $this->assertDatabaseCount('event_payouts', 1);
+        $this->assertDatabaseCount('event_payouts', 0);
     }
 
     public function test_cash_balance_deducts_reimbursement_once_and_profit_allocations_keep_the_odd_cent(): void

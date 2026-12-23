@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -16,6 +17,9 @@ class EventConvenor extends Model
             if (EventPayout::where('convenor_id', $director->id)->exists()) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['convenor' => 'This director has recorded payments and must remain attached to the event.']);
             }
+            if (self::query()->whereKey($director->id)->withProtectedExpenseAttribution()->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['convenor' => 'This director must remain attached to preserve finalized or individually reimbursed expense records.']);
+            }
         };
         static::deleting($guard);
         static::updating(function (self $director) use ($guard) {
@@ -23,6 +27,13 @@ class EventConvenor extends Model
                 $guard($director);
             }
         });
+    }
+
+    public function scopeWithProtectedExpenseAttribution(Builder $query): Builder
+    {
+        return $query->whereHas('expenses', fn (Builder $expenses) => $expenses
+            ->where(fn (Builder $evidence) => $evidence->whereNotNull('reimbursed_at')
+                ->orWhereHas('event', fn (Builder $event) => $event->whereNotNull('expenses_finalized_at'))));
     }
 
     protected $fillable = [

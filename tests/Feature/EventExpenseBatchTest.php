@@ -114,16 +114,19 @@ class EventExpenseBatchTest extends TestCase
     {
         $this->save([$this->row(), $this->row()])->assertRedirect();
         $first = EventExpense::first();
-        $second = EventExpense::orderByDesc('id')->first();
-        foreach ([['reimbursed_at' => now()], ['reimbursed_at' => null, 'expense_type' => 'payfast']] as $state) {
-            $second->forceFill($state)->save();
-            $this->save([$this->existing($first, ['unit_price' => '9']), $this->existing($second, ['expense_type' => 'balls'])])->assertSessionHasErrors();
+        $reimbursed = EventExpense::orderByDesc('id')->first();
+        $reimbursed->update(['reimbursed_at' => now()]);
+        $system = EventExpense::create([
+            'event_id' => $this->event->id, 'expense_type' => 'payfast', 'amount' => '1.01', 'date' => '2026-10-21',
+        ]);
+        foreach ([$reimbursed->fresh(), $system->fresh()] as $protectedExpense) {
+            $this->save([$this->existing($first, ['unit_price' => '9']), $this->existing($protectedExpense, ['expense_type' => 'balls'])])->assertSessionHasErrors();
             $this->assertDatabaseHas('event_expenses', ['id' => $first->id, 'amount' => '1.01']);
         }
         $this->save([$this->row(['expense_type' => 'payfast'])])->assertSessionHasErrors('lines.0.expense_type');
         \App\Models\ExpenseType::create(['key' => 'automated_test_fee', 'label' => 'Automated fee', 'is_system' => true]);
         $this->save([$this->row(['expense_type' => 'automated_test_fee'])])->assertSessionHasErrors('lines.0.expense_type');
-        $this->assertDatabaseCount('event_expenses', 2);
+        $this->assertDatabaseCount('event_expenses', 3);
     }
 
     public function test_stale_existing_edit_and_new_row_replay_cannot_overwrite_later_changes(): void

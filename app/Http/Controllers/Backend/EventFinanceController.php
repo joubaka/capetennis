@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Backend;
 
+use App\Domain\Finance\Services\EventExpenseFinalizationService;
 use App\Domain\Finance\Services\FinancialLedgerService;
 use App\Domain\Finance\Services\EventFinanceReceiptReport;
 use App\Http\Controllers\Controller;
@@ -58,7 +59,10 @@ class EventFinanceController extends Controller
         $activeFinanceTab = $request->query('tab', 'breakdown');
         abort_unless(is_string($activeFinanceTab) && array_key_exists($activeFinanceTab, $financeTabs), 404);
 
-        $view = view('backend.event.finances', array_merge($this->reportData($event, true), compact('financeTabs', 'activeFinanceTab')));
+        $report = $this->reportData($event, true);
+        $expenseVersion = ! $event->expenses_finalized_at && $request->user()->hasRole('super-user')
+            ? EventExpenseFinalizationService::version($event, $report['expenses'], $report['reimbursementPayments']) : null;
+        $view = view('backend.event.finances', array_merge($report, compact('financeTabs', 'activeFinanceTab', 'expenseVersion')));
 
         // Fragments use this same authorized, event-scoped report and never accept a view path.
         return $request->ajax()
@@ -146,15 +150,16 @@ class EventFinanceController extends Controller
             ->orderByRaw("CASE role WHEN 'hoof' THEN 1 WHEN 'hulp' THEN 2 WHEN 'admin' THEN 3 ELSE 4 END")
             ->get();
 
-        // ── All expenses ──────────────────────────────────────────────────
-        $expenses = EventExpense::where('event_id', $event->id)
-            ->with(['paidByConvenor.user', 'approvedByUser', 'reimbursedByUser'])
-            ->orderByDesc('created_at')
-            ->get();
-
         // Auto-sync (create or update) PayFast and Cape Tennis Fee rows
-        if ($syncSystemExpenses) {
-            $this->autoSyncSystemExpenses($event, $totalPayfastFees, $totalCapeTennisFees, $expenses, $totalEntries, $feePerEntry);
+        if ($syncSystemExpenses && ! $event->expenses_finalized_at) {
+            DB::transaction(function () use ($event, $totalPayfastFees, $totalCapeTennisFees, $totalEntries, $feePerEntry) {
+                $lockedEvent = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+                $event->expenses_finalized_at = $lockedEvent->expenses_finalized_at;
+                if (! $lockedEvent->expenses_finalized_at) {
+                    $systemExpenses = $lockedEvent->expenses()->whereIn('expense_type', ['payfast', 'cape_tennis_fee'])->get();
+                    $this->autoSyncSystemExpenses($lockedEvent, $totalPayfastFees, $totalCapeTennisFees, $systemExpenses, $totalEntries, $feePerEntry);
+                }
+            });
         }
 
         // Refresh after potential sync
@@ -311,6 +316,16 @@ class EventFinanceController extends Controller
     /*  EXPENSES – CRUD                                                    */
     /* ------------------------------------------------------------------ */
 
+    public function finalizeExpenses(Request $request, Event $event, EventExpenseFinalizationService $service)
+    {
+        abort_unless($request->user()->hasRole('super-user'), 403);
+        $validated = $request->validate(['confirmed' => 'accepted', 'version' => 'required|string|size:64']);
+        $service->finalize($event, $request->user(), $validated['version']);
+
+        return redirect()->route('admin.events.finances', ['event' => $event, 'tab' => 'expenses'])
+            ->with('success', 'Payout completion confirmed and expenses locked.');
+    }
+
     public function storeExpense(Request $request, Event $event)
     {
         $this->authorize('event-finance.manage', $event);
@@ -318,8 +333,8 @@ class EventFinanceController extends Controller
         $validated = $request->validate([
             'expense_type'            => 'required|string|max:50',
             'paid_by_convenor_ids'    => 'nullable|array',
-            'paid_by_convenor_ids.*'  => 'integer|exists:event_convenors,id',
-            'paid_by_convenor_id'     => 'nullable|exists:event_convenors,id',
+            'paid_by_convenor_ids.*'  => ['integer', \Illuminate\Validation\Rule::exists('event_convenors', 'id')->where('event_id', $event->id)],
+            'paid_by_convenor_id'     => ['nullable', \Illuminate\Validation\Rule::exists('event_convenors', 'id')->where('event_id', $event->id)],
             'convenor_name'           => 'nullable|string|max:100',
             'description'             => 'nullable|string|max:255',
             'recipient_name'          => 'nullable|string|max:150',
@@ -334,12 +349,6 @@ class EventFinanceController extends Controller
         // Compute amount from qty × unit_price when both provided
         $amount = $this->resolveAmount($validated);
 
-        $receiptPath = null;
-        if ($request->hasFile('receipt')) {
-            $receiptPath = $request->file('receipt')
-                ->store("event_receipts/{$event->id}", 'public');
-        }
-
         $base = [
             'event_id'             => $event->id,
             'expense_type'         => $validated['expense_type'],
@@ -350,24 +359,21 @@ class EventFinanceController extends Controller
             'quantity'             => $validated['quantity'] ?? null,
             'unit_price'           => $validated['unit_price'] ?? null,
             'budget_amount'        => $validated['budget_amount'] ?? null,
-            'receipt_path'         => $receiptPath,
             'date'                 => $validated['date'] ?? now(),
         ];
 
         // Multi-director mode: create one expense per selected director
-        $convenorIds = $validated['paid_by_convenor_ids'] ?? null;
-        if (!empty($convenorIds)) {
+        $convenorIds = ($validated['paid_by_convenor_ids'] ?? []) ?: [$validated['paid_by_convenor_id'] ?? null];
+        DB::transaction(function () use ($event, $request, $base, $convenorIds) {
+            $lockedEvent = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+            EventExpenseFinalizationService::ensureOpen($lockedEvent);
+            $base['receipt_path'] = $request->file('receipt')?->store("event_receipts/{$event->id}", 'public');
             foreach ($convenorIds as $convenorId) {
                 EventExpense::create(array_merge($base, ['paid_by_convenor_id' => $convenorId]));
             }
-            $count = count($convenorIds);
-            $msg = $count === 1 ? 'Expense added successfully.' : "{$count} expenses added successfully.";
-        } else {
-            EventExpense::create(array_merge($base, [
-                'paid_by_convenor_id' => $validated['paid_by_convenor_id'] ?? null,
-            ]));
-            $msg = 'Expense added successfully.';
-        }
+        });
+        $count = count($convenorIds);
+        $msg = $count === 1 ? 'Expense added successfully.' : "{$count} expenses added successfully.";
 
         return $request->wantsJson()
             ? response()->json(['message' => $msg])
@@ -397,18 +403,22 @@ class EventFinanceController extends Controller
         $updates = array_merge($validated, ['amount' => $amount]);
         unset($updates['receipt']);
 
-        if ($request->hasFile('receipt')) {
-            $updates['receipt_path'] = $request->file('receipt')
-                ->store("event_receipts/{$expense->event_id}", 'public');
-        }
+        $oldReceipt = DB::transaction(function () use ($expense, $updates, $request) {
+            $event = Event::whereKey($expense->event_id)->lockForUpdate()->firstOrFail();
+            EventExpenseFinalizationService::ensureOpen($event);
+            $current = EventExpense::where('event_id', $event->id)->lockForUpdate()->findOrFail($expense->id);
+            $current->update($updates);
+            $receipt = $request->file('receipt');
+            if ($receipt) {
+                $oldReceipt = $current->receipt_path;
+                $current->update(['receipt_path' => $receipt->store("event_receipts/{$event->id}", 'public')]);
 
-        DB::transaction(function () use ($expense, $updates) {
-            Event::whereKey($expense->event_id)->lockForUpdate()->firstOrFail();
-            EventExpense::whereKey($expense->id)->lockForUpdate()->firstOrFail()->update($updates);
+                return $oldReceipt;
+            }
+
+            return null;
         });
-        if ($request->hasFile('receipt') && $expense->receipt_path) {
-            Storage::disk('public')->delete($expense->receipt_path);
-        }
+        $this->deleteUnusedExpenseReceipt($oldReceipt);
 
         return $request->wantsJson()
             ? response()->json(['message' => 'Expense updated successfully.'])
@@ -419,19 +429,27 @@ class EventFinanceController extends Controller
     {
         $this->authorize('event-finance.expense', $expense);
 
-        DB::transaction(function () use ($expense) {
+        $receiptPath = DB::transaction(function () use ($expense) {
             Event::whereKey($expense->event_id)->lockForUpdate()->firstOrFail();
-            EventExpense::whereKey($expense->id)->lockForUpdate()->firstOrFail()->delete();
+            $current = EventExpense::where('event_id', $expense->event_id)->lockForUpdate()->findOrFail($expense->id);
+            $current->delete();
+
+            return $current->receipt_path;
         });
-        if ($expense->receipt_path) {
-            Storage::disk('public')->delete($expense->receipt_path);
-        }
+        $this->deleteUnusedExpenseReceipt($receiptPath);
 
         if (request()->wantsJson()) {
             return response()->json(['message' => 'Expense deleted.']);
         }
 
         return back()->with('success', 'Expense deleted.');
+    }
+
+    private function deleteUnusedExpenseReceipt(?string $receiptPath): void
+    {
+        if ($receiptPath && ! EventExpense::where('receipt_path', $receiptPath)->exists()) {
+            Storage::disk('public')->delete($receiptPath);
+        }
     }
 
     /* ------------------------------------------------------------------ */

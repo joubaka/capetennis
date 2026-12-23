@@ -66,6 +66,7 @@ class Event extends Model
   |--------------------------------------------------------------------------
   */
   protected $casts = [
+    'expenses_finalized_at' => 'datetime',
     'team_result_settings' => 'array',
     'published'           => 'boolean',
     'results_published'   => 'boolean',

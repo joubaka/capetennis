@@ -118,11 +118,12 @@ class EventExpenseReimbursementService
     public function reimburseWholeExpense(EventExpense $expense, User $actor): void
     {
         DB::transaction(function () use ($expense, $actor) {
-            Event::whereKey($expense->event_id)->lockForUpdate()->firstOrFail();
+            $event = Event::whereKey($expense->event_id)->lockForUpdate()->firstOrFail();
             $expense = EventExpense::whereKey($expense->id)->lockForUpdate()->firstOrFail();
             if ($expense->reimbursed_at) {
                 return;
             }
+            EventExpenseFinalizationService::ensureOpen($event);
             if (in_array($expense->expense_type, ['payfast', 'cape_tennis_fee'], true) || ! $expense->paid_by_convenor_id) {
                 throw ValidationException::withMessages(['expense' => 'Only submitted operational expenses with a paying director can be reimbursed.']);
             }

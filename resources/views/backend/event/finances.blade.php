@@ -158,7 +158,9 @@
   <div class="finance-toolbar d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3 no-print">
     <div><h2 class="h4 mb-1">Event income and expenses</h2><p class="text-muted mb-0">Income, costs, reimbursements and event payees.</p></div>
     <div class="finance-toolbar-actions d-flex gap-2 flex-wrap">
-        @can('event-finance.manage', $event)<a class="btn btn-primary" href="{{ route('admin.events.expenses.edit', $event) }}"><i class="ti ti-edit me-1" aria-hidden="true"></i>Edit expenses</a>@endcan
+        @if(!$event->expenses_finalized_at)
+          @can('event-finance.manage', $event)<a class="btn btn-primary" href="{{ route('admin.events.expenses.edit', $event) }}"><i class="ti ti-edit me-1" aria-hidden="true"></i>Edit expenses</a>@endcan
+        @endif
         <div class="dropdown"><button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">Setup tools</button><div class="dropdown-menu dropdown-menu-end">
         <button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#manageConvenorsModal">
           <i class="ti ti-users me-1"></i>Finance Payees
@@ -639,10 +641,33 @@
       <h5 class="mb-1"><i class="ti ti-list me-2"></i>Tournament expenses by payee</h5>
       <small class="text-muted">Review costs and receipts. Select a payee heading to collapse its expenses.</small>
     </div>
-    <button class="btn btn-primary btn-sm no-print" data-bs-toggle="modal" data-bs-target="#addExpenseModal">
-      <i class="ti ti-plus me-1"></i>Add Expense
-    </button>
+    @if(!$event->expenses_finalized_at)
+      <button class="btn btn-primary btn-sm no-print" data-bs-toggle="modal" data-bs-target="#addExpenseModal">
+        <i class="ti ti-plus me-1"></i>Add Expense
+      </button>
+    @endif
   </div>
+
+  @if($event->expenses_finalized_at)
+    <div class="alert alert-info">Payout completion confirmed on {{ $event->expenses_finalized_at->format('j M Y') }}. Tournament expenses are locked.</div>
+  @elseif($expenseVersion)
+    <details class="mb-3 no-print">
+      <summary class="btn btn-outline-secondary btn-sm ct-super-admin-control">Confirm payouts complete</summary>
+      <form method="POST" action="{{ route('admin.events.expenses.finalize', $event) }}" class="mt-2">
+        @csrf
+        <input type="hidden" name="version" value="{{ $expenseVersion }}">
+        <p class="mb-2">Review Registration reconciliation and the final expenses before confirming. Locking the expenses is permanent.</p>
+        <label class="form-check mb-2">
+          <input class="form-check-input ct-super-admin-control" type="checkbox" name="confirmed" value="1" required>
+          I confirm all tournament payouts have been made and the expense figures are final.
+        </label>
+        <button class="btn btn-primary btn-sm ct-super-admin-control">Lock tournament expenses</button>
+      </form>
+    </details>
+  @endif
+  @if($errors->hasAny(['confirmed', 'version', 'expense']))
+    <div class="alert alert-danger" role="alert">{{ $errors->first('confirmed') ?: ($errors->first('version') ?: $errors->first('expense')) }}</div>
+  @endif
 
   {{-- Expense category summary accordion --}}
   @if($expensesByType->isNotEmpty())
@@ -825,7 +850,7 @@
                         @endif
                       </td>
                       <td class="text-center no-print">
-                        @if(!$expense->reimbursed_at && $expense->paid_by_convenor_id)
+                        @if(!$event->expenses_finalized_at && !$expense->reimbursed_at && $expense->paid_by_convenor_id)
                           <form action="{{ route('admin.events.finances.expense.reimburse', $expense) }}" method="POST" class="d-inline" data-ajax="1">
                             @csrf
                             <button type="submit" class="btn btn-icon btn-sm btn-outline-info" title="Mark as reimbursed" aria-label="Mark expense as reimbursed">
@@ -833,6 +858,7 @@
                             </button>
                           </form>
                         @endif
+                        @if(!$event->expenses_finalized_at && !$expense->reimbursed_at)
                         <button type="button"
                                 class="btn btn-icon btn-sm btn-outline-primary"
                                 aria-label="Edit expense" title="Edit expense"
@@ -846,6 +872,7 @@
                           @csrf @method('DELETE')
                           <button class="btn btn-icon btn-sm btn-outline-danger" aria-label="Delete expense" title="Delete expense"><i class="ti ti-trash"></i></button>
                         </form>
+                        @endif
                       </td>
                     </tr>
                     @foreach($expenseItems as $item)
@@ -931,6 +958,7 @@
                     @endif
                   </td>
                   <td class="text-center no-print">
+                    @if(!$event->expenses_finalized_at && !$expense->reimbursed_at)
                     <button class="btn btn-icon btn-sm btn-outline-primary"
                             aria-label="Edit expense" title="Edit expense"
                             data-bs-toggle="modal" data-bs-target="#editExpenseModal{{ $expense->id }}">
@@ -941,6 +969,7 @@
                       @csrf @method('DELETE')
                       <button class="btn btn-icon btn-sm btn-outline-danger" aria-label="Delete expense" title="Delete expense"><i class="ti ti-trash"></i></button>
                     </form>
+                    @endif
                   </td>
                 </tr>
               @endforeach
@@ -1100,6 +1129,7 @@
 ════════════════════════════════════════════════════════════════════════ --}}
 
 {{-- ADD EXPENSE --}}
+@if(!$event->expenses_finalized_at)
 <div class="modal fade" id="addExpenseModal" tabindex="-1">
   <div class="modal-dialog modal-lg">
     <div class="modal-content">
@@ -1123,7 +1153,7 @@
 </div>
 
 {{-- EDIT EXPENSE MODALS (one per operational expense) --}}
-@foreach($expenses->reject(fn($e) => in_array($e->expense_type, ['payfast', 'cape_tennis_fee'])) as $expense)
+@foreach($expenses->reject(fn($e) => $e->reimbursed_at || in_array($e->expense_type, ['payfast', 'cape_tennis_fee'])) as $expense)
   <div class="modal fade" id="editExpenseModal{{ $expense->id }}" tabindex="-1">
     <div class="modal-dialog modal-lg">
       <div class="modal-content">
@@ -1146,6 +1176,7 @@
     </div>
   </div>
 @endforeach
+@endif
 
 {{-- ADD INCOME ITEM MODAL --}}
 <div class="modal fade" id="addIncomeModal" tabindex="-1">
