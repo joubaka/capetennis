@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -50,7 +51,16 @@ class WeeklyInstagramWrapTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_publication_requires_current_approved_preview_and_cannot_be_repeated(): void
+    public static function loginModes(): array
+    {
+        return [
+            'Instagram Login' => ['instagram', 'graph.instagram.com', 2],
+            'Unified Login' => ['unified', 'graph.facebook.com', 5],
+        ];
+    }
+
+    #[DataProvider('loginModes')]
+    public function test_publication_requires_current_approved_preview_and_cannot_be_repeated(string $mode, string $host, int $requestCount): void
     {
         if (! function_exists('imagejpeg')) {
             $this->markTestSkipped('Requires the application JPEG renderer.');
@@ -58,16 +68,20 @@ class WeeklyInstagramWrapTest extends TestCase
         $this->travelTo(Carbon::parse('2026-12-21 08:02', 'Africa/Johannesburg'));
         config([
             'app.url' => 'https://cape-tennis.example',
+            'instagram.login_mode' => $mode,
             'instagram.account' => '123',
+            'instagram.business' => '456',
+            'instagram.username' => 'reviewed_account',
             'instagram.token' => 'test-token',
             'instagram.version' => 'v27.0',
         ]);
         URL::forceRootUrl(config('app.url'));
         URL::forceScheme('https');
         Http::preventStrayRequests();
-        Http::fake([
-            'https://graph.instagram.com/v27.0/123/media' => Http::response(['id' => '111']),
-            'https://graph.instagram.com/v27.0/123/media_publish' => Http::response(['id' => '222']),
+        $graph = 'https://'.$host.'/v27.0/';
+        Http::fake($this->unifiedVerificationResponses() + [
+            $graph.'123/media' => Http::response(['id' => '111']),
+            $graph.'123/media_publish' => Http::response(['id' => '222']),
         ]);
 
         DB::table('eventtypes')->insertOrIgnore(['id' => 91, 'name' => 'Wrap singles', 'type' => 1]);
@@ -93,13 +107,82 @@ class WeeklyInstagramWrapTest extends TestCase
         $this->assertSame('222', $wrap->refresh()->media_id);
         $this->assertSame($admin->id, $wrap->approved_by);
         $this->post($route, $preview)->assertStatus(409);
-        Http::assertSentCount(2);
+        Http::assertSentCount($requestCount);
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/media')
+            && str_starts_with($request->url(), $graph)
             && str_contains($request['caption'], 'Renamed open event')
             && str_contains($request['image_url'], 'signature='));
         $image = $this->get(URL::temporarySignedRoute('instagram-wrap.image', now()->addHour(), ['wrap' => $wrap]));
         $image->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($image->getContent()), 0, 2));
+    }
+
+    public function test_unified_login_verification_checks_access_without_posting_or_changing_a_draft(): void
+    {
+        if (! function_exists('imagejpeg') || ! function_exists('imagettftext')) {
+            $this->markTestSkipped('Requires the application JPEG renderer.');
+        }
+
+        config([
+            'app.url' => 'https://cape-tennis.example',
+            'instagram.login_mode' => 'unified',
+            'instagram.account' => '123',
+            'instagram.business' => '456',
+            'instagram.username' => 'reviewed_account',
+            'instagram.token' => 'test-token',
+            'instagram.version' => 'v27.0',
+        ]);
+        $this->artisan('marketing:instagram-wrap')->assertSuccessful();
+        $draft = InstagramWeeklyWrap::sole();
+        Http::preventStrayRequests();
+        Http::fake($this->unifiedVerificationResponses());
+
+        $this->artisan('marketing:instagram-verify')
+            ->expectsOutput('Verified Instagram publishing access for @reviewed_account.')
+            ->assertSuccessful();
+        Http::assertSentCount(3);
+        foreach (Http::recorded() as [$request]) {
+            $this->assertSame('GET', $request->method());
+            $this->assertTrue($request->hasHeader('Authorization', 'Bearer test-token'));
+            $this->assertStringNotContainsString('test-token', $request->url());
+        }
+        $this->assertSame($draft->getAttributes(), $draft->fresh()->getAttributes());
+    }
+
+    public function test_unified_login_rejects_a_different_account_even_in_the_expected_portfolio(): void
+    {
+        if (! function_exists('imagejpeg') || ! function_exists('imagettftext')) {
+            $this->markTestSkipped('Requires the application JPEG renderer.');
+        }
+
+        config([
+            'app.url' => 'https://cape-tennis.example',
+            'instagram.login_mode' => 'unified',
+            'instagram.account' => '123',
+            'instagram.business' => '456',
+            'instagram.username' => 'reviewed_account',
+            'instagram.token' => 'test-token',
+            'instagram.version' => 'v27.0',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake($this->unifiedVerificationResponses('another_account'));
+
+        $this->artisan('marketing:instagram-verify')
+            ->expectsOutput('Meta did not verify the configured Instagram account and username for this app.')
+            ->assertFailed();
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request) => $request->method() !== 'GET' || str_contains($request->url(), '/content_publishing_limit'));
+    }
+
+    private function unifiedVerificationResponses(string $username = 'reviewed_account'): array
+    {
+        return [
+            'https://graph.facebook.com/v27.0/me?*' => Http::response(['client_business_id' => '456']),
+            'https://graph.facebook.com/v27.0/me/assigned_instagram_accounts?*' => Http::response(['data' => [['id' => '123', 'username' => $username]]]),
+            'https://graph.facebook.com/v27.0/123/content_publishing_limit?fields=quota_usage%2Cconfig' => Http::response([
+                'data' => [['quota_usage' => 0, 'config' => ['quota_total' => 50]]],
+            ]),
+        ];
     }
 
     public function test_rating_summary_keeps_pools_separate_and_drops_revoked_evidence(): void

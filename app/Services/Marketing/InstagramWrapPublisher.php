@@ -3,6 +3,7 @@
 namespace App\Services\Marketing;
 
 use App\Models\InstagramWeeklyWrap;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -14,9 +15,55 @@ class InstagramWrapPublisher
     {
         return function_exists('imagejpeg') && function_exists('imagettftext')
             && str_starts_with((string) config('app.url'), 'https://')
+            && in_array(config('instagram.login_mode'), ['instagram', 'unified'], true)
             && preg_match('/^v\d+\.\d+$/D', (string) config('instagram.version'))
             && ctype_digit((string) config('instagram.account'))
-            && filled(config('instagram.token'));
+            && filled(config('instagram.token'))
+            && (! $this->usesUnifiedLogin() || (
+                ctype_digit((string) config('instagram.business'))
+                && preg_match('/^[a-z0-9._]{1,30}$/iD', (string) config('instagram.username'))
+            ));
+    }
+
+    public function unifiedConnectionError(): ?string
+    {
+        if (! $this->usesUnifiedLogin() || ! $this->ready()) {
+            return 'Instagram Unified Login publishing is not configured.';
+        }
+
+        try {
+            $business = $this->client()->get('me', ['fields' => 'client_business_id']);
+            if (! $business->successful() || $business->json('client_business_id') !== (string) config('instagram.business')) {
+                return 'Meta did not verify the configured Instagram business portfolio.';
+            }
+
+            $accounts = $this->client()->get('me/assigned_instagram_accounts', ['fields' => 'id,username']);
+            $assigned = $accounts->json('data');
+            $accountId = (string) config('instagram.account');
+            $username = strtolower((string) config('instagram.username'));
+            if (! $accounts->successful() || ! is_array($assigned) || ! collect($assigned)->contains(
+                fn (mixed $account) => is_array($account)
+                    && ($account['id'] ?? null) === $accountId
+                    && is_string($account['username'] ?? null)
+                    && strtolower($account['username']) === $username
+            )) {
+                return 'Meta did not verify the configured Instagram account and username for this app.';
+            }
+
+            $quota = $this->client()->get($accountId.'/content_publishing_limit', ['fields' => 'quota_usage,config']);
+            $usage = $quota->json('data.0.quota_usage');
+            $limit = $quota->json('data.0.config.quota_total');
+            if (! $quota->successful() || ! is_int($usage) || $usage < 0 || ! is_int($limit) || $limit < 1) {
+                return 'Meta did not verify access to the Instagram publishing limit.';
+            }
+            if ($usage >= $limit) {
+                return 'The Instagram account has reached its publishing limit.';
+            }
+        } catch (ConnectionException) {
+            return 'Cape Tennis could not reach Meta to verify the Instagram connection.';
+        }
+
+        return null;
     }
 
     public function publish(InstagramWeeklyWrap $wrap): string
@@ -31,6 +78,12 @@ class InstagramWrapPublisher
         if ($wrap->status !== 'publishing' || $wrap->container_id) {
             return 'This wrap already has an Instagram publication request.';
         }
+        if ($this->usesUnifiedLogin() && ($error = $this->unifiedConnectionError()) !== null) {
+            $this->updateClaim($wrap, ['status' => 'draft']);
+
+            return $error;
+        }
+
         try {
             $account = config('instagram.account');
             $container = $this->createContainer($account, $wrap);
@@ -158,6 +211,10 @@ class InstagramWrapPublisher
             return 'The Instagram container failed or expired. Review the draft to try again.';
         }
         if ($resume && $status === 'FINISHED') {
+            if ($this->usesUnifiedLogin() && ($error = $this->unifiedConnectionError()) !== null) {
+                return $error;
+            }
+
             return $this->finish($wrap);
         }
 
@@ -172,8 +229,15 @@ class InstagramWrapPublisher
 
     private function client(): PendingRequest
     {
-        return Http::baseUrl('https://graph.instagram.com/'.config('instagram.version').'/')
-            ->withToken(config('instagram.token'))->acceptJson()->connectTimeout(4)->timeout(10);
+        $host = $this->usesUnifiedLogin() ? 'graph.facebook.com' : 'graph.instagram.com';
+
+        return Http::baseUrl('https://'.$host.'/'.config('instagram.version').'/')
+            ->withToken(config('instagram.token'))->acceptJson()->withoutRedirecting()->connectTimeout(4)->timeout(10);
+    }
+
+    private function usesUnifiedLogin(): bool
+    {
+        return config('instagram.login_mode') === 'unified';
     }
 
     private function validId(mixed $id): bool
