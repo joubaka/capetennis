@@ -1,0 +1,79 @@
+@extends('layouts.backend')
+@section('title', 'Weekly Instagram wrap')
+@section('content')
+@include('backend.marketing.header')
+<div class="card"><div class="card-body">
+  <h2 class="h5">Weekly Instagram wrap</h2>
+  <p>Drafts are prepared on Mondays, South African time.</p>
+  <p>Instagram bio link <a href="{{ route('instagram-wrap.events') }}">{{ route('instagram-wrap.events') }}</a></p>
+  <p><a href="{{ route('backend.player-performance.movements', ['period' => 'weekly', 'direction' => 'gainers']) }}">Review weekly rating movers privately</a></p>
+  @if(! $ready)
+    <p role="status">The weekly wrap database migration is required.</p>
+  @elseif(! $wrap)
+    <form method="POST" action="{{ route('superadmin.marketing.instagram.generate') }}">
+      @csrf
+      <button class="btn btn-primary">Prepare this week’s draft</button>
+    </form>
+  @else
+    <div class="row g-4">
+      <div class="col-md-5">
+        @if(function_exists('imagejpeg'))
+          <img class="img-fluid rounded" src="{{ route('superadmin.marketing.instagram.preview', $wrap) }}" alt="Cape Tennis Weekly Wrap graphic">
+        @endif
+      </div>
+      <div class="col-md-7">
+        <h3 class="h6">{{ match($wrap->status) { 'published' => 'Published', 'publishing' => 'Awaiting Instagram confirmation', default => 'Draft' } }}</h3>
+        @if(array_filter($wrap->content))
+          <div class="mb-3" style="white-space: pre-line">{{ $caption }}</div>
+        @else
+          <p>There are no eligible updates in this draft.</p>
+        @endif
+        @if($wrap->status === 'draft' && $connected && array_filter($wrap->content))
+          <form method="POST" action="{{ route('superadmin.marketing.instagram.approve', $wrap) }}">
+            @csrf
+            <input type="hidden" name="preview" value="{{ \App\Http\Controllers\Backend\WeeklyInstagramWrapController::previewHash($wrap) }}">
+            <button class="btn btn-primary">Approve and publish</button>
+          </form>
+        @elseif($wrap->status === 'publishing' && $connected)
+          <form method="POST" action="{{ route('superadmin.marketing.instagram.check', $wrap) }}">
+            @csrf
+            <button class="btn btn-outline-primary">Check and complete publication</button>
+          </form>
+        @elseif(! $connected && $wrap->status !== 'published')
+          <p role="status">Instagram publishing needs an HTTPS site, JPEG support and a configured account.</p>
+        @endif
+        @if($wrap->status === 'draft')
+          <form class="mt-2" method="POST" action="{{ route('superadmin.marketing.instagram.generate') }}">
+            @csrf
+            <button class="btn btn-outline-secondary">Refresh draft</button>
+          </form>
+        @endif
+      </div>
+    </div>
+    @if(collect($wrap->content['ratings'])->contains(fn ($section) => isset($section['players'])))
+      <div class="row g-3 mt-3">
+        @foreach($wrap->content['ratings'] as $section)
+          <div class="col-12 col-md-6 col-xl-4">
+            <img loading="lazy" class="img-fluid rounded" src="{{ route('superadmin.marketing.instagram.preview', ['wrap' => $wrap, 'slide' => $loop->iteration]) }}" alt="{{ $section['label'] }}">
+            <details class="mt-1"><summary>{{ $section['label'] }} text</summary>
+              <ol>
+                @foreach($section['players'] as $player)
+                  <li>{{ $player['name'] }} · {{ $player['value'] }}</li>
+                @endforeach
+              </ol>
+            </details>
+          </div>
+        @endforeach
+      </div>
+    @endif
+  @endif
+  @if($history->isNotEmpty())
+    <h3 class="h6 mt-4">Recently published</h3>
+    <ul class="mb-0">
+      @foreach($history as $item)
+        <li>Week of {{ $item->week_of }}</li>
+      @endforeach
+    </ul>
+  @endif
+</div></div>
+@endsection

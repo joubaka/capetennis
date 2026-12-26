@@ -1,9 +1,8 @@
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
   <div><h1 class="h4 mb-1">CTR marketing portal</h1><p class="text-muted mb-0">Plan academy outreach, maintain contacts and prepare campaign drafts.</p></div>
-  <span class="badge bg-label-warning">Draft workspace · sending unavailable</span>
 </div>
 <nav class="nav nav-pills flex-wrap gap-2 mb-4" aria-label="Marketing portal">
-  @foreach(['contacts' => 'Coach contacts', 'campaigns' => 'Campaign drafts', 'calculator' => 'Stage One calculator', 'applications' => 'Host proposals'] as $key => $label)
+  @foreach(['contacts' => 'Coach contacts', 'campaigns' => 'Campaign drafts', 'calculator' => 'Stage One calculator', 'applications' => 'Host proposals', 'instagram' => 'Instagram wrap'] as $key => $label)
     @php($routeName = 'superadmin.marketing.'.$key.($key === 'calculator' ? '' : '.index'))
     <a class="nav-link {{ request()->routeIs('superadmin.marketing.'.$key.'*') || ($key === 'calculator' && request()->routeIs('superadmin.marketing.calculate')) ? 'active' : '' }}" href="{{ route($routeName) }}">{{ $label }}</a>
   @endforeach

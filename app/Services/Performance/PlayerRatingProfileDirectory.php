@@ -12,6 +12,8 @@ class PlayerRatingProfileDirectory
     public const AGE_GROUPS = ['u7' => 'U7 (7 and younger)', 'u8' => 'U8 (8)', 'u9' => 'U9 (9)', 'u10' => 'U10 (10)', 'u11' => 'U11 (11)', 'u12' => 'U12 (12)', 'u13' => 'U13 (13)', 'u18' => 'U18 (14–18)', 'unknown' => 'Missing / invalid birth date', 'other' => 'Over 18'];
     private const AGE_ORDER = ['u7' => 0, 'u8' => 1, 'u9' => 2, 'u10' => 3, 'u11' => 4, 'u12' => 5, 'u13' => 6, 'u18' => 7, 'unknown' => 8, 'other' => 9];
     public const GENDERS = ['boys' => 'Boys', 'girls' => 'Girls', 'unknown' => 'Missing / unrecognised gender'];
+    public const BOYS_GENDER_VALUES = ['1', 'male', 'boy', 'boys', 'm'];
+    public const GIRLS_GENDER_VALUES = ['2', 'female', 'girl', 'girls', 'f'];
 
     public static function birthYearLabels(int $year): array
     {
@@ -71,8 +73,8 @@ class PlayerRatingProfileDirectory
                 $query->whereBetween('dateOfBirth', [($year - $max).'-01-01', ($year - $min).'-12-31']);
             }
         }
-        $boys = ['1', 'male', 'boy', 'boys', 'm'];
-        $girls = ['2', 'female', 'girl', 'girls', 'f'];
+        $boys = self::BOYS_GENDER_VALUES;
+        $girls = self::GIRLS_GENDER_VALUES;
         if ($gender === 'unknown') {
             $query->where(fn ($q) => $q->whereNull('gender')->orWhereNotIn(DB::raw('LOWER(TRIM(gender))'), [...$boys, ...$girls]));
         } elseif ($gender !== '') {

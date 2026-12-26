@@ -192,7 +192,17 @@ Route::middleware('auth')->prefix('host-an-event')->name('host-events.')->group(
     Route::get('{application}', [\App\Http\Controllers\HostEventApplicationController::class, 'show'])->name('show');
 });
 
-Route::middleware(['auth', 'role:super-user', 'throttle:60,1'])->prefix('superadmin/marketing')->name('superadmin.marketing.')->group(function () {
+$weeklyInstagram = \App\Http\Controllers\Backend\WeeklyInstagramWrapController::class;
+Route::get('instagram-events', [$weeklyInstagram, 'linkInBio'])->name('instagram-wrap.events');
+Route::get('instagram-events/graphic/{wrap}', [$weeklyInstagram, 'image'])
+    ->whereNumber('wrap')->middleware('signed')->name('instagram-wrap.image');
+
+Route::middleware(['auth', 'role:super-user', 'throttle:60,1'])->prefix('superadmin/marketing')->name('superadmin.marketing.')->group(function () use ($weeklyInstagram) {
+    Route::get('instagram', [$weeklyInstagram, 'index'])->name('instagram.index');
+    Route::post('instagram', [$weeklyInstagram, 'generate'])->name('instagram.generate');
+    Route::get('instagram/{wrap}/preview', [$weeklyInstagram, 'preview'])->whereNumber('wrap')->name('instagram.preview');
+    Route::post('instagram/{wrap}/approve', [$weeklyInstagram, 'approve'])->whereNumber('wrap')->name('instagram.approve');
+    Route::post('instagram/{wrap}/check', [$weeklyInstagram, 'check'])->whereNumber('wrap')->name('instagram.check');
     Route::get('applications', [\App\Http\Controllers\Backend\HostEventReviewController::class, 'index'])->name('applications.index');
     Route::get('applications/{application}', [\App\Http\Controllers\Backend\HostEventReviewController::class, 'show'])->name('applications.show');
     Route::post('applications/{application}/review', [\App\Http\Controllers\Backend\HostEventReviewController::class, 'review'])->name('applications.review');

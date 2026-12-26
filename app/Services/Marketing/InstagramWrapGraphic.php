@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Services\Marketing;
+
+use App\Models\InstagramWeeklyWrap;
+use Carbon\CarbonImmutable;
+use GdImage;
+
+class InstagramWrapGraphic
+{
+    private const SIZE = 1080;
+
+    public function jpeg(InstagramWeeklyWrap $wrap, int $slide = 0): string
+    {
+        $image = imagecreatetruecolor(self::SIZE, self::SIZE);
+        $colours = [
+            'white' => imagecolorallocate($image, 255, 255, 255),
+            'navy' => imagecolorallocate($image, 15, 39, 77),
+            'muted' => imagecolorallocate($image, 66, 86, 112),
+            'blue' => imagecolorallocate($image, 234, 241, 249),
+            'orange' => imagecolorallocate($image, 222, 109, 26),
+        ];
+        imagefill($image, 0, 0, $colours['white']);
+        if ($slide === 0) {
+            $this->cover($image, $wrap, $colours);
+        } else {
+            $this->ratingCard($image, $wrap->content['ratings'][$slide - 1], $colours);
+        }
+
+        ob_start();
+        imagejpeg($image, null, 92);
+
+        return ob_get_clean();
+    }
+
+    private function cover(GdImage $image, InstagramWeeklyWrap $wrap, array $colours): void
+    {
+        $this->logo($image, 340, 2, 400);
+        imagefilledrectangle($image, 0, 392, 1079, 1079, $colours['navy']);
+        imagefilledrectangle($image, 0, 392, 1079, 403, $colours['orange']);
+        $this->text($image, 'Weekly Wrap', 76, 582, 94, $colours['white'], bold: true, width: 928);
+        $week = CarbonImmutable::parse($wrap->week_of);
+        $date = $week->subDays(7)->format('j M').' - '.$week->subDay()->format('j M Y');
+        $this->text($image, $date, 76, 673, 42, $colours['white']);
+
+        $labels = collect(['results' => 'Results', 'ratings' => 'Ratings', 'entries' => 'Open entries'])
+            ->filter(fn (string $label, string $key) => $wrap->content[$key] !== [])->implode('  /  ');
+        $this->text($image, $labels, 76, 749, 32, $colours['white']);
+
+        imagefilledrectangle($image, 0, 860, 1079, 1079, $colours['orange']);
+        imagesetthickness($image, 4);
+        imagerectangle($image, 76, 899, 1004, 1115, $colours['white']);
+        imageline($image, 540, 899, 540, 1079, $colours['white']);
+        imageline($image, 76, 1020, 1004, 1020, $colours['white']);
+    }
+
+    private function ratingCard(GdImage $image, array $section, array $colours): void
+    {
+        $pool = strtolower($section['label']);
+        $accent = match (true) {
+            str_starts_with($pool, 'red') => imagecolorallocate($image, 161, 42, 55),
+            str_starts_with($pool, 'orange') => imagecolorallocate($image, 155, 70, 15),
+            default => imagecolorallocate($image, 27, 110, 80),
+        };
+
+        $this->logo($image, 42, 8, 148);
+        $this->text($image, 'WEEKLY WRAP', 190, 97, 29, $colours['navy'], bold: true);
+        imagefilledrectangle($image, 62, 149, 1018, 154, $accent);
+        $this->text($image, str_replace(' · ', ' / ', $section['label']), 62, 229, 51, $colours['navy'], bold: true, width: 956);
+        $measure = str_starts_with($section['players'][0]['value'] ?? '', '+') ? 'CTR point gains' : 'Saved ratings';
+        $this->text($image, $measure.'  /  '.$section['date'], 62, 280, 23, $colours['muted'], width: 956);
+
+        $rowHeight = min(90, intdiv(720, max(1, count($section['players']))));
+        $baseline = intdiv($rowHeight, 2) + 11;
+        foreach ($section['players'] as $index => $player) {
+            $top = 311 + $rowHeight * $index;
+            if ($index % 2 === 0) {
+                imagefilledrectangle($image, 62, $top, 1018, $top + $rowHeight - 3, $colours['blue']);
+            }
+            $this->text($image, (string) ($index + 1), 83, $top + $baseline, 28, $accent, bold: true);
+            $this->text($image, $player['name'], 145, $top + $baseline, 34, $colours['navy'], width: 660);
+            $this->text($image, $player['value'], 838, $top + $baseline, 32, $accent, bold: true, width: 155);
+        }
+    }
+
+    private function logo(GdImage $image, int $x, int $y, int $size): void
+    {
+        $logo = imagecreatefrompng(public_path('assets/img/pwa/cape-tennis-app-512.png'));
+        imagecopyresampled($image, $logo, $x, $y, 0, 0, $size, $size, imagesx($logo), imagesy($logo));
+    }
+
+    private function text(GdImage $image, string $text, int $x, int $y, int $size, int $colour, bool $bold = false, ?int $width = null): void
+    {
+        if ($text === '') {
+            return;
+        }
+
+        $font = public_path('assets/vendor/libs/quill/fonts/KaTeX_SansSerif-'.($bold ? 'Bold' : 'Regular').'.ttf');
+        if ($width !== null) {
+            $bounds = imagettfbbox($size, 0, $font, $text);
+            if ($bounds && $bounds[2] - $bounds[0] > $width) {
+                $size = (int) floor($size * $width / ($bounds[2] - $bounds[0]));
+            }
+        }
+
+        imagettftext($image, $size, 0, $x, $y, $colour, $font, $text);
+    }
+}

@@ -19,6 +19,8 @@ class Kernel extends ConsoleKernel
         $schedule->command('player-plus:notifications --apply')->dailyAt('08:32')->timezone('Africa/Johannesburg')->withoutOverlapping();
         $schedule->command('player-plus:publication-notifications')->everyMinute()->withoutOverlapping();
         $schedule->command('player-plus:event-updates')->everyMinute()->withoutOverlapping();
+        $schedule->command('marketing:instagram-wrap')->everyMinute()->mondays()
+            ->between('08:00', '09:00')->timezone('Africa/Johannesburg')->withoutOverlapping();
         // Separate from the 03:02 ratings start; host ticks are :02/:07/:12 etc.
         // Capture in bounded pages overnight, then prepare on/after the first 06:00 tick.
         $schedule->command('player-plus:morning-digest')->everyMinute()->between('03:12', '08:57')

@@ -55,7 +55,7 @@ When several builds exist on a date, the latest successful build is used.</p>
             <td>{{ \App\Services\Performance\PlayerRatingMovements::STATUSES[$player->movement_status] }}</td></tr>
         @empty<tr><td colspan="5">No players match these filters.</td></tr>@endforelse
         </tbody></table></div>
-    {{ $players->links() }}
+    {{ $players->links('pagination::bootstrap-5') }}
 @endif
 </div>
 @endsection
