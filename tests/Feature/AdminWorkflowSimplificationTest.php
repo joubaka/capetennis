@@ -72,7 +72,7 @@ class AdminWorkflowSimplificationTest extends TestCase
         $event = Event::factory()->create(['name' => 'Example event', 'series_id' => $series->id, 'start_date' => '2026-10-09', 'published' => false, 'signUp' => false]);
         $this->admin($event);
         $available = Event::factory()->create(['name' => 'Another example event']);
-        $html = view('backend.series.events', ['errors' => new \Illuminate\Support\ViewErrorBag(), 'series' => $series, 'seriesEvents' => collect([$event]), 'availableEvents' => collect([$available])])->render();
+        $html = view('backend.series.events', ['errors' => new \Illuminate\Support\ViewErrorBag(), 'series' => $series, 'seriesEvents' => collect([$event]), 'availableEvents' => collect([$available]), 'eventTypes' => collect()])->render();
         $this->assertStringContainsString('09 Oct 2026', $html);
         $this->assertStringContainsString('Unpublished', $html);
         $this->assertStringContainsString('Selecting an event from another series moves its series association', $html);

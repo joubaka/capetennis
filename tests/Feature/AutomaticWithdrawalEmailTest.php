@@ -52,9 +52,10 @@ class AutomaticWithdrawalEmailTest extends TestCase
         $this->assertCount(2, $transport->messages());
         foreach ($transport->messages() as $sent) {
             $message = $sent->getOriginalMessage();
-            $this->assertStringContainsString(e($player->full_name), $message->getHtmlBody());
-            $this->assertStringContainsString(e($actor->name), $message->getHtmlBody());
-            $this->assertStringContainsString(now()->format('d M Y H:i:s'), $message->getHtmlBody());
+            $text = html_entity_decode(strip_tags($message->getHtmlBody()), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $this->assertStringContainsString($player->full_name, $text);
+            $this->assertStringContainsString($actor->name, $text);
+            $this->assertStringContainsString(\Illuminate\Support\Carbon::parse($activity->properties['withdrawn_at'])->format('d M Y H:i:s'), $text);
             $this->assertStringContainsString(config('app.timezone'), $message->getHtmlBody());
             $this->assertSame([], $message->getCc());
             $this->assertSame([], $message->getBcc());

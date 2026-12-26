@@ -136,7 +136,7 @@ class PlayerMatchHistoricalContextTest extends TestCase
         $this->assertArrayNotHasKey('historical_context', $store->read($f['player']->id));
     }
 
-    public function test_actual_v6_file_and_reader_keep_profile_and_rating_available_then_both_withhold_corrected_history(): void
+    public function test_rating_and_fragment_withhold_corrected_v6_history_without_loading_a_duplicate_profile_graph(): void
     {
         $this->withoutMiddleware([\App\Http\Middleware\EnsureAgreementAccepted::class, \App\Http\Middleware\EnsurePlayerProfileUpdated::class]);
         $f = $this->fixtures(); $user = User::factory()->create(); $f['player']->update(['userId' => $user->id]);
@@ -154,12 +154,14 @@ class PlayerMatchHistoricalContextTest extends TestCase
         app(\App\Services\Performance\PlayerRatingHistoryService::class)->shouldReceive('recordSource')->andReturn(['reason' => 'Record pending.']);
         $profile = route('my.tennis', ['player' => $f['player']->id, 'tab' => 'profile']);
         $rating = route('my.tennis.rating', $f['player']);
-        $before = $this->get($profile)->assertOk()->assertSee('data-profile-match-pair', false)->viewData('profileMatchProgress');
-        $this->assertSame($before, $this->get($rating)->assertOk()->viewData('matchProgress'));
+        $this->get($profile)->assertOk()->assertDontSee('data-profile-match-pair', false)->assertDontSee('data-match-progress-chart>', false);
+        $before = $this->get($rating)->assertOk()->assertSee('data-match-progress-chart>', false)->viewData('matchProgress');
+        $this->assertNull($before['reason']);
         DB::table('fixture_results')->insert(['fixture_id' => $f['fixture'], 'set_nr' => 1, 'registration1_score' => 6, 'registration2_score' => 3]);
-        $pending = $this->get($profile)->assertOk()->assertSee('data-profile-match-pending', false)->viewData('profileMatchProgress');
+        $pending = $this->get($rating)->assertOk()->assertDontSee('data-match-progress-chart>', false)->viewData('matchProgress');
         $this->assertNotNull($pending['reason']);
-        $this->assertSame($pending, $this->get($rating, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->viewData('matchProgress'));
+        $this->assertSame($pending, $this->get($rating, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertDontSee('data-match-progress-chart>', false)->viewData('matchProgress'));
         $this->assertSame($file, File::get($store->path($f['player']->id)));
     }
 

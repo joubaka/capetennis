@@ -28,12 +28,23 @@ final class TestingDatabaseSafety
         if (!is_array($configuration)) self::reject('the default connection is missing');
         $assertConfiguration($configuration);
 
-        $guardConnection = static function (Connection $connection) use ($assertConfiguration, $app): void {
+        $guarded = new \WeakMap();
+        $guardConnection = static function (Connection $connection) use ($assertConfiguration, $app, $guarded): void {
+            if (isset($guarded[$connection])) {
+                $assertConfiguration($connection->getConfig());
+                return;
+            }
+            $guarded[$connection] = true;
             $beforeSql = static function (string $sql = '') use ($connection, $assertConfiguration, $app): void {
                 $effective = $assertConfiguration($connection->getConfig());
                 if (preg_match('/^\s*(?:attach|detach|use|(?:create|drop)\s+database)\b/i', $sql)) {
                     self::reject('changing database targets through test SQL is forbidden');
                 }
+                // Laravel invokes this hook before its lazy reconnect. Validate
+                // the current configured alias before letting it restore PDOs.
+                $configured = $app['config']->get('database.connections.'.$connection->getName());
+                if (is_array($configured)) $assertConfiguration($configured);
+                $connection->reconnectIfMissingConnection();
                 // Inspect the actual PDO as well as configuration: a cached or
                 // restored PDO must not silently point at another database.
                 $write = $connection->getPdo();
@@ -103,8 +114,9 @@ final class TestingDatabaseSafety
         return $effective;
     }
 
-    private static function assertPdo(PDO $pdo, array $configuration, string $basePath): void
+    private static function assertPdo(mixed $pdo, array $configuration, string $basePath): void
     {
+        if (!$pdo instanceof PDO) self::reject('the actual PDO is unavailable');
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if ($driver !== ($configuration['driver'] ?? null)) self::reject('the actual PDO driver differs from the approved configuration');
         if ($driver === 'mysql') {

@@ -96,7 +96,7 @@
     "@babel/plugin-transform-runtime": "^7.29.0",
     "@babel/preset-env": "^7.29.0",
     "@prettier/plugin-php": "0.19.1",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "babel-loader": "^8.2.4",
     "browser-sync": "^3.0.4",
     "browser-sync-webpack-plugin": "^2.4.0",
@@ -127,6 +127,18 @@
     "brace-expansion": "1.1.21",
     "glob": "$glob",
     "css-what": "8.1.0",
+    "laravel-mix": {
+      "html-loader": {
+        ".": "5.1.0",
+        "parse5": "8.1.1"
+      }
+    },
+    "svgo": {
+      "css-select": {
+        ".": "7.0.0",
+        "domutils": "4.1.2"
+      }
+    },
     "terser@^4": "4.8.2",
     "terser@^5": "5.51.3",
     "ws": "8.23.0"
@@ -136,7 +148,11 @@
     "autoprefixer": "10.4.5",
     "webpack": "5.105.4",
     "webpack-cli": "^5.1.4",
-    "prop-types": "15.7.2"
+    "prop-types": "15.7.2",
+    "laravel-mix/html-loader": "5.1.0",
+    "**/html-loader/parse5": "8.1.1",
+    "**/svgo/css-select": "7.0.0",
+    "**/svgo/css-select/domutils": "4.1.2"
   },
   "browserslist": [
     ">= 1%",

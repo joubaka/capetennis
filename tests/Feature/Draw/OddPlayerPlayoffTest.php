@@ -15,6 +15,14 @@ class OddPlayerPlayoffTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function publicBracketProjection(Draw $draw): array
+    {
+        $page = $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk();
+        $this->assertSame(1, preg_match('/<script type="application\/json" data-interpro-payload>(.*?)<\/script>/s', $page->getContent(), $payload));
+
+        return json_decode($payload[1], true, flags: JSON_THROW_ON_ERROR);
+    }
+
     private function scenario(): array
     {
         $event = Event::factory()->create(['eventType' => 6]);
@@ -70,8 +78,13 @@ class OddPlayerPlayoffTest extends TestCase
         $this->postJson(route('backend.draw.progress', $draw), $progressPayload)->assertOk();
         $this->assertSame(25, $draw->drawFixtures()->count());
         $this->assertNull($final->fresh()->winner_registration);
-        $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->assertSee('Winner of preliminary');
         $preliminary = Fixture::findOrFail($result['added_fixture_id']);
+        $matches = collect($this->publicBracketProjection($draw)['matches']);
+        $preliminaryKey = $matches->search(fn ($match) => $match['fixture_id'] === $preliminary->id);
+        $this->assertIsString($preliminaryKey);
+        $this->assertSame([
+            'type' => 'winner', 'match' => $preliminaryKey, 'label' => 'Winner of Match '.$preliminary->match_nr,
+        ], $matches->firstWhere('fixture_id', $final->id)['sources'][0]);
         $this->assertSame($regs[6]->id, $preliminary->registration1_id);
         $this->assertSame($regs[5]->id, $preliminary->registration2_id);
         app(DrawService::class)->saveBracketScore($preliminary, [[12, 10]]);
@@ -99,9 +112,13 @@ class OddPlayerPlayoffTest extends TestCase
         $positions = app(DrawFinalPlacementService::class)->forDraw($draw)->keyBy('position');
         $this->assertCount(7, $positions);
         $this->assertSame($regs[6]->id, $positions[7]['registration_id']);
-        $page = $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk();
-        $page->assertSee('Awaiting #1')->assertSee('Awaiting #6');
-        $this->assertStringNotContainsString('>BYE<', $page->getContent());
+        $matches = collect($this->publicBracketProjection($draw)['matches']);
+        $this->assertContains(['type' => 'group', 'label' => 'A position 1'], $matches->firstWhere('stage', 'MAIN')['sources']);
+        $this->assertContains(['type' => 'group', 'label' => 'A position 6'], $matches->firstWhere('stage', 'CONS')['sources']);
+        foreach ($matches as $match) {
+            $this->assertSame([null, null], $match['players']);
+            $this->assertSame(['group', 'group'], array_column($match['sources'], 'type'));
+        }
     }
 
     public function test_apply_rejects_foreign_event_unauthorized_actor_stale_snapshot_and_played_tail(): void
@@ -181,7 +198,7 @@ class OddPlayerPlayoffTest extends TestCase
         $this->assertSame('A1', $confirmed['seedOriginMap'][$regs[0]->id]);
     }
 
-    public function test_generic_pair_svg_keeps_ratings_on_separate_lines_and_seed_badges_inside_the_match(): void
+    public function test_public_pair_bracket_projects_only_assigned_player_identities_and_omits_private_rating_and_seed_data(): void
     {
         [$draw, $actor] = $this->scenario();
         Role::firstOrCreate(['name' => 'super-user', 'guard_name' => 'web']);
@@ -191,25 +208,18 @@ class OddPlayerPlayoffTest extends TestCase
         });
         $standings = app(\App\Domain\Draws\Services\StandingsService::class)->forDraw($draw->fresh());
         app(RoundRobinPlayoffScheduleService::class)->resolveFromStandings($draw->fresh(), $standings, true);
-        $html = $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->getContent();
-        $document = new \DOMDocument();
-        $previous = libxml_use_internal_errors(true);
-        $document->loadHTML($html, LIBXML_NONET);
-        libxml_clear_errors(); libxml_use_internal_errors($previous);
-        $xpath = new \DOMXPath($document);
-        $names = $xpath->query('//svg//text[contains(@class,"player-name")]');
-        $ratings = $xpath->query('//svg//text[@class="player-rating-line"]');
-        $this->assertSame(6, $names->length);
-        $this->assertSame(6, $ratings->length);
-        foreach ($names as $name) $this->assertSame(0, $xpath->query('.//*[@data-rating-svg]', $name)->length);
-        foreach ($ratings as $rating) $this->assertStringContainsString('65.2 | Medium', $rating->textContent);
-        $this->assertSame(6, $xpath->query('//svg//text[@class="seed-origin"]')->length);
-        foreach ($xpath->query('//svg//text[@class="seed-origin"]') as $seed) {
-            $row = $xpath->query('../rect[@class="match-row-bg"]', $seed)->item(0);
-            $this->assertSame((float) $row->getAttribute('x') + (float) $row->getAttribute('width') - 16,
-                (float) $seed->getAttribute('x'));
+        $matches = $this->publicBracketProjection($draw)['matches'];
+        $players = collect($matches)->flatMap(fn ($match) => $match['players']);
+        $expected = $draw->drawFixtures()->whereIn('stage', ['MAIN', 'PLATE', 'CONS'])
+            ->with(['registration1.players', 'registration2.players'])->get()
+            ->flatMap(fn ($fixture) => [$fixture->registration1, $fixture->registration2])->pluck('display_name', 'id')->all();
+        $this->assertCount(6, $players);
+        $this->assertEquals($expected, $players->pluck('name', 'id')->all());
+        foreach ($players as $player) {
+            $this->assertTrue($player['publicRegistration']);
+            $this->assertNull($player['seed']);
+            $this->assertArrayNotHasKey('rating', $player);
         }
-        foreach ($xpath->query('//svg//text[@class="id-red"]') as $id) $this->assertMatchesRegularExpression('/^#\d+$/', trim($id->textContent));
     }
 
     public function test_odd_tail_connector_joins_the_final_winner_slot_and_standard_round_geometry_is_unchanged(): void
@@ -225,14 +235,17 @@ class OddPlayerPlayoffTest extends TestCase
         $this->assertEquals($winnerY, $final['y']);
         $this->assertSame(\App\Services\DynamicBracketEngine::BOX_HEIGHT, $final['height']);
         $this->assertSame($preliminary['x'] + \App\Services\DynamicBracketEngine::ROUND_GAP, $final['x']);
-        $html = $this->get(route('public.roundrobin.main-bracket', $draw))->assertOk()->getContent();
-        $document = new \DOMDocument(); $previous = libxml_use_internal_errors(true);
-        $document->loadHTML($html, LIBXML_NONET);
-        libxml_clear_errors(); libxml_use_internal_errors($previous);
-        $xpath = new \DOMXPath($document);
-        $fromX = $preliminary['x'] + $preliminary['width']; $targetX = $final['x'];
-        $this->assertSame(1, $xpath->query('//svg//line[@x1="'.$fromX.'" and @x2="'.$targetX.'" and @y1="'.$winnerY.'" and @y2="'.$winnerY.'"]')->length);
-        $this->assertSame(1, $xpath->query('//svg//line[@x1="'.$targetX.'" and @x2="'.($targetX + $final['width']).'" and @y1="'.$winnerY.'" and @y2="'.$winnerY.'"]')->length);
+        $projection = $this->publicBracketProjection($draw);
+        $matches = collect($projection['matches']);
+        $preliminaryKey = $matches->search(fn ($match) => $match['fixture_id'] === $preliminary['fx']->id);
+        $finalKey = $matches->search(fn ($match) => $match['fixture_id'] === $final['fx']->id);
+        $this->assertIsString($preliminaryKey);
+        $this->assertIsString($finalKey);
+        $this->assertSame('winner', $matches[$finalKey]['sources'][0]['type']);
+        $this->assertSame($preliminaryKey, $matches[$finalKey]['sources'][0]['match']);
+        $section = collect($projection['boards'][0]['sections'])->first(fn ($section) => in_array($finalKey, $section['matches'], true));
+        $this->assertSame([$preliminaryKey, $finalKey], $section['matches']);
+        $this->assertSame(['Preliminary', 'Final'], $section['roundLabels']);
         foreach ([2, 4, 8] as $size) {
             $draw->settings()->update(['playoff_config' => [['slug' => 'main', 'name' => 'Main', 'enabled' => true,
                 'size' => $size, 'positions' => range(1, $size)]]]);

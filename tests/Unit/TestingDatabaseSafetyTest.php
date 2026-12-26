@@ -131,6 +131,37 @@ class TestingDatabaseSafetyTest extends TestCase
         });
     }
 
+    public function test_disconnected_safe_alias_reconnects_before_its_pdo_is_checked(): void
+    {
+        $this->withGuardedDatabase(function ($app, DatabaseManager $database): void {
+            $connection = $database->connection();
+            $oldPdo = $connection->getPdo();
+            $database->disconnect();
+            $this->assertNull($connection->getRawPdo());
+            $this->assertSame(1, (int) $connection->selectOne('SELECT 1 AS value')->value);
+            $this->assertNotSame($oldPdo, $connection->getPdo());
+        });
+    }
+
+    public function test_disconnected_alias_rejects_a_reconfigured_unsafe_target_before_reconnect(): void
+    {
+        $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'ct-unsafe-reconnect-'.bin2hex(random_bytes(8)).'.sqlite';
+        $this->withGuardedDatabase(function ($app, DatabaseManager $database) use ($path): void {
+            $connection = $database->connection();
+            $connection->getPdo();
+            $database->disconnect();
+            $app['config']->set('database.connections.sqlite.database', $path);
+            try {
+                $connection->selectOne('SELECT 1');
+                $this->fail('An unsafe replacement target must not reconnect.');
+            } catch (RuntimeException $exception) {
+                $this->assertStringContainsString('Unsafe test database configuration:', $exception->getMessage());
+            }
+            $this->assertNull($connection->getRawPdo());
+            $this->assertFileDoesNotExist($path);
+        });
+    }
+
     public function test_unsafe_cached_pdo_is_rejected_before_write_or_transaction_even_when_configuration_says_memory(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'ct-unsafe-pdo-');

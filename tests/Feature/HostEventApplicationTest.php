@@ -20,6 +20,8 @@ class HostEventApplicationTest extends TestCase
         DB::purge('sqlite');
         foreach (['2013_01_01_000000_create_base_schema_for_testing.php', '2026_11_19_150000_create_marketing_portal_tables.php', '2026_11_19_170000_create_host_event_applications.php', '2026_11_19_180000_add_court_plan_to_host_event_applications.php', '2026_11_23_150000_add_pathway_levels_to_events_and_categories.php'] as $file) (require database_path('migrations/'.$file))->up();
         Schema::table('category_event_registrations', fn ($table) => $table->softDeletes());
+        (require database_path('migrations/2026_12_15_120000_add_calendar_region_to_events.php'))->up();
+        (require database_path('migrations/2026_12_15_130000_create_calendar_regions.php'))->up();
         Schema::create('event_mail_issues', function ($table) { $table->id(); $table->unsignedBigInteger('user_id'); $table->timestamp('read_at')->nullable(); });
         Schema::create('site_settings', function ($table) { $table->id(); $table->string('key')->unique(); $table->text('value')->nullable(); $table->timestamps(); });
         Schema::create('eventtypes', function ($table) { $table->id(); $table->string('name'); $table->string('type'); });
@@ -162,7 +164,7 @@ class HostEventApplicationTest extends TestCase
         $this->assertFalse($event->published);
         $this->assertFalse($event->signUp);
         $this->assertSame($event->id, $application->fresh()->event_id);
-        $this->assertSame(0, $event->admins()->count());
+        $this->assertSame([$admin->id], $event->admins()->pluck('users.id')->all());
         $this->assertDatabaseCount('category_events', 0);
         $this->get(route('superadmin.marketing.applications.show', $application))->assertOk()->assertSee('Configure event and publication');
         $this->patch(route('backend.events.update', $event), $this->eventData($application) + ['admins' => []])->assertOk();

@@ -28,7 +28,7 @@ class DrawWorkspaceShellTest extends TestCase
             $this->assertSame(1, $xpath->query('//li[@data-draw-app-menu]')->length);
             $this->assertSame(1, $xpath->query('//li[@data-draw-app-menu]//a[@href="'.route('backend.dashboard').'"]')->length);
             $this->assertSame(1, $xpath->query('//li[@data-draw-app-menu]//a[@href="'.route('rankings.index').'"]')->length);
-            $this->assertSame($role === 'super-user' ? 1 : 0, $xpath->query('//li[@data-draw-app-menu]//a[@href="'.route('backend.events.create').'"][@class="menu-link"]')->length);
+            $this->assertSame(1, $xpath->query('//li[@data-draw-app-menu]//a[@href="'.route('backend.events.create').'"][@class="menu-link"]')->length);
             $this->assertStringContainsString(route('headOffice.show', $event), $html);
             $this->assertStringContainsString(route('admin.events.overview', $event), $html);
             $this->assertStringNotContainsString(route('headOffice.show', $other), $html);

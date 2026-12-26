@@ -382,7 +382,7 @@ class PlayerPathwayTest extends TestCase
         $this->get(route('my.tennis', ['player' => 1]))->assertOk()->assertDontSee('>67.9<', false)->assertDontSee('aria-label="CTR 67.9', false);
     }
 
-    public function test_profile_development_comment_uses_latest_evidence_and_stays_hidden_in_locked_preview(): void
+    public function test_tournament_guidance_uses_latest_evidence_and_stays_hidden_in_locked_preview(): void
     {
         $player = Player::findOrFail(1);
         $page = new \Illuminate\Pagination\LengthAwarePaginator([], 0, 25);
@@ -390,8 +390,9 @@ class PlayerPathwayTest extends TestCase
             'linkedPlayerPage' => $page, 'profile' => ['message' => 'Profile up to date'], 'entries' => collect(),
             'upcomingMatches' => collect(), 'upcomingMatchPage' => $page,
             'history' => ['placements' => collect(), 'seriesRankings' => collect()]];
-        $this->mock(\App\Services\MyTennisService::class)->shouldReceive('dashboard')->andReturn($dashboard);
-        $this->mock(\App\Services\Performance\TeamSheetProfileLinkService::class)->shouldReceive('status')->andReturn(['available' => false]);
+        $myTennis = $this->mock(\App\Services\MyTennisService::class);
+        $myTennis->shouldReceive('dashboard')->andReturn($dashboard);
+        $myTennis->shouldReceive('playersFor')->andReturn(collect([$player]));
         $allowed = true;
         $access = $this->mock(PlayerRatingAccess::class);
         $access->shouldReceive('allows')->andReturnUsing(function () use (&$allowed) { return $allowed; });
@@ -403,20 +404,21 @@ class PlayerPathwayTest extends TestCase
             return ['reason' => null, 'pathway_metrics' => $metrics];
         });
         $this->actingAs($this->actor(10));
-        $this->get(route('my.tennis', ['player' => 1, 'tab' => 'activity']))->assertOk()
-            ->assertSee('data-overview-development-comment', false)->assertSee('Your next development target')
+        $tournaments = route('my.tennis', ['player' => 1, 'tab' => 'tournaments']);
+        $this->get($tournaments)->assertOk()
+            ->assertSee('data-player-pathway-page', false)->assertSee('Your tournament stage')
             ->assertDontSee('points to the benchmark')
             ->assertSee('Wilson A')->assertSee(route('my.tennis.pathway', $player), false);
         $metrics['stale'] = true;
-        $this->get(route('my.tennis', ['player' => 1, 'tab' => 'activity']))->assertOk()->assertSee('Explore events for your latest saved Wilson A stage')
+        $this->get($tournaments)->assertOk()->assertSee('Explore events for your latest saved Wilson A stage')
             ->assertDontSee('2.1 points to the benchmark')->assertDontSee('Aim for');
         $metrics = $this->metrics(75, ['red' => 0, 'orange' => 0, 'standard' => 3]);
-        $this->get(route('my.tennis', ['player' => 1, 'tab' => 'activity']))->assertOk()->assertSee('Chat with your coach about which Wilson A events would suit you.')
+        $this->get($tournaments)->assertOk()->assertSee('Chat with your coach about which Wilson A events would suit you.')
             ->assertDontSee('Benchmark achieved:')->assertDontSee('points to the benchmark');
-        $this->get(route('my.tennis', ['player' => 1, 'preview_non_plus' => 1]))->assertOk()
-            ->assertDontSee('data-overview-development-comment', false)->assertDontSee('Benchmark achieved:');
+        $this->get(route('my.tennis', ['player' => 1, 'tab' => 'tournaments', 'preview_non_plus' => 1]))->assertOk()
+            ->assertDontSee('data-player-pathway-page', false)->assertDontSee('Your tournament stage');
         $allowed = false;
-        $this->get(route('my.tennis', ['player' => 1, 'tab' => 'activity']))->assertOk()->assertDontSee('data-overview-development-comment', false);
+        $this->get($tournaments)->assertOk()->assertDontSee('data-player-pathway-page', false);
     }
     public function test_only_super_users_can_toggle_the_non_plus_preview_without_loading_private_history(): void
     {
@@ -709,7 +711,10 @@ class PlayerPathwayTest extends TestCase
         DB::table('users')->insert(['id' => 11]);
         DB::table('user_players')->insert(['user_id' => 11, 'player_id' => 1]);
         $this->actingAs($this->actor(11, false));
-        $this->get(route('my.tennis.rating', 1))->assertOk()->assertSee('Tournament options')->assertDontSee('id="player-development-pathway"', false)->assertDontSee('record your starting stage');
+        $this->get(route('my.tennis.rating', 1))->assertOk()->assertSee(route('my.tennis.pathway', 1), false)
+            ->assertDontSee('id="player-development-pathway"', false)->assertDontSee('record your starting stage');
+        $this->get(route('my.tennis.pathway', 1))->assertOk()->assertSee('data-player-pathway-page', false)
+            ->assertDontSee('record your starting stage');
         $this->get(route('my.tennis.rating', 2))->assertForbidden();
         $this->postJson(route('my.tennis.pathway.stage', 1), ['stage' => 'standard'])->assertForbidden();
         $this->postJson(route('my.tennis.pathway.milestones', 1), [])->assertForbidden();

@@ -105,7 +105,7 @@ class DashboardWorkHubTest extends TestCase
             ->assertDontSee('Event administrator');
     }
 
-    public function test_global_admin_without_event_assignment_gets_player_tools_not_empty_events(): void
+    public function test_global_admin_without_event_assignment_gets_event_creation_and_player_tools(): void
     {
         Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
         $admin = User::factory()->create()->assignRole('admin');
@@ -113,7 +113,9 @@ class DashboardWorkHubTest extends TestCase
         $this->actingAs($admin)
             ->get(route('backend.dashboard'))
             ->assertOk()
-            ->assertDontSee('My Events')
+            ->assertSee('My Events')
+            ->assertSee('No events to manage yet')
+            ->assertSee(route('backend.events.create'))
             ->assertSee('data-bs-target="#tab-players"', false)
             ->assertSee('Players')
             ->assertSee('Admin home')

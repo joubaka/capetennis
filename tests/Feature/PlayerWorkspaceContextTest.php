@@ -135,6 +135,10 @@ class PlayerWorkspaceContextTest extends TestCase
             } elseif ($name === 'offer') {
                 $response->assertDontSee('data-rating-snapshot', false)->assertDontSee('data-workspace-player-selector', false)
                     ->assertSee(route('player-plus.orders.index', ['player' => $player->id]));
+            } elseif ($name === 'orders') {
+                $response->assertDontSee('data-rating-snapshot', false)
+                    ->assertSee(route('my.tennis', ['player' => $player->id]))
+                    ->assertSee(route('player-plus.index', ['player' => $player->id]));
             } else {
                 $response->assertSee('data-rating-snapshot', false);
             }
@@ -178,7 +182,7 @@ class PlayerWorkspaceContextTest extends TestCase
         $response = $this->actingAs($user)->get(route('my.tennis.record', ['player' => $player, 'section' => 'opponents', 'opponent' => 700]))->assertOk();
         $response->assertSeeInOrder(['Upcoming matches', 'Example Saturday Open', 'Past opponents', '6-3 6-4'])
             ->assertSee('66.6')->assertSee('CTR 71.5')->assertDontSee('CTR 74.0')->assertDontSee('data-rating-snapshot', false);
-        $this->assertMatchesRegularExpression('/aria-current="page"[^>]*>\s*<span>Opponents<\/span>\s*<\/a>/', $response->getContent());
+        $this->assertMatchesRegularExpression('/aria-current="page"[^>]*>\s*Opponents\s*<\/a>/', $response->getContent());
         $this->export('opponents', $response);
     }
 }

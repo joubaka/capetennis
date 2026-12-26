@@ -16,6 +16,13 @@ Validate a clean install, both security regression suites, live audit and the
 production build. Review emitted assets separately rather than assuming every
 generated difference belongs to a development-only package update.
 
+The frontend gate runs on Node 22. Laravel Mix's HTML template loader uses
+`html-loader` 5.1.0 and patched `parse5` 8.1.1. Mix's CSS optimizer retains
+SVGO and uses `css-select` 7.0.0 with patched `domutils` 4.1.2. The scoped
+overrides keep CSS and HTML processing enabled. Verify a clean install and the
+complete frontend gate after changing these chains, since the new parser and
+selector dependencies use ES modules. Update both lockfiles when the pins change.
+
 ## Shepherd's embedded merge helper
 
 Shepherd 12.0.6 retains its MIT license and published browser distribution.

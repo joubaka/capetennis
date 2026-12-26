@@ -57,12 +57,14 @@ class PlayerRatingHeaderPresentationTest extends TestCase
         $this->assertStringNotContainsString('rating_per_page=10', $html);
     }
 
-    public function test_header_contains_the_only_latest_summary_and_embedded_navigation(): void
+    public function test_header_contains_the_only_latest_summary_and_direct_workspace_links(): void
     {
         [$html, $xpath] = $this->renderHeader();
         $this->assertSame(1, $xpath->query('//*[@data-rating-hero]//*[@data-current-rating-summary]')->length);
         $this->assertSame(1, $xpath->query('//*[@data-rating-hero]//*[@data-ctr-badge]')->length);
-        $this->assertSame(1, $xpath->query('//*[@data-rating-hero]//nav[@aria-label="Player Plus views"]')->length);
+        $this->assertSame(1, $xpath->query('//*[@data-rating-hero]//a[contains(@href, "tab=overview")]')->length);
+        $this->assertSame(1, $xpath->query('//*[@data-rating-hero]//a[normalize-space(.)="Past-event ratings"]')->length);
+        $this->assertSame(1, $xpath->query('//nav[@aria-label="Explore your rating"]')->length);
         $this->assertSame(0, $xpath->query('//*[@data-selected-month-summary]//*[@data-ctr-badge]')->length);
         $this->assertStringContainsString('66.6', $xpath->query('//*[@data-current-rating-summary]')->item(0)->textContent);
         $this->assertStringContainsString('Medium confidence', $xpath->query('//*[@data-current-rating-summary]')->item(0)->textContent);
