@@ -37,6 +37,15 @@ class WeeklyInstagramWrapController extends Controller
         }
         $history = $ready ? InstagramWeeklyWrap::where('status', 'published')->latest('week_of')->limit(8)->get() : collect();
         $reportDate = $wrap ? CarbonImmutable::parse($wrap->week_of, WeeklyInstagramWrap::TIMEZONE)->subDay() : $week->subDay();
+        $movementsFilters = ['period' => 'monthly', 'direction' => 'gainers'];
+        if (! $reportDate->isAfter(CarbonImmutable::today(WeeklyInstagramWrap::TIMEZONE))) {
+            $movementsFilters['to'] = $reportDate->toDateString();
+            $comparisonStart = $wrap->content['ratings'][0]['comparison_start'] ?? null;
+            if ($comparisonStart !== null && $comparisonStart !== $reportDate->subMonthNoOverflow()->toDateString()) {
+                $movementsFilters['period'] = 'custom';
+                $movementsFilters['from'] = $comparisonStart;
+            }
+        }
 
         return view('backend.marketing.instagram-wrap', [
             'ready' => $ready,
@@ -49,7 +58,7 @@ class WeeklyInstagramWrapController extends Controller
             'history' => $history,
             'connected' => $publisher->ready(),
             'caption' => $wrap ? $service->caption($wrap) : null,
-            'movementsDate' => $reportDate->isAfter(CarbonImmutable::today(WeeklyInstagramWrap::TIMEZONE)) ? null : $reportDate->toDateString(),
+            'movementsFilters' => $movementsFilters,
         ]);
     }
 

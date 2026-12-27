@@ -87,9 +87,10 @@ class WeeklyInstagramWrapTest extends TestCase
                 'results' => [],
                 'entries' => [],
                 'ratings' => [[
-                    'label' => 'Green/Yellow CTR U13',
+                    'label' => 'Green/Yellow CTR U13 monthly gainers',
                     'date' => '2026-12-27',
-                    'players' => [['name' => 'Example Player', 'value' => '62.90', 'gender' => 'Girls']],
+                    'comparison_start' => '2026-12-06',
+                    'players' => [['name' => 'Example Player', 'value' => '+2.9000', 'gender' => 'Girls']],
                 ]],
             ],
         ]);
@@ -101,8 +102,9 @@ class WeeklyInstagramWrapTest extends TestCase
             ->assertSee('period=monthly')->assertDontSee('Example Player');
         $this->get(route('superadmin.marketing.instagram.index', ['preview' => 'next']))
             ->assertOk()->assertSee('21 Dec – 27 Dec 2026')
-            ->assertSee('to=2026-12-27')
-            ->assertSee('Green/Yellow CTR U13')->assertSee('Example Player')->assertSee('62.90')
+            ->assertSee('Monthly rating movers (6 Dec – 27 Dec 2026)')
+            ->assertSee('period=custom')->assertSee('from=2026-12-06')->assertSee('to=2026-12-27')
+            ->assertSee('Green/Yellow CTR U13')->assertSee('Example Player')->assertSee('+2.9000')
             ->assertDontSee('Low-confidence estimates on the Red and Orange slides are unranked.')
             ->assertDontSee('Refresh draft')->assertDontSee('Approve and publish');
         $this->assertSame('draft', $wrap->refresh()->status);
@@ -423,9 +425,39 @@ class WeeklyInstagramWrapTest extends TestCase
         $redRankings = app(\App\Services\Marketing\InstagramRatingHighlights::class)->sections($service->week(), movers: false)[0]['players'];
         $this->assertSame(['Boys' => 5, 'Girls' => 5], array_count_values(array_column($redRankings, 'gender')));
         DB::table('player_rating_builds')->where('id', $previous)->update(['captured_on' => '2026-12-13']);
-        $this->assertSame('Red ball top 5', $service->content($service->week())['ratings'][0]['label']);
+        $nearest = $service->content($service->week())['ratings'][0];
+        $this->assertSame('Red ball monthly gainers', $nearest['label']);
+        $this->assertSame('2026-12-13', $nearest['comparison_start']);
+        $this->assertSame('2026-12-20', $nearest['date']);
+
+        $this->assertStringContainsString('Monthly rating movers (13 Dec – 20 Dec 2026)', $service->caption(
+            new InstagramWeeklyWrap(['week_of' => '2026-12-21', 'content' => $service->content($service->week())])
+        ));
         DB::table('player_rating_builds')->where('id', $previous)->update(['captured_on' => '2026-11-20']);
         $this->assertSame(['Red ball monthly gainers'], array_column($service->content($service->week())['ratings'], 'label'));
+
+        $nearby = [];
+        foreach (['2026-11-19', '2026-11-21'] as $offset => $date) {
+            $nearby[$offset] = DB::table('player_rating_builds')->insertGetId(array_replace($baseline, [
+                'build_key' => str_repeat((string) ($offset + 1), 64),
+                'captured_on' => $date,
+                'built_at' => $date.' 03:00:00',
+            ]));
+            foreach (DB::table('player_rating_build_scores')->where('build_id', $previous)->get() as $row) {
+                $score = (array) $row;
+                unset($score['id']);
+                DB::table('player_rating_build_scores')->insert(array_replace($score, ['build_id' => $nearby[$offset]]));
+            }
+        }
+        $this->assertSame('2026-11-20', $service->content($service->week())['ratings'][0]['comparison_start']);
+        $revoked = json_encode(['events' => [['id' => 999999, 'published' => true]], 'draws' => [], 'archived_format_contexts' => []], JSON_THROW_ON_ERROR);
+        DB::table('player_rating_builds')->where('id', $previous)->update(['publication_guard' => $revoked]);
+        $this->assertSame('2026-11-19', $service->content($service->week())['ratings'][0]['comparison_start']);
+        DB::table('player_rating_builds')->where('id', $nearby[0])->update(['policy_hash' => str_repeat('3', 64)]);
+        $this->assertSame('2026-11-21', $service->content($service->week())['ratings'][0]['comparison_start']);
+        DB::table('player_rating_build_scores')->whereIn('build_id', $nearby)->delete();
+        DB::table('player_rating_builds')->whereIn('id', $nearby)->delete();
+        DB::table('player_rating_builds')->where('id', $previous)->update(['publication_guard' => $baseline['publication_guard']]);
 
         $event->update(['start_date' => '2026-12-19', 'end_date' => '2026-12-20']);
         // The most recent saved ratings still appear when the exact Sunday build is missing.

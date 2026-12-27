@@ -26,10 +26,14 @@ Use **Refresh draft** on the current Weekly Wrap. The page returns to the
 draft controls and confirms whether the eligible content changed. If the
 graphic looks identical, check the inline confirmation before trying again.
 
-Monthly gainers require eligible, comparable saved snapshots for the reporting
-Sunday and the exact date one calendar month earlier, using the previous
-month’s last day if needed. The caption and movers slides show the comparison
-dates. Each boys’ or girls’ division with at least six eligible gainers
+Monthly gainers require an eligible saved snapshot for the reporting Sunday.
+The target baseline is one calendar month earlier, using the previous month’s
+last day if needed. When that target cannot be used, the Instagram wrap chooses
+the nearest saved date before the reporting Sunday whose latest build passes
+the publication checks and matches the reporting model and policy. If two
+dates are equally close, the earlier date takes precedence. The caption and
+movers slides show the actual comparison dates, and the private review link
+opens that exact range. Each boys’ or girls’ division with at least six eligible gainers
 shows its five biggest increases. Red and Orange are grouped by ball pool.
 Green/Yellow CTR uses the wrap’s U9–U13 divisions. If no division qualifies,
 the wrap uses saved rankings as of the reporting Sunday or earlier, subject

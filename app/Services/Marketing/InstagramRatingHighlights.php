@@ -26,9 +26,13 @@ class InstagramRatingHighlights
         }
 
         $reportDate = $week->subDay();
-        $end = $this->build($reportDate, exact: $movers);
-        $start = $movers ? $this->build($reportDate->subMonthNoOverflow(), exact: true) : null;
-        if (! $end || ($movers && (! $start || $start->policy_hash !== $end->policy_hash || $start->model_version !== $end->model_version))) {
+        $guardChecks = [];
+        $end = $this->candidate($reportDate, exact: $movers);
+        if ($end && ! $this->eligible($end, $guardChecks)) {
+            $end = null;
+        }
+        $start = $movers && $end ? $this->monthlyBaseline($reportDate, $end, $guardChecks) : null;
+        if (! $end || ($movers && ! $start)) {
             return $movers ? $this->sections($week, movers: false) : [];
         }
 
@@ -133,24 +137,64 @@ class InstagramRatingHighlights
         ])->all();
     }
 
-    private function build(CarbonImmutable $date, bool $exact): ?object
+    private function monthlyBaseline(CarbonImmutable $reportDate, object $end, array &$guardChecks): ?object
     {
-        $build = DB::table('player_rating_builds')->where('captured_on', $exact ? '=' : '<=', $date->toDateString())
+        $target = $reportDate->subMonthNoOverflow();
+        $targetDate = $target->toDateString();
+        $dates = DB::table('player_rating_builds')->where('captured_on', '<', $reportDate->toDateString());
+        $earlier = (clone $dates)->where('captured_on', '<=', $targetDate)->max('captured_on');
+        $later = (clone $dates)->where('captured_on', '>', $targetDate)->min('captured_on');
+
+        while ($earlier !== null || $later !== null) {
+            $useEarlier = $earlier !== null && ($later === null ||
+                $target->diffInDays(CarbonImmutable::parse($earlier, $target->timezone), absolute: true)
+                <= $target->diffInDays(CarbonImmutable::parse($later, $target->timezone), absolute: true));
+            $date = $useEarlier ? $earlier : $later;
+            $build = $this->candidate(CarbonImmutable::parse($date, $target->timezone), exact: true);
+            if ($build && $build->policy_hash === $end->policy_hash && $build->model_version === $end->model_version
+                && $this->eligible($build, $guardChecks)) {
+                return $build;
+            }
+
+            if ($useEarlier) {
+                $earlier = (clone $dates)->where('captured_on', '<', $date)->max('captured_on');
+            } else {
+                $later = (clone $dates)->where('captured_on', '>', $date)->min('captured_on');
+            }
+        }
+
+        return null;
+    }
+
+    private function candidate(CarbonImmutable $date, bool $exact): ?object
+    {
+        return DB::table('player_rating_builds')->where('captured_on', $exact ? '=' : '<=', $date->toDateString())
             ->orderByDesc('captured_on')->orderByDesc('built_at')->orderByDesc('id')
             ->selectRaw('id, captured_on, policy_hash, model_version, length(publication_guard) as guard_bytes')->first();
-        if (! $build || $build->guard_bytes > PlayerRatingArchive::GUARD_BYTES) {
-            return null;
+    }
+
+    private function eligible(object $build, array &$guardChecks): bool
+    {
+        if ($build->guard_bytes > PlayerRatingArchive::GUARD_BYTES) {
+            return false;
         }
 
         try {
             $guard = DB::table('player_rating_builds')->where('id', $build->id)->value('publication_guard');
-            $manifest = is_string($guard) ? json_decode($guard, true, 512, JSON_THROW_ON_ERROR) : null;
+            if (! is_string($guard) || strlen($guard) > PlayerRatingArchive::GUARD_BYTES) {
+                return false;
+            }
+            $digest = hash('sha256', $guard);
+            if (array_key_exists($digest, $guardChecks)) {
+                return $guardChecks[$digest];
+            }
+            $manifest = json_decode($guard, true, 512, JSON_THROW_ON_ERROR);
 
-            return is_array($manifest) && app(PlayerAbilitySnapshotStore::class)->archivePublished($manifest) ? $build : null;
+            return $guardChecks[$digest] = is_array($manifest) && app(PlayerAbilitySnapshotStore::class)->archivePublished($manifest);
         } catch (\Throwable $failure) {
             report($failure);
 
-            return null;
+            return false;
         }
     }
 }
