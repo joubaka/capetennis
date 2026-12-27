@@ -101,6 +101,7 @@ class WeeklyInstagramWrapTest extends TestCase
         $this->get(route('superadmin.marketing.instagram.index', ['preview' => 'next']))
             ->assertOk()->assertSee('21 Dec – 27 Dec 2026')
             ->assertSee('Green/Yellow CTR U13')->assertSee('Example Player')->assertSee('62.90')
+            ->assertDontSee('Low-confidence estimates on the Red and Orange slides are unranked.')
             ->assertDontSee('Refresh draft')->assertDontSee('Approve and publish');
         $this->assertSame('draft', $wrap->refresh()->status);
         Http::assertNothingSent();
@@ -298,6 +299,10 @@ class WeeklyInstagramWrapTest extends TestCase
         ], $ratings[2]['players']);
         $graphic = app(\App\Services\Marketing\InstagramWrapGraphic::class);
         $rankingsWrap = new InstagramWeeklyWrap(['week_of' => '2026-12-21', 'content' => $service->content($service->week())]);
+        $this->assertStringContainsString(
+            "• Green/Yellow CTR U10\n\nLow-confidence estimates on the Red and Orange slides are unranked.",
+            $service->caption($rankingsWrap)
+        );
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 1)), 0, 2));
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 3)), 0, 2));
         DB::table('player_rating_build_scores')->where('build_id', $build)

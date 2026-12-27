@@ -96,6 +96,9 @@ class WeeklyInstagramWrap
             });
 
             $parts[] = $title."\n".$lines->map(fn (string $line) => '• '.$line)->implode("\n");
+            if ($key === 'ratings' && collect($wrap->content['ratings'])->contains(fn (array $section) => ! empty($section['estimates']))) {
+                $parts[] = 'Low-confidence estimates on the Red and Orange slides are unranked.';
+            }
         }
         $parts[] = 'Find results and enter upcoming events via the link in bio.';
 
