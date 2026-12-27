@@ -199,6 +199,77 @@ class WeeklyInstagramWrapTest extends TestCase
         }
     }
 
+    public function test_private_full_ball_rankings_preserve_the_five_row_carousel(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-27 12:00', 'Africa/Johannesburg'));
+        Http::preventStrayRequests();
+        DB::table('eventtypes')->insertOrIgnore(['id' => 91, 'name' => 'Wrap singles', 'type' => 1]);
+        $evidence = $this->event('Published rating evidence', []);
+        $build = DB::table('player_rating_builds')->insertGetId([
+            'build_key' => str_repeat('a', 64),
+            'captured_on' => '2026-12-27',
+            'as_of' => '2026-12-27',
+            'built_at' => '2026-12-27 03:00:00',
+            'model_version' => 1,
+            'policy_hash' => str_repeat('b', 64),
+            'source_fingerprint' => 'full-preview',
+            'publication_fingerprint' => str_repeat('c', 64),
+            'publication_guard' => json_encode([
+                'events' => [['id' => $evidence->id, 'published' => true]],
+                'draws' => [], 'archived_format_contexts' => [],
+            ], JSON_THROW_ON_ERROR),
+            'rating_count' => 29,
+        ]);
+        foreach ([...array_fill(0, 27, 'red'), 'orange', 'standard'] as $index => $pool) {
+            $player = \App\Models\Player::factory()->create([
+                'name' => ucfirst($pool).' Preview', 'surname' => 'Player '.sprintf('%02d', $index),
+                'gender' => 2, 'dateOfBirth' => '2016-05-01',
+            ]);
+            DB::table('player_rating_build_scores')->insert([
+                'build_id' => $build, 'player_id' => $player->id, 'ball_pool' => $pool,
+                'score' => 90 - $index,
+                'comparable' => $index !== 1,
+                'suggested' => $index === 1,
+                'confidence_label' => $index === 1 ? 'Low' : 'High',
+            ]);
+        }
+
+        $service = app(\App\Services\Marketing\WeeklyInstagramWrap::class);
+        $draft = InstagramWeeklyWrap::create([
+            'week_of' => '2026-12-28', 'status' => 'draft',
+            'content' => $service->content(Carbon::parse('2026-12-28', 'Africa/Johannesburg')->toImmutable()),
+        ]);
+        $carousel = $draft->content;
+        $this->assertCount(5, $carousel['ratings'][0]['players']);
+        $route = route('superadmin.marketing.instagram.rankings', $draft);
+        $this->get($route)->assertRedirect();
+        Role::findOrCreate('admin', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('admin'))->get($route)->assertForbidden();
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+
+        $this->get(route('superadmin.marketing.instagram.index', ['preview' => 'next']))
+            ->assertOk()->assertSee('View full Red and Orange rankings');
+        $response = $this->get($route)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('id="instagram-private-rankings"', false)
+            ->assertSeeInOrder(['Red Preview Player 00', 'Red Preview Player 01', '(low confidence)', 'Red Preview Player 02'])
+            ->assertSee('Orange Preview Player 27')->assertSee('Standard Preview Player 28')
+            ->assertDontSee('Red Preview Player 26')->assertDontSee('Approve and publish');
+        $sidebar = \Illuminate\Support\Str::between($response->getContent(), '<aside id="instagram-private-rankings"', '</aside>');
+        $this->assertStringNotContainsString('Standard Preview Player 28', $sidebar);
+        $this->get(route('superadmin.marketing.instagram.rankings', ['wrap' => $draft, 'red_girls_page' => 2]))
+            ->assertOk()->assertSee('Red Preview Player 26');
+        $this->assertSame($carousel, $draft->refresh()->content);
+        $this->assertSame('draft', $draft->status);
+        $this->assertNull($draft->approved_at);
+        $oldDraft = InstagramWeeklyWrap::create(['week_of' => '2026-12-21', 'status' => 'draft', 'content' => $carousel]);
+        $this->get(route('superadmin.marketing.instagram.rankings', $oldDraft))->assertNotFound();
+
+        $evidence->update(['published' => false]);
+        $this->get($route)->assertOk()->assertDontSee('Red Preview Player 00')->assertDontSee('Orange Preview Player 27');
+        Http::assertNothingSent();
+    }
+
     public static function loginModes(): array
     {
         return [

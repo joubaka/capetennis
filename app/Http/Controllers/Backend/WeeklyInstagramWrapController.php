@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
 use App\Models\InstagramWeeklyWrap;
+use App\Services\Marketing\InstagramRatingHighlights;
 use App\Services\Marketing\InstagramRecalculatedRatings;
 use App\Services\Marketing\InstagramWrapGraphic;
 use App\Services\Marketing\InstagramWrapPublisher;
@@ -15,24 +16,56 @@ use Illuminate\Support\Facades\Schema;
 
 class WeeklyInstagramWrapController extends Controller
 {
+    private const FULL_RANKINGS_WEEK = '2026-12-28';
+
     public function index(Request $request, WeeklyInstagramWrap $service, InstagramWrapPublisher $publisher)
     {
+        return $this->draftPreview($request, $service, $publisher);
+    }
+
+    public function rankings(
+        Request $request,
+        InstagramWeeklyWrap $wrap,
+        WeeklyInstagramWrap $service,
+        InstagramWrapPublisher $publisher,
+        InstagramRatingHighlights $highlights,
+    ) {
+        abort_unless($this->canReviewFullRankings($wrap), 404);
+
+        $reportDate = CarbonImmutable::parse($wrap->week_of, WeeklyInstagramWrap::TIMEZONE)->subDay();
+        $rankings = $highlights->privateRankings($reportDate);
+
+        return response($this->draftPreview($request, $service, $publisher, $wrap, $rankings))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function draftPreview(
+        Request $request,
+        WeeklyInstagramWrap $service,
+        InstagramWrapPublisher $publisher,
+        ?InstagramWeeklyWrap $rankingsWrap = null,
+        ?array $privateRankings = null,
+    ) {
+        $showRankingsSidebar = $rankingsWrap !== null;
+        $rankingsUnavailable = $showRankingsSidebar && $privateRankings === null;
         $ready = Schema::hasTable('instagram_weekly_wraps');
         $week = $service->week();
         $upcomingDraft = $ready ? InstagramWeeklyWrap::where('week_of', $week->addWeek()->toDateString())
             ->where('status', 'draft')->first() : null;
-        $previewUpcoming = $upcomingDraft !== null && $request->query('preview') === 'next';
+        $previewUpcoming = $upcomingDraft !== null && ($showRankingsSidebar
+            ? $rankingsWrap->is($upcomingDraft) : $request->query('preview') === 'next');
         $historicalWrap = $ready && InstagramRecalculatedRatings::WEEK_OF < $week->toDateString()
             ? InstagramWeeklyWrap::where('week_of', InstagramRecalculatedRatings::WEEK_OF)->first()
             : null;
-        $previewHistorical = $historicalWrap !== null && $request->query('preview') === 'recalculated';
+        $previewHistorical = ! $showRankingsSidebar && $historicalWrap !== null && $request->query('preview') === 'recalculated';
         $wrap = match (true) {
+            $showRankingsSidebar => $rankingsWrap,
             $previewUpcoming => $upcomingDraft,
             $previewHistorical => $historicalWrap,
             default => $ready ? InstagramWeeklyWrap::where('week_of', $week->toDateString())->first() : null,
         };
         $graphicsEligible = ! $wrap || $service->recalculatedGraphicsEligible($wrap);
-        if (! $graphicsEligible) {
+        if (! $graphicsEligible || $rankingsUnavailable) {
             $wrap->content = array_replace($wrap->content, ['ratings' => []]);
         }
         $history = $ready ? InstagramWeeklyWrap::where('status', 'published')->latest('week_of')->limit(8)->get() : collect();
@@ -55,11 +88,21 @@ class WeeklyInstagramWrapController extends Controller
             'historicalWrap' => $historicalWrap,
             'previewHistorical' => $previewHistorical,
             'graphicsEligible' => $graphicsEligible,
+            'canReviewFullRankings' => $wrap && $this->canReviewFullRankings($wrap),
+            'showRankingsSidebar' => $showRankingsSidebar,
+            'rankingsUnavailable' => $rankingsUnavailable,
+            'privateRankings' => $privateRankings,
+            'reportDate' => $reportDate,
             'history' => $history,
             'connected' => $publisher->ready(),
             'caption' => $wrap ? $service->caption($wrap) : null,
             'movementsFilters' => $movementsFilters,
         ]);
+    }
+
+    private function canReviewFullRankings(InstagramWeeklyWrap $wrap): bool
+    {
+        return $wrap->week_of === self::FULL_RANKINGS_WEEK && $wrap->status === 'draft';
     }
 
     public function recalculate(InstagramWeeklyWrap $wrap, WeeklyInstagramWrap $service)

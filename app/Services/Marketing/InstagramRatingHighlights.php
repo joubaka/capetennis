@@ -38,10 +38,7 @@ class InstagramRatingHighlights
 
         $sections = [];
         foreach (BallRatingModel::LABELS as $pool => $label) {
-            $scores = DB::table('player_rating_build_scores as b')->join('players as p', 'p.id', '=', 'b.player_id')
-                ->where('b.build_id', $end->id)->where('b.ball_pool', $pool)
-                ->whereNotNull('b.score')
-                ->select('p.name', 'p.surname', 'b.score');
+            $scores = $this->savedScores($end->id, $pool);
             $query = (clone $scores)->where('b.comparable', true)->where('b.suggested', false);
             if ($movers) {
                 $query->join('player_rating_build_scores as a', function ($join) use ($start, $pool) {
@@ -63,14 +60,7 @@ class InstagramRatingHighlights
             }
 
             if ($pool !== 'standard') {
-                $scores->whereBetween('b.score', [0, 100])
-                    ->where(function (Builder $eligible) {
-                        $eligible->where(fn (Builder $comparable) => $comparable->where('b.comparable', true)->where('b.suggested', false))
-                            ->orWhere(fn (Builder $suggested) => $suggested->where('b.suggested', true)->where('b.confidence_label', 'Low'));
-                    })
-                    ->addSelect('b.confidence_label')
-                    ->orderByDesc('b.score');
-                $sections[] = $this->rankings($scores, $label.' top 5', $end->captured_on, 5);
+                $sections[] = $this->rankings($this->redOrangeRankings($scores), $label.' top 5', $end->captured_on, 5);
                 continue;
             }
             $query->orderByDesc('b.score');
@@ -83,6 +73,51 @@ class InstagramRatingHighlights
         $sections = array_values(array_filter($sections, fn (array $section) => $section['players'] !== []));
 
         return $movers && $sections === [] ? $this->sections($week, movers: false) : $sections;
+    }
+
+    public function privateRankings(CarbonImmutable $date): ?array
+    {
+        if (! app(PlayerRatingArchive::class)->ready() || ! app(PlayerRatingReadBudget::class)->ensure()) {
+            return null;
+        }
+
+        $build = $this->candidate($date, exact: true);
+        $guardChecks = [];
+        if (! $build || ! $this->eligible($build, $guardChecks)) {
+            return null;
+        }
+
+        $sections = [];
+        foreach (['red', 'orange'] as $pool) {
+            $query = $this->redOrangeRankings($this->savedScores($build->id, $pool));
+            foreach (self::GENDERS as $gender => $values) {
+                $pageName = $pool.'_'.strtolower($gender).'_page';
+                $sections[$pool][$gender] = $this->genderQuery($query, $values)->orderBy('p.id')
+                    ->simplePaginate(25, pageName: $pageName)->withQueryString()
+                    ->fragment('instagram-private-rankings')->through($this->rankingRow(...));
+            }
+        }
+
+        return $sections;
+    }
+
+    private function savedScores(int $buildId, string $pool): Builder
+    {
+        return DB::table('player_rating_build_scores as b')->join('players as p', 'p.id', '=', 'b.player_id')
+            ->where('b.build_id', $buildId)->where('b.ball_pool', $pool)
+            ->whereNotNull('b.score')
+            ->select('p.name', 'p.surname', 'b.score');
+    }
+
+    private function redOrangeRankings(Builder $scores): Builder
+    {
+        return $scores->whereBetween('b.score', [0, 100])
+            ->where(function (Builder $eligible) {
+                $eligible->where(fn (Builder $comparable) => $comparable->where('b.comparable', true)->where('b.suggested', false))
+                    ->orWhere(fn (Builder $suggested) => $suggested->where('b.suggested', true)->where('b.confidence_label', 'Low'));
+            })
+            ->addSelect('b.confidence_label')
+            ->orderByDesc('b.score');
     }
 
     private function genderQuery(Builder $query, array $values): Builder
@@ -131,10 +166,15 @@ class InstagramRatingHighlights
 
     private function players(Builder $query, int $limit): array
     {
-        return $query->orderBy('p.id')->limit($limit)->get()->map(fn ($player) => [
+        return $query->orderBy('p.id')->limit($limit)->get()->map($this->rankingRow(...))->all();
+    }
+
+    private function rankingRow(object $player): array
+    {
+        return [
             'name' => Str::squish($player->name.' '.$player->surname),
             'value' => isset($player->gain) ? '+'.number_format($player->gain, 4) : number_format($player->score, 2),
-        ] + (($player->confidence_label ?? null) === 'Low' ? ['low_confidence' => true] : []))->all();
+        ] + (($player->confidence_label ?? null) === 'Low' ? ['low_confidence' => true] : []);
     }
 
     private function monthlyBaseline(CarbonImmutable $reportDate, object $end, array &$guardChecks): ?object

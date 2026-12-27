@@ -46,6 +46,12 @@ generate this layout from all eligible saved scores. The confidence marker
 qualifies the suggestion wherever the slide is read, and the movers calculation
 continues to require comparable ratings.
 
+The private **21–27 December 2026** draft offers **View full Red and Orange
+rankings** in a sidebar. Its paged boys’ and girls’ lists use the same score
+ordering and confidence labels as the carousel and read the exact eligible
+27 December snapshot. A failed eligibility check withholds the rankings.
+Opening the sidebar does not edit or approve the draft.
+
 ### 14–20 December 2026 recalculation
 
 If saved ratings cannot supply the wrap, the exact 20 December retrospective

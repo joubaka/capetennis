@@ -202,6 +202,7 @@ Route::middleware(['auth', 'role:super-user', 'throttle:60,1'])->prefix('superad
     Route::post('instagram', [$weeklyInstagram, 'generate'])->name('instagram.generate');
     Route::post('instagram/{wrap}/recalculate', [$weeklyInstagram, 'recalculate'])->whereNumber('wrap')->name('instagram.recalculate');
     Route::get('instagram/{wrap}/preview', [$weeklyInstagram, 'preview'])->whereNumber('wrap')->name('instagram.preview');
+    Route::get('instagram/{wrap}/rankings', [$weeklyInstagram, 'rankings'])->whereNumber('wrap')->name('instagram.rankings');
     Route::post('instagram/{wrap}/approve', [$weeklyInstagram, 'approve'])->whereNumber('wrap')->name('instagram.approve');
     Route::post('instagram/{wrap}/check', [$weeklyInstagram, 'check'])->whereNumber('wrap')->name('instagram.check');
     Route::get('applications', [\App\Http\Controllers\Backend\HostEventReviewController::class, 'index'])->name('applications.index');

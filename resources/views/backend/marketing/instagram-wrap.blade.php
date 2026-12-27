@@ -23,9 +23,14 @@
       <button class="btn btn-primary">Prepare this week’s draft</button>
     </form>
   @else
+    @if($canReviewFullRankings && ! $showRankingsSidebar)
+      <p><a class="btn btn-outline-primary" href="{{ route('superadmin.marketing.instagram.rankings', $wrap) }}#instagram-private-rankings">View full Red and Orange rankings</a></p>
+    @endif
+    <div class="row g-4">
+    <div class="{{ $showRankingsSidebar ? 'col-12 col-lg-7 col-xl-8' : 'col-12' }}">
     <div class="row g-4">
       <div class="col-md-5">
-        @if($graphicsEligible && function_exists('imagejpeg'))
+        @if($graphicsEligible && ! $rankingsUnavailable && function_exists('imagejpeg'))
           <img class="img-fluid rounded" src="{{ route('superadmin.marketing.instagram.preview', $wrap) }}" alt="Cape Tennis Weekly Wrap graphic">
         @endif
       </div>
@@ -39,7 +44,7 @@
         @if(! $graphicsEligible)
           <p role="status">The recalculated ratings are unavailable. Refresh the draft to check eligibility.</p>
         @endif
-        @if(! $previewUpcoming && $wrap->status === 'draft' && $connected && array_filter($wrap->content)
+        @if(! $showRankingsSidebar && ! $previewUpcoming && $wrap->status === 'draft' && $connected && array_filter($wrap->content)
             && $graphicsEligible && (! $previewHistorical || isset($wrap->content['ratings'][0]['recalculated'])))
           <form method="POST" action="{{ route('superadmin.marketing.instagram.approve', $wrap) }}">
             @csrf
@@ -51,10 +56,10 @@
             @csrf
             <button class="btn btn-outline-primary">Check and complete publication</button>
           </form>
-        @elseif(! $previewUpcoming && ! $connected && $wrap->status !== 'published')
+        @elseif(! $showRankingsSidebar && ! $previewUpcoming && ! $connected && $wrap->status !== 'published')
           <p role="status">Instagram publishing needs an HTTPS site, JPEG support and a configured account.</p>
         @endif
-        @if(! $previewUpcoming && $wrap->status === 'draft')
+        @if(! $showRankingsSidebar && ! $previewUpcoming && $wrap->status === 'draft')
           <form class="mt-2" method="POST" action="{{ $previewHistorical ? route('superadmin.marketing.instagram.recalculate', $wrap) : route('superadmin.marketing.instagram.generate') }}">
             @csrf
             <button class="btn btn-outline-secondary">Refresh draft</button>
@@ -100,6 +105,11 @@
         @endforeach
       </div>
     @endif
+    </div>
+    @if($showRankingsSidebar)
+      @include('backend.marketing.instagram-rankings-sidebar')
+    @endif
+    </div>
   @endif
   @if($history->isNotEmpty())
     <h3 class="h6 mt-4">Recently published</h3>
