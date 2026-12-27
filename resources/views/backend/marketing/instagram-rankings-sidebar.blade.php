@@ -10,6 +10,9 @@
     @if($rankingsUnavailable)
       <p role="status" class="mb-0">No eligible saved ratings for {{ $reportDate->format('j F Y') }}.</p>
     @else
+      @if(collect($privateRankings)->contains(fn ($groups) => collect($groups)->contains(fn ($players) => $players->getCollection()->contains('low_confidence', true))))
+        <p class="small text-muted">{{ \App\Services\Marketing\WeeklyInstagramWrap::LOW_CONFIDENCE_EXPLANATION }}</p>
+      @endif
       @foreach(['red' => 'Red ball', 'orange' => 'Orange ball'] as $pool => $label)
         <details open class="mb-3">
           <summary class="h6">{{ $label }}</summary>

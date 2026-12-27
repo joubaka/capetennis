@@ -106,6 +106,7 @@ class WeeklyInstagramWrapTest extends TestCase
             ->assertSee('period=custom')->assertSee('from=2026-12-06')->assertSee('to=2026-12-27')
             ->assertSee('Green/Yellow CTR U13')->assertSee('Example Player')->assertSee('+2.9000')
             ->assertDontSee('Low-confidence estimates on the Red and Orange slides are unranked.')
+            ->assertDontSee('Low confidence means limited recorded results.')
             ->assertDontSee('Refresh draft')->assertDontSee('Approve and publish');
         $this->assertSame('draft', $wrap->refresh()->status);
         Http::assertNothingSent();
@@ -252,6 +253,7 @@ class WeeklyInstagramWrapTest extends TestCase
             ->assertOk()->assertSee('View full Red and Orange rankings');
         $response = $this->get($route)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
             ->assertSee('id="instagram-private-rankings"', false)
+            ->assertSee('Low confidence means limited recorded results. Ratings may change with more matches.')
             ->assertSeeInOrder(['Red Preview Player 00', 'Red Preview Player 01', '(low confidence)', 'Red Preview Player 02'])
             ->assertSee('Orange Preview Player 27')->assertSee('Standard Preview Player 28')
             ->assertDontSee('Red Preview Player 26')->assertDontSee('Approve and publish');
@@ -466,6 +468,7 @@ class WeeklyInstagramWrapTest extends TestCase
         $rankingsWrap = new InstagramWeeklyWrap(['week_of' => '2026-12-21', 'content' => $service->content($service->week())]);
         $this->assertStringNotContainsString('are unranked', $service->caption($rankingsWrap));
         $this->assertStringContainsString('Rows marked (low confidence) are suggested ratings.', $service->caption($rankingsWrap));
+        $this->assertStringContainsString('Low confidence means limited recorded results. Ratings may change with more matches.', $service->caption($rankingsWrap));
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 1)), 0, 2));
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 3)), 0, 2));
         DB::table('player_rating_build_scores')->where('build_id', $build)

@@ -15,6 +15,8 @@ class WeeklyInstagramWrap
 {
     public const TIMEZONE = 'Africa/Johannesburg';
 
+    public const LOW_CONFIDENCE_EXPLANATION = 'Low confidence means limited recorded results. Ratings may change with more matches.';
+
     private const INACTIVE = ['cancelled', 'canceled', 'archived', 'archive', 'postponed'];
 
     public function week(): CarbonImmutable
@@ -154,13 +156,22 @@ class WeeklyInstagramWrap
             });
 
             $parts[] = $title."\n".$lines->map(fn (string $line) => '• '.$line)->implode("\n");
-            if ($key === 'ratings' && collect($wrap->content['ratings'])->contains(fn (array $section) => ! empty($section['estimates']))) {
-                $parts[] = 'Low-confidence estimates on the Red and Orange slides are unranked.';
-            }
-            if ($key === 'ratings' && collect($wrap->content['ratings'])->contains(
-                fn (array $section) => in_array(true, array_column($section['players'], 'low_confidence'), true)
-            )) {
-                $parts[] = 'Rows marked (low confidence) are suggested ratings.';
+            if ($key === 'ratings') {
+                $sections = collect($wrap->content['ratings']);
+                $hasEstimates = $sections->contains(fn (array $section) => ! empty($section['estimates']));
+                $hasLowConfidence = $sections->contains(
+                    fn (array $section) => in_array(true, array_column($section['players'], 'low_confidence'), true)
+                );
+
+                if ($hasEstimates) {
+                    $parts[] = 'Low-confidence estimates on the Red and Orange slides are unranked.';
+                }
+                if ($hasLowConfidence) {
+                    $parts[] = 'Rows marked (low confidence) are suggested ratings.';
+                }
+                if ($hasEstimates || $hasLowConfidence) {
+                    $parts[] = self::LOW_CONFIDENCE_EXPLANATION;
+                }
             }
         }
         $parts[] = 'Find results and enter upcoming events via the link in bio.';

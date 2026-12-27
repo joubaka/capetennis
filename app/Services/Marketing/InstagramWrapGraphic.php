@@ -116,6 +116,10 @@ class InstagramWrapGraphic
                 }
             }
 
+            if ($estimates->isNotEmpty() || in_array(true, array_column($section['players'], 'low_confidence'), true)) {
+                $this->text($image, WeeklyInstagramWrap::LOW_CONFIDENCE_EXPLANATION, 62, 1051, 21, $colours['muted'], width: 956);
+            }
+
             return;
         }
 
