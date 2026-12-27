@@ -14,6 +14,11 @@ use Illuminate\Support\Str;
 
 class InstagramRatingHighlights
 {
+    private const GENDERS = [
+        'Boys' => PlayerRatingProfileDirectory::BOYS_GENDER_VALUES,
+        'Girls' => PlayerRatingProfileDirectory::GIRLS_GENDER_VALUES,
+    ];
+
     public function sections(CarbonImmutable $week, bool $movers): array
     {
         if (! app(PlayerRatingArchive::class)->ready() || ! app(PlayerRatingReadBudget::class)->ensure()) {
@@ -41,27 +46,43 @@ class InstagramRatingHighlights
                     ->whereColumn('b.score', '>', 'a.score')
                     ->selectRaw('round(b.score - a.score, 4) as gain')->orderByDesc('gain');
                 $poolLabel = $pool === 'standard' ? 'Green/Yellow CTR' : $label;
-                foreach (['Boys' => PlayerRatingProfileDirectory::BOYS_GENDER_VALUES, 'Girls' => PlayerRatingProfileDirectory::GIRLS_GENDER_VALUES] as $gender => $values) {
-                    $group = (clone $query)->whereIn(DB::raw('LOWER(TRIM(p.gender))'), $values);
-                    $sections[] = $this->section($group, $poolLabel.' / '.$gender.' gainers', $end->captured_on, limit: 10);
+                foreach (self::GENDERS as $gender => $values) {
+                    $group = $this->genderQuery($query, $values);
+                    $sections[] = $this->section($group, $poolLabel.' / '.$gender.' gainers', $end->captured_on, limit: $pool === 'standard' ? 10 : 5);
                 }
                 continue;
             }
 
             $query->orderByDesc('b.score');
             if ($pool !== 'standard') {
-                $sections[] = $this->section($query, $label.' top 8', $end->captured_on);
+                $sections[] = $this->rankings($query, $label.' top 5', $end->captured_on, 5);
                 continue;
             }
-            foreach (range(9, 14) as $age) {
+            foreach (range(9, 13) as $age) {
                 $year = $week->year - $age;
                 $group = (clone $query)->whereBetween('p.dateOfBirth', [sprintf('%04d-01-01', $year), sprintf('%04d-12-31', $year)]);
-                $sections[] = $this->section($group, "Green/Yellow CTR U{$age}", $end->captured_on);
+                $sections[] = $this->rankings($group, "Green/Yellow CTR U{$age}", $end->captured_on, 8);
             }
-            $sections[] = $this->section($query, 'Green/Yellow CTR Open', $end->captured_on);
         }
 
         return array_values(array_filter($sections, fn (array $section) => $section['players'] !== []));
+    }
+
+    private function genderQuery(Builder $query, array $values): Builder
+    {
+        return (clone $query)->whereIn(DB::raw('LOWER(TRIM(p.gender))'), $values);
+    }
+
+    private function rankings(Builder $query, string $label, string $date, int $limit): array
+    {
+        $players = [];
+        foreach (self::GENDERS as $gender => $values) {
+            foreach ($this->players($this->genderQuery($query, $values), $limit) as $player) {
+                $players[] = $player + ['gender' => $gender];
+            }
+        }
+
+        return ['label' => $label, 'date' => $date, 'players' => $players];
     }
 
     private function section(Builder $query, string $label, string $date, int $limit = 8): array
@@ -69,11 +90,16 @@ class InstagramRatingHighlights
         return [
             'label' => $label,
             'date' => $date,
-            'players' => $query->orderBy('p.id')->limit($limit)->get()->map(fn ($player) => [
-                'name' => Str::squish($player->name.' '.$player->surname),
-                'value' => isset($player->gain) ? '+'.number_format($player->gain, 4) : number_format($player->score, 2),
-            ])->all(),
+            'players' => $this->players($query, $limit),
         ];
+    }
+
+    private function players(Builder $query, int $limit): array
+    {
+        return $query->orderBy('p.id')->limit($limit)->get()->map(fn ($player) => [
+            'name' => Str::squish($player->name.' '.$player->surname),
+            'value' => isset($player->gain) ? '+'.number_format($player->gain, 4) : number_format($player->score, 2),
+        ])->all();
     }
 
     private function build(CarbonImmutable $date, bool $exact): ?object

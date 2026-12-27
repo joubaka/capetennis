@@ -70,6 +70,24 @@ class InstagramWrapGraphic
         $measure = str_starts_with($section['players'][0]['value'] ?? '', '+') ? 'CTR point gains' : 'Saved ratings';
         $this->text($image, $measure.'  /  '.$section['date'], 62, 280, 23, $colours['muted'], width: 956);
 
+        if (isset($section['players'][0]['gender'])) {
+            $groups = collect($section['players'])->groupBy('gender');
+            foreach (['Boys' => 62, 'Girls' => 552] as $gender => $left) {
+                $this->text($image, $gender, $left + 12, 348, 29, $accent, bold: true);
+                foreach ($groups->get($gender, []) as $index => $player) {
+                    $top = 370 + 82 * $index;
+                    if ($index % 2 === 0) {
+                        imagefilledrectangle($image, $left, $top, $left + 466, $top + 79, $colours['blue']);
+                    }
+                    $this->text($image, (string) ($index + 1), $left + 12, $top + 49, 24, $accent, bold: true);
+                    $this->text($image, $player['name'], $left + 48, $top + 49, 27, $colours['navy'], width: 306);
+                    $this->text($image, $player['value'], $left + 364, $top + 49, 24, $accent, bold: true, width: 90);
+                }
+            }
+
+            return;
+        }
+
         $rowHeight = min(90, intdiv(720, max(1, count($section['players']))));
         $baseline = intdiv($rowHeight, 2) + 11;
         foreach ($section['players'] as $index => $player) {

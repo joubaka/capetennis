@@ -122,7 +122,7 @@ class InstagramWrapPublisher
         $children = [];
         foreach ([null, ...$sections] as $slide => $section) {
             $alt = $section ? $section['label'].'. '.implode('; ', array_map(
-                fn (array $row) => $row['name'].' '.$row['value'], $section['players']
+                fn (array $row) => (isset($row['gender']) ? $row['gender'].': ' : '').$row['name'].' '.$row['value'], $section['players']
             )) : 'Cape Tennis Weekly Wrap';
             $child = $this->client()->post($account.'/media', [
                 'image_url' => $image($slide),

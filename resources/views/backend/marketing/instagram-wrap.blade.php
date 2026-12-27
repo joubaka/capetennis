@@ -56,11 +56,16 @@
           <div class="col-12 col-md-6 col-xl-4">
             <img loading="lazy" class="img-fluid rounded" src="{{ route('superadmin.marketing.instagram.preview', ['wrap' => $wrap, 'slide' => $loop->iteration]) }}" alt="{{ $section['label'] }}">
             <details class="mt-1"><summary>{{ $section['label'] }} text</summary>
-              <ol>
-                @foreach($section['players'] as $player)
-                  <li>{{ $player['name'] }} · {{ $player['value'] }}</li>
-                @endforeach
-              </ol>
+              @foreach(collect($section['players'])->groupBy(fn ($player) => $player['gender'] ?? '') as $gender => $players)
+                @if($gender)
+                  <h4 class="h6 mt-2">{{ $gender }}</h4>
+                @endif
+                <ol>
+                  @foreach($players as $player)
+                    <li>{{ $player['name'] }} · {{ $player['value'] }}</li>
+                  @endforeach
+                </ol>
+              @endforeach
             </details>
           </div>
         @endforeach

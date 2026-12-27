@@ -204,10 +204,15 @@ class WeeklyInstagramWrapTest extends TestCase
                 'draws' => [],
                 'archived_format_contexts' => [],
             ], JSON_THROW_ON_ERROR),
-            'rating_count' => 5,
+            'rating_count' => 7,
         ]);
-        foreach (['red', 'orange', 'standard', 'standard', 'mixed'] as $index => $pool) {
-            $player = \App\Models\Player::factory()->create(['name' => 'Wrap', 'surname' => 'Player '.$index, 'dateOfBirth' => '2016-05-01', 'gender' => 1]);
+        foreach (['red', 'orange', 'standard', 'standard', 'mixed', 'standard', 'standard'] as $index => $pool) {
+            $player = \App\Models\Player::factory()->create([
+                'name' => 'Wrap',
+                'surname' => 'Player '.$index,
+                'dateOfBirth' => $index === 6 ? '2012-05-01' : '2016-05-01',
+                'gender' => $index === 5 ? 2 : 1,
+            ]);
             DB::table('player_rating_build_scores')->insert([
                 'build_id' => $build,
                 'player_id' => $player->id,
@@ -221,8 +226,14 @@ class WeeklyInstagramWrapTest extends TestCase
 
         $service = app(\App\Services\Marketing\WeeklyInstagramWrap::class);
         $ratings = $service->content($service->week())['ratings'];
-        $this->assertSame(['Red ball top 8', 'Orange ball top 8', 'Green/Yellow CTR U10', 'Green/Yellow CTR Open'], array_column($ratings, 'label'));
-        $this->assertSame([['name' => 'Wrap Player 2', 'value' => '40.00']], $ratings[2]['players']);
+        $this->assertSame(['Red ball top 5', 'Orange ball top 5', 'Green/Yellow CTR U10'], array_column($ratings, 'label'));
+        $this->assertSame([
+            ['name' => 'Wrap Player 2', 'value' => '40.00', 'gender' => 'Boys'],
+            ['name' => 'Wrap Player 5', 'value' => '40.00', 'gender' => 'Girls'],
+        ], $ratings[2]['players']);
+        $graphic = app(\App\Services\Marketing\InstagramWrapGraphic::class);
+        $rankingsWrap = new InstagramWeeklyWrap(['week_of' => '2026-12-21', 'content' => $service->content($service->week())]);
+        $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 3)), 0, 2));
         $baseline = (array) DB::table('player_rating_builds')->find($build);
         unset($baseline['id']);
         $previous = DB::table('player_rating_builds')->insertGetId(array_replace($baseline, [
@@ -242,14 +253,16 @@ class WeeklyInstagramWrapTest extends TestCase
                 array_replace($start, ['player_id' => $player->id]),
             ]);
         }
+        $redRankings = $service->content($service->week())['ratings'][0]['players'];
+        $this->assertSame(['Boys' => 5, 'Girls' => 1], array_count_values(array_column($redRankings, 'gender')));
+
         $event->update(['start_date' => '2026-12-19', 'end_date' => '2026-12-20']);
         $ratings = $service->content($service->week())['ratings'];
         $this->assertSame(['Red ball / Boys gainers', 'Red ball / Girls gainers'], array_column($ratings, 'label'));
-        $this->assertCount(10, $ratings[0]['players']);
+        $this->assertCount(5, $ratings[0]['players']);
         $this->assertSame(['name' => 'Wrap Player 0', 'value' => '+1.2500'], $ratings[0]['players'][0]);
         $this->assertSame([['name' => 'Mover 10', 'value' => '+1.0000']], $ratings[1]['players']);
 
-        $graphic = app(\App\Services\Marketing\InstagramWrapGraphic::class);
         $wrap = new InstagramWeeklyWrap(['week_of' => '2026-12-21', 'content' => $service->content($service->week())]);
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($wrap, 1)), 0, 2));
         $wrap->fill(['status' => 'publishing', 'approved_at' => now()])->save();
