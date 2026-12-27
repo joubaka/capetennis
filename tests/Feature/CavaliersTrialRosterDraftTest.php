@@ -228,12 +228,14 @@ class CavaliersTrialRosterDraftTest extends TestCase
         $this->putJson($url, $payload)->assertConflict();
         $state = $this->getJson($url)->assertJsonPath('declined.0.id', $player->id)->json();
         if ($orderLinkedReceipt) {
-            $receipt->forceFill(['custom_int4' => $actor->id + 1000])->saveQuietly();
+            // Exercise the mismatch across a clock tick without changing fixture history.
+            $this->travel(5)->seconds();
+            $receipt::withoutTimestamps(fn () => $receipt->forceFill(['custom_int4' => $actor->id + 1000])->saveQuietly());
             $this->postJson(route('backend.cavaliers-roster.nominations', [$event, $division]), ['publish' => true,
                 'revision' => $state['revision'], 'fingerprint' => $state['publication']['fingerprint']])
                 ->assertUnprocessable()->assertJsonValidationErrors('nomination');
             $this->assertDatabaseHas('event_nominations', ['id' => $nomination->id]);
-            $receipt->forceFill(['custom_int4' => $actor->id])->saveQuietly();
+            $receipt::withoutTimestamps(fn () => $receipt->forceFill(['custom_int4' => $actor->id])->saveQuietly());
         }
         $this->postJson(route('backend.cavaliers-roster.nominations', [$event, $division]), ['publish' => true,
             'revision' => $state['revision'], 'fingerprint' => $state['publication']['fingerprint']])->assertOk();
