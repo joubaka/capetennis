@@ -234,36 +234,53 @@ class WeeklyInstagramWrapTest extends TestCase
                 'draws' => [],
                 'archived_format_contexts' => [],
             ], JSON_THROW_ON_ERROR),
-            'rating_count' => 7,
+            'rating_count' => 14,
         ]);
-        foreach (['red', 'orange', 'standard', 'standard', 'mixed', 'standard', 'standard'] as $index => $pool) {
+        foreach (['red', 'orange', 'standard', 'standard', 'mixed', 'standard', 'standard', 'red', 'red', 'red', 'red', 'red', 'orange', 'red'] as $index => $pool) {
             $player = \App\Models\Player::factory()->create([
                 'name' => 'Wrap',
                 'surname' => 'Player '.$index,
                 'dateOfBirth' => $index === 6 ? '2012-05-01' : '2016-05-01',
-                'gender' => $index === 5 ? 2 : 1,
+                'gender' => in_array($index, [5, 11, 12], true) ? 2 : 1,
             ]);
             DB::table('player_rating_build_scores')->insert([
                 'build_id' => $build,
                 'player_id' => $player->id,
                 'ball_pool' => $pool,
-                'score' => 40,
-                'comparable' => true,
-                'confidence_label' => 'Established',
-                'suggested' => $index === 3,
+                'score' => $index === 13 ? null : 40,
+                'comparable' => $index !== 12,
+                'confidence_label' => $index === 3 || $index >= 7 ? 'Low' : 'Established',
+                'suggested' => $index === 3 || $index >= 7,
             ]);
         }
 
         $service = app(\App\Services\Marketing\WeeklyInstagramWrap::class);
         $ratings = $service->content($service->week())['ratings'];
         $this->assertSame(['Red ball top 5', 'Orange ball top 5', 'Green/Yellow CTR U10'], array_column($ratings, 'label'));
+        $this->assertSame(['Wrap Player 0'], array_column($ratings[0]['players'], 'name'));
+        $this->assertSame([
+            ['name' => 'Wrap Player 10', 'value' => '40.00', 'gender' => 'Boys'],
+            ['name' => 'Wrap Player 7', 'value' => '40.00', 'gender' => 'Boys'],
+            ['name' => 'Wrap Player 8', 'value' => '40.00', 'gender' => 'Boys'],
+            ['name' => 'Wrap Player 11', 'value' => '40.00', 'gender' => 'Girls'],
+        ], $ratings[0]['estimates']);
+        $this->assertSame(['Wrap Player 1'], array_column($ratings[1]['players'], 'name'));
+        $this->assertSame([['name' => 'Wrap Player 12', 'value' => '40.00', 'gender' => 'Girls']], $ratings[1]['estimates']);
+        $this->assertArrayNotHasKey('estimates', $ratings[2]);
         $this->assertSame([
             ['name' => 'Wrap Player 2', 'value' => '40.00', 'gender' => 'Boys'],
             ['name' => 'Wrap Player 5', 'value' => '40.00', 'gender' => 'Girls'],
         ], $ratings[2]['players']);
         $graphic = app(\App\Services\Marketing\InstagramWrapGraphic::class);
         $rankingsWrap = new InstagramWeeklyWrap(['week_of' => '2026-12-21', 'content' => $service->content($service->week())]);
+        $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 1)), 0, 2));
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 3)), 0, 2));
+        DB::table('player_rating_build_scores')->where('build_id', $build)
+            ->where('ball_pool', 'orange')->where('suggested', false)->delete();
+        $estimateOnly = $service->content($service->week())['ratings'][1];
+        $this->assertSame('Orange ball top 5', $estimateOnly['label']);
+        $this->assertSame([], $estimateOnly['players']);
+        $this->assertSame($ratings[1]['estimates'], $estimateOnly['estimates']);
         $baseline = (array) DB::table('player_rating_builds')->find($build);
         unset($baseline['id']);
         $previous = DB::table('player_rating_builds')->insertGetId(array_replace($baseline, [
@@ -289,6 +306,7 @@ class WeeklyInstagramWrapTest extends TestCase
         $event->update(['start_date' => '2026-12-19', 'end_date' => '2026-12-20']);
         $ratings = $service->content($service->week())['ratings'];
         $this->assertSame(['Red ball / Boys gainers', 'Red ball / Girls gainers'], array_column($ratings, 'label'));
+        $this->assertArrayNotHasKey('estimates', $ratings[0]);
         $this->assertCount(5, $ratings[0]['players']);
         $this->assertSame(['name' => 'Wrap Player 0', 'value' => '+1.2500'], $ratings[0]['players'][0]);
         $this->assertSame([['name' => 'Mover 10', 'value' => '+1.0000']], $ratings[1]['players']);

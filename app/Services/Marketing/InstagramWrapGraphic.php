@@ -70,7 +70,8 @@ class InstagramWrapGraphic
         $measure = str_starts_with($section['players'][0]['value'] ?? '', '+') ? 'CTR point gains' : 'Saved ratings';
         $this->text($image, $measure.'  /  '.$section['date'], 62, 280, 23, $colours['muted'], width: 956);
 
-        if (isset($section['players'][0]['gender'])) {
+        $estimates = collect($section['estimates'] ?? [])->groupBy('gender');
+        if (isset($section['players'][0]['gender']) || $estimates->isNotEmpty()) {
             $groups = collect($section['players'])->groupBy('gender');
             foreach (['Boys' => 62, 'Girls' => 552] as $gender => $left) {
                 $this->text($image, $gender, $left + 12, 348, 29, $accent, bold: true);
@@ -82,6 +83,28 @@ class InstagramWrapGraphic
                     $this->text($image, (string) ($index + 1), $left + 12, $top + 49, 24, $accent, bold: true);
                     $this->text($image, $player['name'], $left + 48, $top + 49, 27, $colours['navy'], width: 306);
                     $this->text($image, $player['value'], $left + 364, $top + 49, 24, $accent, bold: true, width: 90);
+                }
+            }
+
+            if ($estimates->isNotEmpty()) {
+                $rankedRows = max($groups->get('Boys', collect())->count(), $groups->get('Girls', collect())->count());
+                $divider = 383 + 82 * max(1, $rankedRows);
+                if ($rankedRows === 0) {
+                    $this->text($image, 'No ranked ratings', 74, 418, 26, $colours['muted']);
+                }
+                imageline($image, 62, $divider, 1018, $divider, $colours['muted']);
+                $this->text($image, 'Low-confidence estimates', 62, $divider + 45, 30, $colours['navy'], bold: true);
+                $this->text($image, 'Selected / unranked', 695, $divider + 45, 22, $colours['muted'], width: 323);
+                foreach (['Boys' => 62, 'Girls' => 552] as $gender => $left) {
+                    if (! $estimates->has($gender)) {
+                        continue;
+                    }
+                    $this->text($image, $gender, $left + 12, $divider + 80, 22, $accent, bold: true);
+                    foreach ($estimates[$gender] as $index => $player) {
+                        $baseline = $divider + 118 + 47 * $index;
+                        $this->text($image, $player['name'], $left + 12, $baseline, 25, $colours['navy'], width: 339);
+                        $this->text($image, $player['value'], $left + 364, $baseline, 24, $colours['muted'], width: 90);
+                    }
                 }
             }
 

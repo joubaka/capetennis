@@ -33,10 +33,11 @@ class InstagramRatingHighlights
 
         $sections = [];
         foreach (BallRatingModel::LABELS as $pool => $label) {
-            $query = DB::table('player_rating_build_scores as b')->join('players as p', 'p.id', '=', 'b.player_id')
+            $scores = DB::table('player_rating_build_scores as b')->join('players as p', 'p.id', '=', 'b.player_id')
                 ->where('b.build_id', $end->id)->where('b.ball_pool', $pool)
-                ->where('b.comparable', true)->where('b.suggested', false)->whereNotNull('b.score')
+                ->whereNotNull('b.score')
                 ->select('p.name', 'p.surname', 'b.score');
+            $query = (clone $scores)->where('b.comparable', true)->where('b.suggested', false);
             if ($movers) {
                 $query->join('player_rating_build_scores as a', function ($join) use ($start, $pool) {
                     $join->on('a.player_id', '=', 'b.player_id')->where('a.build_id', $start->id)->where('a.ball_pool', $pool);
@@ -55,7 +56,14 @@ class InstagramRatingHighlights
 
             $query->orderByDesc('b.score');
             if ($pool !== 'standard') {
-                $sections[] = $this->rankings($query, $label.' top 5', $end->captured_on, 5);
+                $section = $this->rankings($query, $label.' top 5', $end->captured_on, 5);
+                $estimates = $scores->where('b.suggested', true)->where('b.confidence_label', 'Low')
+                    ->orderBy('p.name')->orderBy('p.surname');
+                $estimatePlayers = $this->groupedPlayers($estimates, 3);
+                if ($estimatePlayers !== []) {
+                    $section['estimates'] = $estimatePlayers;
+                }
+                $sections[] = $section;
                 continue;
             }
             foreach (range(9, 13) as $age) {
@@ -65,7 +73,7 @@ class InstagramRatingHighlights
             }
         }
 
-        return array_values(array_filter($sections, fn (array $section) => $section['players'] !== []));
+        return array_values(array_filter($sections, fn (array $section) => $section['players'] !== [] || ! empty($section['estimates'])));
     }
 
     private function genderQuery(Builder $query, array $values): Builder
@@ -75,6 +83,11 @@ class InstagramRatingHighlights
 
     private function rankings(Builder $query, string $label, string $date, int $limit): array
     {
+        return ['label' => $label, 'date' => $date, 'players' => $this->groupedPlayers($query, $limit)];
+    }
+
+    private function groupedPlayers(Builder $query, int $limit): array
+    {
         $players = [];
         foreach (self::GENDERS as $gender => $values) {
             foreach ($this->players($this->genderQuery($query, $values), $limit) as $player) {
@@ -82,7 +95,7 @@ class InstagramRatingHighlights
             }
         }
 
-        return ['label' => $label, 'date' => $date, 'players' => $players];
+        return $players;
     }
 
     private function section(Builder $query, string $label, string $date, int $limit = 8): array

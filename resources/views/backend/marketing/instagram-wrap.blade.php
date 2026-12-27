@@ -71,6 +71,18 @@
                   @endforeach
                 </ol>
               @endforeach
+              @if(! empty($section['estimates']))
+                <h4 class="h6 mt-2">Low-confidence estimates</h4>
+                <p class="mb-1">Selected and unranked</p>
+                @foreach(collect($section['estimates'])->groupBy('gender') as $gender => $players)
+                  <h5 class="h6">{{ $gender }}</h5>
+                  <ul>
+                    @foreach($players as $player)
+                      <li>{{ $player['name'] }} · {{ $player['value'] }}</li>
+                    @endforeach
+                  </ul>
+                @endforeach
+              @endif
             </details>
           </div>
         @endforeach
