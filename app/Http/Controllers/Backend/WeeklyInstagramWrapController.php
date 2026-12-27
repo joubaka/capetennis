@@ -13,15 +13,23 @@ use Illuminate\Support\Facades\Schema;
 
 class WeeklyInstagramWrapController extends Controller
 {
-    public function index(WeeklyInstagramWrap $service, InstagramWrapPublisher $publisher)
+    public function index(Request $request, WeeklyInstagramWrap $service, InstagramWrapPublisher $publisher)
     {
         $ready = Schema::hasTable('instagram_weekly_wraps');
-        $wrap = $ready ? InstagramWeeklyWrap::where('week_of', $service->week()->toDateString())->first() : null;
+        $week = $service->week();
+        $upcomingDraft = $ready ? InstagramWeeklyWrap::where('week_of', $week->addWeek()->toDateString())
+            ->where('status', 'draft')->first() : null;
+        $previewUpcoming = $upcomingDraft !== null && $request->query('preview') === 'next';
+        $wrap = $previewUpcoming
+            ? $upcomingDraft
+            : ($ready ? InstagramWeeklyWrap::where('week_of', $week->toDateString())->first() : null);
         $history = $ready ? InstagramWeeklyWrap::where('status', 'published')->latest('week_of')->limit(8)->get() : collect();
 
         return view('backend.marketing.instagram-wrap', [
             'ready' => $ready,
             'wrap' => $wrap,
+            'upcomingDraft' => $upcomingDraft,
+            'previewUpcoming' => $previewUpcoming,
             'history' => $history,
             'connected' => $publisher->ready(),
             'caption' => $wrap ? $service->caption($wrap) : null,

@@ -51,6 +51,36 @@ class WeeklyInstagramWrapTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_super_user_can_review_next_weeks_saved_draft_without_mutation_controls(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-27 12:00', 'Africa/Johannesburg'));
+        Http::preventStrayRequests();
+        $wrap = InstagramWeeklyWrap::create([
+            'week_of' => '2026-12-28',
+            'status' => 'draft',
+            'content' => [
+                'results' => [],
+                'entries' => [],
+                'ratings' => [[
+                    'label' => 'Green/Yellow CTR U13',
+                    'date' => '2026-12-27',
+                    'players' => [['name' => 'Example Player', 'value' => '62.90', 'gender' => 'Girls']],
+                ]],
+            ],
+        ]);
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+
+        $this->get(route('superadmin.marketing.instagram.index'))
+            ->assertOk()->assertSee('preview=next')->assertDontSee('Example Player');
+        $this->get(route('superadmin.marketing.instagram.index', ['preview' => 'next']))
+            ->assertOk()->assertSee('21 Dec – 27 Dec 2026')
+            ->assertSee('Green/Yellow CTR U13')->assertSee('Example Player')->assertSee('62.90')
+            ->assertDontSee('Refresh draft')->assertDontSee('Approve and publish');
+        $this->assertSame('draft', $wrap->refresh()->status);
+        Http::assertNothingSent();
+    }
+
     public static function loginModes(): array
     {
         return [

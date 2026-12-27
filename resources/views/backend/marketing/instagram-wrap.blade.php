@@ -7,6 +7,11 @@
   <p>Drafts are prepared on Mondays, South African time.</p>
   <p>Instagram bio link <a href="{{ route('instagram-wrap.events') }}">{{ route('instagram-wrap.events') }}</a></p>
   <p><a href="{{ route('backend.player-performance.movements', ['period' => 'weekly', 'direction' => 'gainers']) }}">Review weekly rating movers privately</a></p>
+  @if($previewUpcoming)
+    <p><a href="{{ route('superadmin.marketing.instagram.index') }}">Back to current wrap</a></p>
+  @elseif($upcomingDraft)
+    <p><a href="{{ route('superadmin.marketing.instagram.index', ['preview' => 'next']) }}">Review upcoming draft</a></p>
+  @endif
   @if(! $ready)
     <p role="status">The weekly wrap database migration is required.</p>
   @elseif(! $wrap)
@@ -22,13 +27,13 @@
         @endif
       </div>
       <div class="col-md-7">
-        <h3 class="h6">{{ match($wrap->status) { 'published' => 'Published', 'publishing' => 'Awaiting Instagram confirmation', default => 'Draft' } }}</h3>
+        <h3 class="h6">{{ $previewUpcoming ? 'Upcoming draft' : match($wrap->status) { 'published' => 'Published', 'publishing' => 'Awaiting Instagram confirmation', default => 'Draft' } }}</h3>
         @if(array_filter($wrap->content))
           <div class="mb-3" style="white-space: pre-line">{{ $caption }}</div>
         @else
           <p>There are no eligible updates in this draft.</p>
         @endif
-        @if($wrap->status === 'draft' && $connected && array_filter($wrap->content))
+        @if(! $previewUpcoming && $wrap->status === 'draft' && $connected && array_filter($wrap->content))
           <form method="POST" action="{{ route('superadmin.marketing.instagram.approve', $wrap) }}">
             @csrf
             <input type="hidden" name="preview" value="{{ \App\Http\Controllers\Backend\WeeklyInstagramWrapController::previewHash($wrap) }}">
@@ -39,10 +44,10 @@
             @csrf
             <button class="btn btn-outline-primary">Check and complete publication</button>
           </form>
-        @elseif(! $connected && $wrap->status !== 'published')
+        @elseif(! $previewUpcoming && ! $connected && $wrap->status !== 'published')
           <p role="status">Instagram publishing needs an HTTPS site, JPEG support and a configured account.</p>
         @endif
-        @if($wrap->status === 'draft')
+        @if(! $previewUpcoming && $wrap->status === 'draft')
           <form class="mt-2" method="POST" action="{{ route('superadmin.marketing.instagram.generate') }}">
             @csrf
             <button class="btn btn-outline-secondary">Refresh draft</button>
