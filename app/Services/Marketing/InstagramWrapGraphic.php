@@ -81,11 +81,15 @@ class InstagramWrapGraphic
                 $this->text($image, $gender, $left + 12, 348, 29, $accent, bold: true);
                 foreach ($groups->get($gender, []) as $index => $player) {
                     $top = 370 + 82 * $index;
+                    $lowConfidence = ! empty($player['low_confidence']);
                     if ($index % 2 === 0) {
                         imagefilledrectangle($image, $left, $top, $left + 466, $top + 79, $colours['blue']);
                     }
                     $this->text($image, (string) ($index + 1), $left + 12, $top + 49, 24, $accent, bold: true);
-                    $this->text($image, $player['name'], $left + 48, $top + 49, 27, $colours['navy'], width: 306);
+                    $this->text($image, $player['name'], $left + 48, $top + ($lowConfidence ? 34 : 49), 27, $colours['navy'], width: 306);
+                    if ($lowConfidence) {
+                        $this->text($image, '(low confidence)', $left + 48, $top + 63, 21, $colours['muted'], width: 306);
+                    }
                     $this->text($image, $player['value'], $left + 364, $top + 49, 24, $accent, bold: true, width: 90);
                 }
             }

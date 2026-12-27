@@ -62,25 +62,25 @@ class InstagramRatingHighlights
                 continue;
             }
 
-            $query->orderByDesc('b.score');
             if ($pool !== 'standard') {
-                $section = $this->rankings($query, $label.' top 5', $end->captured_on, 5);
-                $estimates = $scores->where('b.suggested', true)->where('b.confidence_label', 'Low')
-                    ->orderBy('p.name')->orderBy('p.surname');
-                $estimatePlayers = $this->groupedPlayers($estimates, 3);
-                if ($estimatePlayers !== []) {
-                    $section['estimates'] = $estimatePlayers;
-                }
-                $sections[] = $section;
+                $scores->whereBetween('b.score', [0, 100])
+                    ->where(function (Builder $eligible) {
+                        $eligible->where(fn (Builder $comparable) => $comparable->where('b.comparable', true)->where('b.suggested', false))
+                            ->orWhere(fn (Builder $suggested) => $suggested->where('b.suggested', true)->where('b.confidence_label', 'Low'));
+                    })
+                    ->addSelect('b.confidence_label')
+                    ->orderByDesc('b.score');
+                $sections[] = $this->rankings($scores, $label.' top 5', $end->captured_on, 5);
                 continue;
             }
+            $query->orderByDesc('b.score');
             foreach (range(9, 13) as $age) {
                 $group = $this->ageGroup($query, $week, $age);
                 $sections[] = $this->rankings($group, "Green/Yellow CTR U{$age}", $end->captured_on, 8);
             }
         }
 
-        $sections = array_values(array_filter($sections, fn (array $section) => $section['players'] !== [] || ! empty($section['estimates'])));
+        $sections = array_values(array_filter($sections, fn (array $section) => $section['players'] !== []));
 
         return $movers && $sections === [] ? $this->sections($week, movers: false) : $sections;
     }
@@ -134,7 +134,7 @@ class InstagramRatingHighlights
         return $query->orderBy('p.id')->limit($limit)->get()->map(fn ($player) => [
             'name' => Str::squish($player->name.' '.$player->surname),
             'value' => isset($player->gain) ? '+'.number_format($player->gain, 4) : number_format($player->score, 2),
-        ])->all();
+        ] + (($player->confidence_label ?? null) === 'Low' ? ['low_confidence' => true] : []))->all();
     }
 
     private function monthlyBaseline(CarbonImmutable $reportDate, object $end, array &$guardChecks): ?object

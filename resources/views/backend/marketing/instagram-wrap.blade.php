@@ -79,7 +79,7 @@
                 @endif
                 <ol>
                   @foreach($players as $player)
-                    <li>{{ $player['name'] }} · {{ $player['value'] }}</li>
+                    <li>{{ $player['name'] }} · {{ $player['value'] }}@if(! empty($player['low_confidence'])) <span class="text-muted">(low confidence)</span>@endif</li>
                   @endforeach
                 </ol>
               @endforeach

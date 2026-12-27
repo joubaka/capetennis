@@ -157,6 +157,11 @@ class WeeklyInstagramWrap
             if ($key === 'ratings' && collect($wrap->content['ratings'])->contains(fn (array $section) => ! empty($section['estimates']))) {
                 $parts[] = 'Low-confidence estimates on the Red and Orange slides are unranked.';
             }
+            if ($key === 'ratings' && collect($wrap->content['ratings'])->contains(
+                fn (array $section) => in_array(true, array_column($section['players'], 'low_confidence'), true)
+            )) {
+                $parts[] = 'Rows marked (low confidence) are suggested ratings.';
+            }
         }
         $parts[] = 'Find results and enter upcoming events via the link in bio.';
 

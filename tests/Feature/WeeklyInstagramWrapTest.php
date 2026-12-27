@@ -365,7 +365,7 @@ class WeeklyInstagramWrapTest extends TestCase
                 'build_id' => $build,
                 'player_id' => $player->id,
                 'ball_pool' => $pool,
-                'score' => $index === 13 ? null : 40,
+                'score' => match ($index) { 7 => 75, 8 => 70, 9 => 60, 10 => 85, 11 => 50, 12 => 65, 13 => null, default => 40 },
                 'comparable' => $index !== 12,
                 'confidence_label' => $index === 3 || $index >= 7 ? 'Low' : 'Established',
                 'suggested' => $index === 3 || $index >= 7,
@@ -375,15 +375,17 @@ class WeeklyInstagramWrapTest extends TestCase
         $service = app(\App\Services\Marketing\WeeklyInstagramWrap::class);
         $ratings = $service->content($service->week())['ratings'];
         $this->assertSame(['Red ball top 5', 'Orange ball top 5', 'Green/Yellow CTR U10'], array_column($ratings, 'label'));
-        $this->assertSame(['Wrap Player 0'], array_column($ratings[0]['players'], 'name'));
-        $this->assertSame([
-            ['name' => 'Wrap Player 10', 'value' => '40.00', 'gender' => 'Boys'],
-            ['name' => 'Wrap Player 7', 'value' => '40.00', 'gender' => 'Boys'],
-            ['name' => 'Wrap Player 8', 'value' => '40.00', 'gender' => 'Boys'],
-            ['name' => 'Wrap Player 11', 'value' => '40.00', 'gender' => 'Girls'],
-        ], $ratings[0]['estimates']);
-        $this->assertSame(['Wrap Player 1'], array_column($ratings[1]['players'], 'name'));
-        $this->assertSame([['name' => 'Wrap Player 12', 'value' => '40.00', 'gender' => 'Girls']], $ratings[1]['estimates']);
+        $this->assertSame(
+            ['Wrap Player 10', 'Wrap Player 7', 'Wrap Player 8', 'Wrap Player 9', 'Wrap Player 0', 'Wrap Player 11'],
+            array_column($ratings[0]['players'], 'name')
+        );
+        $this->assertSame(
+            [true, true, true, true, false, true],
+            array_map(fn (array $row) => $row['low_confidence'] ?? false, $ratings[0]['players'])
+        );
+        $this->assertArrayNotHasKey('estimates', $ratings[0]);
+        $this->assertSame(['Wrap Player 1', 'Wrap Player 12'], array_column($ratings[1]['players'], 'name'));
+        $this->assertTrue($ratings[1]['players'][1]['low_confidence']);
         $this->assertArrayNotHasKey('estimates', $ratings[2]);
         $this->assertSame([
             ['name' => 'Wrap Player 2', 'value' => '40.00', 'gender' => 'Boys'],
@@ -391,18 +393,15 @@ class WeeklyInstagramWrapTest extends TestCase
         ], $ratings[2]['players']);
         $graphic = app(\App\Services\Marketing\InstagramWrapGraphic::class);
         $rankingsWrap = new InstagramWeeklyWrap(['week_of' => '2026-12-21', 'content' => $service->content($service->week())]);
-        $this->assertStringContainsString(
-            "• Green/Yellow CTR U10\n\nLow-confidence estimates on the Red and Orange slides are unranked.",
-            $service->caption($rankingsWrap)
-        );
+        $this->assertStringNotContainsString('are unranked', $service->caption($rankingsWrap));
+        $this->assertStringContainsString('Rows marked (low confidence) are suggested ratings.', $service->caption($rankingsWrap));
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 1)), 0, 2));
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 3)), 0, 2));
         DB::table('player_rating_build_scores')->where('build_id', $build)
             ->where('ball_pool', 'orange')->where('suggested', false)->delete();
         $estimateOnly = $service->content($service->week())['ratings'][1];
         $this->assertSame('Orange ball top 5', $estimateOnly['label']);
-        $this->assertSame([], $estimateOnly['players']);
-        $this->assertSame($ratings[1]['estimates'], $estimateOnly['estimates']);
+        $this->assertSame([$ratings[1]['players'][1]], $estimateOnly['players']);
         $baseline = (array) DB::table('player_rating_builds')->find($build);
         unset($baseline['id']);
         $previous = DB::table('player_rating_builds')->insertGetId(array_replace($baseline, [

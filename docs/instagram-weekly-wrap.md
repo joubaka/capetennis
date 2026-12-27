@@ -39,6 +39,13 @@ Green/Yellow CTR uses the wrap’s U9–U13 divisions. If no division qualifies,
 the wrap uses saved rankings as of the reporting Sunday or earlier, subject
 to archive publication checks. The ratings slide shows the actual snapshot date.
 
+Red and Orange saved-rating slides place eligible low-confidence suggestions in
+score order within the same ball pool and boys’ or girls’ list. Each suggestion
+is marked **(low confidence)** in its ranking row. Refresh an existing draft to
+generate this layout from all eligible saved scores. The confidence marker
+qualifies the suggestion wherever the slide is read, and the movers calculation
+continues to require comparable ratings.
+
 ### 14–20 December 2026 recalculation
 
 If saved ratings cannot supply the wrap, the exact 20 December retrospective

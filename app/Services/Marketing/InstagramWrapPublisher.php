@@ -131,7 +131,8 @@ class InstagramWrapPublisher
                 $section['recalculated'] ?? null,
                 $section['label'].'.',
                 implode('; ', array_map(
-                    fn (array $row) => (isset($row['gender']) ? $row['gender'].': ' : '').$row['name'].' '.$row['value'],
+                    fn (array $row) => (isset($row['gender']) ? $row['gender'].': ' : '').$row['name'].' '.$row['value']
+                        .(! empty($row['low_confidence']) ? ' (low confidence)' : ''),
                     $section['players'],
                 )),
             ])) : 'Cape Tennis Weekly Wrap';
