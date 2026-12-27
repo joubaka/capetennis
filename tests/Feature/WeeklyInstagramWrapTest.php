@@ -51,6 +51,31 @@ class WeeklyInstagramWrapTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_refresh_shows_inline_feedback_for_changed_and_unchanged_drafts(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-21 08:02', 'Africa/Johannesburg'));
+        Http::preventStrayRequests();
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        $index = route('superadmin.marketing.instagram.index');
+        $refresh = route('superadmin.marketing.instagram.generate');
+
+        $this->artisan('marketing:instagram-wrap')->assertSuccessful();
+        $draft = InstagramWeeklyWrap::sole();
+        $this->post($refresh)->assertRedirect($index.'#instagram-draft-feedback');
+        $this->get($index)->assertOk()->assertSee('id="instagram-draft-feedback"', false)
+            ->assertSee('Draft refreshed. No changes found.');
+
+        DB::table('eventtypes')->insertOrIgnore(['id' => 91, 'name' => 'Wrap singles', 'type' => 1]);
+        $entry = $this->event('New eligible entry', ['signUp' => true]);
+        $this->post($refresh)->assertRedirect($index.'#instagram-draft-feedback');
+        $this->get($index)->assertOk()->assertSee('Draft refreshed with the latest eligible updates.')
+            ->assertSee($entry->name);
+        $this->assertSame([$entry->id], array_column($draft->refresh()->content['entries'], 'id'));
+        $this->assertDatabaseCount('instagram_weekly_wraps', 1);
+        Http::assertNothingSent();
+    }
+
     public function test_super_user_can_review_next_weeks_saved_draft_without_mutation_controls(): void
     {
         $this->travelTo(Carbon::parse('2026-12-27 12:00', 'Africa/Johannesburg'));
@@ -304,6 +329,13 @@ class WeeklyInstagramWrapTest extends TestCase
         $this->assertSame(['Boys' => 5, 'Girls' => 1], array_count_values(array_column($redRankings, 'gender')));
 
         $event->update(['start_date' => '2026-12-19', 'end_date' => '2026-12-20']);
+        // The most recent saved ratings still appear when the exact Sunday build is missing.
+        DB::table('player_rating_builds')->where('id', $build)->update(['captured_on' => '2026-12-19']);
+        $fallback = $service->content($service->week())['ratings'];
+        $this->assertSame('Red ball top 5', $fallback[0]['label']);
+        $this->assertSame('2026-12-19', $fallback[0]['date']);
+        DB::table('player_rating_builds')->where('id', $build)->update(['captured_on' => '2026-12-20']);
+
         $ratings = $service->content($service->week())['ratings'];
         $this->assertSame(['Red ball / Boys gainers', 'Red ball / Girls gainers'], array_column($ratings, 'label'));
         $this->assertArrayNotHasKey('estimates', $ratings[0]);
@@ -326,6 +358,11 @@ class WeeklyInstagramWrapTest extends TestCase
         Http::assertSent(fn ($request) => ! empty($request['is_carousel_item'])
             && str_contains($request['image_url'], 'slide=1') && str_contains($request['alt_text'], 'Wrap Player 0 +1.2500'));
         Http::assertSent(fn ($request) => ($request['media_type'] ?? null) === 'CAROUSEL' && $request['children'] === '101,102,103');
+
+        DB::table('player_rating_build_scores')->where('build_id', $previous)->update(['score' => 40]);
+        $fallback = $service->content($service->week())['ratings'];
+        $this->assertSame('Red ball top 5', $fallback[0]['label']);
+        $this->assertSame('2026-12-20', $fallback[0]['date']);
 
         $event->update(['results_published' => false]);
         $this->assertSame([], $service->content($service->week())['ratings']);

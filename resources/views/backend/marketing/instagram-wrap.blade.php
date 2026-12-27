@@ -53,6 +53,11 @@
             <button class="btn btn-outline-secondary">Refresh draft</button>
           </form>
         @endif
+        @if(session('instagram_draft_feedback'))
+          <p id="instagram-draft-feedback" class="alert alert-info mt-2 mb-0" role="status" style="scroll-margin-top: 9rem">
+            {{ session('instagram_draft_feedback') }}
+          </p>
+        @endif
       </div>
     </div>
     @if(collect($wrap->content['ratings'])->contains(fn ($section) => isset($section['players'])))

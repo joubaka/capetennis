@@ -7,6 +7,7 @@ use App\Models\InstagramWeeklyWrap;
 use App\Services\Marketing\InstagramWrapGraphic;
 use App\Services\Marketing\InstagramWrapPublisher;
 use App\Services\Marketing\WeeklyInstagramWrap;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -39,12 +40,27 @@ class WeeklyInstagramWrapController extends Controller
     public function generate(WeeklyInstagramWrap $service)
     {
         $wrap = $service->generate();
-        if ($wrap->status === 'draft') {
-            InstagramWeeklyWrap::whereKey($wrap->id)->where('status', 'draft')
-                ->update(['content' => json_encode($service->content($service->week()), JSON_THROW_ON_ERROR)]);
+        $feedback = 'This week’s draft is ready for review.';
+        if (! $wrap->wasRecentlyCreated) {
+            $week = CarbonImmutable::parse($wrap->week_of, WeeklyInstagramWrap::TIMEZONE);
+            $content = $wrap->status === 'draft' ? $service->content($week) : null;
+            $feedback = DB::transaction(function () use ($wrap, $content) {
+                $locked = InstagramWeeklyWrap::lockForUpdate()->findOrFail($wrap->id);
+                if ($locked->status !== 'draft' || $content === null) {
+                    return 'This week’s wrap has already been approved.';
+                }
+                if ($locked->content == $content) {
+                    return 'Draft refreshed. No changes found.';
+                }
+
+                $locked->update(['content' => $content]);
+
+                return 'Draft refreshed with the latest eligible updates.';
+            });
         }
 
-        return back()->with('success', 'This week’s draft is ready for review.');
+        return redirect()->to(route('superadmin.marketing.instagram.index').'#instagram-draft-feedback')
+            ->with('instagram_draft_feedback', $feedback);
     }
 
     public function approve(Request $request, InstagramWeeklyWrap $wrap, WeeklyInstagramWrap $service, InstagramWrapPublisher $publisher)
@@ -111,7 +127,7 @@ class WeeklyInstagramWrapController extends Controller
     {
         $wrap = Schema::hasTable('instagram_weekly_wraps')
             ? InstagramWeeklyWrap::where('status', 'published')->latest('week_of')->first() : null;
-        $results = $wrap ? $service->results(\Carbon\CarbonImmutable::parse($wrap->week_of, WeeklyInstagramWrap::TIMEZONE)) : [];
+        $results = $wrap ? $service->results(CarbonImmutable::parse($wrap->week_of, WeeklyInstagramWrap::TIMEZONE)) : [];
 
         return view('frontend.instagram-events', ['entries' => $service->openEntries(), 'results' => $results]);
     }

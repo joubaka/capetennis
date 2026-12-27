@@ -20,4 +20,19 @@ A successful check confirms account identity and publishing access. The
 weekly job still creates drafts only, and publication requires approval of
 the current draft in Super Admin.
 
+## Refresh a draft and review quiet-week ratings
+
+Use **Refresh draft** on the current Weekly Wrap. The page returns to the
+draft controls and confirms whether the eligible content changed. If the
+graphic looks identical, check the inline confirmation before trying again.
+
+When there are no eligible gainers or the exact weekly snapshots cannot be
+compared, the wrap uses saved rankings as of the reporting Sunday or earlier,
+subject to the archive publication checks. The rating slide shows the actual
+snapshot date. Red, Orange and Green/Yellow CTR use separate pools.
+
+The local `WeeklyInstagramWrapTest` suite covers refresh feedback, the
+rankings fallback and the publication checks. Live behavior requires
+verification after deployment.
+
 [Meta Unified Login documentation](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/)

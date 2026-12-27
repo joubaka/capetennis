@@ -28,7 +28,7 @@ class InstagramRatingHighlights
         $end = $this->build($week->subDay(), exact: $movers);
         $start = $movers ? $this->build($week->subDays(8), exact: true) : null;
         if (! $end || ($movers && (! $start || $start->policy_hash !== $end->policy_hash || $start->model_version !== $end->model_version))) {
-            return [];
+            return $movers ? $this->sections($week, movers: false) : [];
         }
 
         $sections = [];
@@ -73,7 +73,9 @@ class InstagramRatingHighlights
             }
         }
 
-        return array_values(array_filter($sections, fn (array $section) => $section['players'] !== [] || ! empty($section['estimates'])));
+        $sections = array_values(array_filter($sections, fn (array $section) => $section['players'] !== [] || ! empty($section['estimates'])));
+
+        return $movers && $sections === [] ? $this->sections($week, movers: false) : $sections;
     }
 
     private function genderQuery(Builder $query, array $values): Builder
