@@ -136,7 +136,13 @@ class WeeklyInstagramWrap
                 continue;
             }
             if ($key === 'ratings') {
-                $title = $wrap->content['ratings'][0]['recalculated'] ?? $title;
+                $firstSection = $wrap->content['ratings'][0];
+                $title = $firstSection['recalculated'] ?? $title;
+                if (isset($firstSection['comparison_start'])) {
+                    $from = CarbonImmutable::parse($firstSection['comparison_start'], self::TIMEZONE);
+                    $to = CarbonImmutable::parse($firstSection['date'], self::TIMEZONE);
+                    $title = 'Monthly rating movers ('.$from->format($from->year === $to->year ? 'j M' : 'j M Y').' – '.$to->format('j M Y').')';
+                }
             }
             $lines = collect($wrap->content[$key])->map(function (array $row) use ($key) {
                 if ($key === 'ratings') {

@@ -6,7 +6,7 @@
   <h2 class="h5">Weekly Instagram wrap</h2>
   <p>Drafts are prepared on Mondays, South African time.</p>
   <p>Instagram bio link <a href="{{ route('instagram-wrap.events') }}">{{ route('instagram-wrap.events') }}</a></p>
-  <p><a href="{{ route('backend.player-performance.movements', ['period' => 'weekly', 'direction' => 'gainers']) }}">Review weekly rating movers privately</a></p>
+  <p><a href="{{ route('backend.player-performance.movements', ['period' => 'monthly', 'direction' => 'gainers', 'to' => $movementsDate]) }}">Review monthly rating movers privately</a></p>
   @if($previewUpcoming || $previewHistorical)
     <p><a href="{{ route('superadmin.marketing.instagram.index') }}">Back to current wrap</a></p>
   @elseif($upcomingDraft)

@@ -71,7 +71,8 @@ class InstagramWrapGraphic
         imagefilledrectangle($image, 62, 149, 1018, 154, $accent);
         $this->text($image, str_replace(' · ', ' / ', $section['label']), 62, 229, 51, $colours['navy'], bold: true, width: 956);
         $measure = str_starts_with($section['players'][0]['value'] ?? '', '+') ? 'CTR point gains' : 'Saved ratings';
-        $this->text($image, $section['recalculated'] ?? $measure.'  /  '.$section['date'], 62, 280, 23, $colours['muted'], width: 956);
+        $dates = isset($section['comparison_start']) ? $section['comparison_start'].' to '.$section['date'] : $section['date'];
+        $this->text($image, $section['recalculated'] ?? $measure.'  /  '.$dates, 62, 280, 23, $colours['muted'], width: 956);
 
         $estimates = collect($section['estimates'] ?? [])->groupBy('gender');
         if (isset($section['players'][0]['gender']) || $estimates->isNotEmpty()) {

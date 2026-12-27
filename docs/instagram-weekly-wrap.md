@@ -26,8 +26,10 @@ Use **Refresh draft** on the current Weekly Wrap. The page returns to the
 draft controls and confirms whether the eligible content changed. If the
 graphic looks identical, check the inline confirmation before trying again.
 
-Weekly gainers require eligible, comparable saved snapshots for both
-Sundays. Each boys’ or girls’ division with at least six eligible gainers
+Monthly gainers require eligible, comparable saved snapshots for the reporting
+Sunday and the exact date one calendar month earlier, using the previous
+month’s last day if needed. The caption and movers slides show the comparison
+dates. Each boys’ or girls’ division with at least six eligible gainers
 shows its five biggest increases. Red and Orange are grouped by ball pool.
 Green/Yellow CTR uses the wrap’s U9–U13 divisions. If no division qualifies,
 the wrap uses saved rankings as of the reporting Sunday or earlier, subject
@@ -42,7 +44,7 @@ execution is authorized, prepare and validate it with the existing
 artifact lives privately and the original rating archives retain their identity.
 Super Admin can open the historical draft and refresh its preview. The caption
 and graphics show **Recalculated ratings as of 20 December**. This cutoff
-recalculation does not provide weekly gainers.
+recalculation only supplies rankings for the cutoff date.
 
 The reference to the private artifact is checked again when serving graphics
 and at approval. If the artifact or its publication evidence becomes

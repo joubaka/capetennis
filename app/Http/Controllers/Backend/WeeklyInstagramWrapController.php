@@ -36,6 +36,7 @@ class WeeklyInstagramWrapController extends Controller
             $wrap->content = array_replace($wrap->content, ['ratings' => []]);
         }
         $history = $ready ? InstagramWeeklyWrap::where('status', 'published')->latest('week_of')->limit(8)->get() : collect();
+        $reportDate = $wrap ? CarbonImmutable::parse($wrap->week_of, WeeklyInstagramWrap::TIMEZONE)->subDay() : $week->subDay();
 
         return view('backend.marketing.instagram-wrap', [
             'ready' => $ready,
@@ -48,6 +49,7 @@ class WeeklyInstagramWrapController extends Controller
             'history' => $history,
             'connected' => $publisher->ready(),
             'caption' => $wrap ? $service->caption($wrap) : null,
+            'movementsDate' => $reportDate->isAfter(CarbonImmutable::today(WeeklyInstagramWrap::TIMEZONE)) ? null : $reportDate->toDateString(),
         ]);
     }
 

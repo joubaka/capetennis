@@ -97,9 +97,11 @@ class WeeklyInstagramWrapTest extends TestCase
         $this->actingAs(User::factory()->create()->assignRole('super-user'));
 
         $this->get(route('superadmin.marketing.instagram.index'))
-            ->assertOk()->assertSee('preview=next')->assertDontSee('Example Player');
+            ->assertOk()->assertSee('preview=next')->assertSee('Review monthly rating movers privately')
+            ->assertSee('period=monthly')->assertDontSee('Example Player');
         $this->get(route('superadmin.marketing.instagram.index', ['preview' => 'next']))
             ->assertOk()->assertSee('21 Dec – 27 Dec 2026')
+            ->assertSee('to=2026-12-27')
             ->assertSee('Green/Yellow CTR U13')->assertSee('Example Player')->assertSee('62.90')
             ->assertDontSee('Low-confidence estimates on the Red and Orange slides are unranked.')
             ->assertDontSee('Refresh draft')->assertDontSee('Approve and publish');
@@ -403,8 +405,8 @@ class WeeklyInstagramWrapTest extends TestCase
         unset($baseline['id']);
         $previous = DB::table('player_rating_builds')->insertGetId(array_replace($baseline, [
             'build_key' => str_repeat('d', 64),
-            'captured_on' => '2026-12-13',
-            'built_at' => '2026-12-13 03:00:00',
+            'captured_on' => '2026-11-20',
+            'built_at' => '2026-11-20 03:00:00',
         ]));
         $red = DB::table('player_rating_build_scores')->where('build_id', $build)->where('ball_pool', 'red');
         $red->update(['reference_group' => 'reference', 'comparison_group' => 'group']);
@@ -420,7 +422,10 @@ class WeeklyInstagramWrapTest extends TestCase
         }
         $redRankings = app(\App\Services\Marketing\InstagramRatingHighlights::class)->sections($service->week(), movers: false)[0]['players'];
         $this->assertSame(['Boys' => 5, 'Girls' => 5], array_count_values(array_column($redRankings, 'gender')));
-        $this->assertSame(['Red ball gainers'], array_column($service->content($service->week())['ratings'], 'label'));
+        DB::table('player_rating_builds')->where('id', $previous)->update(['captured_on' => '2026-12-13']);
+        $this->assertSame('Red ball top 5', $service->content($service->week())['ratings'][0]['label']);
+        DB::table('player_rating_builds')->where('id', $previous)->update(['captured_on' => '2026-11-20']);
+        $this->assertSame(['Red ball monthly gainers'], array_column($service->content($service->week())['ratings'], 'label'));
 
         $event->update(['start_date' => '2026-12-19', 'end_date' => '2026-12-20']);
         // The most recent saved ratings still appear when the exact Sunday build is missing.
@@ -431,13 +436,15 @@ class WeeklyInstagramWrapTest extends TestCase
         DB::table('player_rating_builds')->where('id', $build)->update(['captured_on' => '2026-12-20']);
 
         $ratings = $service->content($service->week())['ratings'];
-        $this->assertSame(['Red ball gainers'], array_column($ratings, 'label'));
+        $this->assertSame(['Red ball monthly gainers'], array_column($ratings, 'label'));
+        $this->assertSame('2026-11-20', $ratings[0]['comparison_start']);
         $this->assertArrayNotHasKey('estimates', $ratings[0]);
         $this->assertCount(5, $ratings[0]['players']);
         $this->assertSame(['name' => 'Wrap Player 0', 'value' => '+1.2500', 'gender' => 'Boys'], $ratings[0]['players'][0]);
         $this->assertSame(['Boys' => 5], array_count_values(array_column($ratings[0]['players'], 'gender')));
 
         $wrap = new InstagramWeeklyWrap(['week_of' => '2026-12-21', 'content' => $service->content($service->week())]);
+        $this->assertStringContainsString('Monthly rating movers (20 Nov – 20 Dec 2026)', $service->caption($wrap));
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($wrap, 1)), 0, 2));
         $wrap->fill(['status' => 'publishing', 'approved_at' => now()])->save();
         config(['instagram.account' => '123', 'instagram.token' => 'test', 'instagram.version' => 'v27.0']);
@@ -470,7 +477,7 @@ class WeeklyInstagramWrapTest extends TestCase
             }
         }
         $divisions = $service->content($service->week())['ratings'];
-        $this->assertSame(['Green/Yellow CTR U10 gainers'], array_column($divisions, 'label'));
+        $this->assertSame(['Green/Yellow CTR U10 monthly gainers'], array_column($divisions, 'label'));
         $this->assertSame(['+6.0000', '+5.0000', '+4.0000', '+3.0000', '+2.0000'], array_column($divisions[0]['players'], 'value'));
 
         $event->update(['results_published' => false]);

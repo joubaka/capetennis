@@ -25,8 +25,9 @@ class InstagramRatingHighlights
             return [];
         }
 
-        $end = $this->build($week->subDay(), exact: $movers);
-        $start = $movers ? $this->build($week->subDays(8), exact: true) : null;
+        $reportDate = $week->subDay();
+        $end = $this->build($reportDate, exact: $movers);
+        $start = $movers ? $this->build($reportDate->subMonthNoOverflow(), exact: true) : null;
         if (! $end || ($movers && (! $start || $start->policy_hash !== $end->policy_hash || $start->model_version !== $end->model_version))) {
             return $movers ? $this->sections($week, movers: false) : [];
         }
@@ -47,12 +48,12 @@ class InstagramRatingHighlights
                     ->whereColumn('b.score', '>', 'a.score')
                     ->selectRaw('round(b.score - a.score, 4) as gain')->orderByDesc('gain');
                 if ($pool !== 'standard') {
-                    $sections[] = $this->gainers($query, $label.' gainers', $end->captured_on);
+                    $sections[] = $this->gainers($query, $label.' monthly gainers', $start->captured_on, $end->captured_on);
                     continue;
                 }
                 foreach (range(9, 13) as $age) {
                     $group = $this->ageGroup($query, $week, $age);
-                    $sections[] = $this->gainers($group, "Green/Yellow CTR U{$age} gainers", $end->captured_on);
+                    $sections[] = $this->gainers($group, "Green/Yellow CTR U{$age} monthly gainers", $start->captured_on, $end->captured_on);
                 }
                 continue;
             }
@@ -109,7 +110,7 @@ class InstagramRatingHighlights
         return $players;
     }
 
-    private function gainers(Builder $query, string $label, string $date): array
+    private function gainers(Builder $query, string $label, string $comparisonStart, string $date): array
     {
         $players = [];
         foreach (self::GENDERS as $gender => $values) {
@@ -121,7 +122,7 @@ class InstagramRatingHighlights
             }
         }
 
-        return ['label' => $label, 'date' => $date, 'players' => $players];
+        return ['label' => $label, 'date' => $date, 'comparison_start' => $comparisonStart, 'players' => $players];
     }
 
     private function players(Builder $query, int $limit): array
