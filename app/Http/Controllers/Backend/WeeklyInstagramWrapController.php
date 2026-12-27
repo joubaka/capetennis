@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
 use App\Models\InstagramWeeklyWrap;
+use App\Services\Marketing\InstagramRecalculatedRatings;
 use App\Services\Marketing\InstagramWrapGraphic;
 use App\Services\Marketing\InstagramWrapPublisher;
 use App\Services\Marketing\WeeklyInstagramWrap;
@@ -21,9 +22,19 @@ class WeeklyInstagramWrapController extends Controller
         $upcomingDraft = $ready ? InstagramWeeklyWrap::where('week_of', $week->addWeek()->toDateString())
             ->where('status', 'draft')->first() : null;
         $previewUpcoming = $upcomingDraft !== null && $request->query('preview') === 'next';
-        $wrap = $previewUpcoming
-            ? $upcomingDraft
-            : ($ready ? InstagramWeeklyWrap::where('week_of', $week->toDateString())->first() : null);
+        $historicalWrap = $ready && InstagramRecalculatedRatings::WEEK_OF < $week->toDateString()
+            ? InstagramWeeklyWrap::where('week_of', InstagramRecalculatedRatings::WEEK_OF)->first()
+            : null;
+        $previewHistorical = $historicalWrap !== null && $request->query('preview') === 'recalculated';
+        $wrap = match (true) {
+            $previewUpcoming => $upcomingDraft,
+            $previewHistorical => $historicalWrap,
+            default => $ready ? InstagramWeeklyWrap::where('week_of', $week->toDateString())->first() : null,
+        };
+        $graphicsEligible = ! $wrap || $service->recalculatedGraphicsEligible($wrap);
+        if (! $graphicsEligible) {
+            $wrap->content = array_replace($wrap->content, ['ratings' => []]);
+        }
         $history = $ready ? InstagramWeeklyWrap::where('status', 'published')->latest('week_of')->limit(8)->get() : collect();
 
         return view('backend.marketing.instagram-wrap', [
@@ -31,10 +42,37 @@ class WeeklyInstagramWrapController extends Controller
             'wrap' => $wrap,
             'upcomingDraft' => $upcomingDraft,
             'previewUpcoming' => $previewUpcoming,
+            'historicalWrap' => $historicalWrap,
+            'previewHistorical' => $previewHistorical,
+            'graphicsEligible' => $graphicsEligible,
             'history' => $history,
             'connected' => $publisher->ready(),
             'caption' => $wrap ? $service->caption($wrap) : null,
         ]);
+    }
+
+    public function recalculate(InstagramWeeklyWrap $wrap, WeeklyInstagramWrap $service)
+    {
+        abort_unless($wrap->week_of === InstagramRecalculatedRatings::WEEK_OF
+            && $wrap->week_of < $service->week()->toDateString(), 404);
+
+        $feedback = DB::transaction(function () use ($wrap, $service) {
+            $locked = InstagramWeeklyWrap::lockForUpdate()->findOrFail($wrap->id);
+            abort_unless($locked->status === 'draft', 409, 'This wrap has already been approved.');
+            $content = $service->historicalContent($locked);
+            if ($content === null) {
+                return 'There are no eligible recalculated ratings to add to this draft.';
+            }
+            if ($locked->content == $content) {
+                return 'Draft refreshed. No changes found.';
+            }
+            $locked->update(['content' => $content]);
+
+            return 'Draft refreshed with recalculated ratings.';
+        });
+
+        return redirect()->to(route('superadmin.marketing.instagram.index', ['preview' => 'recalculated']).'#instagram-draft-feedback')
+            ->with('instagram_draft_feedback', $feedback);
     }
 
     public function generate(WeeklyInstagramWrap $service)
@@ -67,13 +105,11 @@ class WeeklyInstagramWrapController extends Controller
     {
         $data = $request->validate(['preview' => ['required', 'string', 'size:64']]);
         abort_unless($publisher->ready(), 409, 'Configure the Instagram connection first.');
-        $week = $service->week();
-        abort_unless($wrap->week_of === $week->toDateString(), 409, 'Only the current weekly wrap can be approved.');
-        $currentContent = $service->content($week);
-
-        $approved = DB::transaction(function () use ($request, $wrap, $data, $currentContent) {
+        $approved = DB::transaction(function () use ($request, $wrap, $data, $service) {
             $locked = InstagramWeeklyWrap::lockForUpdate()->findOrFail($wrap->id);
             abort_unless($locked->status === 'draft', 409, 'This wrap has already been approved.');
+            $currentContent = $service->approvalContent($locked);
+            abort_if($currentContent === null, 409, 'Only the current wrap or the eligible recalculated December wrap can be approved.');
             $unchanged = $locked->content == $currentContent;
             if (! $unchanged) {
                 $locked->update(['content' => $currentContent]);
@@ -105,9 +141,10 @@ class WeeklyInstagramWrapController extends Controller
         return back()->with('success', $publisher->check($wrap));
     }
 
-    public function preview(Request $request, InstagramWeeklyWrap $wrap, InstagramWrapGraphic $graphic)
+    public function preview(Request $request, InstagramWeeklyWrap $wrap, InstagramWrapGraphic $graphic, WeeklyInstagramWrap $service)
     {
         abort_unless(function_exists('imagejpeg'), 503);
+        abort_unless($service->recalculatedGraphicsEligible($wrap), 404);
 
         $slide = $request->integer('slide');
         abort_unless($slide >= 0 && $slide <= count($wrap->content['ratings']), 404);
@@ -116,11 +153,11 @@ class WeeklyInstagramWrapController extends Controller
         return $this->jpeg($graphic->jpeg($wrap, $slide));
     }
 
-    public function image(Request $request, InstagramWeeklyWrap $wrap, InstagramWrapGraphic $graphic)
+    public function image(Request $request, InstagramWeeklyWrap $wrap, InstagramWrapGraphic $graphic, WeeklyInstagramWrap $service)
     {
         abort_unless(in_array($wrap->status, ['publishing', 'published'], true) && $wrap->approved_at, 404);
 
-        return $this->preview($request, $wrap, $graphic);
+        return $this->preview($request, $wrap, $graphic, $service);
     }
 
     public function linkInBio(WeeklyInstagramWrap $service)

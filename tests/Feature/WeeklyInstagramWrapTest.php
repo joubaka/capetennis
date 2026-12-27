@@ -107,6 +107,94 @@ class WeeklyInstagramWrapTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_historical_recalculation_is_labelled_and_rechecks_publication_at_approval(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-29 08:02', 'Africa/Johannesburg'));
+        Http::preventStrayRequests();
+        config([
+            'app.url' => 'https://cape-tennis.test',
+            'instagram.login_mode' => 'instagram', 'instagram.account' => '123',
+            'instagram.token' => 'test-token', 'instagram.version' => 'v27.0',
+        ]);
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        $draft = InstagramWeeklyWrap::create([
+            'week_of' => '2026-12-21', 'status' => 'draft',
+            'content' => ['results' => [], 'ratings' => [], 'entries' => []],
+        ]);
+        DB::table('eventtypes')->insertOrIgnore(['id' => 91, 'name' => 'Wrap singles', 'type' => 1]);
+        $evidence = $this->event('Historical evidence', ['results_published' => true]);
+        $player = \App\Models\Player::factory()->create([
+            'name' => 'Recalculated', 'surname' => 'Player', 'dateOfBirth' => '2016-05-01', 'gender' => 2,
+        ]);
+        $artifact = [
+            'version' => \App\Services\Performance\PlayerRatingReconstruction::VERSION,
+            'kind' => 'retrospective_reconstruction', 'as_of' => '2026-12-20',
+            'built_at' => now()->toIso8601String(), 'rating_count' => 1,
+            'publication_guard' => [
+                'events' => [['id' => $evidence->id, 'published' => true, 'results_published' => true]],
+                'draws' => [], 'archived_format_contexts' => [],
+            ],
+            'pools' => [
+                'red' => ['ratings' => []], 'orange' => ['ratings' => []],
+                'standard' => ['ratings' => [$player->id => ['score' => 56.25, 'comparable' => true, 'confidence_label' => 'High']]],
+            ],
+        ];
+
+        $originalStorage = storage_path();
+        $temporaryStorage = storage_path('framework/testing/wrap-reconstruction-'.bin2hex(random_bytes(6)));
+        $this->app->useStoragePath($temporaryStorage);
+        try {
+            $reconstruction = app(\App\Services\Performance\PlayerRatingReconstruction::class);
+            $reconstruction->save($artifact);
+            $artifactPath = $reconstruction->path('2026-12-20');
+            $originalArtifact = file_get_contents($artifactPath);
+            $index = route('superadmin.marketing.instagram.index', ['preview' => 'recalculated']);
+            $refresh = route('superadmin.marketing.instagram.recalculate', $draft);
+            $approve = route('superadmin.marketing.instagram.approve', $draft);
+
+            $this->post($refresh)->assertRedirect();
+            $this->get($index)->assertOk()->assertSee('Recalculated ratings as of 20 December')
+                ->assertSee('Recalculated Player')->assertSee('56.25');
+            $this->assertSame('2026-12-20', $draft->refresh()->content['ratings'][0]['date']);
+            $preview = WeeklyInstagramWrapController::previewHash($draft);
+
+            $evidence->update(['results_published' => false]);
+            $this->post($approve, ['preview' => $preview])->assertStatus(409);
+            $this->get(route('superadmin.marketing.instagram.preview', ['wrap' => $draft, 'slide' => 1]))->assertNotFound();
+            $this->assertSame('draft', $draft->refresh()->status);
+            $this->assertNull($draft->approved_at);
+
+            $evidence->update(['results_published' => true]);
+            $this->post($refresh)->assertRedirect();
+            $publisher = \Mockery::mock(\App\Services\Marketing\InstagramWrapPublisher::class);
+            $publisher->shouldReceive('ready')->andReturn(true);
+            $publisher->shouldReceive('publish')->once()->withArgs(
+                fn (InstagramWeeklyWrap $wrap) => $wrap->is($draft) && $wrap->status === 'publishing'
+            )->andReturn('Publication accepted for test.');
+            $this->app->instance(\App\Services\Marketing\InstagramWrapPublisher::class, $publisher);
+            $preview = WeeklyInstagramWrapController::previewHash($draft->refresh());
+            $this->post($approve, ['preview' => $preview])->assertRedirect();
+            $this->assertNotNull($draft->refresh()->approved_at);
+
+            $draft->update(['container_id' => '111']);
+            $evidence->update(['results_published' => false]);
+            $signed = URL::temporarySignedRoute('instagram-wrap.image', now()->addHour(), ['wrap' => $draft, 'slide' => 1]);
+            $this->get($signed)->assertNotFound();
+            $this->app->forgetInstance(\App\Services\Marketing\InstagramWrapPublisher::class);
+            Http::fake(['https://graph.instagram.com/v27.0/111?*' => Http::response(['status_code' => 'FINISHED'])]);
+            $this->post(route('superadmin.marketing.instagram.check', $draft))->assertRedirect();
+            $this->assertSame('publishing', $draft->refresh()->status);
+            Http::assertSentCount(1);
+            Http::assertSent(fn ($request) => $request->method() === 'GET');
+            $this->assertDatabaseCount('player_rating_builds', 0);
+            $this->assertSame($originalArtifact, file_get_contents($artifactPath));
+        } finally {
+            $this->app->useStoragePath($originalStorage);
+            \Illuminate\Support\Facades\File::deleteDirectory($temporaryStorage);
+        }
+    }
+
     public static function loginModes(): array
     {
         return [
@@ -323,15 +411,16 @@ class WeeklyInstagramWrapTest extends TestCase
         $start = (array) $red->first();
         unset($start['id']);
         DB::table('player_rating_build_scores')->insert(array_replace($start, ['build_id' => $previous, 'score' => 38.75]));
-        foreach ([...array_fill(0, 10, 1), 2, 0] as $index => $gender) {
+        foreach ([...array_fill(0, 10, 1), ...array_fill(0, 5, 2), 0] as $index => $gender) {
             $player = \App\Models\Player::factory()->create(['name' => 'Mover', 'surname' => (string) $index, 'gender' => $gender]);
             DB::table('player_rating_build_scores')->insert([
                 array_replace($start, ['player_id' => $player->id, 'build_id' => $previous, 'score' => 39]),
                 array_replace($start, ['player_id' => $player->id]),
             ]);
         }
-        $redRankings = $service->content($service->week())['ratings'][0]['players'];
-        $this->assertSame(['Boys' => 5, 'Girls' => 1], array_count_values(array_column($redRankings, 'gender')));
+        $redRankings = app(\App\Services\Marketing\InstagramRatingHighlights::class)->sections($service->week(), movers: false)[0]['players'];
+        $this->assertSame(['Boys' => 5, 'Girls' => 5], array_count_values(array_column($redRankings, 'gender')));
+        $this->assertSame(['Red ball gainers'], array_column($service->content($service->week())['ratings'], 'label'));
 
         $event->update(['start_date' => '2026-12-19', 'end_date' => '2026-12-20']);
         // The most recent saved ratings still appear when the exact Sunday build is missing.
@@ -342,11 +431,11 @@ class WeeklyInstagramWrapTest extends TestCase
         DB::table('player_rating_builds')->where('id', $build)->update(['captured_on' => '2026-12-20']);
 
         $ratings = $service->content($service->week())['ratings'];
-        $this->assertSame(['Red ball / Boys gainers', 'Red ball / Girls gainers'], array_column($ratings, 'label'));
+        $this->assertSame(['Red ball gainers'], array_column($ratings, 'label'));
         $this->assertArrayNotHasKey('estimates', $ratings[0]);
         $this->assertCount(5, $ratings[0]['players']);
-        $this->assertSame(['name' => 'Wrap Player 0', 'value' => '+1.2500'], $ratings[0]['players'][0]);
-        $this->assertSame([['name' => 'Mover 10', 'value' => '+1.0000']], $ratings[1]['players']);
+        $this->assertSame(['name' => 'Wrap Player 0', 'value' => '+1.2500', 'gender' => 'Boys'], $ratings[0]['players'][0]);
+        $this->assertSame(['Boys' => 5], array_count_values(array_column($ratings[0]['players'], 'gender')));
 
         $wrap = new InstagramWeeklyWrap(['week_of' => '2026-12-21', 'content' => $service->content($service->week())]);
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($wrap, 1)), 0, 2));
@@ -355,19 +444,34 @@ class WeeklyInstagramWrapTest extends TestCase
         Http::preventStrayRequests();
         Http::fake([
             'https://graph.instagram.com/v27.0/123/media' => Http::sequence()
-                ->push(['id' => '101'])->push(['id' => '102'])->push(['id' => '103'])->push(['id' => '104']),
+                ->push(['id' => '101'])->push(['id' => '102'])->push(['id' => '104']),
             'https://graph.instagram.com/v27.0/123/media_publish' => Http::response(['id' => '105']),
         ]);
         $this->assertSame('Published to Instagram.', app(\App\Services\Marketing\InstagramWrapPublisher::class)->publish($wrap));
-        Http::assertSentCount(5);
+        Http::assertSentCount(4);
         Http::assertSent(fn ($request) => ! empty($request['is_carousel_item'])
             && str_contains($request['image_url'], 'slide=1') && str_contains($request['alt_text'], 'Wrap Player 0 +1.2500'));
-        Http::assertSent(fn ($request) => ($request['media_type'] ?? null) === 'CAROUSEL' && $request['children'] === '101,102,103');
+        Http::assertSent(fn ($request) => ($request['media_type'] ?? null) === 'CAROUSEL' && $request['children'] === '101,102');
 
         DB::table('player_rating_build_scores')->where('build_id', $previous)->update(['score' => 40]);
         $fallback = $service->content($service->week())['ratings'];
         $this->assertSame('Red ball top 5', $fallback[0]['label']);
         $this->assertSame('2026-12-20', $fallback[0]['date']);
+
+        foreach ([2016 => 6, 2015 => 5] as $year => $count) {
+            foreach (range(1, $count) as $index) {
+                $player = \App\Models\Player::factory()->create([
+                    'name' => 'Division', 'surname' => 'Mover '.$index, 'gender' => 2, 'dateOfBirth' => $year.'-05-01',
+                ]);
+                DB::table('player_rating_build_scores')->insert([
+                    array_replace($start, ['ball_pool' => 'standard', 'player_id' => $player->id, 'build_id' => $previous, 'score' => 40]),
+                    array_replace($start, ['ball_pool' => 'standard', 'player_id' => $player->id, 'score' => 40 + $index]),
+                ]);
+            }
+        }
+        $divisions = $service->content($service->week())['ratings'];
+        $this->assertSame(['Green/Yellow CTR U10 gainers'], array_column($divisions, 'label'));
+        $this->assertSame(['+6.0000', '+5.0000', '+4.0000', '+3.0000', '+2.0000'], array_column($divisions[0]['players'], 'value'));
 
         $event->update(['results_published' => false]);
         $this->assertSame([], $service->content($service->week())['ratings']);

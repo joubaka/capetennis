@@ -7,10 +7,13 @@
   <p>Drafts are prepared on Mondays, South African time.</p>
   <p>Instagram bio link <a href="{{ route('instagram-wrap.events') }}">{{ route('instagram-wrap.events') }}</a></p>
   <p><a href="{{ route('backend.player-performance.movements', ['period' => 'weekly', 'direction' => 'gainers']) }}">Review weekly rating movers privately</a></p>
-  @if($previewUpcoming)
+  @if($previewUpcoming || $previewHistorical)
     <p><a href="{{ route('superadmin.marketing.instagram.index') }}">Back to current wrap</a></p>
   @elseif($upcomingDraft)
     <p><a href="{{ route('superadmin.marketing.instagram.index', ['preview' => 'next']) }}">Review upcoming draft</a></p>
+  @endif
+  @if($historicalWrap && ! $previewHistorical)
+    <p><a href="{{ route('superadmin.marketing.instagram.index', ['preview' => 'recalculated']) }}">Review 14–20 December wrap</a></p>
   @endif
   @if(! $ready)
     <p role="status">The weekly wrap database migration is required.</p>
@@ -22,7 +25,7 @@
   @else
     <div class="row g-4">
       <div class="col-md-5">
-        @if(function_exists('imagejpeg'))
+        @if($graphicsEligible && function_exists('imagejpeg'))
           <img class="img-fluid rounded" src="{{ route('superadmin.marketing.instagram.preview', $wrap) }}" alt="Cape Tennis Weekly Wrap graphic">
         @endif
       </div>
@@ -33,7 +36,11 @@
         @else
           <p>There are no eligible updates in this draft.</p>
         @endif
-        @if(! $previewUpcoming && $wrap->status === 'draft' && $connected && array_filter($wrap->content))
+        @if(! $graphicsEligible)
+          <p role="status">The recalculated ratings are unavailable. Refresh the draft to check eligibility.</p>
+        @endif
+        @if(! $previewUpcoming && $wrap->status === 'draft' && $connected && array_filter($wrap->content)
+            && $graphicsEligible && (! $previewHistorical || isset($wrap->content['ratings'][0]['recalculated'])))
           <form method="POST" action="{{ route('superadmin.marketing.instagram.approve', $wrap) }}">
             @csrf
             <input type="hidden" name="preview" value="{{ \App\Http\Controllers\Backend\WeeklyInstagramWrapController::previewHash($wrap) }}">
@@ -48,7 +55,7 @@
           <p role="status">Instagram publishing needs an HTTPS site, JPEG support and a configured account.</p>
         @endif
         @if(! $previewUpcoming && $wrap->status === 'draft')
-          <form class="mt-2" method="POST" action="{{ route('superadmin.marketing.instagram.generate') }}">
+          <form class="mt-2" method="POST" action="{{ $previewHistorical ? route('superadmin.marketing.instagram.recalculate', $wrap) : route('superadmin.marketing.instagram.generate') }}">
             @csrf
             <button class="btn btn-outline-secondary">Refresh draft</button>
           </form>

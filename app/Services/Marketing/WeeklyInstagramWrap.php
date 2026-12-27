@@ -49,13 +49,62 @@ class WeeklyInstagramWrap
     public function content(CarbonImmutable $week): array
     {
         $results = $this->results($week);
+        $ratings = app(InstagramRatingHighlights::class)->sections($week, movers: true);
+        if ($ratings === [] && $week->toDateString() === InstagramRecalculatedRatings::WEEK_OF) {
+            $ratings = app(InstagramRecalculatedRatings::class)->sections();
+        }
+
         return [
             'results' => $results,
-            'ratings' => app(InstagramRatingHighlights::class)->sections($week, $results !== []),
+            'ratings' => $ratings,
             'entries' => $this->openEntries()->take(4)->map(fn (Event $event) => $this->eventSummary($event) + [
                 'closes' => $event->registrationClosesAt()?->toIso8601String(),
             ])->values()->all(),
         ];
+    }
+
+    public function historicalContent(InstagramWeeklyWrap $wrap): ?array
+    {
+        if ($wrap->week_of !== InstagramRecalculatedRatings::WEEK_OF
+            || $wrap->week_of >= $this->week()->toDateString()) {
+            return null;
+        }
+
+        $ratings = app(InstagramRecalculatedRatings::class)->sections();
+        if ($ratings === []) {
+            return null;
+        }
+
+        return [
+            'results' => $this->results(CarbonImmutable::parse($wrap->week_of, self::TIMEZONE)),
+            'ratings' => $ratings,
+            'entries' => [],
+        ];
+    }
+
+    public function approvalContent(InstagramWeeklyWrap $wrap): ?array
+    {
+        $week = $this->week();
+
+        return $wrap->week_of === $week->toDateString() ? $this->content($week) : $this->historicalContent($wrap);
+    }
+
+    public function recalculatedGraphicsEligible(InstagramWeeklyWrap $wrap): bool
+    {
+        $ratings = $wrap->content['ratings'];
+
+        return ! isset($ratings[0]['recalculated'])
+            || ($wrap->week_of === InstagramRecalculatedRatings::WEEK_OF
+                && $this->orderedJsonObjects($ratings) === $this->orderedJsonObjects(app(InstagramRecalculatedRatings::class)->sections()));
+    }
+
+    private function orderedJsonObjects(array $value): array
+    {
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return array_map(fn ($item) => is_array($item) ? $this->orderedJsonObjects($item) : $item, $value);
     }
 
     public function openEntries(int $limit = 24): Collection
@@ -85,6 +134,9 @@ class WeeklyInstagramWrap
         foreach (['results' => 'Published results', 'ratings' => 'Ratings update', 'entries' => 'Entries open'] as $key => $title) {
             if ($wrap->content[$key] === []) {
                 continue;
+            }
+            if ($key === 'ratings') {
+                $title = $wrap->content['ratings'][0]['recalculated'] ?? $title;
             }
             $lines = collect($wrap->content[$key])->map(function (array $row) use ($key) {
                 if ($key === 'ratings') {

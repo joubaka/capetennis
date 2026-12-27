@@ -200,6 +200,7 @@ Route::get('instagram-events/graphic/{wrap}', [$weeklyInstagram, 'image'])
 Route::middleware(['auth', 'role:super-user', 'throttle:60,1'])->prefix('superadmin/marketing')->name('superadmin.marketing.')->group(function () use ($weeklyInstagram) {
     Route::get('instagram', [$weeklyInstagram, 'index'])->name('instagram.index');
     Route::post('instagram', [$weeklyInstagram, 'generate'])->name('instagram.generate');
+    Route::post('instagram/{wrap}/recalculate', [$weeklyInstagram, 'recalculate'])->whereNumber('wrap')->name('instagram.recalculate');
     Route::get('instagram/{wrap}/preview', [$weeklyInstagram, 'preview'])->whereNumber('wrap')->name('instagram.preview');
     Route::post('instagram/{wrap}/approve', [$weeklyInstagram, 'approve'])->whereNumber('wrap')->name('instagram.approve');
     Route::post('instagram/{wrap}/check', [$weeklyInstagram, 'check'])->whereNumber('wrap')->name('instagram.check');

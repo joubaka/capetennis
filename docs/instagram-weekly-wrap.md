@@ -26,10 +26,28 @@ Use **Refresh draft** on the current Weekly Wrap. The page returns to the
 draft controls and confirms whether the eligible content changed. If the
 graphic looks identical, check the inline confirmation before trying again.
 
-When there are no eligible gainers or the exact weekly snapshots cannot be
-compared, the wrap uses saved rankings as of the reporting Sunday or earlier,
-subject to the archive publication checks. The rating slide shows the actual
-snapshot date. Red, Orange and Green/Yellow CTR use separate pools.
+Weekly gainers require eligible, comparable saved snapshots for both
+Sundays. Each boys’ or girls’ division with at least six eligible gainers
+shows its five biggest increases. Red and Orange are grouped by ball pool.
+Green/Yellow CTR uses the wrap’s U9–U13 divisions. If no division qualifies,
+the wrap uses saved rankings as of the reporting Sunday or earlier, subject
+to archive publication checks. The ratings slide shows the actual snapshot date.
+
+### 14–20 December 2026 recalculation
+
+If saved ratings cannot supply the wrap, the exact 20 December retrospective
+artifact can supply a separately labelled set of rankings. After production
+execution is authorized, prepare and validate it with the existing
+`php artisan player-ratings:reconstruct 2026-12-20 --save` command. The saved
+artifact lives privately and the original rating archives retain their identity.
+Super Admin can open the historical draft and refresh its preview. The caption
+and graphics show **Recalculated ratings as of 20 December**. This cutoff
+recalculation does not provide weekly gainers.
+
+The reference to the private artifact is checked again when serving graphics
+and at approval. If the artifact or its publication evidence becomes
+ineligible, generate a fresh review only after resolving the evidence issue.
+Historical approval applies to this wrap only and excludes live entry promotions.
 
 The local `WeeklyInstagramWrapTest` suite covers refresh feedback, the
 rankings fallback and the publication checks. Live behavior requires

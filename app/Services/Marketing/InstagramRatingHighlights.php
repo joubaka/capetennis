@@ -46,10 +46,13 @@ class InstagramRatingHighlights
                     ->whereColumn('a.reference_group', 'b.reference_group')
                     ->whereColumn('b.score', '>', 'a.score')
                     ->selectRaw('round(b.score - a.score, 4) as gain')->orderByDesc('gain');
-                $poolLabel = $pool === 'standard' ? 'Green/Yellow CTR' : $label;
-                foreach (self::GENDERS as $gender => $values) {
-                    $group = $this->genderQuery($query, $values);
-                    $sections[] = $this->section($group, $poolLabel.' / '.$gender.' gainers', $end->captured_on, limit: $pool === 'standard' ? 10 : 5);
+                if ($pool !== 'standard') {
+                    $sections[] = $this->gainers($query, $label.' gainers', $end->captured_on);
+                    continue;
+                }
+                foreach (range(9, 13) as $age) {
+                    $group = $this->ageGroup($query, $week, $age);
+                    $sections[] = $this->gainers($group, "Green/Yellow CTR U{$age} gainers", $end->captured_on);
                 }
                 continue;
             }
@@ -67,8 +70,7 @@ class InstagramRatingHighlights
                 continue;
             }
             foreach (range(9, 13) as $age) {
-                $year = $week->year - $age;
-                $group = (clone $query)->whereBetween('p.dateOfBirth', [sprintf('%04d-01-01', $year), sprintf('%04d-12-31', $year)]);
+                $group = $this->ageGroup($query, $week, $age);
                 $sections[] = $this->rankings($group, "Green/Yellow CTR U{$age}", $end->captured_on, 8);
             }
         }
@@ -81,6 +83,13 @@ class InstagramRatingHighlights
     private function genderQuery(Builder $query, array $values): Builder
     {
         return (clone $query)->whereIn(DB::raw('LOWER(TRIM(p.gender))'), $values);
+    }
+
+    private function ageGroup(Builder $query, CarbonImmutable $week, int $age): Builder
+    {
+        $year = $week->subDay()->year - $age;
+
+        return (clone $query)->whereBetween('p.dateOfBirth', [sprintf('%04d-01-01', $year), sprintf('%04d-12-31', $year)]);
     }
 
     private function rankings(Builder $query, string $label, string $date, int $limit): array
@@ -100,13 +109,19 @@ class InstagramRatingHighlights
         return $players;
     }
 
-    private function section(Builder $query, string $label, string $date, int $limit = 8): array
+    private function gainers(Builder $query, string $label, string $date): array
     {
-        return [
-            'label' => $label,
-            'date' => $date,
-            'players' => $this->players($query, $limit),
-        ];
+        $players = [];
+        foreach (self::GENDERS as $gender => $values) {
+            $candidates = $this->players($this->genderQuery($query, $values), 6);
+            if (count($candidates) === 6) {
+                foreach (array_slice($candidates, 0, 5) as $player) {
+                    $players[] = $player + ['gender' => $gender];
+                }
+            }
+        }
+
+        return ['label' => $label, 'date' => $date, 'players' => $players];
     }
 
     private function players(Builder $query, int $limit): array

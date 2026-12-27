@@ -78,6 +78,12 @@ class InstagramWrapPublisher
         if ($wrap->status !== 'publishing' || $wrap->container_id) {
             return 'This wrap already has an Instagram publication request.';
         }
+        if (isset($wrap->content['ratings'][0]['recalculated'])
+            && $wrap->content != app(WeeklyInstagramWrap::class)->approvalContent($wrap)) {
+            $this->updateClaim($wrap, ['status' => 'draft']);
+
+            return 'The approved draft changed before upload. Refresh the draft and review it again.';
+        }
         if ($this->usesUnifiedLogin() && ($error = $this->unifiedConnectionError()) !== null) {
             $this->updateClaim($wrap, ['status' => 'draft']);
 
@@ -121,9 +127,14 @@ class InstagramWrapPublisher
 
         $children = [];
         foreach ([null, ...$sections] as $slide => $section) {
-            $alt = $section ? $section['label'].'. '.implode('; ', array_map(
-                fn (array $row) => (isset($row['gender']) ? $row['gender'].': ' : '').$row['name'].' '.$row['value'], $section['players']
-            )) : 'Cape Tennis Weekly Wrap';
+            $alt = $section ? implode(' ', array_filter([
+                $section['recalculated'] ?? null,
+                $section['label'].'.',
+                implode('; ', array_map(
+                    fn (array $row) => (isset($row['gender']) ? $row['gender'].': ' : '').$row['name'].' '.$row['value'],
+                    $section['players'],
+                )),
+            ])) : 'Cape Tennis Weekly Wrap';
             $child = $this->client()->post($account.'/media', [
                 'image_url' => $image($slide),
                 'is_carousel_item' => true,
@@ -145,8 +156,11 @@ class InstagramWrapPublisher
     private function finish(InstagramWeeklyWrap $wrap, bool $firstAttempt = false): string
     {
         $service = app(WeeklyInstagramWrap::class);
-        if ($wrap->week_of !== $service->week()->toDateString()
-            || $wrap->content != $service->content($service->week())) {
+        $week = $service->week();
+        $changed = isset($wrap->content['ratings'][0]['recalculated'])
+            ? $wrap->content != $service->approvalContent($wrap)
+            : $wrap->week_of !== $week->toDateString() || $wrap->content != $service->content($week);
+        if ($changed) {
             if ($firstAttempt) {
                 $this->updateClaim($wrap, ['status' => 'draft', 'container_id' => null]);
 

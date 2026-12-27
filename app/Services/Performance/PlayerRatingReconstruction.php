@@ -73,6 +73,29 @@ class PlayerRatingReconstruction
         return storage_path('app/private/player-rating-reconstructions/'.$this->date($date)->toDateString().'.json');
     }
 
+    public function load(string $date): ?array
+    {
+        $path = $this->path($date);
+        if (!is_file($path)) return null;
+
+        $json = file_get_contents($path, length: self::MAX_BYTES + 1);
+        if ($json === false || strlen($json) > self::MAX_BYTES) return null;
+
+        $saved = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($saved) || ($saved['as_of'] ?? null) !== $date
+            || ($saved['kind'] ?? null) !== 'retrospective_reconstruction'
+            || ($saved['version'] ?? null) !== self::VERSION
+            || !is_string($saved['reconstruction_key'] ?? null)
+            || !is_array($saved['publication_guard'] ?? null)) return null;
+
+        $identity = $saved;
+        unset($identity['built_at'], $identity['reconstruction_key']);
+        if (!hash_equals($saved['reconstruction_key'], hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR)))
+            || !$this->snapshots->archivePublished($saved['publication_guard'])) return null;
+
+        return $saved;
+    }
+
     /** Never replaces an existing date, even when source evidence or the model has changed. */
     public function save(array $payload): array
     {
