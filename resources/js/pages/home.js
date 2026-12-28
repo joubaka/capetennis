@@ -137,6 +137,9 @@ $(function () {
     if (event.calendar_region_label) {
       $card.find('.event-calendar-region').text(event.calendar_region_label).removeClass('d-none');
     }
+    if (event.ctr_approved === true) {
+      $card.find('.event-ctr-approved').removeClass('d-none');
+    }
     for (const badge of (Array.isArray(event.pathway_badges) ? event.pathway_badges : [])) {
       if (!badge?.category || !badge?.stage) continue;
       $card.find('.event-pathway-badges').append($('<span>', { class: 'badge bg-label-primary', text: badge.category + ' · ' + badge.stage }));

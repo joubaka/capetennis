@@ -24,10 +24,19 @@ make results eligible, or carry into a copied event. Historical Panarottis event
 must be identified by exact reviewed IDs; names, current administrators and
 organizer text do not prove who created an event. No automatic backfill is provided.
 
-Shared/public event badges treat missing certification schema as uncertified,
-with one schema-readiness check per request rather than one per rendered event.
-Planner actions require both certification and saved-plan tables and return a
-clear setup-pending response when the migration is absent or incomplete.
+The public **CTR Approved** badge appears on the homepage event card and event
+information page for a published event. It uses recorded manual certification
+and also recognizes trials and Wilson Series automatically. Structured event
+types and Wilson Series membership take precedence. A whole-word Trials or
+Proewe label also recognizes historical individual and team trials stored under
+a generic type. An event linked to a host application, or identified as an
+academy event by its type or title, requires the existing event-specific
+Super User certification. Proposal approval alone does not certify the event.
+
+The public badge does not grant planner access or change which results count
+toward CTR. Planner actions still require a recorded certificate and both
+certification and saved-plan tables. Missing optional tables are checked once
+per request so public pages can load during a rolling deployment.
 
 Assigned event administrators and active convenors may plan and confirm only this
 event's new private competitions. Score-keeper-only assignments are insufficient.

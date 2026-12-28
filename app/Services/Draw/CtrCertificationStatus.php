@@ -3,13 +3,20 @@
 namespace App\Services\Draw;
 
 use App\Models\Event;
+use App\Models\RankType;
+use App\Support\EventTypePresentation;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
-/** Request-scoped schema readiness for optional certification badges. */
+/** Public approval and the separately recorded planner certification. */
 class CtrCertificationStatus
 {
     private ?bool $available = null;
     private ?bool $plannerAvailable = null;
+    private ?bool $hostApplicationsAvailable = null;
+    private ?bool $seriesAvailable = null;
+    private ?bool $rankTypesAvailable = null;
 
     public function available(): bool
     {
@@ -19,6 +26,77 @@ class CtrCertificationStatus
     public function certified(Event $event): bool
     {
         return $this->available() && (bool) $event->ctrCertification?->certified;
+    }
+
+    public function preparePublicQuery(Builder $query): void
+    {
+        if ($this->available()) {
+            $query->with('ctrCertification');
+        }
+        if ($this->hostApplicationsAvailable()) {
+            $query->withExists('hostEventApplication');
+        }
+        if ($this->seriesAvailable()) {
+            $query->addSelect('series_id')->with($this->rankTypesAvailable() ? 'series.rankType' : 'series');
+        }
+    }
+
+    public function approvedForPublic(Event $event): bool
+    {
+        if (! $event->published) {
+            return false;
+        }
+        if ($this->certified($event)) {
+            return true;
+        }
+
+        $type = $event->eventTypeModel;
+        $typeLabels = [Str::slug((string) $type?->code), Str::slug((string) $type?->name)];
+        $hostApplication = $this->hostApplicationsAvailable()
+            && ($event->host_event_application_exists ?? $event->hostEventApplication()->exists());
+        if ($hostApplication || preg_match('/\b(?:academy|academies|akademie)\b/i', implode(' ', [$event->name, ...$typeLabels]))) {
+            return false;
+        }
+
+        $template = EventTypePresentation::template($event);
+        if (in_array($template, ['interprovincial-trials', 'cavaliers_trials'], true)) {
+            return true;
+        }
+        if ($event->isMasters() || $event->isCamp()) {
+            return false;
+        }
+
+        foreach ($typeLabels as $label) {
+            if (preg_match('/\b(?:trials?|proewe)\b/i', $label)
+                || in_array($label, ['wilson', 'wilson-series', 'wilson-tournament', 'wilson-tournaments'], true)) {
+                return true;
+            }
+        }
+
+        $series = $this->seriesAvailable() && $event->series_id ? $event->series : null;
+        if ($series && (($this->rankTypesAvailable() && $series->rankType?->type === RankType::WILSON_SERIES)
+            || preg_match('/\bwilson\s+series\b/i', (string) $series->name))) {
+            return true;
+        }
+
+        // Legacy regional and school trials often share the ordinary event type.
+        return ($event->isIndividual() || $event->isTeam() || in_array($template, ['individual', 'team'], true))
+            && preg_match('/\b(?:trials?|proewe)\b/i', (string) $event->name) === 1;
+    }
+
+    private function hostApplicationsAvailable(): bool
+    {
+        return $this->hostApplicationsAvailable ??= Schema::hasTable('host_event_applications');
+    }
+
+    private function seriesAvailable(): bool
+    {
+        return $this->seriesAvailable ??= Schema::hasColumn('events', 'series_id') && Schema::hasTable('series');
+    }
+
+    private function rankTypesAvailable(): bool
+    {
+        return $this->rankTypesAvailable ??= Schema::hasTable('rank_types') && Schema::hasColumn('series', 'rank_type');
     }
 
     public function plannerAvailable(): bool

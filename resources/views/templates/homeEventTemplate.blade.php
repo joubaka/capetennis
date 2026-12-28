@@ -2,6 +2,9 @@
   <article class="card event-card mb-4">
     <header class="event-card-header">
       <h2 class="h4 mb-0"><a class="eventName event-name stretched-link"></a></h2>
+      <span class="event-ctr-approved badge bg-label-success mt-2 d-none">
+        <i class="ti ti-shield-check" aria-hidden="true"></i> CTR Approved
+      </span>
     </header>
     <div class="card-body p-3 p-lg-4">
       <div class="event-card-body">

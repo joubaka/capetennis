@@ -307,9 +307,12 @@ class HomeController extends Controller
         'logo',
         'eventType',
         'calendar_region',
+        'published',
       ])->with(['eventTypeModel', 'categoryEvents' => fn ($q) => $q->with('category')->orderBy('id')->limit(21)]);
 
     if (\Illuminate\Support\Facades\Schema::hasColumn('events', 'pathway_level')) $query->addSelect('pathway_level');
+    $certification = app(\App\Services\Draw\CtrCertificationStatus::class);
+    $certification->preparePublicQuery($query);
 
     if ($region !== null) {
       $query->where('calendar_region', $region);
@@ -348,7 +351,7 @@ class HomeController extends Controller
     }
 
     $events = $query->paginate(20);
-    $data = $events->getCollection()->map(function (Event $event) use ($calendarRegions) {
+    $data = $events->getCollection()->map(function (Event $event) use ($calendarRegions, $certification) {
       $payload = [
         'id' => $event->id,
         'name' => $event->name,
@@ -358,6 +361,7 @@ class HomeController extends Controller
         'logo' => $event->logo,
         'calendar_region' => $event->calendar_region,
         'calendar_region_label' => $calendarRegions[$event->calendar_region ?? ''] ?? null,
+        'ctr_approved' => $certification->approvedForPublic($event),
         'pathway_badges' => app(\App\Services\Performance\PlayerPathwayEvents::class)->badgesForEvent($event),
       ];
 

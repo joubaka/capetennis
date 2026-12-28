@@ -348,10 +348,10 @@
         <div class="flex-grow-1 mt-3 mt-sm-5">
           <div class="mx-4">
             <h4>{{ $event->name }}</h4>
-            @if($event->isCtrCertified())
-              <span class="event-ctr-certified" aria-label="CTR Certified">
+            @if(app(\App\Services\Draw\CtrCertificationStatus::class)->approvedForPublic($event))
+              <span class="event-ctr-certified">
                 <x-ctr-mark />
-                <span><span class="visually-hidden">CTR </span>Certified</span>
+                <span>CTR Approved</span>
                 <i class="ti ti-shield-check" aria-hidden="true"></i>
               </span>
             @endif
