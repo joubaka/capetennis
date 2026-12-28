@@ -107,6 +107,7 @@ class WeeklyInstagramWrapTest extends TestCase
             ->assertSee('Green/Yellow CTR U13')->assertSee('Example Player')->assertSee('+2.9000')
             ->assertDontSee('Low-confidence estimates on the Red and Orange slides are unranked.')
             ->assertDontSee('Low confidence means limited recorded results.')
+            ->assertDontSee('The Green/Yellow CTR rankings in the Weekly Wrap include')
             ->assertDontSee('Refresh draft')->assertDontSee('Approve and publish');
         $this->assertSame('draft', $wrap->refresh()->status);
         Http::assertNothingSent();
@@ -160,7 +161,8 @@ class WeeklyInstagramWrapTest extends TestCase
 
             $this->post($refresh)->assertRedirect();
             $this->get($index)->assertOk()->assertSee('Recalculated ratings as of 20 December')
-                ->assertSee('Recalculated Player')->assertSee('56.25');
+                ->assertSee('Recalculated Player')->assertSee('56.25')
+                ->assertDontSee('The Green/Yellow CTR rankings in the Weekly Wrap include');
             $this->assertSame('2026-12-20', $draft->refresh()->content['ratings'][0]['date']);
             $preview = WeeklyInstagramWrapController::previewHash($draft);
 
@@ -469,6 +471,15 @@ class WeeklyInstagramWrapTest extends TestCase
         $this->assertStringNotContainsString('are unranked', $service->caption($rankingsWrap));
         $this->assertStringContainsString('Rows marked (low confidence) are suggested ratings.', $service->caption($rankingsWrap));
         $this->assertStringContainsString('Low confidence means limited recorded results. Ratings may change with more matches.', $service->caption($rankingsWrap));
+        $this->assertStringContainsString(
+            'The Green/Yellow CTR rankings in the Weekly Wrap include players with a comparable rating backed by enough recorded singles evidence.',
+            $service->caption($rankingsWrap)
+        );
+        $this->get(route('instagram-wrap.events'))->assertOk()
+            ->assertSee('The Green/Yellow CTR rankings in the Weekly Wrap include players with a comparable rating backed by enough recorded singles evidence.')
+            ->assertSee('Eligible published results from events such as regional trials and the Wilson Series can contribute to CTR.')
+            ->assertSee('Learn how to host a CTR event')
+            ->assertSee(route('host-events.index'));
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 1)), 0, 2));
         $this->assertSame([1080, 1080], array_slice(getimagesizefromstring($graphic->jpeg($rankingsWrap, 3)), 0, 2));
         DB::table('player_rating_build_scores')->where('build_id', $build)

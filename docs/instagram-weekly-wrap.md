@@ -39,6 +39,11 @@ Green/Yellow CTR uses the wrap’s U9–U13 divisions. If no division qualifies,
 the wrap uses saved rankings as of the reporting Sunday or earlier, subject
 to archive publication checks. The ratings slide shows the actual snapshot date.
 
+Green/Yellow saved-rating lists retain comparable ratings and exclude suggested
+ratings. The rankings caption and the public Instagram bio page explain why
+there is no fixed event count and how recent, recorded singles results can help
+players qualify.
+
 Red and Orange saved-rating slides place eligible low-confidence suggestions in
 score order within the same ball pool and boys’ or girls’ list. Each suggestion
 is marked **(low confidence)** in its ranking row. Refresh an existing draft to

@@ -17,6 +17,8 @@ class WeeklyInstagramWrap
 
     public const LOW_CONFIDENCE_EXPLANATION = 'Low confidence means limited recorded results. Ratings may change with more matches.';
 
+    public const GREEN_YELLOW_RANKINGS_ELIGIBILITY = 'The Green/Yellow CTR rankings in the Weekly Wrap include players with a comparable rating backed by enough recorded singles evidence. There’s no fixed number of events to play. More recent, recorded singles results can help players qualify.';
+
     private const INACTIVE = ['cancelled', 'canceled', 'archived', 'archive', 'postponed'];
 
     public function week(): CarbonImmutable
@@ -158,6 +160,10 @@ class WeeklyInstagramWrap
             $parts[] = $title."\n".$lines->map(fn (string $line) => '• '.$line)->implode("\n");
             if ($key === 'ratings') {
                 $sections = collect($wrap->content['ratings']);
+                if ($sections->contains(fn (array $section) => empty($section['recalculated'])
+                    && preg_match('/\AGreen\/Yellow CTR U(?:9|1[0-3])\z/', $section['label']) === 1)) {
+                    $parts[] = self::GREEN_YELLOW_RANKINGS_ELIGIBILITY;
+                }
                 $hasEstimates = $sections->contains(fn (array $section) => ! empty($section['estimates']));
                 $hasLowConfidence = $sections->contains(
                     fn (array $section) => in_array(true, array_column($section['players'], 'low_confidence'), true)
