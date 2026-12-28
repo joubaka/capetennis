@@ -46,7 +46,7 @@
     box-shadow: 0 2px 5px #172e4506;
     border-bottom: 1px solid var(--ct-border);
   }
-  .ct-backend .menu-inner > .menu-item.active > .menu-link { background: var(--ct-selected) !important; color: var(--ct-ink) !important; box-shadow: none !important; }
+  .ct-backend #layout-menu .menu-inner > .menu-item.active > .menu-link { background: var(--ct-selected) !important; color: var(--ct-ink) !important; box-shadow: none !important; }
   .ct-backend .menu-sub > .menu-item.active > .menu-link { color: var(--ct-accent) !important; background: #eaf4f2 !important; }
   .ct-page-header { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 12px 0 26px; }
   .ct-page-identity { display: flex; align-items: center; gap: 18px; min-width: 0; }

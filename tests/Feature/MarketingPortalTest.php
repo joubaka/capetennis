@@ -151,6 +151,12 @@ class MarketingPortalTest extends TestCase
         MarketingContact::create($this->contact());
         foreach (['contacts' => 'contacts.index', 'contact-form' => 'contacts.create', 'campaign-form' => 'campaigns.create', 'campaigns' => 'campaigns.index', 'calculator' => 'calculator'] as $name => $route) {
             $response = $this->get(route('superadmin.marketing.'.$route))->assertOk();
+            $section = explode('.', $route)[0];
+            $target = $section === 'calculator' ? $section : $section.'.index';
+            $tabs = \Dom\HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR)
+                ->querySelectorAll('.marketing-tab[aria-current="page"]');
+            $this->assertCount(1, $tabs);
+            $this->assertSame(route('superadmin.marketing.'.$target), $tabs->item(0)->getAttribute('href'));
             if (getenv('CT_MARKETING_QA_HTML') === '1') {
                 File::ensureDirectoryExists(storage_path('framework/testing'));
                 file_put_contents(storage_path('framework/testing/marketing-'.$name.'.html'), $response->getContent());
