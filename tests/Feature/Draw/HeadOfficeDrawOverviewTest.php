@@ -39,7 +39,8 @@ class HeadOfficeDrawOverviewTest extends TestCase
         );
         token_get_all($compiled, TOKEN_PARSE);
         $this->assertStringContainsString('event-ctr-certified', $compiled);
-        $this->assertStringContainsString('isCtrCertified()', $compiled);
+        $this->assertStringContainsString('approvedForPublic($event)', $compiled);
+        $this->assertStringContainsString('CTR Approved', $compiled);
     }
 
     public function test_event_categories_with_pathway_fields_compiles_to_valid_php(): void
