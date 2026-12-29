@@ -64,6 +64,7 @@ class InstagramEventWrapQueueTest extends TestCase
         Role::findOrCreate('super-user', 'web');
         $this->actingAs(User::factory()->create()->assignRole('super-user'))->get($url)
             ->assertOk()->assertSee('Unpublished draft')->assertSee('Example Winner')->assertDontSee('Approve and publish')
+            ->assertSee('Slide 1 of 1')->assertSee('Instagram caption')->assertSee('Official podium results in each division.')
             ->assertHeader('Cache-Control', 'no-store, private');
         $event->update(['results_published' => false]);
         $this->get($url)->assertOk()->assertDontSee('Example Winner')->assertSee('Official results are currently unavailable');

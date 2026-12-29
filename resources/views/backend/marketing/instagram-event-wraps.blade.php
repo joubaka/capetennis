@@ -1,5 +1,8 @@
 @extends('layouts.backend')
 @section('title', 'Instagram event wrap-ups')
+@push('page-styles')
+  @include('backend.marketing.instagram-event-wrap-preview-style')
+@endpush
 @section('content')
 @include('backend.marketing.header')
 
@@ -28,7 +31,7 @@
   </aside>
   <div class="col-12 col-lg-8">
     @if($preview)
-      @include('backend.marketing.instagram-event-wrap-preview', ['preview' => $preview])
+      @include('backend.marketing.instagram-event-wrap-preview', ['preview' => $preview, 'carouselId' => $draft->id])
     @elseif($draft)
       <p class="alert alert-info" role="status">Official results are currently unavailable for this event.</p>
     @endif
