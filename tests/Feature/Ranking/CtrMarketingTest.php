@@ -3,7 +3,7 @@
 namespace Tests\Feature\Ranking;
 
 use App\Models\{Player, SiteSetting, User};
-use App\Services\Performance\{PlayerAbilitySnapshotStore, PlayerRatingAccess};
+use App\Services\Performance\{PlayerAbilitySnapshotStore, PlayerPlusService, PlayerRatingAccess};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Gate, View};
 use Spatie\Permission\Models\Role;
@@ -66,6 +66,18 @@ class CtrMarketingTest extends TestCase
             file_put_contents(storage_path('framework/testing/ctr-marketing-guest-home.html'), $home->getContent());
             file_put_contents(storage_path('framework/testing/ctr-marketing-guest-intro.html'), $landing->getContent());
         }
+    }
+
+    public function test_the_first_offer_uses_the_enabled_monthly_price_and_sample_data_only(): void
+    {
+        $this->mock(PlayerAbilitySnapshotStore::class)->shouldNotReceive('current');
+        SiteSetting::set(PlayerRatingAccess::SETTING, '1');
+        SiteSetting::set(PlayerPlusService::MONTHLY_ENABLED_SETTING, '1');
+        SiteSetting::set(PlayerPlusService::MONTHLY_PRICE_SETTING, '7250');
+
+        $this->get(route('ctr.index'))->assertOk()
+            ->assertSeeTextInOrder(['R72.50', 'per player / month', 'Choose your player', 'Fictional player', 'R72.50', 'R699.00'])
+            ->assertDontSee('data-ctr-rating', false);
     }
 
     public function test_coming_soon_marketing_is_visible_by_default_but_purchases_stay_closed(): void

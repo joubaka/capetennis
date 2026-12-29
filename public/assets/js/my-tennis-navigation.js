@@ -22,6 +22,33 @@
     let timer;
     let request;
     let stopped = false;
+    // Keep feedback outside the replaced panel so an unchanged score does not
+    // interrupt keyboard focus or cause a screen reader announcement every poll.
+    const sync = workspace.querySelector('[data-results-sync]');
+    const message = sync?.querySelector('[data-results-message]');
+    const time = sync?.querySelector('[data-results-time]');
+    const retry = sync?.querySelector('[data-results-retry]');
+    if (sync) {
+      sync.hidden = false;
+      if (panel.hidden) time.textContent = '';
+      message.textContent = panel.hidden ? 'Checking latest results…' : 'Latest results ·';
+      retry.hidden = true;
+      retry.addEventListener('click', refresh);
+    }
+
+    function showRefreshState(failed) {
+      if (!sync || stopped || !panel.isConnected) return;
+      const label = failed
+        ? (panel.hidden ? 'Could not load latest results.' : 'Update failed. Scores may be out of date.')
+        : 'Latest results ·';
+      if (message.textContent !== label) message.textContent = label;
+      if (!failed) {
+        const checked = new Date().toLocaleTimeString('en-GB', {timeZone: 'Africa/Johannesburg'});
+        time.textContent = 'Last checked ' + checked + ' SAST';
+        if (document.activeElement === retry) panel.querySelector('h2, h3')?.focus({preventScroll: true});
+      }
+      retry.hidden = !failed;
+    }
 
     function schedule(delay = liveResultsInterval) {
       window.clearTimeout(timer);
@@ -29,7 +56,12 @@
     }
 
     async function refresh() {
-      if (stopped || document.hidden || !panel.isConnected) return;
+      if (stopped || request || document.hidden || !panel.isConnected) return;
+      window.clearTimeout(timer);
+      if (retry && !retry.hidden) {
+        retry.setAttribute('aria-disabled', 'true');
+        retry.textContent = 'Checking…';
+      }
       request = new AbortController();
       const {signal} = request;
       const timeout = window.setTimeout(() => request.abort(), 10000);
@@ -44,13 +76,15 @@
           stopLiveResults?.();
           return;
         }
-        if (!response.ok) return;
+        if (!response.ok) return showRefreshState(true);
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         const next = page.querySelector(liveResultsSelector);
+        if (stopped || signal.aborted) return;
+        if (!next || next.hidden) return showRefreshState(true);
         const currentMore = panel.querySelector('[data-recent-results-more]');
         const nextMore = next?.querySelector('[data-recent-results-more]');
         if (currentMore && nextMore) nextMore.open = currentMore.open;
-        if (!stopped && !signal.aborted && next && !panel.isEqualNode(next)) {
+        if (!panel.isEqualNode(next)) {
           const focused = panel.contains(document.activeElement);
           const focusedMore = currentMore?.querySelector('summary') === document.activeElement;
           panel.replaceWith(next);
@@ -58,10 +92,15 @@
           if (focusedMore && nextMore) nextMore.querySelector('summary')?.focus({preventScroll: true});
           else if (focused) panel.querySelector('h2, h3')?.focus({preventScroll: true});
         }
+        showRefreshState(false);
       } catch {
-        // Keep the last successful response during a transient network failure.
+        if (!document.hidden) showRefreshState(true);
       } finally {
         window.clearTimeout(timeout);
+        if (retry && !stopped) {
+          retry.removeAttribute('aria-disabled');
+          retry.textContent = 'Retry update';
+        }
         request = null;
         schedule();
       }
@@ -76,10 +115,12 @@
       stopped = true;
       window.clearTimeout(timer);
       request?.abort();
+      retry?.removeEventListener('click', refresh);
+      if (sync) sync.hidden = true;
       document.removeEventListener('visibilitychange', visibilityChanged);
       stopLiveResults = null;
     };
-    schedule(immediately ? 0 : liveResultsInterval);
+    schedule(immediately || panel.hidden ? 0 : liveResultsInterval);
   }
 
   function pageKey(url) {

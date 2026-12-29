@@ -52,13 +52,13 @@ async function run() {
             delayRating = false;
             await new Promise(resolve => setTimeout(resolve, 650));
           }
-          if (tab === 'activity' && failActivity) {
+          if (tab === 'matches' && failActivity) {
             failActivity = false;
             await failedActivity;
             return route.fulfill({ status: 503 });
           }
-          if (tab === 'activity') await activityRetry;
-          return route.fulfill({ contentType: 'text/html', body: fixture('ajax-' + tab) });
+          if (tab === 'matches') await activityRetry;
+          return route.fulfill({ contentType: 'text/html', body: tab === 'record' ? fixture('ajax-record').replace('No completed scores have been posted for this player in the past seven days.', liveScore) : fixture('ajax-' + (tab === 'matches' ? 'activity' : tab)) });
         }
         if (url.pathname.endsWith('/rating') && request.headers()['x-requested-with'] === 'XMLHttpRequest') {
           ratingFragmentLoads++;
@@ -89,9 +89,14 @@ async function run() {
           && Math.abs(tab.height - bounds[0].height) < 1 && tab.height >= 44
           && tab.x >= 0 && tab.x + tab.width <= width), JSON.stringify({ width, bounds }));
       };
+      const matchNav = workspace.getByRole('navigation', {name: 'Match views'});
       const active = async name => {
+        if (['Results', 'Opponents'].includes(name)) {
+          await matchNav.getByRole('link', { name, exact: true }).and(matchNav.locator('[aria-current=page]')).waitFor();
+          name = 'Matches';
+        }
         await nav.getByRole('link', { name, exact: true }).and(nav.locator('[aria-current=page]')).waitFor();
-        await assertAligned(nav.getByRole('link'), 6, width < 768 ? 2 : 1);
+        await assertAligned(nav.getByRole('link'), 4, width < 768 ? 2 : 1);
         const bounds = await nav.evaluate(element => {
           const { x, y, width, height } = element.getBoundingClientRect();
           return { x: x + window.scrollX, y: y + window.scrollY, width, height };
@@ -105,19 +110,19 @@ async function run() {
         }
         navigationBounds = bounds;
       };
-      await active('Profile');
+      await active('Overview');
       assert.deepEqual(warmRequests, []);
       await nav.getByRole('link', { name: 'Rating', exact: true }).click();
       await workspace.getByText('The request took too long.', { exact: false }).waitFor();
       assert.equal(await workspace.getAttribute('aria-busy'), null);
       assert.equal(await workspace.locator('[data-my-tennis-tab-spinner]').count(), 0);
       await workspace.getByRole('link', { name: 'Open full page' }).waitFor();
-      await active('Profile');
+      await active('Overview');
       await workspace.getByRole('button', { name: 'Try again' }).click();
       await active('Rating');
-      await nav.getByRole('link', { name: 'Profile', exact: true }).click();
-      await active('Profile');
-      const activityTab = nav.getByRole('link', { name: 'Activity', exact: true });
+      await workspace.getByRole('link', { name: 'Edit profile', exact: true }).click();
+      await active('Overview');
+      const activityTab = nav.getByRole('link', { name: 'Matches', exact: true });
       const activitySpinner = activityTab.locator('[data-my-tennis-tab-spinner]');
       await activityTab.click();
       assert.equal(await activityTab.getAttribute('data-my-tennis-tab-pending'), '');
@@ -129,7 +134,7 @@ async function run() {
       await workspace.getByRole('button', { name: 'Try again' }).click();
       await activitySpinner.waitFor();
       finishActivityRetry();
-      await active('Activity');
+      await active('Matches');
       await activitySpinner.waitFor({ state: 'detached' });
       assert.equal(await workspace.getAttribute('aria-busy'), null);
       await workspace.getByRole('button', { name: 'Match reminders', exact: true }).click();
@@ -137,8 +142,8 @@ async function run() {
       await reminder.getByText('No published, unfinished matches', { exact: false }).waitFor();
       await reminder.getByRole('button', { name: 'Close', exact: true }).last().click();
       await reminder.waitFor({ state: 'hidden' });
-      for (const name of ['Rating', 'Results', 'Opponents', 'Tournament options']) {
-        await nav.getByRole('link', { name, exact: true }).click();
+      for (const name of ['Rating', 'Matches', 'Results', 'Opponents', 'Tournaments']) {
+        await (['Results', 'Opponents'].includes(name) ? matchNav : nav).getByRole('link', { name, exact: true }).click();
         await active(name);
         if (name === 'Results') {
           const live = workspace.locator('[data-my-tennis-live-results]');
@@ -156,11 +161,11 @@ async function run() {
         }
         if (name === 'Opponents') {
           const before = liveResultLoads;
-          await nav.getByRole('link', {name: 'Results', exact: true}).click();
+          await matchNav.getByRole('link', {name: 'Results', exact: true}).click();
           await active('Results');
           await workspace.locator('[data-my-tennis-live-results]').getByText('7–5', {exact: true}).waitFor();
-          assert.equal(liveResultLoads, before + 1, 'Cached Results omit live data and refresh it immediately');
-          await nav.getByRole('link', {name: 'Opponents', exact: true}).click();
+          assert.equal(liveResultLoads, before, 'Fresh match subviews already include server scores');
+          await matchNav.getByRole('link', {name: 'Opponents', exact: true}).click();
           await active('Opponents');
         }
         if (name === 'Rating') {
@@ -174,28 +179,28 @@ async function run() {
       await page.goBack();
       await active('Opponents');
       await page.goForward();
-      await active('Tournament options');
-      const levels = workspace.getByRole('region', { name: 'All levels and targets' });
+      await active('Tournaments');
+      const levels = workspace.getByRole('region', { name: 'Explore the tennis pathway' });
       await levels.locator('[data-pathway-snapshot]').waitFor({ state: 'visible' });
-      assert.equal(await levels.locator('summary').count(), 0);
-      await nav.getByRole('link', { name: 'Profile' }).click();
-      await active('Profile');
-      await nav.getByRole('link', { name: 'Activity', exact: true }).click();
-      await active('Activity');
-      await nav.getByRole('link', { name: 'Profile' }).click();
-      await active('Profile');
+      assert.equal(await levels.locator('[data-pathway-snapshot] summary').count(), 5);
+      await workspace.getByRole('link', { name: 'Edit profile' }).click();
+      await active('Overview');
+      await nav.getByRole('link', { name: 'Matches', exact: true }).click();
+      await active('Matches');
+      await workspace.getByRole('link', { name: 'Edit profile' }).click();
+      await active('Overview');
       await workspace.getByRole('link', { name: 'Manage players', exact: true }).click();
       await workspace.getByRole('heading', { name: 'Manage player profiles' }).waitFor();
-      await workspace.getByRole('button', { name: 'Player access' }).click();
+      await workspace.getByRole('button', { name: 'Link a player' }).click();
       await workspace.locator('#link-player-panel.show').waitFor();
       assert.equal(documentLoads, 1);
       assert.equal(ratingFragmentLoads, 0);
       assert.deepEqual(warmRequests, []);
-      assert.deepEqual(requests, ['rating', 'rating', 'activity', 'activity', 'events', 'record', 'opponents', 'pathway', 'manage']);
+      assert.deepEqual(requests, ['rating', 'rating', 'profile', 'matches', 'matches', 'events', 'record', 'opponents', 'record', 'opponents', 'pathway', 'opponents', 'profile', 'profile', 'manage']);
       await workspace.evaluate(element => element.dispatchEvent(new CustomEvent('my-tennis:invalidate', {bubbles: true})));
       await nav.getByRole('link', { name: 'Rating', exact: true }).click();
       await active('Rating');
-      assert.deepEqual(requests, ['rating', 'rating', 'activity', 'activity', 'events', 'record', 'opponents', 'pathway', 'manage', 'rating']);
+      assert.deepEqual(requests, ['rating', 'rating', 'profile', 'matches', 'matches', 'events', 'record', 'opponents', 'record', 'opponents', 'pathway', 'opponents', 'profile', 'profile', 'manage', 'rating']);
       assert.deepEqual(errors, []);
       await page.close();
     }

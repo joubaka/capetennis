@@ -185,6 +185,16 @@ retain their existing access checks. Legacy Activity URLs retain schedules and
 entry pagination. Rating keeps full CTR graphs and past-event ratings; Tournaments
 keeps the level map, guidance and suitable published opportunities.
 
+From Player Plus, link to the selected member’s rating with `tab=rating`.
+The dashboard does not recognise `tab=pathway`. Use the named pathway route
+for tournament guidance. Linked players without access receive preview links.
+The public introduction uses fictional examples and advertises only enabled plans.
+
+Results show the last successful check in SAST. A transient failure keeps the
+last scores visible with a warning and retry action. A login redirect or
+access denial removes the live panel and invalidates cached views.
+Keep the recovery and keyboard checks in `tests/Browser/results-overview.cjs`.
+
 For a selected related player with rating access, Overview reads
 the existing saved playing record once: current SAST calendar-year totals, recent
 form and a current-calendar-month report. The monthly summary uses all eligible

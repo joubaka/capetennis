@@ -14,6 +14,7 @@ const navigation = fs.readFileSync(path.join(publicRoot, 'assets/js/my-tennis-na
   try {
     const page = await browser.newPage();
     let liveMarkup = '';
+    let liveStatus = 200;
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.hostname !== 'localhost') return route.abort();
@@ -24,7 +25,7 @@ const navigation = fs.readFileSync(path.join(publicRoot, 'assets/js/my-tennis-na
           ? fs.readFileSync(path.join(fixtureRoot, `results-overview-${variant}-qa.html`), 'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '') : html;
         return route.fulfill({ contentType: 'text/html', body });
       }
-      if (url.pathname.endsWith('/live-results')) return route.fulfill({ contentType: 'text/html', body: liveMarkup });
+      if (url.pathname.endsWith('/live-results')) return route.fulfill({ status: liveStatus, contentType: 'text/html', body: liveMarkup });
       const target = path.resolve(publicRoot, '.' + decodeURIComponent(url.pathname));
       if (!target.startsWith(publicRoot + path.sep) || !fs.existsSync(target) || !fs.statSync(target).isFile()) return route.abort();
       return route.fulfill({ path: target });
@@ -114,6 +115,26 @@ const navigation = fs.readFileSync(path.join(publicRoot, 'assets/js/my-tennis-na
     await page.waitForFunction(() => document.querySelector('[data-my-tennis-live-results] .record-score')?.textContent === 'Updated score');
     assert.equal(await page.locator('[data-recent-results-more]').evaluate(el => el.open), true);
     assert.equal(await page.locator('[data-recent-results-more] summary').evaluate(el => document.activeElement === el), true);
+    const retry = page.locator('[data-results-retry]');
+    const time = page.locator('[data-results-time]');
+    const checked = await time.innerText();
+    assert.match(checked, /Last checked \d\d:\d\d:\d\d SAST/);
+    liveStatus = 503;
+    await page.clock.runFor(15100);
+    await retry.waitFor({state: 'visible'});
+    assert.match(await page.locator('[data-results-message]').innerText(), /out of date/);
+    assert.equal(await time.innerText(), checked);
+    assert.equal(await recent.locator('.record-score').first().innerText(), 'Updated score');
+    liveStatus = 200;
+    await retry.focus();
+    await page.keyboard.press('Enter');
+    await retry.waitFor({state: 'hidden'});
+    assert.notEqual(await time.innerText(), checked);
+    assert.equal(await recent.locator('h2').evaluate(el => document.activeElement === el), true);
+    liveStatus = 403;
+    await page.clock.runFor(15100);
+    await recent.waitFor({state: 'detached'});
+    assert.equal(await page.locator('[data-results-sync]').isVisible(), false);
     console.log('PASS: Results overview/chart ordering, responsive containment, month links, native disclosure and polling state/focus at 360/390/768/1440px.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

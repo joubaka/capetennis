@@ -281,6 +281,9 @@ class PlayerPlusRecordTest extends TestCase
         $this->assertStringContainsString('Wins and losses · 2026', $html);
         $this->assertStringContainsString('compare_first=2025', $html);
         $this->assertStringContainsString('record_month=2026-02', $html);
+        $this->assertStringContainsString('Match list filtered to February 2026', $html);
+        $this->assertStringContainsString('Season totals are unchanged.', $html);
+        $this->assertStringContainsString('data-results-retry', $html);
         $this->assertStringContainsString('Monthly counts and match links', $html);
         $this->assertStringContainsString('separate from your saved season totals', $html);
         if (getenv('CT_RESULTS_QA_HTML') === '1') {

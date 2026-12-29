@@ -47,6 +47,9 @@
       <span class="overview-eyebrow">Your season in numbers</span>
       <h2 id="results-overview-heading">Results overview</h2>
       <p class="overview-saved-status">{{ $record['year'] ?: 'All seasons' }} · Saved singles @if($record['as_of']) through {{ $record['as_of'] }}@endif @if($record['stale']) · Update pending @endif</p>
+      @if($selectedRecordMonth ?? null)
+        <p class="overview-saved-status mb-0">Full season totals · Match list filtered to {{ $selectedRecordMonth }}</p>
+      @endif
     </div>
     <form method="get" class="record-filter overview-filter" action="{{ route('my.tennis.record', ['player' => $recordPlayer->id, 'section' => 'record']) }}">
       @if($record['opponent'] || request()->integer('opponent'))<input type="hidden" name="opponent" value="{{ $record['opponent']['id'] ?? request()->integer('opponent') }}">@endif

@@ -4,7 +4,7 @@
 <div class="container-xxl container-p-y pp-journey ct-player-workspace" style="max-width:900px">
   @include('frontend.player-plus.styles')
   <x-player-workspace-header :workspace="$workspace ?? null" title="Player Plus purchase details" eyebrow="Player Plus · Before you buy" :subtitle="'Purchase details version '.$version">
-    <x-slot:navigation><nav class="d-flex flex-wrap gap-2" aria-label="Player Plus navigation"><a class="btn btn-outline-primary" href="{{ route('player-plus.index', ['player' => $workspace['player']->id ?? null]) }}">Back to Player Plus</a><a class="btn btn-outline-primary" href="{{ route('player-plus.orders.index', ['player' => $workspace['player']->id ?? null]) }}">My Plus orders</a></nav></x-slot:navigation>
+    <x-slot:navigation><x-player-plus-navigation :player-id="$workspace['player']->id ?? null" /></x-slot:navigation>
   </x-player-workspace-header>
   <x-player-plus-benefits />
   <div class="pp-terms-body mt-4">

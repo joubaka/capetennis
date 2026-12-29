@@ -133,6 +133,7 @@
       @endforeach
     </nav>
   @endif
+  <p class="small mb-3">Cape Tennis Rating (CTR) estimates playing strength out of 100. A higher number means stronger play within the same group. Compare Red, Orange and Green/Yellow results separately.</p>
   <div class="tab-content ctr-section-content">
   <div class="tab-pane {{ $activeRatingSection === 'compare' ? 'active show' : '' }}" id="ctr-panel-compare" role="tabpanel" aria-labelledby="ctr-tab-compare" tabindex="0">
     @if($ratingFragment)

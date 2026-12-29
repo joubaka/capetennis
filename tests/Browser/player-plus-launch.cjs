@@ -73,8 +73,14 @@ const fixtureRoot = path.join(root, 'storage/framework/testing');
           }
           assert.match(await content.innerText(), /pathway/i);
         }
-        if (name === 'player-active') assert.equal(await content.getByRole('link', { name: /Back to My Tennis/ }).isVisible(), true);
-        if (name === 'orders-empty') assert.match(await content.innerText(), /no Player Plus orders/i);
+        if (name === 'player-active') {
+          const rating = content.getByRole('link', { name: /Back to My Tennis/ });
+          assert.equal(await rating.isVisible(), true);
+          const target = new URL(await rating.getAttribute('href'));
+          assert.equal(target.searchParams.get('tab'), 'rating');
+          assert.ok(target.searchParams.get('player'));
+        }
+        if (name === 'orders-empty') assert.match(await content.innerText(), /no successful purchases, current checkouts or admin activations/i);
         if (name === 'paused') assert.match(await content.innerText(), /purchases are currently paused/i);
         if (name === 'settings') {
           const fullHtml = fs.readFileSync(path.join(fixtureRoot, 'player-plus-settings.html'), 'utf8');

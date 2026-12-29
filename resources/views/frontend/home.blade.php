@@ -154,7 +154,9 @@
     .home-ctr p.home-ctr-availability { font-size: .75rem; line-height: 1.4; margin: .25rem 0 0; }
     .home-ctr .home-ctr-open,
     .home-ctr [data-player-plus-coming-soon] { margin-bottom: .4rem; }
-    .home-layout .home-ctr .btn { font-size: .85rem; margin-top: .55rem; padding: .4rem .75rem; }
+    .home-layout .home-ctr .btn { font-size: .85rem; margin-top: .55rem; padding: .4rem .3rem; min-height: 44px; }
+    .home-layout .home-ctr .btn i { display: none; }
+    .home-ctr-copy > .d-flex { display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, auto); }
     .home-ctr-mobile-details { display: block; }
     .home-ctr-mobile-details > .home-ctr-examples { display: block; }
     .home-ctr-mobile-details summary { align-content: center; color: #e4efff; cursor: pointer; font-size: .85rem; min-height: 44px; width: fit-content; }

@@ -3,6 +3,8 @@
 @section('content')
 <div data-my-tennis-workspace class="container-xxl flex-grow-1 container-p-y ct-record ct-player-workspace">
   <style>
+    .ct-record [data-results-sync][hidden], .ct-record [data-results-retry][hidden] { display:none !important; }
+    .ct-record [data-results-retry] { min-height:44px; }
     .ct-record{color:#172e45;min-width:0}.ct-record *{min-width:0}.ct-record a{color:#004177}.ct-record .record-banner{border-left:5px solid #ff9f43;background:#172e45;padding:clamp(1rem,3vw,2rem);border-radius:0 18px 18px 0;color:#fff;margin:1rem 0}.ct-record .record-banner h1{color:#fff;font-size:clamp(1.6rem,4vw,2.3rem);margin:.5rem 0}.ct-record .record-banner p{color:#dce8f4;margin:0}.ct-record .record-eyebrow{color:#ffb367;font-weight:700;font-size:.75rem;letter-spacing:.08em;text-transform:uppercase}.ct-record .record-nav{display:flex;flex-wrap:wrap;gap:.5rem;margin:1.25rem 0}.ct-record .record-nav a{padding:.75rem 1rem;border:1px solid #cbd8e6;border-radius:9px;min-height:44px}.ct-record .record-nav a[aria-current=page]{background:#004177;color:#fff;border-color:#004177}.ct-record .record-sheet{padding:1.25rem;background:#fff;border:1px solid #dce5ef;border-radius:14px;margin-bottom:1.25rem;overflow-wrap:anywhere}.ct-record .record-sheet h2{font-size:1.15rem;color:#172e45}.ct-record .record-row{display:grid;grid-template-columns:7rem minmax(0,1fr) auto;gap:1rem;padding:1rem 0;border-top:1px solid #e1e9f1;align-items:start}.ct-record .record-row p{margin:0}.ct-record .record-row time,.ct-record .record-note{font-size:.8rem;color:#52677b}.ct-record .record-score{text-align:right;color:#004177;font-weight:600}.ct-record .record-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem}.ct-record .record-filter select{min-width:10rem}.ct-record .record-filter .btn,.ct-record .record-page a{min-height:44px}.ct-record .record-page{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin-top:1rem}.ct-record .record-opponent{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1rem;align-items:center;padding:1rem 0;border-top:1px solid #e1e9f1}.ct-record .record-opponent a{padding:.6rem 0;display:inline-block}.ct-record .record-season{display:flex;gap:1rem;justify-content:space-between;padding:.7rem 0;border-top:1px solid #e1e9f1}.ct-record a:focus-visible{outline:3px solid #b85b00;outline-offset:3px}@media(max-width:575px){.ct-record .record-row{grid-template-columns:minmax(0,1fr) auto;gap:.5rem}.ct-record .record-row time{grid-column:1/-1}.ct-record .record-sheet{padding:1rem}.ct-record .record-score{max-width:7rem}}
     .ct-record .record-section-heading { display:flex; flex-wrap:wrap; gap:.3rem 1rem; align-items:baseline; justify-content:space-between; }
     .ct-record .record-section-heading h2 { margin:0; }
@@ -57,8 +59,14 @@
   @include('frontend.my-tennis.profile-header', ['workspaceTab' => $recordSection, 'ratingPlayer' => $recordPlayer])
   @include('frontend.my-tennis.matches-navigation', ['matchSection' => $recordSection])
   @if($recordSection === 'record')
+    @php $selectedRecordMonth = empty($record['record_month']) ? null : \Carbon\CarbonImmutable::createFromFormat('!Y-m', $record['record_month'])->format('F Y'); @endphp
     @include('frontend.my-tennis.record-overview')
     @isset($liveResults)
+      <div class="record-note mb-2" data-results-sync hidden>
+        <span role="status" aria-atomic="true" data-results-message></span>
+        <span data-results-time>@unless($liveResultsPrefetch ?? false)Last checked {{ now('Africa/Johannesburg')->format('H:i:s') }} SAST @endunless</span>
+        <button type="button" class="btn btn-outline-primary" data-results-retry hidden>Retry update</button>
+      </div>
       @include('frontend.my-tennis.record-live-results')
     @endisset
   @endif
@@ -90,7 +98,7 @@
         <h2>Match results</h2>
         <p class="record-note">Saved match history @if($pastRatings ?? []) · Badges show the latest saved CTR.@endif</p>
         @if(!empty($record['record_month']))
-          <p class="record-note">{{ \Carbon\CarbonImmutable::createFromFormat('!Y-m', $record['record_month'])->format('F Y') }} · <a href="{{ request()->fullUrlWithQuery(['record_month' => null, 'page' => null]) }}#match-results">Clear month filter</a></p>
+          <p class="record-note"><strong>{{ $selectedRecordMonth }}</strong> · Only the match list is filtered. Season totals are unchanged. <a href="{{ request()->fullUrlWithQuery(['record_month' => null, 'page' => null]) }}#match-results">Clear month filter</a></p>
           @if(!$record['results']['total'])<p class="record-note" role="status">No saved match results for this month.</p>@endif
         @endif
         @include('frontend.my-tennis.record-matches', ['matchPage' => $record['results'], 'pageKey' => 'page', 'matchRatings' => $pastRatings ?? []])

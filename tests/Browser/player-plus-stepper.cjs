@@ -65,7 +65,7 @@ const fixture = name => fs.readFileSync(path.join(root, `storage/framework/testi
         if (name === 'player-active') {
           const returnLink = page.getByRole('link', { name: /Back to My Tennis/ });
           assert.equal(await returnLink.isVisible(), true);
-          assert.equal(new URL(await returnLink.getAttribute('href')).searchParams.get('tab'), 'pathway');
+          assert.equal(new URL(await returnLink.getAttribute('href')).searchParams.get('tab'), 'rating');
           assert.equal(await page.locator('[data-plus-stepper]').count(), 0, 'members bypass purchase steps');
         }
       }
