@@ -101,7 +101,7 @@ class WeeklyInstagramWrapController extends Controller
             'reportDate' => $reportDate,
             'history' => $history,
             'connected' => $publisher->ready(),
-            'caption' => $wrap ? $service->caption($wrap) : null,
+            'caption' => $wrap ? $service->caption($wrap, numberedReviewEstimates: $graphicsEligible && ! $rankingsUnavailable && ! empty($reviewLayout)) : null,
             'movementsFilters' => $movementsFilters,
         ]);
     }

@@ -131,7 +131,7 @@ class WeeklyInstagramWrap
             ->take($limit)->collect()->sortBy(fn (Event $event) => $event->registrationClosesAt()?->timestamp ?? PHP_INT_MAX)->values();
     }
 
-    public function caption(InstagramWeeklyWrap $wrap): string
+    public function caption(InstagramWeeklyWrap $wrap, bool $numberedReviewEstimates = false): string
     {
         $week = CarbonImmutable::parse($wrap->week_of, self::TIMEZONE);
         $parts = ['Cape Tennis Weekly Wrap', $week->subDays(7)->format('j M').' – '.$week->subDay()->format('j M Y')];
@@ -172,10 +172,12 @@ class WeeklyInstagramWrap
                 if ($hasEstimates) {
                     $parts[] = 'Low-confidence estimates on the Red and Orange slides are unranked.';
                 }
-                if ($hasLowConfidence) {
+                if ($numberedReviewEstimates) {
+                    $parts[] = 'Numbered Low Confidence Estimates are shown separately below the ranked ratings.';
+                } elseif ($hasLowConfidence) {
                     $parts[] = 'Rows marked (low confidence) are suggested ratings.';
                 }
-                if ($hasEstimates || $hasLowConfidence) {
+                if ($numberedReviewEstimates || $hasEstimates || $hasLowConfidence) {
                     $parts[] = self::LOW_CONFIDENCE_EXPLANATION;
                 }
             }

@@ -135,6 +135,9 @@ class WeeklyInstagramWrapTest extends TestCase
 
         $this->get(route('superadmin.marketing.instagram.index', ['preview' => 'next']))
             ->assertOk()
+            ->assertSee('Numbered Low Confidence Estimates are shown separately below the ranked ratings.')
+            ->assertSee('Low confidence means limited recorded results. Ratings may change with more matches.')
+            ->assertDontSee('Rows marked (low confidence) are suggested ratings.')
             ->assertSeeInOrder(['Eligible rating', 'Low Confidence Estimates', 'Higher estimate', 'Lower estimate'])
             ->assertDontSee('Approve and publish');
 
