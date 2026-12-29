@@ -59,7 +59,8 @@ class InstagramSchedulePreviewTest extends TestCase
                 ->once()->withArgs(fn ($date) => $date->toDateString() === '2026-12-28')->andReturnNull();
         });
 
-        $response = $this->get($url('monthly'))->assertOk()
+        $response = $this->get($url('monthly').'?month=2026-11')->assertOk()
+            ->assertViewHas('status', 'History')
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertSee('Preview from current data')
             ->assertSee('Saved ratings compared 1 Nov 2026 to 30 Nov 2026')
@@ -77,6 +78,48 @@ class InstagramSchedulePreviewTest extends TestCase
         $this->assertDatabaseCount('instagram_monthly_movers_posts', 0);
         $this->assertDatabaseCount('instagram_friday_entries_posts', 0);
         $this->assertDatabaseCount('instagram_weekly_wraps', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_upcoming_preview_tracks_the_sast_window_without_publishing(): void
+    {
+        Http::fake();
+        Role::findOrCreate('super-user', 'web');
+        $url = route('superadmin.marketing.instagram.scheduled', ['kind' => 'monthly']);
+        $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        $this->travelTo(Carbon::parse('2026-12-29 14:00', 'Africa/Johannesburg'));
+        config(['instagram.monthly_auto_publish_from' => '2027-01-01', 'instagram.login_mode' => 'unified', 'instagram.username' => 'capetennis1']);
+        $this->mock(\App\Services\Marketing\InstagramWrapPublisher::class)->shouldReceive('ready')->andReturnTrue();
+        $content = ['automatic' => true, 'ratings' => [[
+            'label' => 'Green/Yellow CTR', 'comparison_start' => '2026-12-06', 'date' => '2026-12-29',
+            'recalculated' => 'Recalculated CTR gains', 'players' => [['name' => 'Test Player', 'gender' => 'Girls', 'value' => '+1.1000']],
+        ]]];
+        $this->partialMock(WeeklyInstagramWrap::class, function ($mock) use ($content) {
+            $mock->shouldReceive('monthlyContent')->andReturnUsing(fn ($date) => $date->toDateString() === '2026-12-01' ? $content : null);
+        });
+        $this->get($url)->assertOk()->assertSee('Upcoming post')->assertSee('Previous months')
+            ->assertViewHas('status', 'Ready')->assertSee('Ready')->assertSee('December 2026')
+            ->assertViewHas('publishDate', fn ($date) => $date->toDateString() === '2027-01-01')
+            ->assertSee('Recalculated ratings compared 6 Dec 2026 to 29 Dec 2026')
+            ->assertViewHas('slides', fn ($slides) => count($slides) === 1);
+        foreach (['2027-01', '2025-11', '2026-13', '2026-11&post=1', 'invalid'] as $invalid) {
+            $this->get($url.'?month='.$invalid)->assertNotFound();
+        }
+        config(['instagram.monthly_auto_publish_from' => null]);
+        $this->get($url)->assertViewHas('status', 'Blocked');
+        config(['instagram.monthly_auto_publish_from' => '2027-01-01']);
+        $this->travelTo(Carbon::parse('2027-01-01 09:01', 'Africa/Johannesburg'));
+        $this->get($url)->assertViewHas('status', 'Scheduled')
+            ->assertViewHas('publishDate', fn ($date) => $date->toDateString() === '2027-02-01');
+        $this->travelTo(Carbon::parse('2027-01-01 08:02', 'Africa/Johannesburg'));
+        $this->get($url)->assertViewHas('status', 'Ready')->assertSee('December 2026');
+        $this->assertDatabaseCount('instagram_monthly_movers_posts', 0);
+        $saved = InstagramMonthlyMoversPost::create(['month_of' => '2026-12-01', 'status' => 'publishing', 'content' => $content]);
+        $this->get($url)->assertViewHas('status', 'Publishing');
+        $saved->update(['status' => 'published']);
+        $this->get($url)->assertViewHas('status', 'Scheduled')->assertViewHas('publishDate', fn ($date) => $date->toDateString() === '2027-02-01');
+        $this->get($url.'?month=2026-12')->assertViewHas('status', 'Published')->assertSee('Recalculated ratings compared');
         Http::assertNothingSent();
     }
 
