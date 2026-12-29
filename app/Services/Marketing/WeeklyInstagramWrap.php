@@ -144,7 +144,11 @@ class WeeklyInstagramWrap
 
     public function monthlyContent(CarbonImmutable $month): ?array
     {
-        $ratings = app(InstagramRatingHighlights::class)->calendarMonthMovers($month);
+        $batch = config('instagram.monthly_reconstructions.'.$month->format('Y-m'));
+        $ratings = $batch === null
+            ? app(InstagramRatingHighlights::class)->calendarMonthMovers($month)
+            : app(InstagramReconstructedMovers::class)->sections($month, $batch);
+        $ratings = array_values(array_filter($ratings, fn (array $section) => ! empty($section['players'])));
 
         return $ratings === [] ? null : ['automatic' => true, 'ratings' => $ratings];
     }
@@ -225,10 +229,12 @@ class WeeklyInstagramWrap
             $from = CarbonImmutable::parse($dates['comparison_start'], self::TIMEZONE)->format('j M Y');
             $to = CarbonImmutable::parse($dates['date'], self::TIMEZONE)->format('j M Y');
 
+            $pools = collect($wrap->content['ratings'])->pluck('label')->join(', ', ' and ');
+
             return 'Cape Tennis Biggest Movers · '.$month->format('F Y')."\n\n"
-                .'Saved ratings compared '.$from.' to '.$to."\n\n"
-                .'Up to five boys and five girls with the biggest gains in each pool: Red Ball, Orange Ball and Green/Yellow CTR. '
-                .'Players must have comparable saved ratings on both dates.';
+                .(isset($dates['recalculated']) ? 'Recalculated' : 'Saved').' ratings compared '.$from.' to '.$to."\n\n"
+                .'Up to five boys and five girls with the biggest gains in '.$pools.'. '
+                .'Players must have comparable ratings on both dates.';
         }
         $week = CarbonImmutable::parse($wrap->week_of, self::TIMEZONE);
         $parts = ['Cape Tennis Weekly Wrap', $week->subDays(7)->format('j M').' – '.$week->subDay()->format('j M Y')];

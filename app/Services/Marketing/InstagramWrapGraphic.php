@@ -12,6 +12,15 @@ class InstagramWrapGraphic
 {
     private const SIZE = 1080;
 
+    public static function monthlyGain(string $value): string
+    {
+        if (! is_numeric($value) || (float) $value <= 0) {
+            return $value;
+        }
+
+        return (float) $value < 0.005 ? '<0.01' : '+'.number_format((float) $value, 2);
+    }
+
     public function jpeg(InstagramWeeklyWrap $wrap, int $slide = 0): string
     {
         $image = imagecreatetruecolor(self::SIZE, self::SIZE);
@@ -125,7 +134,8 @@ class InstagramWrapGraphic
                     if ($lowConfidence) {
                         $this->text($image, '(low confidence)', $left + 48, $top + 63, 21, $colours['muted'], width: 306);
                     }
-                    $this->text($image, $player['value'], $left + 364, $top + 49, 24, $accent, bold: true, width: 90);
+                    $value = $monthly ? self::monthlyGain($player['value']) : $player['value'];
+                    $this->text($image, $value, $left + 364, $top + 49, 24, $accent, bold: true, width: 90);
                 }
             }
 
@@ -234,7 +244,10 @@ class InstagramWrapGraphic
             return;
         }
 
-        $font = public_path('assets/vendor/libs/quill/fonts/KaTeX_SansSerif-'.($bold ? 'Bold' : 'Regular').'.ttf');
+        // KaTeX lacks accented letters and the less-than sign used for tiny gains.
+        $font = mb_check_encoding($text, 'ASCII') && ! str_contains($text, '<')
+            ? public_path('assets/vendor/libs/quill/fonts/KaTeX_SansSerif-'.($bold ? 'Bold' : 'Regular').'.ttf')
+            : base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans'.($bold ? '-Bold' : '').'.ttf');
         if ($width !== null) {
             $bounds = imagettfbbox($size, 0, $font, $text);
             if ($bounds && $bounds[2] - $bounds[0] > $width) {

@@ -128,3 +128,19 @@ explicitly allowlisted. These paths do not authorize production execution.
 Focused regressions live in
 `tests/Feature/PlayerRatingMovementsTest.php`; deployment allowlist checks live
 in `tests/Unit/DeploymentConfigTest.php`.
+
+## Monthly Instagram comparisons
+
+An entry in `instagram.monthly_reconstructions` selects one private reconstruction
+batch and two inclusive dates in the reporting month. Keep the batch in the
+private storage tree used by `PlayerRatingReconstruction::loadBatch`. Verify both
+artifacts on the deployment host before enabling a report. The publisher checks
+integrity, current model and policy, source visibility and CTR approval. If the
+configured pair fails validation, withhold the post without switching to archived
+scores. Other months use eligible saved builds. Never copy these estimates into
+the actual build archive.
+
+Only pools with eligible gains appear. A single pool uses signed slide 1 as a
+standalone image. Two or three pools use a carousel without a cover. Rank gains
+at four decimal places and round only for display. See
+`InstagramCalendarMonthMoversTest` and `InstagramMonthlySingleImageTest`.

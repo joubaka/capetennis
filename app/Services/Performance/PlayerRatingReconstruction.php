@@ -75,7 +75,19 @@ class PlayerRatingReconstruction
 
     public function load(string $date): ?array
     {
-        $path = $this->path($date);
+        return $this->readArtifact($date, $this->path($date));
+    }
+
+    public function loadBatch(string $batch, string $date): ?array
+    {
+        if (!preg_match('/\A[a-z0-9-]{1,80}\z/', $batch)) return null;
+        $file = $this->date($date)->toDateString().'.json';
+
+        return $this->readArtifact($date, storage_path("app/private/{$batch}/app/private/player-rating-reconstructions/{$file}"));
+    }
+
+    private function readArtifact(string $date, string $path): ?array
+    {
         if (!is_file($path)) return null;
 
         $json = file_get_contents($path, length: self::MAX_BYTES + 1);

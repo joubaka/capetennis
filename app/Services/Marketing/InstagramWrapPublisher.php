@@ -114,9 +114,15 @@ class InstagramWrapPublisher
 
     private function createContainer(string $account, InstagramWeeklyWrap $wrap): mixed
     {
+        $monthly = $wrap instanceof InstagramMonthlyMoversPost;
+        $sections = $wrap->content['ratings'];
+        if ($monthly && (! is_array($sections) || $sections === [] || ! array_is_list($sections) || count($sections) > 3
+            || array_any($sections, fn ($section) => empty($section['players'])))) {
+            return null;
+        }
+
         $layout = $wrap->content['review_layout'] ?? [];
         $caption = app(WeeklyInstagramWrap::class)->caption($wrap, numberedReviewEstimates: $layout !== []);
-        $monthly = $wrap instanceof InstagramMonthlyMoversPost;
         $friday = $wrap instanceof InstagramFridayEntriesPost;
         $imageRoute = match (true) {
             $monthly => 'instagram-movers.image',
@@ -127,7 +133,13 @@ class InstagramWrapPublisher
             'wrap' => $wrap,
             'slide' => $slide,
         ]);
-        $sections = $wrap->content['ratings'];
+        if ($monthly && count($sections) === 1) {
+            return $this->client()->post($account.'/media', [
+                'image_url' => $image(1),
+                'caption' => $caption,
+                'alt_text' => \Illuminate\Support\Str::limit($this->slideAlt($sections[0], null, true), 950),
+            ])->json('id');
+        }
         if ($sections === []) {
             return $this->client()->post($account.'/media', [
                 'image_url' => $image(0),
@@ -142,7 +154,7 @@ class InstagramWrapPublisher
             if ($monthly && $slide === 0) {
                 continue;
             }
-            $alt = $section ? $this->slideAlt($section, $layout[$section['label']] ?? null) : 'Cape Tennis Weekly Wrap';
+            $alt = $section ? $this->slideAlt($section, $layout[$section['label']] ?? null, $monthly) : 'Cape Tennis Weekly Wrap';
             $child = $this->client()->post($account.'/media', [
                 'image_url' => $image($slide),
                 'is_carousel_item' => true,
@@ -161,7 +173,7 @@ class InstagramWrapPublisher
         ])->json('id');
     }
 
-    private function slideAlt(array $section, ?array $layout): string
+    private function slideAlt(array $section, ?array $layout, bool $monthly): string
     {
         if ($layout !== null) {
             $alt = [$section['label'].'.'];
@@ -184,7 +196,8 @@ class InstagramWrapPublisher
             $section['recalculated'] ?? null,
             $section['label'].'.',
             implode('; ', array_map(
-                fn (array $row) => (isset($row['gender']) ? $row['gender'].': ' : '').$row['name'].' '.$row['value']
+                fn (array $row) => (isset($row['gender']) ? $row['gender'].': ' : '').$row['name'].' '
+                    .($monthly ? InstagramWrapGraphic::monthlyGain($row['value']) : $row['value'])
                     .(! empty($row['low_confidence']) ? ' (low confidence)' : ''),
                 $section['players'],
             )),

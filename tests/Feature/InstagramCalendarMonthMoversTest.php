@@ -5,6 +5,13 @@ namespace Tests\Feature;
 use App\Models\Event;
 use App\Models\Player;
 use App\Services\Marketing\InstagramRatingHighlights;
+use App\Services\Marketing\WeeklyInstagramWrap;
+use App\Services\Performance\PlayerAbilitySnapshotStore;
+use App\Services\Performance\PlayerRatingReconstruction;
+use App\Services\Performance\PlayerSharedAbilityService;
+use App\Models\InstagramMonthlyMoversPost;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\URL;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +80,7 @@ class InstagramCalendarMonthMoversTest extends TestCase
         $this->assertSame(['+7.0000', '+6.0000', '+5.0000', '+4.0000', '+3.0000'], array_column($sections[0]['players'], 'value'));
         $this->assertSame([['name' => 'Girl One', 'value' => '+4.0000', 'gender' => 'Girls']], $sections[1]['players']);
         $this->assertSame([], $sections[2]['players']);
+        $this->assertSame(['Red Ball', 'Orange Ball'], array_column(app(WeeklyInstagramWrap::class)->monthlyContent($month)['ratings'], 'label'));
 
         $junior = $this->player('Junior Mover', gender: 1);
         $junior->update(['dateOfBirth' => '2016-07-10']);
@@ -86,6 +94,74 @@ class InstagramCalendarMonthMoversTest extends TestCase
 
         $public->update(['results_published' => false]);
         $this->assertSame([], $service->calendarMonthMovers($month));
+    }
+
+    public function test_january_uses_only_verified_reconstructions_and_withholds_revoked_graphics(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-01 08:05', 'Africa/Johannesburg'));
+        $event = Event::factory()->ctrApproved()->create(['published' => true, 'results_published' => true]);
+        $player = $this->player('Example Girl', 2);
+        $other = $this->player('Other Boy', 1);
+        $root = storage_path();
+        $temp = storage_path('framework/testing/ig-'.bin2hex(random_bytes(6)));
+        $pair = config('instagram.monthly_reconstructions.2026-12');
+        $store = app(PlayerRatingReconstruction::class);
+        $month = CarbonImmutable::parse('2026-12-01', 'Africa/Johannesburg');
+        $service = app(WeeklyInstagramWrap::class);
+        try {
+            $this->app->useStoragePath($temp);
+            $this->assertNull($service->monthlyContent($month));
+            $this->app->useStoragePath($temp.'/app/private/'.$pair['batch']);
+            foreach ([$pair['start'] => 51, $pair['end'] => 52.1] as $date => $score) {
+                $empty = ['ratings' => []];
+                $rating = ['score' => $score, 'comparable' => true, 'component' => 1, 'confidence_label' => 'High', 'confidence_index' => 85];
+                $path = $store->path($date);
+                $store->save([
+                    'as_of' => $date, 'kind' => 'retrospective_reconstruction', 'version' => PlayerRatingReconstruction::VERSION,
+                    'policy_hash' => app(PlayerAbilitySnapshotStore::class)->policyHash(), 'model_version' => PlayerSharedAbilityService::VERSION,
+                    'publication_guard' => ['events' => [['id' => $event->id, 'published' => true, 'results_published' => true]], 'draws' => [], 'archived_format_contexts' => []],
+                    'pools' => ['red' => $empty, 'orange' => $empty, 'standard' => ['recent_backbone' => ['component' => 1],
+                        'ratings' => [$player->id => $rating, $other->id => ['historical_connection' => true] + $rating]]],
+                ]);
+            }
+            $this->app->useStoragePath($temp);
+            $content = $service->monthlyContent($month);
+            $this->assertCount(1, $content['ratings']);
+            $this->assertSame([['name' => 'Example Girl', 'value' => '+1.1000', 'gender' => 'Girls']], $content['ratings'][0]['players']);
+            $this->assertCount(2, $content['ratings'][0]['reconstruction_keys']);
+            $post = InstagramMonthlyMoversPost::create(['month_of' => '2026-12-01', 'status' => 'publishing', 'approved_at' => now(), 'content' => $content]);
+            $this->assertSame($content, $service->approvalContent($post));
+            $this->assertStringContainsString('Recalculated ratings compared 6 Dec 2026 to 29 Dec 2026', $service->caption($post));
+            $url = URL::temporarySignedRoute('instagram-movers.image', now()->addHour(), ['wrap' => $post, 'slide' => 1]);
+            if (function_exists('imagejpeg')) {
+                $this->get($url)->assertOk();
+            }
+            $original = file_get_contents($path);
+            file_put_contents($path, str_replace('52.1', '59.1', $original));
+            $this->assertNull($service->monthlyContent($month));
+            foreach (['model_version' => -1, 'policy_hash' => str_repeat('0', 64)] as $field => $value) {
+                $artifact = json_decode($original, true, flags: JSON_THROW_ON_ERROR);
+                unset($artifact['reconstruction_key']);
+                $artifact[$field] = $value;
+                $artifact['reconstruction_key'] = hash('sha256', json_encode($artifact, JSON_THROW_ON_ERROR));
+                file_put_contents($path, json_encode($artifact, JSON_THROW_ON_ERROR));
+                $this->assertNotNull($store->loadBatch($pair['batch'], $pair['end']));
+                $this->assertNull($service->monthlyContent($month));
+            }
+            file_put_contents($path, $original);
+            $event->ctrPublicApproval()->update(['approved' => false, 'excluded' => true]);
+            $this->assertNull($service->approvalContent($post));
+            $this->get($url)->assertNotFound();
+            $event->ctrPublicApproval()->update(['approved' => true, 'excluded' => false]);
+            $this->assertNotNull($service->approvalContent($post));
+            $event->update(['results_published' => false]);
+            $this->assertNull($service->approvalContent($post));
+            $this->get($url)->assertNotFound();
+            $this->assertDatabaseCount('player_rating_builds', 0);
+        } finally {
+            $this->app->useStoragePath($root);
+            File::deleteDirectory($temp);
+        }
     }
 
     private function build(string $date, Event $event, int $model = 1): int

@@ -1,6 +1,10 @@
 <?php
 
 return [
+    // Only explicitly reviewed private batches may replace the normal monthly comparison.
+    'monthly_reconstructions' => [
+        '2026-12' => ['batch' => 'ctr-december-591543f4', 'start' => '2026-12-06', 'end' => '2026-12-29'],
+    ],
     'login_mode' => env('INSTAGRAM_WRAP_LOGIN_MODE', 'instagram'),
     'account' => env('INSTAGRAM_WRAP_ACCOUNT_ID'),
     'business' => env('INSTAGRAM_WRAP_BUSINESS_ID'),

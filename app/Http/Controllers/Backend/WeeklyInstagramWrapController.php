@@ -279,6 +279,10 @@ class WeeklyInstagramWrapController extends Controller
     public function monthlyImage(Request $request, InstagramMonthlyMoversPost $wrap, InstagramWrapGraphic $graphic)
     {
         abort_unless(in_array($wrap->status, ['publishing', 'published'], true) && $wrap->approved_at, 404);
+        if (isset($wrap->content['ratings'][0]['recalculated'])) {
+            $current = app(WeeklyInstagramWrap::class)->monthlyContent(CarbonImmutable::parse($wrap->month_of, WeeklyInstagramWrap::TIMEZONE));
+            abort_unless($current && $current == $wrap->content, 404);
+        }
         $slide = $request->integer('slide');
         abort_unless($slide >= 1 && isset($wrap->content['ratings'][$slide - 1]), 404);
         abort_unless(function_exists('imagejpeg'), 503);
