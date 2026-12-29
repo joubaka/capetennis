@@ -25,7 +25,7 @@ class InstagramAutomaticRatingsTest extends TestCase
     public function test_automatic_carousel_uses_one_eligible_saved_build_with_ranked_players_first(): void
     {
         $week = CarbonImmutable::parse('2026-12-21', 'Africa/Johannesburg');
-        $event = Event::factory()->create(['published' => true, 'results_published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['published' => true, 'results_published' => true]);
         $older = $this->build('2026-12-13', $event);
         $this->score($older, 'red', 'Older ranked player', 100);
         $service = app(InstagramRatingHighlights::class);
@@ -55,7 +55,7 @@ class InstagramAutomaticRatingsTest extends TestCase
         $this->assertSame(['Green ranked', 'Green estimate'], array_column($carousel['review_layout']['Green/Yellow CTR U10']['Boys'], 'name'));
         $this->assertArrayNotHasKey('Green/Yellow CTR U11', $carousel['review_layout']);
 
-        $unpublishedEvent = Event::factory()->create(['published' => true, 'results_published' => false]);
+        $unpublishedEvent = Event::factory()->ctrApproved()->create(['published' => true, 'results_published' => false]);
         $revoked = $this->build('2026-12-20', $unpublishedEvent);
         $this->score($revoked, 'red', 'Revoked evidence', 99);
         $this->assertSame([], $service->automaticSections($week));

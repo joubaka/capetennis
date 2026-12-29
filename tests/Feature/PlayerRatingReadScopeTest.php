@@ -150,6 +150,8 @@ class PlayerRatingReadScopeTest extends TestCase
 
     public function test_publication_validation_runs_once_for_an_exact_manifest_and_rechecks_revocation_next_get(): void
     {
+        // Isolate publication query reuse from the separate event eligibility lookup.
+        $this->mock(\App\Services\Draw\CtrCertificationStatus::class)->shouldReceive('approvedEventIds')->with([1])->andReturn([1]);
         Schema::create('events', function (Blueprint $table) {
             $table->id(); $table->string('name'); $table->boolean('published');
         });
@@ -171,6 +173,8 @@ class PlayerRatingReadScopeTest extends TestCase
 
     public function test_offline_and_post_publication_checks_never_reuse_previous_results(): void
     {
+        // Isolate publication query reuse from the separate event eligibility lookup.
+        $this->mock(\App\Services\Draw\CtrCertificationStatus::class)->shouldReceive('approvedEventIds')->with([1])->andReturn([1]);
         Schema::create('events', function (Blueprint $table) { $table->id(); $table->boolean('published'); });
         $store = app(PlayerAbilitySnapshotStore::class);
         $manifest = ['events' => [['id' => 1, 'published' => 1]]];

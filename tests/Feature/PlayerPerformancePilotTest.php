@@ -15,7 +15,7 @@ class PlayerPerformancePilotTest extends TestCase
 
     private function field(Category $category, array $positions = [1, 2], array $eventOverrides = [], int $size = 1, ?Event $existingEvent = null): array
     {
-        $event = $existingEvent ?? Event::factory()->create(array_merge(['start_date' => '2026-09-01', 'end_date' => '2026-09-02', 'published' => true, 'results_published' => true], $eventOverrides));
+        $event = $existingEvent ?? Event::factory()->ctrApproved()->create(array_merge(['start_date' => '2026-09-01', 'end_date' => '2026-09-02', 'published' => true, 'results_published' => true], $eventOverrides));
         $ce = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => $category->id]);
         $rows = [];
         foreach ($positions as $position) {

@@ -26,8 +26,8 @@ class InstagramCalendarMonthMoversTest extends TestCase
     {
         $service = app(InstagramRatingHighlights::class);
         $month = CarbonImmutable::parse('2027-02-17', 'Africa/Johannesburg');
-        $public = Event::factory()->create(['published' => true, 'results_published' => true]);
-        $private = Event::factory()->create(['published' => true, 'results_published' => false]);
+        $public = Event::factory()->ctrApproved()->create(['published' => true, 'results_published' => true]);
+        $private = Event::factory()->ctrApproved()->create(['published' => true, 'results_published' => false]);
         $prior = $this->build('2027-01-31', $public);
         $this->build('2027-02-01', $public, model: 2);
         $start = $this->build('2027-02-03', $public);

@@ -15,7 +15,7 @@ class ImportedMatchIdentityTest extends TestCase
 
     private function scenario(): array
     {
-        $event = Event::factory()->create(['published' => true, 'start_date' => '2026-01-01', 'end_date' => '2026-01-02']);
+        $event = Event::factory()->ctrApproved()->create(['published' => true, 'start_date' => '2026-01-01', 'end_date' => '2026-01-02']);
         $category = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => 'u10 Boys'])->id]);
         $home = Team::factory()->create(['category_event_id' => $category->id]);
         $away = Team::factory()->create(['category_event_id' => $category->id]);

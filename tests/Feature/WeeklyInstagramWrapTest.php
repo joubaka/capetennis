@@ -916,7 +916,7 @@ class WeeklyInstagramWrapTest extends TestCase
 
     private function event(string $name, array $attributes): Event
     {
-        return Event::factory()->create($attributes + [
+        return Event::factory()->ctrApproved()->create($attributes + [
             'eventType' => 91,
             'name' => $name,
             'published' => true,
