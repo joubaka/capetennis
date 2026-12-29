@@ -12,6 +12,8 @@ class DeploymentConfigTest extends TestCase
         preg_match('/^MIGRATION_PATHS="([^"]*)"/ms', $config, $match);
         $migrations = preg_split('/\s+/', trim($match[1] ?? ''));
         $this->assertContains('database/migrations/2026_12_24_120000_create_instagram_weekly_wraps.php', $migrations);
+        $this->assertContains('database/migrations/2026_12_29_140000_create_instagram_monthly_movers_posts.php', $migrations);
+        $this->assertContains('database/migrations/2026_12_29_150000_create_instagram_friday_entries_posts.php', $migrations);
         $this->assertContains('database/migrations/2026_12_29_160000_create_instagram_event_wraps.php', $migrations);
     }
 

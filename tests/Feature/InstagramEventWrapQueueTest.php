@@ -66,6 +66,9 @@ class InstagramEventWrapQueueTest extends TestCase
             ->assertOk()->assertSee('Unpublished draft')->assertSee('Example Winner')->assertDontSee('Approve and publish')
             ->assertSee('Slide 1 of 1')->assertSee('Instagram caption')->assertSee('Official podium results in each division.')
             ->assertHeader('Cache-Control', 'no-store, private');
+        $this->get(route('superadmin.marketing.instagram.events'))->assertOk()
+            ->assertSee('Monday Wrap')->assertSee('Friday Entry Deadlines')->assertSee('Monthly Biggest Movers')
+            ->assertSee('Event Wrap-Ups')->assertSee('Example Winner');
         $event->update(['results_published' => false]);
         $this->get($url)->assertOk()->assertDontSee('Example Winner')->assertSee('Official results are currently unavailable');
         Http::assertNothingSent();

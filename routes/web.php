@@ -196,9 +196,16 @@ $weeklyInstagram = \App\Http\Controllers\Backend\WeeklyInstagramWrapController::
 Route::get('instagram-events', [$weeklyInstagram, 'linkInBio'])->name('instagram-wrap.events');
 Route::get('instagram-events/graphic/{wrap}', [$weeklyInstagram, 'image'])
     ->whereNumber('wrap')->middleware('signed')->name('instagram-wrap.image');
+Route::get('instagram-events/monthly-graphic/{wrap}', [$weeklyInstagram, 'monthlyImage'])
+    ->whereNumber('wrap')->middleware('signed')->name('instagram-movers.image');
+Route::get('instagram-events/friday-graphic/{wrap}', [$weeklyInstagram, 'fridayImage'])
+    ->whereNumber('wrap')->middleware('signed')->name('instagram-friday-entries.image');
 
 Route::middleware(['auth', 'role:super-user', 'throttle:60,1'])->prefix('superadmin/marketing')->name('superadmin.marketing.')->group(function () use ($weeklyInstagram) {
     Route::get('instagram-event-wraps', [\App\Http\Controllers\Backend\InstagramEventWrapController::class, 'index'])->name('instagram-event-wraps.index');
+    Route::get('instagram/events', [\App\Http\Controllers\Backend\InstagramEventWrapController::class, 'index'])->name('instagram.events');
+    Route::get('instagram/scheduled/{kind}', [\App\Http\Controllers\Backend\InstagramSchedulePreviewController::class, 'show'])
+        ->whereIn('kind', ['weekly-auto', 'monthly', 'friday'])->name('instagram.scheduled');
     Route::get('instagram', [$weeklyInstagram, 'index'])->name('instagram.index');
     Route::post('instagram', [$weeklyInstagram, 'generate'])->name('instagram.generate');
     Route::post('instagram/{wrap}/recalculate', [$weeklyInstagram, 'recalculate'])->whereNumber('wrap')->name('instagram.recalculate');

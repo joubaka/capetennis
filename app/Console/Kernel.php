@@ -21,6 +21,15 @@ class Kernel extends ConsoleKernel
         $schedule->command('player-plus:event-updates')->everyMinute()->withoutOverlapping();
         $schedule->command('marketing:instagram-wrap')->everyMinute()->mondays()
             ->between('08:00', '09:00')->timezone('Africa/Johannesburg')->withoutOverlapping();
+        $schedule->command('marketing:instagram:publish')->everyMinute()->mondays()
+            ->between('08:00', '12:00')->timezone('Africa/Johannesburg')->withoutOverlapping()
+            ->when(fn () => filled(config('instagram.weekly_auto_publish_from')));
+        $schedule->command('marketing:instagram:publish --monthly')->cron('* * 1 * *')
+            ->between('08:00', '12:00')->timezone('Africa/Johannesburg')->withoutOverlapping()
+            ->when(fn () => filled(config('instagram.monthly_auto_publish_from')));
+        $schedule->command('marketing:instagram:publish --friday')->everyMinute()->fridays()
+            ->between('08:00', '12:00')->timezone('Africa/Johannesburg')->withoutOverlapping()
+            ->when(fn () => filled(config('instagram.friday_auto_publish_from')));
         $schedule->command('marketing:instagram:event-reviews')->everyMinute()->between('08:00', '08:15')
             ->timezone('Africa/Johannesburg')->withoutOverlapping();
         // Separate from the 03:02 ratings start; host ticks are :02/:07/:12 etc.

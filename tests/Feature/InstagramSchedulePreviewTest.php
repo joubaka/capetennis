@@ -1,0 +1,129 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\InstagramFridayEntriesPost;
+use App\Models\InstagramMonthlyMoversPost;
+use App\Models\InstagramWeeklyWrap;
+use App\Models\User;
+use App\Services\Marketing\InstagramWrapGraphic;
+use App\Services\Marketing\WeeklyInstagramWrap;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class InstagramSchedulePreviewTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function beforeRefreshingDatabase(): void
+    {
+        $this->assertTrue(
+            DB::getDriverName() === 'sqlite' && DB::connection()->getDatabaseName() === ':memory:'
+            || DB::getDriverName() === 'mysql' && DB::connection()->getDatabaseName() === 'ct_testing'
+        );
+    }
+
+    public function test_previews_render_their_own_graphics_and_captions_without_publishing(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-30 12:00', 'Africa/Johannesburg'));
+        Http::preventStrayRequests();
+        Role::findOrCreate('super-user', 'web');
+        $url = fn (string $kind, ?int $id = null) => route('superadmin.marketing.instagram.scheduled', array_filter(['kind' => $kind, 'post' => $id]));
+        $this->get($url('monthly'))->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create())->get($url('friday'))->assertForbidden();
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+
+        $monthlyContent = [
+            'automatic' => true,
+            'ratings' => array_map(fn (string $label) => [
+                'label' => $label,
+                'comparison_start' => '2026-11-01',
+                'date' => '2026-11-30',
+                'players' => [['name' => 'Test Player', 'gender' => 'Girls', 'value' => '+8']],
+            ], ['Red Ball', 'Orange Ball', 'Green/Yellow CTR']),
+        ];
+        $this->partialMock(WeeklyInstagramWrap::class, function ($mock) use ($monthlyContent) {
+            $mock->shouldReceive('monthlyContent')
+                ->once()->withArgs(fn ($date) => $date->toDateString() === '2026-11-01')->andReturn($monthlyContent);
+            $mock->shouldReceive('fridayContent')
+                ->once()->withArgs(fn ($date) => $date->toDateString() === '2027-01-04')->andReturn([
+                    'automatic' => true, 'ratings' => [],
+                    'entries' => [['name' => 'Fixture Friday Cup', 'closes' => '2027-01-05T18:00:00+02:00']],
+                    'more_entries' => false,
+                ]);
+            $mock->shouldReceive('automaticContent')
+                ->once()->withArgs(fn ($date) => $date->toDateString() === '2026-12-28')->andReturnNull();
+        });
+
+        $response = $this->get($url('monthly'))->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('Preview from current data')
+            ->assertSee('Saved ratings compared 1 Nov 2026 to 30 Nov 2026')
+            ->assertSee('Green/Yellow CTR · 3 / 3')
+            ->assertDontSee('Weekly wrap cover')
+            ->assertDontSee('Approve and publish');
+        if (function_exists('imagejpeg') && function_exists('imagettftext')) {
+            $model = new InstagramMonthlyMoversPost(['month_of' => '2026-11-01', 'content' => $monthlyContent]);
+            $response->assertSee('data:image/jpeg;base64,'.base64_encode(app(InstagramWrapGraphic::class)->jpeg($model, 1)), false);
+        }
+        $this->get($url('friday'))->assertOk()->assertSee('Fixture Friday Cup')->assertSee('4 Jan – 10 Jan 2027')
+            ->assertSee('Friday Entry Deadlines')->assertSee('Monthly Biggest Movers')->assertSee('Event Wrap-Ups')
+            ->assertSee('Entries closing next week · 1 / 1')->assertDontSee('Approve and publish');
+        $this->get($url('weekly-auto'))->assertOk()->assertSee('No eligible saved ratings are available for this reporting week.');
+        $this->assertDatabaseCount('instagram_monthly_movers_posts', 0);
+        $this->assertDatabaseCount('instagram_friday_entries_posts', 0);
+        $this->assertDatabaseCount('instagram_weekly_wraps', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_saved_posts_are_bound_to_the_selected_schedule(): void
+    {
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        $saved = InstagramFridayEntriesPost::create([
+            'week_of' => '2027-01-04',
+            'status' => 'published',
+            'content' => [
+                'automatic' => true,
+                'ratings' => [],
+                'entries' => [['name' => 'Saved Friday Cup', 'closes' => '2027-01-05T18:00:00+02:00']],
+                'more_entries' => false,
+            ],
+        ]);
+        $this->get(route('superadmin.marketing.instagram.scheduled', ['kind' => 'friday', 'post' => $saved->id]))
+            ->assertOk()->assertSee('Saved posts')->assertSee('Published')->assertSee('Saved Friday Cup');
+        $this->get(route('superadmin.marketing.instagram.scheduled', ['kind' => 'monthly', 'post' => $saved->id]))
+            ->assertNotFound();
+        $manual = InstagramWeeklyWrap::create([
+            'week_of' => '2027-01-04',
+            'content' => ['ratings' => [], 'entries' => [], 'results' => []],
+        ]);
+        $this->get(route('superadmin.marketing.instagram.scheduled', ['kind' => 'weekly-auto', 'post' => $manual->id]))
+            ->assertNotFound();
+    }
+
+    public function test_saved_unpublished_content_is_hidden_when_source_data_changes(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-30 12:00', 'Africa/Johannesburg'));
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        $content = [
+            'automatic' => true, 'ratings' => [], 'more_entries' => false,
+            'entries' => [['name' => 'Previously Eligible Cup', 'closes' => '2027-01-05T18:00:00+02:00']],
+        ];
+        $saved = InstagramFridayEntriesPost::create(['week_of' => '2027-01-04', 'status' => 'draft', 'content' => $content]);
+        $this->partialMock(WeeklyInstagramWrap::class, function ($mock) use ($content) {
+            $mock->shouldReceive('fridayContent')->withArgs(fn ($date) => $date->toDateString() === '2027-01-04')
+                ->twice()->andReturn($content, null);
+        });
+
+        $url = route('superadmin.marketing.instagram.scheduled', ['kind' => 'friday', 'post' => $saved->id]);
+        $this->get($url)->assertOk()->assertSee('Previously Eligible Cup');
+        $this->get($url)->assertOk()->assertSee('its source data has changed')->assertDontSee('Previously Eligible Cup');
+        $this->assertSame($content, $saved->refresh()->content);
+    }
+}

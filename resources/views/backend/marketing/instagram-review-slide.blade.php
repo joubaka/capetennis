@@ -1,5 +1,5 @@
 <section class="border rounded bg-white p-3" aria-label="{{ $section['label'] }} private review slide">
-  <p class="small text-muted mb-1">Private review · Saved ratings · 27 December 2026</p>
+  <p class="small text-muted mb-1">Saved ratings · {{ \Carbon\CarbonImmutable::parse($section['date'])->format('j F Y') }}</p>
   <h3 class="h5">{{ $section['label'] }}</h3>
   @foreach([false, true] as $estimates)
     @if($estimates && ! collect($groups)->flatten(1)->contains('low', true))

@@ -75,6 +75,116 @@ class InstagramRatingHighlights
         return $movers && $sections === [] ? $this->sections($week, movers: false) : $sections;
     }
 
+    public function automaticSections(CarbonImmutable $week): array
+    {
+        if (! app(PlayerRatingArchive::class)->ready() || ! app(PlayerRatingReadBudget::class)->ensure()) {
+            return [];
+        }
+
+        $build = $this->candidate($week->subDay(), exact: false);
+        $guardChecks = [];
+        if (! $build || $build->captured_on < $week->subDays(7)->toDateString() || ! $this->eligible($build, $guardChecks)) {
+            return [];
+        }
+
+        $ratings = [];
+        $layout = [];
+        foreach (BallRatingModel::LABELS as $pool => $label) {
+            $scores = $this->savedScores($build->id, $pool)->whereBetween('b.score', [0, 100])->orderByDesc('b.score');
+            $divisions = $pool === 'standard'
+                ? collect(range(9, 13))->mapWithKeys(fn (int $age) => ["Green/Yellow CTR U{$age}" => $this->ageGroup($scores, $week, $age)])->all()
+                : [$label.' top 5' => $scores];
+
+            foreach ($divisions as $division => $query) {
+                [$players, $groups] = $this->automaticDivision($query, $pool === 'standard' ? 8 : 5);
+                if ($players === [] && $groups === []) {
+                    continue;
+                }
+
+                $ratings[] = ['label' => $division, 'date' => $build->captured_on, 'players' => $players];
+                if ($groups !== []) {
+                    $layout[$division] = $groups;
+                }
+            }
+        }
+
+        return $ratings === [] ? [] : ['ratings' => $ratings, 'review_layout' => $layout];
+    }
+
+    public function calendarMonthMovers(CarbonImmutable $month): array
+    {
+        if (! app(PlayerRatingArchive::class)->ready() || ! app(PlayerRatingReadBudget::class)->ensure()) {
+            return [];
+        }
+
+        $dates = DB::table('player_rating_builds')
+            ->whereBetween('captured_on', [$month->startOfMonth()->toDateString(), $month->endOfMonth()->toDateString()])
+            ->distinct()->orderBy('captured_on')->pluck('captured_on');
+        $guardChecks = [];
+        $candidate = fn (string $date) => $this->candidate(CarbonImmutable::parse($date, $month->timezone), exact: true);
+        $end = $dates->reverse()->lazy()->map($candidate)->first(function (?object $build) use (&$guardChecks): bool {
+            return $build && $this->eligible($build, $guardChecks);
+        });
+        if (! $end) {
+            return [];
+        }
+
+        $start = $dates->lazy()->filter(fn (string $date) => $date < $end->captured_on)->map($candidate)
+            ->first(function (?object $build) use ($end, &$guardChecks): bool {
+                return $build && $build->policy_hash === $end->policy_hash && $build->model_version === $end->model_version
+                    && $this->eligible($build, $guardChecks);
+            });
+        if (! $start) {
+            return [];
+        }
+
+        $sections = [];
+        foreach (['red' => 'Red Ball', 'orange' => 'Orange Ball', 'standard' => 'Green/Yellow CTR'] as $pool => $label) {
+            $query = $this->savedScores($end->id, $pool)
+                ->join('player_rating_build_scores as a', function ($join) use ($start, $pool) {
+                    $join->on('a.player_id', '=', 'b.player_id')->where('a.build_id', $start->id)->where('a.ball_pool', $pool);
+                })
+                ->where('a.comparable', true)->where('b.comparable', true)
+                ->where('a.suggested', false)->where('b.suggested', false)
+                ->where('a.confidence_label', '!=', 'Low')->where('b.confidence_label', '!=', 'Low')
+                ->whereBetween('a.score', [0, 100])->whereBetween('b.score', [0, 100])
+                ->whereColumn('a.comparison_group', 'b.comparison_group')
+                ->whereColumn('a.reference_group', 'b.reference_group')
+                ->whereColumn('b.score', '>', 'a.score')
+                ->selectRaw('round(b.score - a.score, 4) as gain')->orderByDesc('gain');
+            $sections[] = $this->rankings($query, $label, $end->captured_on, 5) + ['comparison_start' => $start->captured_on];
+        }
+
+        return collect($sections)->contains(fn (array $section) => $section['players'] !== []) ? $sections : [];
+    }
+
+    private function automaticDivision(Builder $scores, int $limit): array
+    {
+        $ranked = (clone $scores)->where('b.comparable', true)->where('b.suggested', false)->where('b.confidence_label', '!=', 'Low');
+        $estimates = (clone $scores)->where('b.suggested', true)->where('b.confidence_label', 'Low');
+        $players = [];
+        $groups = [];
+        $hasEstimates = false;
+
+        foreach (self::GENDERS as $gender => $values) {
+            $rankedPlayers = $this->players($this->genderQuery($ranked, $values), $limit);
+            $remaining = $limit - count($rankedPlayers);
+            $estimatedPlayers = $remaining === 0 ? [] : $this->players($this->genderQuery($estimates, $values), $remaining);
+            $hasEstimates = $hasEstimates || $estimatedPlayers !== [];
+            $groups[$gender] = [];
+
+            foreach ($rankedPlayers as $player) {
+                $players[] = $player + ['gender' => $gender];
+                $groups[$gender][] = ['name' => $player['name'], 'score' => $player['value'], 'low' => false];
+            }
+            foreach ($estimatedPlayers as $player) {
+                $groups[$gender][] = ['name' => $player['name'], 'score' => $player['value'], 'low' => true];
+            }
+        }
+
+        return [$players, $hasEstimates ? $groups : []];
+    }
+
     public function privateRankings(CarbonImmutable $date): ?array
     {
         if (! app(PlayerRatingArchive::class)->ready() || ! app(PlayerRatingReadBudget::class)->ensure()) {

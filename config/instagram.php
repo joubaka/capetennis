@@ -7,4 +7,7 @@ return [
     'username' => env('INSTAGRAM_WRAP_USERNAME'),
     'token' => env('INSTAGRAM_WRAP_ACCESS_TOKEN'),
     'version' => env('INSTAGRAM_WRAP_API_VERSION'),
+    'weekly_auto_publish_from' => env('INSTAGRAM_WRAP_AUTO_PUBLISH_FROM'),
+    'monthly_auto_publish_from' => env('INSTAGRAM_MOVERS_AUTO_PUBLISH_FROM'),
+    'friday_auto_publish_from' => env('INSTAGRAM_FRIDAY_ENTRIES_AUTO_PUBLISH_FROM'),
 ];

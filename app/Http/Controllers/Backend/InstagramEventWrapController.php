@@ -17,6 +17,9 @@ class InstagramEventWrapController extends Controller
             ->with('event.eventTypeModel')->orderByDesc('id')->paginate(12)->withQueryString() : null;
         $selected = $request->integer('draft');
         $draft = $ready && $selected > 0 ? InstagramEventWrap::with('event.eventTypeModel')->findOrFail($selected) : null;
+        if ($draft === null && $request->routeIs('superadmin.marketing.instagram.events')) {
+            $draft = $drafts?->getCollection()->first(fn (InstagramEventWrap $item) => $item->content !== null);
+        }
         abort_if($draft && ! $draft->event->published, 404);
         $preview = $draft ? $reviews->publishedContent($draft->event) : null;
 

@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Backend\WeeklyInstagramWrapController;
 use App\Models\Event;
+use App\Models\InstagramFridayEntriesPost;
+use App\Models\InstagramMonthlyMoversPost;
 use App\Models\InstagramWeeklyWrap;
 use App\Models\User;
 use App\Services\Marketing\WeeklyInstagramWrap;
@@ -112,6 +114,25 @@ class WeeklyInstagramWrapTest extends TestCase
             ->assertDontSee('The Green/Yellow CTR rankings in the Weekly Wrap include')
             ->assertDontSee('Refresh draft')->assertDontSee('Approve and publish');
         $this->assertSame('draft', $wrap->refresh()->status);
+        Http::assertNothingSent();
+    }
+
+    public function test_monitor_links_to_saved_published_wraps_without_enabling_publication(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-04 08:02', 'Africa/Johannesburg'));
+        Http::fake();
+        $content = ['ratings' => [], 'results' => [], 'entries' => [['name' => 'Archived entry']]];
+        $published = InstagramWeeklyWrap::create(['week_of' => '2026-12-28', 'status' => 'published', 'content' => $content]);
+        $draft = InstagramWeeklyWrap::create(['week_of' => '2027-01-04', 'status' => 'draft', 'content' => $content]);
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+
+        $archiveUrl = route('superadmin.marketing.instagram.index', ['published_wrap' => $published->id]);
+        $this->get(route('superadmin.marketing.instagram.index'))->assertOk()->assertSee($archiveUrl)
+            ->assertSee('Monthly Biggest Movers')->assertSee('Friday Entry Deadlines')->assertSee('Event Wrap-Ups');
+        $this->get($archiveUrl)->assertOk()->assertSee('21 Dec – 27 Dec 2026')->assertSee('Published')->assertSee('Archived entry')
+            ->assertDontSee('Approve and publish')->assertDontSee('Refresh draft');
+        $this->get(route('superadmin.marketing.instagram.index', ['published_wrap' => $draft->id]))->assertNotFound();
         Http::assertNothingSent();
     }
 
@@ -385,6 +406,194 @@ class WeeklyInstagramWrapTest extends TestCase
             'Instagram Login' => ['instagram', 'graph.instagram.com', 2],
             'Unified Login' => ['unified', 'graph.facebook.com', 5],
         ];
+    }
+
+    public function test_friday_publishes_one_entries_post_and_keeps_the_monday_wrap_separate(): void
+    {
+        if (! function_exists('imagejpeg') || ! function_exists('imagettftext')) {
+            $this->markTestSkipped('Requires the application JPEG renderer.');
+        }
+        config([
+            'app.url' => 'https://cape-tennis.example',
+            'instagram.login_mode' => 'unified',
+            'instagram.account' => '123',
+            'instagram.business' => '456',
+            'instagram.username' => 'capetennis1',
+            'instagram.token' => 'test-token',
+            'instagram.version' => 'v27.0',
+            'instagram.friday_auto_publish_from' => '2027-01-08',
+        ]);
+        URL::forceRootUrl(config('app.url'));
+        URL::forceScheme('https');
+        Http::preventStrayRequests();
+        Http::fake($this->unifiedVerificationResponses('capetennis1') + [
+            'https://graph.facebook.com/v27.0/123/media' => Http::response(['id' => '111']),
+            'https://graph.facebook.com/v27.0/123/media_publish' => Http::response(['id' => '222']),
+        ]);
+        $content = ['automatic' => true, 'ratings' => [], 'entries' => [
+            ['id' => 1234, 'name' => 'Example Public Tournament', 'closes' => '2027-01-14T23:59:59+02:00'],
+        ], 'more_entries' => false];
+        $service = $this->partialMock(WeeklyInstagramWrap::class);
+        $service->shouldReceive('fridayContent')->withArgs(fn ($week) => $week->toDateString() === '2027-01-11')
+            ->andReturn(null, $content, $content, $content);
+        $weekly = InstagramWeeklyWrap::create(['week_of' => '2027-01-11', 'content' => ['ratings' => []], 'status' => 'draft']);
+
+        $this->travelTo(Carbon::parse('2027-01-07 08:02', 'Africa/Johannesburg'));
+        $this->artisan('marketing:instagram:publish', ['--friday' => true])->assertSuccessful();
+        $this->travelTo(Carbon::parse('2027-01-08 08:02', 'Africa/Johannesburg'));
+        $this->artisan('marketing:instagram:publish', ['--friday' => true])
+            ->expectsOutput('No public entries close next week. Nothing was posted.')->assertSuccessful();
+        Http::assertNothingSent();
+        $this->assertSame(0, InstagramFridayEntriesPost::count());
+
+        $this->artisan('marketing:instagram:publish', ['--friday' => true])->expectsOutput('Published to Instagram.')->assertSuccessful();
+        $this->artisan('marketing:instagram:publish', ['--friday' => true])->assertSuccessful();
+        Http::assertSentCount(8);
+        Http::assertSent(fn ($request) => str_contains($request['image_url'] ?? '', '/friday-graphic/')
+            && str_contains($request['caption'] ?? '', 'Example Public Tournament')
+            && str_contains($request['caption'] ?? '', '14 Jan')
+            && empty($request['is_carousel_item']));
+        $friday = InstagramFridayEntriesPost::sole();
+        $this->assertSame('2027-01-11', $friday->week_of);
+        $this->assertSame('222', $friday->media_id);
+        $this->assertSame('draft', $weekly->refresh()->status);
+        $this->get(route('instagram-friday-entries.image', ['wrap' => $friday, 'slide' => 0]))->assertForbidden();
+        $image = URL::temporarySignedRoute('instagram-friday-entries.image', now()->addHour(), ['wrap' => $friday, 'slide' => 0]);
+        $this->get($image)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    }
+
+    public function test_first_of_month_publishes_only_three_monthly_slides_without_touching_monday_wrap(): void
+    {
+        if (! function_exists('imagejpeg') || ! function_exists('imagettftext')) {
+            $this->markTestSkipped('Requires the application JPEG renderer.');
+        }
+        config([
+            'app.url' => 'https://cape-tennis.example',
+            'instagram.login_mode' => 'unified',
+            'instagram.account' => '123',
+            'instagram.business' => '456',
+            'instagram.username' => 'capetennis1',
+            'instagram.token' => 'test-token',
+            'instagram.version' => 'v27.0',
+            'instagram.monthly_auto_publish_from' => '2027-02-01',
+        ]);
+        URL::forceRootUrl(config('app.url'));
+        URL::forceScheme('https');
+        Http::preventStrayRequests();
+        Http::fake($this->unifiedVerificationResponses('capetennis1') + [
+            'https://graph.facebook.com/v27.0/123/media' => Http::sequence()
+                ->push(['id' => '101'])->push(['id' => '102'])->push(['id' => '103'])->push(['id' => '104']),
+            'https://graph.facebook.com/v27.0/123/media_publish' => Http::response(['id' => '222']),
+        ]);
+        $content = ['automatic' => true, 'ratings' => array_map(fn ($label) => [
+            'label' => $label, 'date' => '2027-02-27', 'comparison_start' => '2027-02-02',
+            'players' => [['name' => 'Example Mover', 'value' => '+2.5000', 'gender' => 'Girls']],
+        ], ['Red Ball', 'Orange Ball', 'Green/Yellow CTR'])];
+        $service = $this->partialMock(WeeklyInstagramWrap::class);
+        $service->shouldReceive('monthlyContent')->withArgs(fn ($month) => $month->toDateString() === '2027-02-01')
+            ->andReturn($content);
+        $monthly = InstagramMonthlyMoversPost::create(['month_of' => '2027-02-01', 'content' => $content, 'status' => 'draft']);
+        $weekly = InstagramWeeklyWrap::create(['week_of' => '2027-03-01', 'content' => ['ratings' => []], 'status' => 'draft']);
+        $image = fn (int $slide) => URL::temporarySignedRoute('instagram-movers.image', now()->addHour(), ['wrap' => $monthly, 'slide' => $slide]);
+
+        $this->travelTo(Carbon::parse('2027-02-28 08:02', 'Africa/Johannesburg'));
+        $this->artisan('marketing:instagram:publish', ['--monthly' => true])->assertSuccessful();
+        Http::assertNothingSent();
+
+        $this->travelTo(Carbon::parse('2027-03-01 08:02', 'Africa/Johannesburg'));
+        $this->get($image(1))->assertNotFound();
+        $this->artisan('marketing:instagram:publish', ['--monthly' => true])->expectsOutput('Published to Instagram.')->assertSuccessful();
+        $this->artisan('marketing:instagram:publish', ['--monthly' => true])->assertSuccessful();
+        Http::assertSentCount(11);
+        Http::assertSent(fn ($request) => ($request['media_type'] ?? null) === 'CAROUSEL'
+            && $request['children'] === '101,102,103'
+            && str_contains($request['caption'], 'Cape Tennis Biggest Movers · February 2027')
+            && str_contains($request['caption'], '2 Feb 2027 to 27 Feb 2027'));
+        Http::assertSent(fn ($request) => str_contains($request['image_url'] ?? '', '/monthly-graphic/')
+            && str_contains($request['image_url'], 'slide=3'));
+        $this->assertSame('222', $monthly->refresh()->media_id);
+        $this->assertSame('draft', $weekly->refresh()->status);
+        $this->get($image(0))->assertNotFound();
+        $this->get($image(3))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->get($image(4))->assertNotFound();
+    }
+
+    public function test_monday_auto_publish_is_opt_in_and_claims_the_current_wrap_once(): void
+    {
+        if (! function_exists('imagejpeg') || ! function_exists('imagettftext')) {
+            $this->markTestSkipped('Requires the application JPEG renderer.');
+        }
+        $command = 'marketing:instagram:publish';
+        $this->travelTo(Carbon::parse('2027-01-04 08:02', 'Africa/Johannesburg'));
+        config([
+            'app.url' => 'https://cape-tennis.example',
+            'instagram.login_mode' => 'unified',
+            'instagram.account' => '123',
+            'instagram.business' => '456',
+            'instagram.username' => 'capetennis1',
+            'instagram.token' => 'test-token',
+            'instagram.version' => 'v27.0',
+            'instagram.weekly_auto_publish_from' => null,
+        ]);
+        URL::forceRootUrl(config('app.url'));
+        URL::forceScheme('https');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://graph.facebook.com/v27.0/me?*' => Http::response(['client_business_id' => '456']),
+            'https://graph.facebook.com/v27.0/me/assigned_instagram_accounts?*' => Http::response(['data' => [
+                ['id' => '123', 'username' => 'capetennis1'],
+            ]]),
+            'https://graph.facebook.com/v27.0/123/content_publishing_limit?*' => Http::response(['data' => [
+                ['quota_usage' => 0, 'config' => ['quota_total' => 100]],
+            ]]),
+            'https://graph.facebook.com/v27.0/123/media' => Http::sequence()
+                ->push(['id' => '101'])->push(['id' => '102'])->push(['id' => '103']),
+            'https://graph.facebook.com/v27.0/123/media_publish' => Http::sequence()
+                ->push([], 400)->push(['id' => '222']),
+            'https://graph.facebook.com/v27.0/103?*' => Http::sequence()
+                ->push(['status_code' => 'IN_PROGRESS'])->push(['status_code' => 'FINISHED']),
+        ]);
+        $content = [
+            'automatic' => true,
+            'results' => [],
+            'entries' => [],
+            'ratings' => [['label' => 'Green/Yellow CTR U13', 'date' => '2027-01-03', 'players' => []]],
+            'review_layout' => ['Green/Yellow CTR U13' => ['Boys' => [
+                ['name' => 'Estimated Player', 'score' => '80.00', 'low' => true],
+            ], 'Girls' => []]],
+        ];
+        $service = $this->partialMock(WeeklyInstagramWrap::class);
+        $service->shouldReceive('automaticContent')->andReturn(null, $content, $content, $content);
+
+        $this->artisan($command)->assertSuccessful();
+        config(['instagram.weekly_auto_publish_from' => '2027-01-04']);
+        $this->travelTo(Carbon::parse('2027-01-04 07:57', 'Africa/Johannesburg'));
+        $this->artisan($command)->assertSuccessful();
+        $this->travelTo(Carbon::parse('2027-01-04 08:02', 'Africa/Johannesburg'));
+        $this->artisan($command)->expectsOutput('No eligible saved ratings for the reporting week. Nothing was posted.')->assertSuccessful();
+        Http::assertNothingSent();
+        $this->assertSame(0, InstagramWeeklyWrap::count());
+
+        $this->travelTo(Carbon::parse('2027-01-04 09:05', 'Africa/Johannesburg'));
+        $this->artisan($command)->assertSuccessful();
+        Http::assertNothingSent();
+
+        $this->travelTo(Carbon::parse('2027-01-04 08:07', 'Africa/Johannesburg'));
+        $this->artisan($command)->expectsOutput('Publication is awaiting confirmation. Check Instagram status before taking further action.')->assertSuccessful();
+        $wrap = InstagramWeeklyWrap::sole();
+        $this->assertSame('publishing', $wrap->status);
+        $this->assertSame('103', $wrap->container_id);
+        $this->travelTo(Carbon::parse('2027-01-04 09:07', 'Africa/Johannesburg'));
+        $this->artisan($command)->expectsOutput('Published to Instagram.')->assertSuccessful();
+        $wrap->refresh();
+        $this->assertSame('published', $wrap->status);
+        $this->assertSame('222', $wrap->media_id);
+        $this->assertNull($wrap->approved_by);
+        $this->assertEquals($content, $wrap->content);
+        $this->artisan($command)->assertSuccessful();
+        Http::assertSentCount(16);
+        Http::assertSent(fn ($request) => ($request['media_type'] ?? null) === 'CAROUSEL'
+            && str_contains($request['caption'], 'Numbered Low Confidence Estimates are shown separately below the ranked ratings.'));
     }
 
     #[DataProvider('loginModes')]

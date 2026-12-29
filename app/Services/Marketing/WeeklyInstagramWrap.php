@@ -3,12 +3,15 @@
 namespace App\Services\Marketing;
 
 use App\Models\Event;
+use App\Models\InstagramFridayEntriesPost;
+use App\Models\InstagramMonthlyMoversPost;
 use App\Models\InstagramWeeklyWrap;
 use App\Models\SiteSetting;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 
 class WeeklyInstagramWrap
@@ -20,6 +23,8 @@ class WeeklyInstagramWrap
     public const GREEN_YELLOW_RANKINGS_ELIGIBILITY = 'The Green/Yellow CTR rankings in the Weekly Wrap include players with a comparable rating backed by enough recorded singles evidence. There’s no fixed number of events to play. More recent, recorded singles results can help players qualify.';
 
     private const INACTIVE = ['cancelled', 'canceled', 'archived', 'archive', 'postponed'];
+
+    private const FRIDAY_ENTRIES_LIMIT = 6;
 
     public function week(): CarbonImmutable
     {
@@ -88,9 +93,76 @@ class WeeklyInstagramWrap
 
     public function approvalContent(InstagramWeeklyWrap $wrap): ?array
     {
+        if ($wrap instanceof InstagramFridayEntriesPost) {
+            $today = CarbonImmutable::today(self::TIMEZONE);
+            $nextWeek = $today->startOfWeek(CarbonImmutable::MONDAY)->addWeek();
+
+            return $today->isFriday() && $wrap->week_of === $nextWeek->toDateString() ? $this->fridayContent($nextWeek) : null;
+        }
+        if ($wrap instanceof InstagramMonthlyMoversPost) {
+            $today = CarbonImmutable::today(self::TIMEZONE);
+            $month = $today->startOfMonth()->subMonthNoOverflow();
+
+            return $today->day === 1 && $wrap->month_of === $month->toDateString() ? $this->monthlyContent($month) : null;
+        }
         $week = $this->week();
+        if (! empty($wrap->content['automatic'])) {
+            return $wrap->week_of === $week->toDateString() ? $this->automaticContent($week) : null;
+        }
 
         return $wrap->week_of === $week->toDateString() ? $this->content($week) : $this->historicalContent($wrap);
+    }
+
+    public function fridayContent(CarbonImmutable $week): ?array
+    {
+        $start = $week->setTimezone(self::TIMEZONE)->startOfDay();
+        $end = $start->addWeek();
+        $entries = $this->openEntryCandidates()->map(function (Event $event) use ($start, $end): ?array {
+            $closes = $event->registrationClosesAt()?->setTimezone(self::TIMEZONE);
+            if ($closes === null || $closes->lt($start) || $closes->gte($end)) {
+                return null;
+            }
+
+            return $this->eventSummary($event) + ['closes' => $closes->toIso8601String()];
+        })->filter()->chunk(100)->reduce(
+            fn (Collection $soonest, LazyCollection $chunk): Collection => $soonest->concat($chunk)
+                ->sortBy([['closes', 'asc'], ['id', 'asc']])->take(self::FRIDAY_ENTRIES_LIMIT + 1)->values(),
+            collect(),
+        );
+
+        if ($entries->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'automatic' => true,
+            'ratings' => [],
+            'entries' => $entries->take(self::FRIDAY_ENTRIES_LIMIT)->all(),
+            'more_entries' => $entries->count() > self::FRIDAY_ENTRIES_LIMIT,
+        ];
+    }
+
+    public function monthlyContent(CarbonImmutable $month): ?array
+    {
+        $ratings = app(InstagramRatingHighlights::class)->calendarMonthMovers($month);
+
+        return $ratings === [] ? null : ['automatic' => true, 'ratings' => $ratings];
+    }
+
+    public function automaticContent(CarbonImmutable $week): ?array
+    {
+        $sections = app(InstagramRatingHighlights::class)->automaticSections($week);
+        if ($sections === []) {
+            return null;
+        }
+
+        return $sections + [
+            'automatic' => true,
+            'results' => $this->results($week),
+            'entries' => $this->openEntries()->take(4)->map(fn (Event $event) => $this->eventSummary($event) + [
+                'closes' => $event->registrationClosesAt()?->toIso8601String(),
+            ])->values()->all(),
+        ];
     }
 
     public function recalculatedGraphicsEligible(InstagramWeeklyWrap $wrap): bool
@@ -113,8 +185,14 @@ class WeeklyInstagramWrap
 
     public function openEntries(int $limit = 24): Collection
     {
+        return $this->openEntryCandidates()->take($limit)->collect()
+            ->sortBy(fn (Event $event) => $event->registrationClosesAt()?->timestamp ?? PHP_INT_MAX)->values();
+    }
+
+    private function openEntryCandidates(): LazyCollection
+    {
         if (SiteSetting::get('registration_open', '1') !== '1') {
-            return collect();
+            return LazyCollection::empty();
         }
 
         $now = Carbon::now(self::TIMEZONE);
@@ -127,12 +205,31 @@ class WeeklyInstagramWrap
             ->filter(fn (Event $event) => ($event->isIndividual() || $event->isCamp())
                 && ! $event->isMasters() && ! $event->isInterprovincialTrials()
                 && (! $event->isCamp() || in_array($event->campConfiguration?->method, ['open', 'open_with_invitations'], true))
-                && $event->registrationIsOpen($now))
-            ->take($limit)->collect()->sortBy(fn (Event $event) => $event->registrationClosesAt()?->timestamp ?? PHP_INT_MAX)->values();
+                && $event->registrationIsOpen($now));
     }
 
     public function caption(InstagramWeeklyWrap $wrap, bool $numberedReviewEstimates = false): string
     {
+        if ($wrap instanceof InstagramFridayEntriesPost) {
+            $week = CarbonImmutable::parse($wrap->week_of, self::TIMEZONE);
+            $dateRange = $week->format('j M Y').' – '.$week->addDays(6)->format('j M Y');
+            $entries = collect($wrap->content['entries'])->map(fn (array $entry): string => '• '.$entry['name'].' · closes '
+                .CarbonImmutable::parse($entry['closes'])->format('D j M, H:i'))->implode("\n");
+            $link = $wrap->content['more_entries'] ? 'See more open events and enter via the link in bio.' : 'Enter via the link in bio.';
+
+            return "Cape Tennis · Entries closing next week\n{$dateRange} (SAST)\n\n{$entries}\n\n{$link}";
+        }
+        if ($wrap instanceof InstagramMonthlyMoversPost) {
+            $month = CarbonImmutable::parse($wrap->month_of, self::TIMEZONE);
+            $dates = $wrap->content['ratings'][0];
+            $from = CarbonImmutable::parse($dates['comparison_start'], self::TIMEZONE)->format('j M Y');
+            $to = CarbonImmutable::parse($dates['date'], self::TIMEZONE)->format('j M Y');
+
+            return 'Cape Tennis Biggest Movers · '.$month->format('F Y')."\n\n"
+                .'Saved ratings compared '.$from.' to '.$to."\n\n"
+                .'Up to five boys and five girls with the biggest gains in each pool: Red Ball, Orange Ball and Green/Yellow CTR. '
+                .'Players must have comparable saved ratings on both dates.';
+        }
         $week = CarbonImmutable::parse($wrap->week_of, self::TIMEZONE);
         $parts = ['Cape Tennis Weekly Wrap', $week->subDays(7)->format('j M').' – '.$week->subDay()->format('j M Y')];
         foreach (['results' => 'Published results', 'ratings' => 'Ratings update', 'entries' => 'Entries open'] as $key => $title) {

@@ -2,6 +2,8 @@
 
 namespace App\Services\Marketing;
 
+use App\Models\InstagramFridayEntriesPost;
+use App\Models\InstagramMonthlyMoversPost;
 use App\Models\InstagramWeeklyWrap;
 use Carbon\CarbonImmutable;
 use GdImage;
@@ -21,17 +23,40 @@ class InstagramWrapGraphic
             'orange' => imagecolorallocate($image, 222, 109, 26),
         ];
         imagefill($image, 0, 0, $colours['white']);
-        if ($slide === 0) {
+        if ($wrap instanceof InstagramFridayEntriesPost) {
+            $this->fridayCard($image, $wrap, $colours);
+        } elseif ($slide === 0) {
             $this->cover($image, $wrap, $colours);
         } else {
             $section = $wrap->content['ratings'][$slide - 1];
-            $this->ratingCard($image, $section, $colours, $wrap->content['review_layout'][$section['label']] ?? null);
+            $this->ratingCard($image, $section, $colours, $wrap->content['review_layout'][$section['label']] ?? null, $wrap instanceof InstagramMonthlyMoversPost);
         }
 
         ob_start();
         imagejpeg($image, null, 92);
 
         return ob_get_clean();
+    }
+
+    private function fridayCard(GdImage $image, InstagramFridayEntriesPost $post, array $colours): void
+    {
+        $week = CarbonImmutable::parse($post->week_of, WeeklyInstagramWrap::TIMEZONE);
+        $this->logo($image, 42, 8, 148);
+        $this->text($image, 'CAPE TENNIS', 190, 98, 33, $colours['navy'], bold: true);
+        imagefilledrectangle($image, 62, 149, 1018, 154, $colours['orange']);
+        $this->text($image, 'Entries closing next week', 62, 231, 54, $colours['navy'], bold: true, width: 956);
+        $this->text($image, $week->format('j M').' – '.$week->addDays(6)->format('j M Y').' · South African time', 62, 279, 25, $colours['muted'], width: 956);
+
+        foreach ($post->content['entries'] as $index => $entry) {
+            $top = 320 + $index * 108;
+            imagefilledrectangle($image, 62, $top, 1018, $top + 96, $colours['blue']);
+            $this->text($image, $entry['name'], 82, $top + 37, 32, $colours['navy'], bold: true, width: 916);
+            $closes = CarbonImmutable::parse($entry['closes'])->setTimezone(WeeklyInstagramWrap::TIMEZONE);
+            $this->text($image, 'Closes '.$closes->format('D j M · H:i'), 82, $top + 75, 26, $colours['muted']);
+        }
+
+        $footer = ! empty($post->content['more_entries']) ? 'See all open entries via the link in bio.' : 'Enter via the link in bio.';
+        $this->text($image, $footer, 62, 1025, 27, $colours['navy'], bold: true, width: 956);
     }
 
     private function cover(GdImage $image, InstagramWeeklyWrap $wrap, array $colours): void
@@ -58,7 +83,7 @@ class InstagramWrapGraphic
         imageline($image, 76, 1020, 1004, 1020, $colours['white']);
     }
 
-    private function ratingCard(GdImage $image, array $section, array $colours, ?array $reviewLayout): void
+    private function ratingCard(GdImage $image, array $section, array $colours, ?array $reviewLayout, bool $monthly): void
     {
         $pool = strtolower($section['label']);
         $accent = match (true) {
@@ -68,10 +93,10 @@ class InstagramWrapGraphic
         };
 
         $this->logo($image, 42, 8, 148);
-        $this->text($image, 'WEEKLY WRAP', 190, 97, 29, $colours['navy'], bold: true);
+        $this->text($image, $monthly ? 'BIGGEST MOVERS OF THE MONTH' : 'WEEKLY WRAP', 190, 97, 29, $colours['navy'], bold: true, width: 828);
         imagefilledrectangle($image, 62, 149, 1018, 154, $accent);
         $this->text($image, str_replace(' · ', ' / ', $section['label']), 62, 229, 51, $colours['navy'], bold: true, width: 956);
-        $measure = str_starts_with($section['players'][0]['value'] ?? '', '+') ? 'CTR point gains' : 'Saved ratings';
+        $measure = $monthly || str_starts_with($section['players'][0]['value'] ?? '', '+') ? 'CTR point gains' : 'Saved ratings';
         $dates = isset($section['comparison_start']) ? $section['comparison_start'].' to '.$section['date'] : $section['date'];
         $this->text($image, $section['recalculated'] ?? $measure.'  /  '.$dates, 62, 280, 23, $colours['muted'], width: 956);
 
@@ -82,10 +107,13 @@ class InstagramWrapGraphic
         }
 
         $estimates = collect($section['estimates'] ?? [])->groupBy('gender');
-        if (isset($section['players'][0]['gender']) || $estimates->isNotEmpty()) {
+        if ($monthly || isset($section['players'][0]['gender']) || $estimates->isNotEmpty()) {
             $groups = collect($section['players'])->groupBy('gender');
             foreach (['Boys' => 62, 'Girls' => 552] as $gender => $left) {
                 $this->text($image, $gender, $left + 12, 348, 29, $accent, bold: true);
+                if ($monthly && ! $groups->has($gender)) {
+                    $this->text($image, 'No qualifying gains', $left + 12, 418, 24, $colours['muted']);
+                }
                 foreach ($groups->get($gender, []) as $index => $player) {
                     $top = 370 + 82 * $index;
                     $lowConfidence = ! empty($player['low_confidence']);

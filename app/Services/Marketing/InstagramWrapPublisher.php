@@ -2,6 +2,8 @@
 
 namespace App\Services\Marketing;
 
+use App\Models\InstagramFridayEntriesPost;
+use App\Models\InstagramMonthlyMoversPost;
 use App\Models\InstagramWeeklyWrap;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -69,7 +71,7 @@ class InstagramWrapPublisher
 
     public function publish(InstagramWeeklyWrap $wrap): string
     {
-        return Cache::lock('instagram-wrap:'.$wrap->id, 180)->get(
+        return Cache::lock($this->lockName($wrap), 180)->get(
             fn () => $this->upload($wrap->refresh())
         ) ?: 'A publication request is already in progress.';
     }
@@ -79,7 +81,7 @@ class InstagramWrapPublisher
         if ($wrap->status !== 'publishing' || $wrap->container_id) {
             return 'This wrap already has an Instagram publication request.';
         }
-        if ((isset($wrap->content['ratings'][0]['recalculated']) || isset($wrap->content['review_layout']))
+        if ((isset($wrap->content['ratings'][0]['recalculated']) || isset($wrap->content['review_layout']) || ! empty($wrap->content['automatic']))
             && $this->hasChanged($wrap)) {
             $this->updateClaim($wrap, ['status' => 'draft']);
 
@@ -114,7 +116,14 @@ class InstagramWrapPublisher
     {
         $layout = $wrap->content['review_layout'] ?? [];
         $caption = app(WeeklyInstagramWrap::class)->caption($wrap, numberedReviewEstimates: $layout !== []);
-        $image = fn (int $slide) => URL::temporarySignedRoute('instagram-wrap.image', now()->addHour(), [
+        $monthly = $wrap instanceof InstagramMonthlyMoversPost;
+        $friday = $wrap instanceof InstagramFridayEntriesPost;
+        $imageRoute = match (true) {
+            $monthly => 'instagram-movers.image',
+            $friday => 'instagram-friday-entries.image',
+            default => 'instagram-wrap.image',
+        };
+        $image = fn (int $slide) => URL::temporarySignedRoute($imageRoute, now()->addHour(), [
             'wrap' => $wrap,
             'slide' => $slide,
         ]);
@@ -123,12 +132,16 @@ class InstagramWrapPublisher
             return $this->client()->post($account.'/media', [
                 'image_url' => $image(0),
                 'caption' => $caption,
-                'alt_text' => 'Cape Tennis Weekly Wrap. See the caption for this week’s events.',
+                'alt_text' => $friday ? 'Cape Tennis entries closing next week. Event names and deadlines are listed in the caption.'
+                    : 'Cape Tennis Weekly Wrap. See the caption for this week’s events.',
             ])->json('id');
         }
 
         $children = [];
         foreach ([null, ...$sections] as $slide => $section) {
+            if ($monthly && $slide === 0) {
+                continue;
+            }
             $alt = $section ? $this->slideAlt($section, $layout[$section['label']] ?? null) : 'Cape Tennis Weekly Wrap';
             $child = $this->client()->post($account.'/media', [
                 'image_url' => $image($slide),
@@ -180,7 +193,9 @@ class InstagramWrapPublisher
 
     private function hasChanged(InstagramWeeklyWrap $wrap): bool
     {
-        return Arr::except($wrap->content, ['review_layout']) != app(WeeklyInstagramWrap::class)->approvalContent($wrap);
+        $content = empty($wrap->content['automatic']) ? Arr::except($wrap->content, ['review_layout']) : $wrap->content;
+
+        return $content != app(WeeklyInstagramWrap::class)->approvalContent($wrap);
     }
 
     private function finish(InstagramWeeklyWrap $wrap, bool $firstAttempt = false): string
@@ -213,7 +228,7 @@ class InstagramWrapPublisher
 
     public function check(InstagramWeeklyWrap $wrap): string
     {
-        return Cache::lock('instagram-wrap:'.$wrap->id, 180)->get(function () use ($wrap) {
+        return Cache::lock($this->lockName($wrap), 180)->get(function () use ($wrap) {
             $wrap->refresh();
             if ($wrap->status !== 'publishing') {
                 return 'This wrap already has a final status.';
@@ -262,8 +277,19 @@ class InstagramWrapPublisher
 
     private function updateClaim(InstagramWeeklyWrap $wrap, array $attributes): void
     {
-        InstagramWeeklyWrap::whereKey($wrap->id)->where('status', 'publishing')
+        $wrap->newQuery()->whereKey($wrap->id)->where('status', 'publishing')
             ->where('container_id', $wrap->container_id)->update($attributes);
+    }
+
+    private function lockName(InstagramWeeklyWrap $wrap): string
+    {
+        $prefix = match (true) {
+            $wrap instanceof InstagramMonthlyMoversPost => 'instagram-movers:',
+            $wrap instanceof InstagramFridayEntriesPost => 'instagram-friday-entries:',
+            default => 'instagram-wrap:',
+        };
+
+        return $prefix.$wrap->id;
     }
 
     private function client(): PendingRequest

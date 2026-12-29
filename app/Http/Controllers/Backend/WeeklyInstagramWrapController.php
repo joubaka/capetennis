@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
+use App\Models\InstagramFridayEntriesPost;
+use App\Models\InstagramMonthlyMoversPost;
 use App\Models\InstagramWeeklyWrap;
 use App\Services\Marketing\InstagramRatingHighlights;
 use App\Services\Marketing\InstagramRecalculatedRatings;
@@ -56,23 +58,30 @@ class WeeklyInstagramWrapController extends Controller
         $rankingsUnavailable = $showRankingsSidebar && $privateRankings === null;
         $ready = Schema::hasTable('instagram_weekly_wraps');
         $week = $service->week();
+        $archiveId = $request->integer('published_wrap');
+        $archive = $ready && ! $showRankingsSidebar && $archiveId > 0
+            ? InstagramWeeklyWrap::where('status', 'published')->findOrFail($archiveId)
+            : null;
         $upcomingDraft = $ready ? InstagramWeeklyWrap::where('week_of', $week->addWeek()->toDateString())
             ->where('status', 'draft')->first() : null;
-        $previewUpcoming = $upcomingDraft !== null && ($showRankingsSidebar
+        $previewUpcoming = ! $archive && $upcomingDraft !== null && ($showRankingsSidebar
             ? $rankingsWrap->is($upcomingDraft) : $request->query('preview') === 'next');
         $historicalWrap = $ready && InstagramRecalculatedRatings::WEEK_OF < $week->toDateString()
             ? InstagramWeeklyWrap::where('week_of', InstagramRecalculatedRatings::WEEK_OF)->first()
             : null;
-        $previewHistorical = ! $showRankingsSidebar && $historicalWrap !== null && $request->query('preview') === 'recalculated';
+        $previewHistorical = ! $archive && ! $showRankingsSidebar && $historicalWrap !== null && $request->query('preview') === 'recalculated';
         $wrap = match (true) {
             $showRankingsSidebar => $rankingsWrap,
+            $archive !== null => $archive,
             $previewUpcoming => $upcomingDraft,
             $previewHistorical => $historicalWrap,
             default => $ready ? InstagramWeeklyWrap::where('week_of', $week->toDateString())->first() : null,
         };
         $graphicsEligible = ! $wrap || $service->recalculatedGraphicsEligible($wrap);
         $reviewLayout = $wrap ? $this->reviewLayout($wrap) : null;
-        $publicationLayout = $wrap && $reviewLayout ? $this->publicationLayout($wrap, $reviewLayout) : null;
+        $publicationLayout = $wrap && $reviewLayout && $this->canReviewFullRankings($wrap)
+            ? $this->publicationLayout($wrap, $reviewLayout)
+            : null;
         if (! $graphicsEligible || $rankingsUnavailable) {
             $wrap->content = array_replace($wrap->content, ['ratings' => []]);
         }
@@ -96,6 +105,7 @@ class WeeklyInstagramWrapController extends Controller
             'historicalWrap' => $historicalWrap,
             'previewHistorical' => $previewHistorical,
             'graphicsEligible' => $graphicsEligible,
+            'archive' => $archive,
             'canReviewFullRankings' => $wrap && $this->canReviewFullRankings($wrap),
             'showRankingsSidebar' => $showRankingsSidebar,
             'rankingsUnavailable' => $rankingsUnavailable,
@@ -209,7 +219,8 @@ class WeeklyInstagramWrapController extends Controller
                 abort_unless($layout !== null, 409, 'The reviewed December carousel must match the verified ratings and player list.');
             }
             $approvedContent = $currentContent + ($layout ? ['review_layout' => $layout] : []);
-            $unchanged = array_diff_key($locked->content, ['review_layout' => true]) == $currentContent;
+            $savedContent = $layout ? array_diff_key($locked->content, ['review_layout' => true]) : $locked->content;
+            $unchanged = $savedContent == $currentContent;
             if (! $unchanged) {
                 $locked->update(['content' => $currentContent]);
             }
@@ -263,6 +274,25 @@ class WeeklyInstagramWrapController extends Controller
         abort_unless(in_array($wrap->status, ['publishing', 'published'], true) && $wrap->approved_at, 404);
 
         return $this->preview($request, $wrap, $graphic, $service);
+    }
+
+    public function monthlyImage(Request $request, InstagramMonthlyMoversPost $wrap, InstagramWrapGraphic $graphic)
+    {
+        abort_unless(in_array($wrap->status, ['publishing', 'published'], true) && $wrap->approved_at, 404);
+        $slide = $request->integer('slide');
+        abort_unless($slide >= 1 && isset($wrap->content['ratings'][$slide - 1]), 404);
+        abort_unless(function_exists('imagejpeg'), 503);
+
+        return $this->jpeg($graphic->jpeg($wrap, $slide));
+    }
+
+    public function fridayImage(Request $request, InstagramFridayEntriesPost $wrap, InstagramWrapGraphic $graphic)
+    {
+        abort_unless(in_array($wrap->status, ['publishing', 'published'], true) && $wrap->approved_at, 404);
+        abort_unless($request->integer('slide') === 0, 404);
+        abort_unless(function_exists('imagejpeg'), 503);
+
+        return $this->jpeg($graphic->jpeg($wrap));
     }
 
     public function linkInBio(WeeklyInstagramWrap $service)

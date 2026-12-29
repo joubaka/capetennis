@@ -5,6 +5,7 @@
 @endpush
 @section('content')
 @include('backend.marketing.header')
+@include('backend.marketing.instagram-post-tabs', ['kind' => 'events'])
 
 <div class="row g-3">
   <aside class="col-12 col-lg-4" aria-label="Private event wrap-up queue">
@@ -18,7 +19,7 @@
         <div class="list-group mb-3">
           @foreach($drafts as $item)
             @php($publishedResults = $item->event->isTeam() ? $item->event->standings_published : $item->event->results_published)
-            <a class="list-group-item list-group-item-action" href="{{ route('superadmin.marketing.instagram-event-wraps.index', ['draft' => $item]) }}"
+            <a class="list-group-item list-group-item-action" href="{{ route('superadmin.marketing.instagram.events', ['draft' => $item]) }}"
               @if($draft?->is($item)) aria-current="page" @endif>
               <strong class="d-block">{{ $item->event->name }}</strong>
               <span class="small text-muted">{{ $item->event->isTeam() ? 'Team' : 'Individual' }} · {{ $item->content && $publishedResults ? 'Draft' : 'Waiting for published results' }}</span>

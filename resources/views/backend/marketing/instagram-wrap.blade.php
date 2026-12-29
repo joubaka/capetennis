@@ -2,12 +2,14 @@
 @section('title', 'Weekly Instagram wrap')
 @section('content')
 @include('backend.marketing.header')
+@include('backend.marketing.instagram-post-tabs', ['kind' => 'weekly'])
 <div class="card"><div class="card-body">
   <h2 class="h5">Weekly Instagram wrap</h2>
   <p>Drafts are prepared on Mondays, South African time.</p>
+  <p><a href="{{ route('superadmin.marketing.instagram.scheduled', 'weekly-auto') }}">Preview the automatic Monday Wrap</a></p>
   <p>Instagram bio link <a href="{{ route('instagram-wrap.events') }}">{{ route('instagram-wrap.events') }}</a></p>
   <p><a href="{{ route('backend.player-performance.movements', $movementsFilters) }}">Review monthly rating movers privately</a></p>
-  @if($previewUpcoming || $previewHistorical)
+  @if($archive || $previewUpcoming || $previewHistorical)
     <p><a href="{{ route('superadmin.marketing.instagram.index') }}">Back to current wrap</a></p>
   @elseif($upcomingDraft)
     <p><a href="{{ route('superadmin.marketing.instagram.index', ['preview' => 'next']) }}">Review upcoming draft</a></p>
@@ -122,7 +124,7 @@
     <h3 class="h6 mt-4">Recently published</h3>
     <ul class="mb-0">
       @foreach($history as $item)
-        <li>Week of {{ $item->week_of }}</li>
+      <li><a href="{{ route('superadmin.marketing.instagram.index', ['published_wrap' => $item->id]) }}">Week of {{ $item->week_of }}</a></li>
       @endforeach
     </ul>
   @endif

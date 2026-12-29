@@ -21,9 +21,9 @@
 @endpush
 <h1 class="h4 mb-2">CTR marketing portal</h1>
 <nav class="marketing-tabs mb-3" aria-label="Marketing portal">
-  @foreach(['contacts' => 'Coach contacts', 'campaigns' => 'Campaign drafts', 'calculator' => 'Stage One calculator', 'applications' => 'Host proposals', 'instagram' => 'Instagram wrap', 'instagram-event-wraps' => 'Event wrap-ups'] as $key => $label)
+  @foreach(['contacts' => 'Coach contacts', 'campaigns' => 'Campaign drafts', 'calculator' => 'Stage One calculator', 'applications' => 'Host proposals', 'instagram' => 'Instagram wrap'] as $key => $label)
     @php($routeName = 'superadmin.marketing.'.$key.($key === 'calculator' ? '' : '.index'))
-    @php($current = request()->routeIs('superadmin.marketing.'.$key.'.*') || ($key === 'calculator' && request()->routeIs('superadmin.marketing.calculator', 'superadmin.marketing.calculate')))
+    @php($current = request()->routeIs('superadmin.marketing.'.$key.'.*') || ($key === 'calculator' && request()->routeIs('superadmin.marketing.calculator', 'superadmin.marketing.calculate')) || ($key === 'instagram' && request()->routeIs('superadmin.marketing.instagram-event-wraps.index')))
     <a class="marketing-tab" href="{{ route($routeName) }}" @if($current) aria-current="page" @endif>{{ $label }}</a>
   @endforeach
 </nav>
