@@ -15,7 +15,7 @@ class AllAgeIndividualScheduleEvidenceTest extends TestCase
 
     private function fixture(): array
     {
-        $event = Event::factory()->create(['start_date' => '2026-10-01', 'end_date' => '2026-10-02', 'published' => true, 'results_published' => false]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => '2026-10-01', 'end_date' => '2026-10-02', 'published' => true, 'results_published' => false]);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => 'U13 Boys A'])->id]);
         $registrations = [];
         foreach ([1, 2] as $side) {
@@ -50,7 +50,7 @@ class AllAgeIndividualScheduleEvidenceTest extends TestCase
     public function test_foreign_draw_schedule_never_establishes_shared_ball_or_date_evidence(): void
     {
         $data = $this->fixture();
-        $foreign = Draw::factory()->create(['event_id' => Event::factory()->create()->id]);
+        $foreign = Draw::factory()->create(['event_id' => Event::factory()->ctrApproved()->create()->id]);
         $data['schedule']->update(['draw_id' => $foreign->id]);
         $snapshot = app(PlayerSharedAbilityService::class)->calculateSnapshot(CarbonImmutable::parse('2026-10-03'));
         $this->assertSame([], $snapshot['all_age']['ratings']);

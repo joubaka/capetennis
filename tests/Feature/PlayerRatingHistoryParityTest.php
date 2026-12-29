@@ -15,7 +15,7 @@ class PlayerRatingHistoryParityTest extends TestCase
 
     public function test_ongoing_event_matches_enter_at_their_dates_without_future_partial_or_private_results_or_early_finishes(): void
     {
-        $event = Event::factory()->create(['start_date' => '2026-01-01', 'end_date' => '2026-03-02', 'published' => true, 'results_published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => '2026-01-01', 'end_date' => '2026-03-02', 'published' => true, 'results_published' => true]);
         $category = Category::factory()->create(['name' => 'U13 Boys']);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => $category->id]);
         $registrations = [];
@@ -71,8 +71,8 @@ class PlayerRatingHistoryParityTest extends TestCase
 
     public function test_reused_completed_event_sources_match_canonical_cutoffs_including_invalid_future_schedule(): void
     {
-        $event = Event::factory()->create(['start_date' => '2026-01-01', 'end_date' => '2026-01-02', 'published' => true, 'results_published' => true]);
-        Event::factory()->create(['start_date' => '2026-02-01', 'end_date' => '2026-02-02', 'published' => true, 'results_published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => '2026-01-01', 'end_date' => '2026-01-02', 'published' => true, 'results_published' => true]);
+        Event::factory()->ctrApproved()->create(['start_date' => '2026-02-01', 'end_date' => '2026-02-02', 'published' => true, 'results_published' => true]);
         $category = Category::factory()->create(['name' => 'U10 Boys']);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => $category->id]);
         $registrations = [];

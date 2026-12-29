@@ -15,7 +15,7 @@ class PlayerAbilityDaytimeDisplayTest extends TestCase
 
     private function saved(): array
     {
-        $event = Event::factory()->create(['published' => true, 'results_published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['published' => true, 'results_published' => true]);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => 'U12 Boys'])->id]);
         $draw = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $field->id, 'published' => true]);
         $registration = Registration::factory()->create();

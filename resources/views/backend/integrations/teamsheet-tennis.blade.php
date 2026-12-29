@@ -5,9 +5,8 @@
 <div class="operational-page" data-teamsheet-tennis="verified-restricted-v1">
     <div class="card mb-3"><div class="card-body">
         <h1 class="h3">TeamSheet tennis results</h1>
-        <p>Verified tennis singles results from TeamSheet ladders, leagues and tournaments can contribute to the shared player rating through a restricted read-only connection. Doubles, walkovers and disputed scores are excluded.</p>
-        <p>Connect both player identities and verify an actual playing date. Scheduled dates and score-entry times need evidence. Possible duplicates are held during the rating calculation; a connected player and date alone do not guarantee inclusion.</p>
-        <p>Results stop contributing after 24 hours without a successful sync. Updates to ratings run through the existing saved-rating workflow.</p>
+        <p>TeamSheet results are available for review only. They have no approved Cape Tennis event and do not count toward CTR.</p>
+        <p>Connect both player identities and verify the actual playing date. Scheduled dates and score-entry times need evidence.</p>
         @if(session('success'))
             <div class="alert alert-success" role="status">{{ session('success') }}</div>
         @endif
@@ -57,7 +56,7 @@
                     <h3 class="h6">{{ $match->source_match_id }}</h3>
                     <p>TeamSheet players #{{ $state['payload']['side1']['teamsheet_player_id'] }} / #{{ $state['payload']['side2']['teamsheet_player_id'] }} · {{ ucfirst($state['payload']['competition']['type']) }} #{{ $state['payload']['competition']['id'] }}</p>
                     <p>Score: {{ collect($state['payload']['sets'])->map(fn($set) => $set['side1_games'].'-'.$set['side2_games'])->implode(' ') }} · Source date: {{ substr($state['payload']['played_at'], 0, 10) }} ({{ $state['payload']['date_precision'] }})</p>
-                    <p><strong>{{ !$fresh ? 'Held: source unavailable or stale' : ($state['reason'] ?? 'Ready for duplicate checks at the next rating update') }}</strong></p>
+                    <p><strong>{{ !$fresh ? 'Held: source unavailable or stale' : ($state['reason'] ?? 'Reviewed source · excluded from CTR') }}</strong></p>
                     @if($state['date'])
                         <p>Actual playing date: {{ $state['date'] }}</p>
                     @endif

@@ -201,7 +201,7 @@ class HistoricalIdentityReviewTest extends TestCase
     {
         Role::findOrCreate('super-user', 'web');
         $this->actingAs(User::factory()->create()->assignRole('super-user'));
-        $event = Event::factory()->create(['published' => true, 'results_published' => false, 'start_date' => '2026-03-01', 'end_date' => '2026-03-02']);
+        $event = Event::factory()->ctrApproved()->create(['published' => true, 'results_published' => false, 'start_date' => '2026-03-01', 'end_date' => '2026-03-02']);
         $category = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => 'U12 Girls'])->id]);
         $region1 = TeamRegion::create(['region_name' => 'Region A', 'short_name' => 'A']); $region2 = TeamRegion::create(['region_name' => 'Region B', 'short_name' => 'B']);
         $event->regions()->attach([$region1->id, $region2->id]);

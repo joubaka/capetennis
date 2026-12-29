@@ -16,7 +16,7 @@ class AllAgeTeamEvidenceTest extends TestCase
     private function fixture(string $homeLabel = 'U13 Boys A', string $awayLabel = 'U18 Girls A', ?string $ball = 'yellow', ?Player $first = null, ?Player $second = null): array
     {
         $type = DB::table('eventtypes')->insertGetId(['name' => 'Synthetic team singles', 'type' => EventType::TEAM, 'code' => 'global-team-'.Event::count()]);
-        $event = Event::factory()->create(['eventType' => $type, 'published' => true, 'results_published' => true, 'start_date' => '2026-10-01', 'end_date' => '2026-10-02']);
+        $event = Event::factory()->ctrApproved()->create(['eventType' => $type, 'published' => true, 'results_published' => true, 'start_date' => '2026-10-01', 'end_date' => '2026-10-02']);
         $homeField = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => $homeLabel])->id]);
         $awayField = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => $awayLabel])->id]);
         $homeRegion = TeamRegion::create(['region_name' => 'Synthetic home region']);

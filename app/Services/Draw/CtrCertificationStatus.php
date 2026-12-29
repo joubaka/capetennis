@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
-/** Public approval and the separately recorded planner certification. */
+/** Shared rating and badge eligibility. Planner certification remains independent. */
 class CtrCertificationStatus
 {
     private ?bool $available = null;
@@ -36,13 +36,40 @@ class CtrCertificationStatus
 
     public function explicitlyApproved(Event $event): bool
     {
-        return $this->publicApprovalsAvailable() && (bool) $event->ctrPublicApproval?->approved;
+        return $this->mode($event) === 'approved';
+    }
+
+    public function mode(Event $event): string
+    {
+        $approval = $this->publicApprovalsAvailable() ? $event->ctrPublicApproval : null;
+
+        return $approval?->excluded ? 'excluded' : ($approval?->approved ? 'approved' : 'automatic');
+    }
+
+    /** @return list<int> */
+    public function approvedEventIds(?array $eventIds = null): array
+    {
+        if ($eventIds === []) {
+            return [];
+        }
+
+        $query = Event::query()->select(['id', 'name', 'eventType', 'published'])
+            ->with('eventTypeModel')->where('published', true);
+        if ($eventIds !== null) {
+            $query->whereIntegerInRaw('id', $eventIds);
+        }
+        $this->preparePublicQuery($query);
+
+        return $query->lazyById(250)
+            ->filter(fn (Event $event) => $this->approvedForPublic($event))
+            ->map(fn (Event $event) => (int) $event->id)
+            ->values()->all();
     }
 
     public function preparePublicQuery(Builder $query): void
     {
         if ($this->publicApprovalsAvailable()) {
-            $query->with('ctrPublicApproval:event_id,approved');
+            $query->with('ctrPublicApproval');
         }
         if ($this->available()) {
             $query->with('ctrCertification');
@@ -60,7 +87,11 @@ class CtrCertificationStatus
         if (! $event->published) {
             return false;
         }
-        if ($this->explicitlyApproved($event) || $this->certified($event)) {
+        $mode = $this->mode($event);
+        if ($mode !== 'automatic') {
+            return $mode === 'approved';
+        }
+        if ($this->certified($event)) {
             return true;
         }
 

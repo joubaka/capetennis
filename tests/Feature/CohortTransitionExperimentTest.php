@@ -15,10 +15,10 @@ class CohortTransitionExperimentTest extends TestCase
 
     public function test_collector_excludes_holdout_future_overlap_invalid_dates_and_deduplicates_original_sources_without_writes(): void
     {
-        $prior = Event::factory()->create(['published' => true, 'start_date' => '2025-10-17', 'end_date' => '2025-10-18']);
-        $holdout = Event::factory()->create(['published' => true, 'start_date' => '2026-10-09', 'end_date' => '2026-10-11']);
+        $prior = Event::factory()->ctrApproved()->create(['published' => true, 'start_date' => '2025-10-17', 'end_date' => '2025-10-18']);
+        $holdout = Event::factory()->ctrApproved()->create(['published' => true, 'start_date' => '2026-10-09', 'end_date' => '2026-10-11']);
         foreach ([['2026-10-08', '2026-10-09'], ['2026-10-08', '2026-10-12'], ['2026-10-08', null], ['2026-10-08', '2026-10-07'], ['2026-10-12', '2026-10-13']] as [$start, $end]) {
-            Event::factory()->create(['published' => true, 'start_date' => $start, 'end_date' => $end]);
+            Event::factory()->ctrApproved()->create(['published' => true, 'start_date' => $start, 'end_date' => $end]);
         }
         $row = ['source' => 'Individual match', 'fixture_id' => 55, 'reason' => null, 'discipline' => 'singles', 'cohort' => 'u10 boys',
             'player1_id' => 1, 'player2_id' => 2, 'winner_side' => 1, 'confidence_date' => '2025-10-18',
@@ -40,7 +40,7 @@ class CohortTransitionExperimentTest extends TestCase
 
     public function test_validation_remains_preview_only_and_context_uncertainty_is_not_reported_as_absent_history(): void
     {
-        $holdout = Event::factory()->create(['published' => true, 'start_date' => '2026-01-10', 'end_date' => '2026-01-11']);
+        $holdout = Event::factory()->ctrApproved()->create(['published' => true, 'start_date' => '2026-01-10', 'end_date' => '2026-01-11']);
         $this->mock(PlayerSharedAbilityService::class, function ($mock) {
             $mock->shouldReceive('fingerprint')->twice()->andReturn('same');
             $mock->shouldReceive('validationSnapshot')->once()->andReturn(['reason' => null, 'cohorts' => []]);

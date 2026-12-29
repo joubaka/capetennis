@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{DB, Schema};
 /** Derived private materialization, never a canonical player or ranking record. */
 class PlayerAbilitySnapshotStore
 {
-    public const POLICY_VERSION = 4;
+    public const POLICY_VERSION = 5;
     private const PUBLICATION_CHECK_CHUNK = 2000;
     private ?array $loaded = null;
 
@@ -27,6 +27,7 @@ class PlayerAbilitySnapshotStore
                 'format' => 'Green/Yellow only; Red and Orange remain separate; no cross-pool fallback'],
             'all_age_team_reader' => ['version' => 1, 'demographics' => 'labels do not establish identity or restrict shared singles',
                 'cross_context_format' => 'playing conditions do not restrict verified singles', 'source_gates' => 'independent pre-cohort identity, event-side, roster, singles, score, date and publication checks'],
+            'event_eligibility' => 'published CTR approved Cape events only',
             'policy' => self::POLICY_VERSION, 'played_event_incident_budget' => 1, 'played_half_life_days' => 180,
             'unanchored_prior' => 0.5, 'ordinal_weight' => SharedAbilityModel::ORDINAL_WEIGHT,
             'played_margin_policy' => PlayedMatchMarginPolicy::VERSION, 'played_margin_floor' => 0.75,
@@ -256,12 +257,11 @@ class PlayerAbilitySnapshotStore
 
     private function validatePublication(array $manifest, bool $display = false, bool $historical = false): bool
     {
+        if (isset($manifest['teamsheet_context']) || isset($manifest['archived_teamsheet_context'])) return false;
+        $ids = array_column($manifest['events'] ?? [], 'id');
+        if ($ids && array_diff($ids, app(\App\Services\Draw\CtrCertificationStatus::class)->approvedEventIds($ids))) return false;
         if (!empty($manifest['historical_identity_recoveries']) && !is_array($manifest['historical_recovery_sources'] ?? null)) { return false; }
         foreach ($manifest as $table => $captured) {
-            if ($table === 'archived_teamsheet_context') {
-                if (!$historical || !app(TeamSheetTennisEvidence::class)->archivePublished($captured)) return false;
-                continue;
-            }
             if ($table === 'archived_format_contexts') {
                 if (!$historical || !is_array($captured)) return false;
                 foreach ($captured as $context) {
@@ -279,10 +279,6 @@ class PlayerAbilitySnapshotStore
                 }
                 if (!is_array($captured) || !is_array($captured['event_ids'] ?? null)
                     || $this->canonicalRecoveryContext($captured) !== $this->canonicalRecoveryContext($this->finishContext($captured['event_ids']))) return false;
-                continue;
-            }
-            if ($table === 'teamsheet_context') {
-                if (!app(TeamSheetTennisEvidence::class)->published($captured)) return false;
                 continue;
             }
             if ($table === 'all_age_format_context') {

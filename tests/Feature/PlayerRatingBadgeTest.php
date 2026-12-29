@@ -29,7 +29,7 @@ class PlayerRatingBadgeTest extends TestCase
 
     private function draw(string $label = 'U/10 Boys A', ?CategoryEvent $field = null): Draw
     {
-        $event = $field?->event ?? Event::factory()->create();
+        $event = $field?->event ?? Event::factory()->ctrApproved()->create();
         $field ??= CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => $label])->id]);
         return Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => $field->id, 'drawName' => $label]);
     }

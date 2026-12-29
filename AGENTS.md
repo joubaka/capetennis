@@ -45,6 +45,8 @@
 
 ## Verification
 
+- Only published, effectively CTR Approved events may contribute to player ratings, including historical matches, finishing positions and trial baselines. Use `CtrCertificationStatus` for both the badge and evidence. Explicit exclusion overrides automatic approval and planner certification. Keep ordinary result visibility independent.
+
 - Rating pools must always remain separate: Red, Orange, and normal CTR (Green/Yellow). Never combine evidence or scores across these pools, substitute another pool when a rating is missing, or display a combined-ball rating as CTR. "Overall" means all ages within the Green/Yellow CTR pool, never a combination of ball levels. Apply this rule across ratings, lists, badges, history, match comparisons and pathway guidance. Historical combined calculations do not authorize continued mixed-pool use.
 
 - For ordinary Plus viewers, CTR badges on published individual draws are restricted server-side to their currently linked, actively entitled players and actual assigned opponents in the same draw. Never expose the whole field, possible feeder opponents, unrelated teammates, private opponent history or broader lazy-loading payloads. Team contexts require an explicit assigned-lineup scope and otherwise remain unavailable. Preserve separately authorized Super User and regional views, publication gates, ball-pool context and PDF exclusions.

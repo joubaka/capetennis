@@ -88,7 +88,7 @@ class PlayerAbilitySnapshotTest extends TestCase
 
     public function test_live_publication_revocation_after_consistent_read_preserves_last_success(): void
     {
-        $event = Event::factory()->create(['published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['published' => true]);
         Draw::factory()->create(['event_id' => $event->id, 'published' => true]);
         $this->save();
         $saved = DB::table('player_ability_snapshots')->value('payload');
@@ -105,7 +105,7 @@ class PlayerAbilitySnapshotTest extends TestCase
 
     public function test_live_registration_identity_change_after_consistent_read_is_rejected(): void
     {
-        $event = Event::factory()->create(['published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['published' => true]);
         $field = \App\Models\CategoryEvent::factory()->create(['event_id' => $event->id]);
         $registration = \App\Models\Registration::factory()->create();
         $registration->players()->attach(Player::factory()->create());
@@ -146,10 +146,10 @@ class PlayerAbilitySnapshotTest extends TestCase
     public function test_new_publications_wait_but_revocation_deletion_and_context_changes_withhold(): void
     {
         CarbonImmutable::setTestNow('2026-10-07');
-        $event = Event::factory()->create(['published' => true, 'results_published' => false]);
+        $event = Event::factory()->ctrApproved()->create(['published' => true, 'results_published' => false]);
         $draw = Draw::factory()->create(['event_id' => $event->id, 'published' => true]);
         $this->save();
-        Event::factory()->create(['published' => true]);
+        Event::factory()->ctrApproved()->create(['published' => true]);
         DB::table('events')->where('id', $event->id)->update(['results_published' => true]);
         $this->assertNull((new PlayerAbilitySnapshotStore)->current()['reason']);
         DB::table('draws')->where('id', $draw->id)->update(['drawName' => 'Changed category']);
@@ -191,7 +191,7 @@ class PlayerAbilitySnapshotTest extends TestCase
     }
     public function test_saved_payload_corruption_and_captured_category_edits_fail_closed(): void
     {
-        $event = Event::factory()->create(['published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['published' => true]);
         $category = \App\Models\Category::factory()->create(['name' => 'U10 Boys']);
         \App\Models\CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => $category->id]);
         $this->save();
@@ -248,7 +248,7 @@ class PlayerAbilitySnapshotTest extends TestCase
         $this->assertTrue($background->runInBackground);
     }    public function test_new_member_or_duplicate_category_context_withholds_existing_snapshot(): void
     {
-        $event = Event::factory()->create(['published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['published' => true]);
         $field = \App\Models\CategoryEvent::factory()->create(['event_id' => $event->id]);
         $registration = \App\Models\Registration::factory()->create();
         $player = Player::factory()->create();
@@ -267,7 +267,7 @@ class PlayerAbilitySnapshotTest extends TestCase
     }
     public function test_raw_source_context_edit_during_calculation_keeps_last_good(): void
     {
-        $event = Event::factory()->create(['published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['published' => true]);
         $draw = Draw::factory()->create(['event_id' => $event->id, 'published' => true]);
         $this->save();
         $saved = DB::table('player_ability_snapshots')->value('payload');

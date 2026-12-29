@@ -38,7 +38,7 @@ class PlayerEventRatingHistoryTest extends TestCase
 
     private function match(Player $player, Player $opponent, string $category, string $date): Event
     {
-        $event = Event::factory()->create(['name' => 'Fictional junior event '.$date, 'start_date' => $date, 'end_date' => $date, 'published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['name' => 'Fictional junior event '.$date, 'start_date' => $date, 'end_date' => $date, 'published' => true]);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => $category])->id]);
         $registrations = [];
         foreach ([$player, $opponent] as $participant) {
@@ -99,7 +99,7 @@ class PlayerEventRatingHistoryTest extends TestCase
     {
         $player = Player::factory()->create();
         foreach ([['2023-05-01', true], ['2024-01-01', false], ['2027-01-01', true]] as [$date, $published]) {
-            $event = Event::factory()->create(['name' => 'Fictional recorded entry', 'start_date' => $date, 'end_date' => $date, 'published' => $published]);
+            $event = Event::factory()->ctrApproved()->create(['name' => 'Fictional recorded entry', 'start_date' => $date, 'end_date' => $date, 'published' => $published]);
             $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => 'Red Boys u/9'])->id]);
             $registration = Registration::factory()->create(); $registration->players()->attach($player);
             CategoryEventRegistration::factory()->create(['category_event_id' => $field->id, 'registration_id' => $registration->id]);
@@ -132,7 +132,7 @@ class PlayerEventRatingHistoryTest extends TestCase
     public function test_published_finishing_position_is_shown_as_metadata_without_inventing_a_played_rating(): void
     {
         $player = Player::factory()->create();
-        $event = Event::factory()->create(['name' => 'Fictional recorded Red event', 'start_date' => '2023-05-01', 'end_date' => '2023-05-01', 'published' => true, 'results_published' => false]);
+        $event = Event::factory()->ctrApproved()->create(['name' => 'Fictional recorded Red event', 'start_date' => '2023-05-01', 'end_date' => '2023-05-01', 'published' => true, 'results_published' => false]);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => 'Red Boys u/9'])->id]);
         $registration = Registration::factory()->create(); $registration->players()->attach($player);
         CategoryEventRegistration::factory()->create(['category_event_id' => $field->id, 'registration_id' => $registration->id]);
@@ -153,7 +153,7 @@ class PlayerEventRatingHistoryTest extends TestCase
     public function test_complete_finish_only_history_is_labelled_low_confidence_and_store_rejects_false_confidence(): void
     {
         $players = Player::factory()->count(2)->create();
-        $event = Event::factory()->create(['name' => 'Fictional Orange final', 'start_date' => '2026-10-01', 'end_date' => '2026-10-01', 'published' => true, 'results_published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['name' => 'Fictional Orange final', 'start_date' => '2026-10-01', 'end_date' => '2026-10-01', 'published' => true, 'results_published' => true]);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => 'Orange ball Boys A'])->id]);
         foreach ($players as $index => $player) {
             $registration = Registration::factory()->create(); $registration->players()->attach($player);

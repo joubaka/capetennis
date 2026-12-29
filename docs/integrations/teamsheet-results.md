@@ -2,7 +2,7 @@
 
 ## Scope
 
-Cape Tennis imports native TeamSheet tennis singles results as match evidence for its own player ratings. It does not import TeamSheet's calculated rating, overall team scores, tournament finishing positions or Cape Tennis results previously imported by TeamSheet.
+Cape Tennis imports native TeamSheet tennis singles results for restricted review. Imported competitions use synthetic IDs without an approved Cape Tennis event and cannot contribute to current or historical CTR. It does not import TeamSheet's calculated rating, overall team scores, tournament finishing positions or Cape Tennis results previously imported by TeamSheet.
 
 The sharing boundary is **all verified native tennis results through a restricted server connection**, including internal results. The integration does not publish private TeamSheet records or change school settings.
 
@@ -39,30 +39,30 @@ The browser carries a ten-minute signed request and a short-lived one-use confir
 
 Only the actor who created a self-service connection, while still owning the Cape Tennis player, can disconnect it through My Tennis. Existing administrator-reviewed connections and connections created by another linked parent require support review. A completed connection records a verified identity binding; it is not an ongoing TeamSheet account-access grant. A later TeamSheet account relationship change does not silently reassign the player identity. Users or support can remove an incorrect binding. Linking never creates account ownership, a player profile or a `user_players` relationship.
 
-Super Users can still review explicit ID mappings and playing dates. The source contract uses player IDs only. Both participants need a verified identity link before a match contributes.
+Super Users can still review explicit ID mappings and playing dates. The source contract uses player IDs only. Both participants need a verified identity link for identity review to be complete.
 
 Dates labelled as scheduled or score-entry times are held for actual-playing-date review. A source revision invalidates its previous date review. Reviewing a date must be based on match evidence, not an assumption that the scheduled or score-entry date is the playing date.
 
-The application scheduler attempts an hourly sync only after a valid connection is configured and the import tables exist. Eligible results contribute during the existing background rating refresh; ordinary player-page reads do not contact TeamSheet or calculate a new rating. Imported evidence stays labelled as TeamSheet and retains its native match identity. It must not be represented as a Cape Tennis event or fixture. Management and raw TeamSheet match evidence are restricted to Super Users. Other authorised rating viewers receive derived ratings and aggregate contribution counts without TeamSheet scorecard details.
+The application scheduler attempts an hourly sync only after a valid connection is configured and the import tables exist. Super Users can review staged results. Preserve their native identity and keep them out of CTR, even after player and date verification.
 
 ## Independent ball ratings
 
 Ratings have three independent match pools: Red, Orange and Normal / Green-Yellow CTR. Red results affect only Red, Orange results affect only Orange, and canonical normal or unstated ball contexts belong to Green/Yellow after the division fallback rules below. A missing rating stays unavailable instead of borrowing another level's score. "Overall" means all ages within Green/Yellow CTR; mixed-ball analytical projections are not an authorized rating pool.
 
-Validated, complete published Cape Tennis singles finishing fields may also provide weaker evidence within their own ball level. Finishing-only estimates stay local and low confidence, are labelled “final placings only”, and never add played matches, wins or played-event completion. Incomplete, ambiguous or unpublished fields are withheld. TeamSheet contributes verified match evidence only; its tournament placings are not imported. Green/Yellow finishing evidence cannot import Red or Orange results into CTR.
+Validated, complete published CTR Approved Cape Tennis singles finishing fields may also provide weaker evidence within their own ball level. Finishing-only estimates stay local and low confidence, are labelled “final placings only”, and never add played matches, wins or played-event completion. Incomplete, ambiguous or unpublished fields are withheld. TeamSheet tournament placings are not imported. Green/Yellow finishing evidence cannot import Red or Orange results into CTR.
 
 Explicit Red, Orange, Green or Yellow match/court metadata identifies the playing format. Otherwise, an event or category label containing `Red` or `Orange` identifies that level, without requiring the word `ball`; matching is case-insensitive. A specific category takes precedence over its parent event title. Single-age U9 divisions (including A, B and combined A/B) and exact U10 B divisions default to Orange across tournaments, including shared courts labelled generic `standard`. Explicit category colours take precedence over this fallback. Multiple-age labels and combined U10 A/B divisions do not establish the fallback; other ages alone do not imply a ball level. A label containing both Red and Orange needs a more specific classification. TeamSheet transmits only the derived ball-type value, never the original competition label or player names.
 
-Each pathway badge uses its own level's rating and level-specific event count. Unstated native ball types count towards Normal, and skipped levels are not completed automatically. The progression minimum continues to count distinct published Cape Tennis events; TeamSheet match contributions are not relabelled as Cape Tennis events to satisfy that minimum.
+Each pathway badge uses its own level's rating and level-specific event count. Unstated native ball types count towards Normal, and skipped levels are not completed automatically. The progression minimum continues to count distinct published Cape Tennis events; TeamSheet matches are not relabelled as Cape Tennis events to satisfy that minimum.
 
 ## Retraction and freshness
 
-Corrections, disappearance from the verified snapshot, unlinking and expired source freshness invalidate affected saved rating evidence. The feed is usable for at most 24 hours after a successful sync; a failed download does not extend that period. Source removal or loss of verification becomes known at the next successful sync, or imported evidence expires when the freshness limit is reached. This is a polling boundary, not an immediate remote revocation guarantee.
+Corrections, disappearance from the verified snapshot, unlinking and expired source freshness affect staged review data independently of saved CTR. The feed is usable for at most 24 hours after a successful sync; a failed download does not extend that period. Source removal or loss of verification becomes known at the next successful sync, or imported evidence expires when the freshness limit is reached. This is a polling boundary, not an immediate remote revocation guarantee.
 
 Cross-source candidate duplicates are held conservatively for review. Legitimate rematches must retain distinct native IDs. Do not bypass a hold by creating a new Cape Tennis fixture for the same imported match.
 
 ## Verification and release
 
-Use isolated databases and fake HTTP responses for import tests. Verify server authentication and source eligibility, full-snapshot consistency, idempotency, corrections/retractions, explicit identity links, reviewed dates, duplicate suppression and saved-rating/history invalidation.
+Use isolated databases and fake HTTP responses for import tests. Verify server authentication and source eligibility, full-snapshot consistency, idempotency, corrections/retractions, explicit identity links, reviewed dates, duplicate suppression and exclusion from saved ratings and history.
 
 Local tests and route/Blade checks do not establish deployment or live connectivity. No commit, push, production migration, publication or real import is implied by this document.

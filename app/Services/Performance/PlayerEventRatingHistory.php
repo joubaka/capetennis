@@ -118,7 +118,7 @@ class PlayerEventRatingHistory
     protected function events(Player $player, CarbonImmutable $asOf): Builder
     {
         $registrations = Registration::query()->select('id')->whereHas('players', fn ($query) => $query->whereKey($player->id));
-        return Event::query()->where('published', true)->whereNotNull('start_date')->whereNotNull('end_date')->whereColumn('end_date', '>=', 'start_date')
+        return Event::query()->whereIntegerInRaw('events.id', app(\App\Services\Draw\CtrCertificationStatus::class)->approvedEventIds())->where('published', true)->whereNotNull('start_date')->whereNotNull('end_date')->whereColumn('end_date', '>=', 'start_date')
             ->whereDate('end_date', '<=', $asOf->toDateString())->where(function ($query) use ($registrations, $player) {
                 $query->whereExists(fn ($results) => $results->selectRaw('1')->from('category_results')->whereColumn('category_results.event_id', 'events.id')->whereIn('registration_id', $registrations))
                     ->orWhereExists(fn ($members) => $members->selectRaw('1')->from('category_event_registrations')->join('category_events', 'category_events.id', '=', 'category_event_registrations.category_event_id')->whereColumn('category_events.event_id', 'events.id')->whereIn('registration_id', $registrations))

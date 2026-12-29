@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Backend;
 
 use App\Http\Controllers\Controller;
-use App\Services\Performance\{PlayerAbilitySnapshotStore, TeamSheetTennisEvidence, TeamSheetTennisImportService};
+use App\Services\Performance\{TeamSheetTennisEvidence, TeamSheetTennisImportService};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,10 +19,8 @@ class TeamSheetTennisController extends Controller
             ->select(['l.*', 'p.name', 'p.surname'])->orderByDesc('l.id')->paginate(20, ['*'], 'links_page') : null;
         $identities = $ready ? $evidence->links() : [];
         $states = [];
-        $snapshot = $ready ? app(PlayerAbilitySnapshotStore::class)->current() : [];
         foreach ($matches ?? [] as $match) {
             $states[$match->id] = $evidence->status($match, $identities);
-            if (!($snapshot['reason'] ?? null) && isset($snapshot['teamsheet_held']['teamsheet:'.$match->source_match_id])) $states[$match->id]['reason'] = $snapshot['teamsheet_held']['teamsheet:'.$match->source_match_id];
         }
         $feed = $ready ? DB::table('teamsheet_tennis_feeds')->where('id', 1)->first() : null;
         return response()->view('backend.integrations.teamsheet-tennis', compact('ready', 'fresh', 'configured', 'matches', 'links', 'states', 'feed'))->header('Cache-Control', 'private, no-store');

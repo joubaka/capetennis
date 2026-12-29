@@ -10,5 +10,5 @@ class CtrPublicApproval extends Model
 
     public $incrementing = false;
 
-    protected $casts = ['approved' => 'boolean'];
+    protected $casts = ['approved' => 'boolean', 'excluded' => 'boolean'];
 }

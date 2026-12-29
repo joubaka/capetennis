@@ -15,7 +15,7 @@ class AllAgeHistoricalPipelineTest extends TestCase
 
     private function event(CarbonImmutable $date): array
     {
-        $event = Event::factory()->create(['start_date' => $date->toDateString(), 'end_date' => $date->toDateString(), 'published' => true, 'results_published' => false]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => $date->toDateString(), 'end_date' => $date->toDateString(), 'published' => true, 'results_published' => false]);
         $venue = Venue::forceCreate(['name' => 'Synthetic historical court']);
         DB::table('event_venue_courts')->insert(['event_id' => $event->id, 'venue_id' => $venue->id, 'label' => '1', 'ball_type' => 'yellow', 'active' => true]);
         return [$event, $venue];

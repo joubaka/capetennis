@@ -15,7 +15,7 @@ class AllAgeRatingSourceContextTest extends TestCase
 
     private function context(): array
     {
-        $event = Event::factory()->create(['published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['published' => true]);
         $draw = Draw::factory()->create(['event_id' => $event->id, 'published' => true]);
         $fixture = Fixture::factory()->create(['draw_id' => $draw->id]);
         $team = TeamFixture::create(['draw_id' => $draw->id, 'match_nr' => 1, 'fixture_type' => 1]);
@@ -90,7 +90,7 @@ class AllAgeRatingSourceContextTest extends TestCase
         $resolver = new AllAgeMatchFormatResolver;
         $this->assertSame('yellow', $resolver->resolve($event->id, ['draw_id' => $draw->id, 'venue_id' => 1, 'court_label' => '1'])['ball_type']);
         $this->assertNull($resolver->resolve($event->id, ['draw_id' => $draw->id])['format_reason']);
-        $other = Event::factory()->create(['published' => true]);
+        $other = Event::factory()->ctrApproved()->create(['published' => true]);
         $this->assertNull($resolver->resolve($other->id, ['venue_id' => 1, 'court_label' => '2'])['ball_type']);
     }
 }

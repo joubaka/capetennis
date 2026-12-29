@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\File;
 use App\Models\EventType;
 use App\Models\User;
 use App\Services\EventBriefAiService;
+use App\Services\Draw\CtrCertificationStatus;
+use App\Services\Draw\CtrPublicApproval;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\Rule;
 
@@ -363,14 +365,36 @@ class EventController extends Controller
       ->with('success', $sourceEvent ? 'Copied event saved successfully.' : 'Event created successfully.');
   }
 
-  public function setCtrPublicApproval(Request $request, Event $event, \App\Services\Draw\CtrPublicApproval $approval)
+  public function ctrApprovals(Request $request, CtrCertificationStatus $status)
   {
-    $request->validate(['approved' => ['required', 'boolean'], 'event_id' => ['prohibited']]);
-    $approved = $request->boolean('approved');
-    $approval->set($event, $request->user(), $approved);
+    $request->validate(['period' => ['sometimes', 'in:upcoming,all'], 'search' => ['nullable', 'string', 'max:100']]);
+    $period = $request->input('period', 'upcoming');
+    $search = trim((string) $request->input('search'));
+    $query = Event::query()->select(['id', 'name', 'eventType', 'published', 'start_date', 'end_date'])
+      ->with('eventTypeModel')
+      ->when($search !== '', fn ($query) => $query->where('name', 'like', '%'.$search.'%'));
+    $status->preparePublicQuery($query);
+    if ($period === 'upcoming') {
+      $query->upcoming()->orderBy('start_date');
+    } else {
+      $query->orderByDesc('start_date');
+    }
+    $events = $query->orderBy('id')->paginate(25)->withQueryString();
+
+    return view('backend.event.ctr-approvals', compact('events', 'period', 'search', 'status'));
+  }
+
+  public function setCtrPublicApproval(Request $request, Event $event, CtrPublicApproval $approval, CtrCertificationStatus $status)
+  {
+    $modes = ['required', 'string', Rule::in(array_keys(CtrPublicApproval::OPTIONS))];
+    $data = $request->validate([
+      'mode' => $modes, 'expected' => $modes, 'event_id' => ['prohibited'], 'approved' => ['prohibited'],
+    ]);
+    $approval->set($event, $request->user(), $data['mode'], $data['expected']);
+    $event->refresh();
 
     return $request->expectsJson()
-      ? response()->json(['approved' => $approved])
+      ? response()->json(['mode' => $status->mode($event), 'approved' => $status->approvedForPublic($event), 'published' => (bool) $event->published])
       : back()->with('success', 'CTR approval saved.');
   }
 

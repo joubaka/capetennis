@@ -25,7 +25,7 @@ class PlayerBallRatingDirectoryTest extends TestCase
 
     private function finishingField(string $ball, bool $published = true): array
     {
-        $event = Event::factory()->create(['name' => 'Synthetic '.$ball.' results', 'start_date' => '2026-10-20', 'end_date' => '2026-10-20', 'published' => true, 'results_published' => $published]);
+        $event = Event::factory()->ctrApproved()->create(['name' => 'Synthetic '.$ball.' results', 'start_date' => '2026-10-20', 'end_date' => '2026-10-20', 'published' => true, 'results_published' => $published]);
         $category = Category::factory()->create(['name' => $ball.' Ball Boys A']);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => $category->id]);
         $players = Player::factory()->count(3)->create(['surname' => $ball.'Finish', 'dateOfBirth' => '2017-01-01', 'gender' => 1]);

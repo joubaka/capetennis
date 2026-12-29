@@ -21,42 +21,73 @@ class PublicCtrApprovedBadgeTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_overview_and_bulk_rating_ids_follow_exclusions_even_for_certified_events(): void
+    {
+        DB::table('eventtypes')->updateOrInsert(['id' => 1], ['name' => 'Individual tournament', 'type' => EventType::INDIVIDUAL]);
+        $event = Event::factory()->create(['name' => 'Regional Trials']);
+        $past = Event::factory()->create(['name' => 'Older Trials', 'start_date' => today()->subDays(3), 'end_date' => today()->subDay()]);
+        $draft = Event::factory()->unpublished()->create(['name' => 'Draft Trials']);
+        // Before exclusions existed, removing approval stored false.
+        $event->ctrPublicApproval()->forceCreate(['approved' => false, 'updated_by' => 1]);
+        $url = route('backend.events.ctr-public-approval', $event);
+        $overview = route('backend.events.ctr-approvals');
+        Role::findOrCreate('admin', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('admin'))->get($overview)->assertForbidden();
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        $this->get($overview)->assertOk()->assertSee($event->name)->assertSee('Not CTR Approved')
+            ->assertSee('Counts for CTR')->assertSee('Unpublished · excluded')->assertDontSee($past->name);
+        $this->get($overview.'?period=all&search=Older')->assertOk()->assertSee($past->name)->assertDontSee($event->name);
+        $status = app(CtrCertificationStatus::class);
+        $ids = [$event->id, $past->id, $draft->id];
+        $this->assertSame([$event->id, $past->id], $status->approvedEventIds($ids));
+        $this->post(route('backend.ctr-planner.certify', $event), ['certified' => true])->assertRedirect();
+        $this->putJson($url, ['mode' => 'excluded', 'expected' => 'automatic'])->assertOk()
+            ->assertJsonPath('mode', 'excluded')->assertJsonPath('approved', false);
+        $this->putJson($url, ['mode' => 'approved', 'expected' => 'automatic'])->assertConflict();
+        $this->assertTrue($event->fresh()->isCtrCertified());
+        $this->assertSame([$past->id], $status->approvedEventIds($ids));
+        $this->get(route('events.show', $event))->assertOk()->assertDontSee('aria-label="CTR Approved"', false);
+        $this->putJson($url, ['mode' => 'automatic', 'expected' => 'excluded'])->assertOk()->assertJsonPath('approved', true);
+        $this->assertSame([$event->id], $status->approvedEventIds([$event->id]));
+    }
+
     public function test_super_user_can_approve_a_team_event_without_certifying_the_planner(): void
     {
         DB::table('eventtypes')->updateOrInsert(['id' => 2], ['name' => 'Team', 'type' => EventType::TEAM]);
         $event = Event::factory()->create(['name' => 'Team Academy Open', 'eventType' => 2, 'published' => true]);
         $other = Event::factory()->create(['name' => 'Second Academy Open', 'eventType' => 2, 'published' => true]);
         $url = route('backend.events.ctr-public-approval', $event);
-        $this->putJson($url, ['approved' => true])->assertUnauthorized();
+        $this->putJson($url, ['mode' => 'approved', 'expected' => 'automatic'])->assertUnauthorized();
         Role::findOrCreate('admin', 'web');
         $admin = User::factory()->create()->assignRole('admin');
         $event->admins()->attach($admin);
-        $this->actingAs($admin)->putJson($url, ['approved' => true])->assertForbidden();
-        $this->get(route('backend.events.edit', $event))->assertOk()->assertDontSee('Approve for CTR');
+        $this->actingAs($admin)->putJson($url, ['mode' => 'approved', 'expected' => 'automatic'])->assertForbidden();
+        $this->get(route('backend.events.edit', $event))->assertOk()->assertDontSee('Not CTR Approved');
 
         Role::findOrCreate('super-user', 'web');
         $actor = User::factory()->create()->assignRole('super-user');
         $this->actingAs($actor)->get(route('backend.events.edit', $event))->assertOk()
-            ->assertSee('Approve for CTR')->assertSee($url);
-        $this->putJson($url, ['approved' => true, 'event_id' => $other->id])->assertUnprocessable();
-        $this->putJson($url, ['approved' => 'yes'])->assertUnprocessable();
-        $this->putJson($url, ['approved' => false])->assertOk();
+            ->assertSee('Not CTR Approved')->assertSee($url);
+        $this->putJson($url, ['mode' => 'approved', 'expected' => 'automatic', 'event_id' => $other->id])->assertUnprocessable();
+        $this->putJson($url, ['mode' => 'yes', 'expected' => 'automatic'])->assertUnprocessable();
+        $this->putJson($url, ['mode' => 'automatic', 'expected' => 'automatic'])->assertOk();
         $this->assertDatabaseCount('ctr_public_approvals', 0);
-        $this->putJson($url, ['approved' => true])->assertOk()->assertJsonPath('approved', true);
-        $this->putJson($url, ['approved' => true])->assertOk();
+        $this->putJson($url, ['mode' => 'approved', 'expected' => 'automatic'])->assertOk()->assertJsonPath('approved', true);
+        $this->putJson($url, ['mode' => 'approved', 'expected' => 'automatic'])->assertOk();
         $this->assertDatabaseCount('ctr_public_approvals', 1);
         $this->assertDatabaseMissing('ctr_event_certifications', ['event_id' => $event->id]);
         $this->assertFalse($event->isCtrCertified());
         $audit = PlatformAuditLog::forAction('event.ctr_public_approval_changed')->forSubject('Event', $event->id);
         $change = (clone $audit)->sole();
         $this->assertEquals($actor->id, $change->user_id);
-        $this->assertSame(['approved' => false], $change->before);
-        $this->assertSame(['approved' => true], $change->after);
+        $this->assertSame(['mode' => 'automatic'], $change->before);
+        $this->assertSame(['mode' => 'approved'], $change->after);
         $this->assertSame('event_settings', $change->metadata['source']);
         $data = collect($this->getJson(route('home.events.get', ['period' => 'all']))->assertOk()->json('data'))->keyBy('id');
         $this->assertTrue($data[$event->id]['ctr_approved']);
         $this->assertFalse($data[$other->id]['ctr_approved']);
-        $this->putJson($url, ['approved' => false])->assertOk();
+        $this->putJson($url, ['mode' => 'automatic', 'expected' => 'approved'])->assertOk();
         $this->assertSame(2, $audit->count());
         $this->assertFalse(app(CtrCertificationStatus::class)->approvedForPublic($event));
     }
@@ -69,17 +100,17 @@ class PublicCtrApprovedBadgeTest extends TestCase
         $actor = User::factory()->create()->assignRole('super-user');
         $approval = app(CtrPublicApproval::class);
         $status = app(CtrCertificationStatus::class);
-        $this->assertTrue($approval->set($event, $actor, true));
+        $this->assertTrue($approval->set($event, $actor, 'approved', 'automatic'));
         $this->assertTrue($status->explicitlyApproved($event));
         $this->assertFalse($status->approvedForPublic($event));
         $event->update(['published' => true]);
-        $this->assertTrue($approval->set($event, $actor, false));
+        $this->assertTrue($approval->set($event, $actor, 'automatic', 'approved'));
         $this->assertFalse($status->explicitlyApproved($event));
         $this->assertTrue($status->approvedForPublic($event));
         $this->assertFalse($event->isCtrCertified());
         $actor->removeRole('super-user');
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
-        $approval->set($event, $actor, true);
+        $approval->set($event, $actor, 'approved', 'automatic');
     }
 
     public function test_approval_is_rolled_back_if_audit_is_rejected(): void
@@ -89,7 +120,7 @@ class PublicCtrApprovedBadgeTest extends TestCase
         $actor = User::factory()->create()->assignRole('super-user');
         PlatformAuditLog::creating(fn (PlatformAuditLog $audit) => $audit->action !== 'event.ctr_public_approval_changed');
 
-        $this->actingAs($actor)->putJson(route('backend.events.ctr-public-approval', $event), ['approved' => true])
+        $this->actingAs($actor)->putJson(route('backend.events.ctr-public-approval', $event), ['mode' => 'approved', 'expected' => 'automatic'])
             ->assertStatus(409);
         $this->assertDatabaseMissing('ctr_public_approvals', ['event_id' => $event->id]);
     }

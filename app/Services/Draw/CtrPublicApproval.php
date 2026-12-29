@@ -6,25 +6,32 @@ use App\Models\Event;
 use App\Models\PlatformAuditLog;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
-/** Explicit badge approval only. Never grants access to the CTR planner. */
+/** Changes rating and public badge eligibility without granting planner access. */
 final class CtrPublicApproval
 {
-    public function set(Event $event, User $actor, bool $approved): bool
+    public const OPTIONS = ['automatic' => 'Automatic', 'approved' => 'CTR Approved', 'excluded' => 'Not CTR Approved'];
+
+    public function set(Event $event, User $actor, string $mode, string $expected): bool
     {
         abort_unless($actor->fresh()?->hasRole('super-user'), 403);
-        abort_unless(app(CtrCertificationStatus::class)->publicApprovalsAvailable(), 503);
+        abort_unless(isset(self::OPTIONS[$mode], self::OPTIONS[$expected]), 422);
+        abort_unless(Schema::hasColumn('ctr_public_approvals', 'excluded'), 503);
         $this->requireTransactionalTables();
 
-        $changed = DB::transaction(function () use ($event, $actor, $approved) {
+        $changed = DB::transaction(function () use ($event, $actor, $mode, $expected) {
             $target = Event::whereKey($event->getKey())->lockForUpdate()->firstOrFail();
             $approval = $target->ctrPublicApproval()->lockForUpdate()->firstOrNew();
-            $previous = (bool) $approval->approved;
-            if ($previous === $approved) {
+            $target->setRelation('ctrPublicApproval', $approval);
+            $previous = app(CtrCertificationStatus::class)->mode($target);
+            if ($previous === $mode) {
                 return false;
             }
+            abort_unless($expected === $previous, 409, 'CTR approval changed. Refresh and try again.');
 
-            $approval->approved = $approved;
+            $approval->approved = $mode === 'approved';
+            $approval->excluded = $mode === 'excluded';
             $approval->updated_by = $actor->getKey();
             abort_unless($approval->save(), 409, 'The CTR approval could not be saved.');
             $audit = new PlatformAuditLog([
@@ -32,8 +39,8 @@ final class CtrPublicApproval
                 'action' => 'event.ctr_public_approval_changed',
                 'subject_type' => 'Event',
                 'subject_id' => $target->getKey(),
-                'before' => ['approved' => $previous],
-                'after' => ['approved' => $approved],
+                'before' => ['mode' => $previous],
+                'after' => ['mode' => $mode],
                 'metadata' => [
                     'source' => app()->runningInConsole() && ! app()->runningUnitTests()
                         ? 'operator_console'

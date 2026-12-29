@@ -15,7 +15,7 @@ class AllAgeRatingExperimentService
     /** Call inside PlayerAbilityConsistentRead. Extract canonical source rows once, without PII. */
     public function sources(CarbonImmutable $asOf, ?callable $progress = null): array
     {
-        $events = Event::query()->with('eventTypeModel')->where(fn ($q) => $q->where('published', true)->orWhere('results_published', true))
+        $events = Event::query()->whereIntegerInRaw('events.id', app(\App\Services\Draw\CtrCertificationStatus::class)->approvedEventIds())->with('eventTypeModel')->where('published', true)
             ->whereNotNull('start_date')->whereNotNull('end_date')->whereColumn('end_date', '>=', 'start_date')
             ->whereDate('end_date', '<=', $asOf->toDateString())->orderBy('start_date')->orderBy('id')->limit(1001)->get();
         if ($events->count() > 1000) { throw new \OverflowException('Event extraction limit exceeded.'); }

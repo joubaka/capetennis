@@ -133,8 +133,7 @@ class PlayerMatchHistoricalContext
             }
             $append(json_encode($recoveryContext, JSON_THROW_ON_ERROR));
         }
-        // External API has no equivalent scoped signature; conservatively retain its complete publication/content guard.
-        $append(app(TeamSheetTennisEvidence::class)->fingerprint());
+        $append(json_encode(app(\App\Services\Draw\CtrCertificationStatus::class)->approvedEventIds($eventIds), JSON_THROW_ON_ERROR));
         return ['version' => self::VERSION, 'as_of' => $asOf, 'fingerprint' => hash_final($hash)];
     }
 

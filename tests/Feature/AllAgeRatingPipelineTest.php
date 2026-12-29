@@ -14,9 +14,41 @@ class AllAgeRatingPipelineTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_revoked_event_is_removed_from_every_pool_and_saved_ratings_are_withheld(): void
+    {
+        $event = Event::factory()->ctrApproved()->create(['name' => 'Open', 'start_date' => '2026-10-01', 'end_date' => '2026-10-02']);
+        $venue = Venue::forceCreate(['name' => 'Approval courts']);
+        $players = Player::factory()->count(2)->create();
+        foreach (['Red Ball', 'Orange Ball', 'U13 Boys'] as $label) {
+            $this->match($event, $venue, $label, $players[0], $players[1]);
+        }
+        $ability = app(PlayerSharedAbilityService::class);
+        $date = CarbonImmutable::parse('2026-10-31');
+        $before = $ability->fingerprint();
+        $snapshot = $ability->calculateSnapshot($date);
+        $store = new PlayerAbilitySnapshotStore;
+        $manifest = $store->manifest($snapshot);
+        $archive = $store->archiveManifest($manifest);
+        $this->assertTrue($store->published($manifest));
+        $this->assertCount(3, $snapshot['source_matches']);
+        $event->ctrPublicApproval()->update(['approved' => false, 'excluded' => true]);
+        $this->assertNotSame($before, $ability->fingerprint());
+        $this->assertFalse($store->displayPublished($manifest));
+        $this->assertFalse($store->published($manifest));
+        $this->assertFalse($store->archivePublished($archive));
+        $event->update(['name' => 'Regional Trials']);
+        $sources = [];
+        $this->assertSame([], $ability->historySnapshot($date, $sources)['source_matches']);
+        $event->update(['name' => 'Open']);
+        $this->assertSame([], $ability->calculateSnapshot($date)['source_events']);
+        $event->ctrPublicApproval()->update(['approved' => true, 'excluded' => false]);
+        $this->assertSame($before, $ability->fingerprint());
+        $this->assertTrue($store->displayPublished($manifest));
+    }
+
     public function test_timed_partial_totals_stay_excluded_until_canonical_final_score_save(): void
     {
-        $event = Event::factory()->create(['start_date' => '2026-10-01', 'end_date' => '2026-11-02', 'published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => '2026-10-01', 'end_date' => '2026-11-02', 'published' => true]);
         $venue = Venue::forceCreate(['name' => 'Synthetic timed courts']);
         $players = Player::factory()->count(2)->create();
         $fixture = $this->match($event, $venue, 'Orange Ball', $players[0], $players[1]);
@@ -49,7 +81,7 @@ class AllAgeRatingPipelineTest extends TestCase
 
     public function test_red_orange_and_ctr_are_independent_in_saved_snapshots_headlines_and_evidence(): void
     {
-        $event = Event::factory()->create(['start_date' => '2026-10-01', 'end_date' => '2026-11-02', 'published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => '2026-10-01', 'end_date' => '2026-11-02', 'published' => true]);
         $venue = Venue::forceCreate(['name' => 'Synthetic disconnected courts']);
         $players = Player::factory()->count(4)->create();
         $this->match($event, $venue, 'Green ball', $players[0], $players[1]);
@@ -117,7 +149,7 @@ class AllAgeRatingPipelineTest extends TestCase
 
     public function test_three_green_ball_results_join_the_same_cross_age_head_to_head_reference_and_saved_history(): void
     {
-        $event = Event::factory()->create(['start_date' => '2026-10-01', 'end_date' => '2026-11-02', 'published' => true, 'results_published' => false]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => '2026-10-01', 'end_date' => '2026-11-02', 'published' => true, 'results_published' => false]);
         $venue = Venue::forceCreate(['name' => 'Synthetic mixed levels courts']);
         DB::table('event_venue_courts')->insert(['event_id' => $event->id, 'venue_id' => $venue->id, 'label' => '1', 'ball_type' => 'green', 'active' => true]);
         $players = Player::factory()->count(5)->create();
@@ -147,7 +179,7 @@ class AllAgeRatingPipelineTest extends TestCase
 
     public function test_published_played_results_build_one_saved_cross_age_rating_and_metadata_changes_withhold_it(): void
     {
-        $event = Event::factory()->create(['start_date' => '2026-10-01', 'end_date' => '2026-10-02', 'published' => true, 'results_published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => '2026-10-01', 'end_date' => '2026-10-02', 'published' => true, 'results_published' => true]);
         $venue = Venue::forceCreate(['name' => 'Synthetic shared court']);
         DB::table('event_venue_courts')->insert(['event_id' => $event->id, 'venue_id' => $venue->id, 'label' => '1', 'ball_type' => 'yellow', 'active' => true]);
         $players = Player::factory()->count(6)->create();
@@ -185,7 +217,7 @@ class AllAgeRatingPipelineTest extends TestCase
 
     public function test_corrupt_saved_shared_reference_and_nonconverged_components_are_withheld_on_read(): void
     {
-        $event = Event::factory()->create(['start_date' => '2026-10-01', 'end_date' => '2026-10-02', 'published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => '2026-10-01', 'end_date' => '2026-10-02', 'published' => true]);
         $venue = Venue::forceCreate(['name' => 'Synthetic standard court']);
         $players = Player::factory()->count(2)->create();
         $this->match($event, $venue, 'U13 Boys A', $players[0], $players[1]);

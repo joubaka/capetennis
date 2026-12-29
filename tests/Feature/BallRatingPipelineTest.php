@@ -17,7 +17,7 @@ class BallRatingPipelineTest extends TestCase
 
     private function finishField(string $name = 'Fictional final', string $category = 'U10 Boys A'): array
     {
-        $event = Event::factory()->create(['name' => $name, 'start_date' => '2026-10-20', 'end_date' => '2026-10-20', 'published' => true, 'results_published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['name' => $name, 'start_date' => '2026-10-20', 'end_date' => '2026-10-20', 'published' => true, 'results_published' => true]);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => $category])->id]);
         $players = Player::factory()->count(3)->create();
         foreach ($players as $index => $player) {
@@ -124,7 +124,7 @@ class BallRatingPipelineTest extends TestCase
     public function test_foreign_event_draw_cannot_change_a_finishing_fields_ball_level(): void
     {
         [$event, $field] = $this->finishField();
-        $foreign = Event::factory()->create();
+        $foreign = Event::factory()->ctrApproved()->create();
         $draw = Draw::factory()->create(['event_id' => $foreign->id, 'category_event_id' => $field->id, 'published' => false]);
         DB::table('event_venue_courts')->insert(['event_id' => $foreign->id, 'venue_id' => 1, 'label' => '1', 'ball_type' => 'orange', 'active' => true]);
         DB::table('draw_venue_court_allocations')->insert(['draw_id' => $draw->id, 'venue_id' => 1, 'court_label' => '1']);
@@ -261,7 +261,7 @@ class BallRatingPipelineTest extends TestCase
 
     private function match(string $name, Player $first, Player $second, string $date, bool $firstWins = true): Fixture
     {
-        $event = Event::factory()->create(['name' => $name, 'start_date' => $date, 'end_date' => $date, 'published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['name' => $name, 'start_date' => $date, 'end_date' => $date, 'published' => true]);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create(['name' => 'U10 Boys A'])->id]);
         $registrations = [];
         foreach ([$first, $second] as $player) {
@@ -375,7 +375,7 @@ class BallRatingPipelineTest extends TestCase
         catch (ValidationException) { $this->assertDatabaseCount('teamsheet_tennis_matches', 0); $this->assertNull(DB::table('teamsheet_tennis_feeds')->value('last_success_at')); }
     }
 
-    public function test_imported_explicit_ball_levels_are_separate_and_private_history_stays_redacted(): void
+    public function test_unapproved_imports_remain_outside_all_three_rating_pools_and_history(): void
     {
         config(['teamsheet.url' => 'https://teamsheet.example', 'teamsheet.token' => 'synthetic-read-only-token']);
         $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
@@ -394,24 +394,19 @@ class BallRatingPipelineTest extends TestCase
         $players = Player::factory()->count(2)->create();
         foreach ([101, 102] as $index => $id) $import->link(auth()->user(), $id, $players[$index]->id, 'Verified fictional source identity evidence.');
         $ability = app(PlayerSharedAbilityService::class); $snapshot = $ability->calculateSnapshot(CarbonImmutable::today());
-        $this->assertSame(1, $snapshot['ball_ratings']['red']['ratings'][$players[0]->id]['played']);
-        $this->assertSame(1, $snapshot['ball_ratings']['orange']['ratings'][$players[0]->id]['played']);
-        $this->assertSame(2, $snapshot['ball_ratings']['standard']['ratings'][$players[0]->id]['played']);
+        $this->assertDatabaseCount('teamsheet_tennis_matches', 4);
+        foreach (['red', 'orange', 'standard'] as $stage) {
+            $this->assertSame([], $snapshot['ball_ratings'][$stage]['ratings']);
+        }
         $path = storage_path('framework/testing/private-ball-history-'.bin2hex(random_bytes(5)).'.json');
         $store = new class($path) extends PlayerRatingHistoryStore { public function __construct(private string $testPath) {} public function path(): string { return $this->testPath; } };
         try {
             $history = new PlayerRatingHistoryService($ability, $store); $saved = $history->calculate(CarbonImmutable::today());
             $store->replace($saved, $ability->fingerprint()); $this->actingAs(User::factory()->create());
-            foreach (['red' => 1, 'orange' => 1, 'standard' => 2] as $ball => $count) {
-                $result = $history->forPlayer($players[0], ['cohort' => BallRatingModel::COHORTS[$ball], 'scope' => 'all']);
-                $this->assertSame('standard', $result['ball_stage']);
-                $this->assertNotEmpty($result['points']); $this->assertSame([], $result['evidence']['rows']);
-                $this->assertSame(2, $result['evidence']['restricted']); $this->assertSame(2, $result['evidence']['matches']);
-                $ownEvidence = array_values(array_filter($saved['evidence'], fn ($row) => $row['cohort'] === BallRatingModel::COHORTS[$ball]));
-                $this->assertCount($count, $ownEvidence);
-                foreach ($ownEvidence as $row) $this->assertSame($ball, $row['ball_type']);
-                $this->assertSame(0, $result['pathway_metrics']['stage_events'][$ball], 'Private external competitions do not become published Cape events.');
-            }
+            $result = $history->forPlayer($players[0]);
+            $this->assertSame([], $saved['evidence']);
+            $this->assertNull($result['ball_stage']);
+            $this->assertSame([], $result['points']);
         } finally { File::delete($path); }
     }
 

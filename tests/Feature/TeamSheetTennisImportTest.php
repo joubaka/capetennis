@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\{Player, User};
-use App\Services\Performance\{AllAgeRatingModel, PlayerAbilitySnapshotStore, PlayerRatingHistoryService, PlayerRatingHistoryStore, PlayerSharedAbilityService, TeamSheetTennisEvidence, TeamSheetTennisImportService};
+use App\Services\Performance\{PlayerAbilitySnapshotStore, PlayerRatingHistoryService, PlayerRatingHistoryStore, PlayerSharedAbilityService, TeamSheetTennisEvidence, TeamSheetTennisImportService};
 use Carbon\{Carbon, CarbonImmutable};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{DB, File, Http};
@@ -149,7 +149,7 @@ class TeamSheetTennisImportTest extends TestCase
         $this->assertDatabaseCount('teamsheet_tennis_matches', 1);
     }
 
-    public function test_only_reviewed_player_links_and_actual_dates_contribute_with_namespaced_provenance(): void
+    public function test_reviewed_external_matches_have_provenance_but_no_ctr_approval(): void
     {
         $this->sync([$this->row('ts-fixture-rubber-1', ['date_precision' => 'scheduled_date'])]);
         $this->assertSame([], app(TeamSheetTennisEvidence::class)->matches(CarbonImmutable::today()));
@@ -158,13 +158,12 @@ class TeamSheetTennisImportTest extends TestCase
         $row = DB::table('teamsheet_tennis_matches')->first();
         app(TeamSheetTennisImportService::class)->reviewDate($admin, $row->id, $row->source_version, '2026-10-02', 'Signed scorecard confirms actual match date.');
         $snapshot = app(PlayerSharedAbilityService::class)->calculateSnapshot(CarbonImmutable::today());
-        $this->assertSame(['teamsheet:ts-fixture-rubber-1'], $snapshot['source_matches']);
+        $reviewed = app(TeamSheetTennisEvidence::class)->matches(CarbonImmutable::today());
+        $this->assertSame(['teamsheet:ts-fixture-rubber-1'], array_column($reviewed, 'source_id'));
+        $this->assertLessThan(0, $reviewed[0]['event_id']);
+        $this->assertSame([], $snapshot['source_matches']);
         $this->assertSame([], $snapshot['source_events']);
-        $this->assertCount(2, $snapshot['all_age']['ratings']);
-        $this->assertSame(1, $snapshot['all_age']['players'][$players[0]->id]['played']);
-        $this->assertSame(0, $snapshot['all_age']['ratings'][$players[0]->id]['proxy_dated_matches']);
-        $this->assertLessThan(0, $snapshot['all_age']['history_evidence']['matches'][0]['event_id']);
-        $this->assertSame([], $snapshot['cohorts']);
+        $this->assertSame([], $snapshot['all_age']['ratings']);
         $this->sync([$this->row('ts-fixture-rubber-1', ['date_precision' => 'scheduled_date', 'sets' => [['side1_games' => 6, 'side2_games' => 3]]])]);
         $this->assertSame([], app(TeamSheetTennisEvidence::class)->matches(CarbonImmutable::today()), 'Date review must not transfer to a changed result revision.');
     }
@@ -184,7 +183,7 @@ class TeamSheetTennisImportTest extends TestCase
         $this->post(route('backend.integrations.teamsheet.tennis.date', $row->id), ['source_version' => $row->source_version, 'played_on' => '2026-10-01', 'reason' => 'An ordinary user cannot review actual dates.'])->assertForbidden();
     }
 
-    public function test_saved_estimates_and_history_fail_closed_after_unlink_retraction_or_stale_feed(): void
+    public function test_external_feed_freshness_and_retractions_are_independent_of_native_ctr(): void
     {
         $this->sync([$this->row()]); $admin = $this->admin(); $this->connect($admin);
         $ability = app(PlayerSharedAbilityService::class); $snapshot = $ability->calculateSnapshot(CarbonImmutable::today());
@@ -195,11 +194,13 @@ class TeamSheetTennisImportTest extends TestCase
         $this->assertSame($before, app(TeamSheetTennisEvidence::class)->fingerprint(), 'No-op sync must extend freshness without invalidating saved estimates.');
         $this->assertTrue($store->published($manifest));
         DB::table('teamsheet_tennis_feeds')->update(['last_success_at' => now()->subHours(25)]);
-        $this->assertFalse($store->published($manifest));
-        $this->assertNotNull((new PlayerAbilitySnapshotStore)->current()['reason']);
+        $this->assertFalse(app(TeamSheetTennisEvidence::class)->published($before));
+        $this->assertTrue($store->published($manifest));
+        $this->assertNull((new PlayerAbilitySnapshotStore)->current()['reason']);
         $this->sync([$this->row()]);
         app(TeamSheetTennisImportService::class)->unlink($admin, DB::table('teamsheet_tennis_player_links')->value('id'), 'Identity evidence was corrected during source review.');
-        $this->assertFalse($store->published($manifest));
+        $this->assertTrue($store->published($manifest));
+        $this->assertFalse(app(TeamSheetTennisEvidence::class)->published($before));
         $this->sync([]);
         $this->assertSame([], app(TeamSheetTennisEvidence::class)->matches(CarbonImmutable::today()));
     }
@@ -215,7 +216,7 @@ class TeamSheetTennisImportTest extends TestCase
         $this->assertSame($key, $evidence->duplicateKey($players[1]->id, $players[0]->id, '2026-10-01', '2-6'));
     }
 
-    public function test_background_history_preserves_external_sources_and_restricts_raw_details_to_super_users(): void
+    public function test_background_ctr_history_excludes_external_sources_for_all_roles(): void
     {
         $this->sync([$this->row(), $this->row('ts-challenge-2', ['played_at' => '2026-09-15T09:00:00+02:00'])]);
         $admin = $this->admin(); $players = $this->connect($admin);
@@ -225,20 +226,11 @@ class TeamSheetTennisImportTest extends TestCase
             $ability = app(PlayerSharedAbilityService::class); $history = new PlayerRatingHistoryService($ability, $store);
             $saved = $history->calculate(CarbonImmutable::today()); $store->replace($saved, $ability->fingerprint());
             $registry = collect($store->read()['evidence']);
-            $this->assertCount(4, $registry);
-            $this->assertCount(2, $registry->where('cohort', AllAgeRatingModel::COHORT));
-            $this->assertCount(2, $registry->where('cohort', \App\Services\Performance\BallRatingModel::COHORTS['standard']));
-            $this->assertCount(4, $registry->unique(fn ($row) => $row['cohort'].'|'.$row['source_id']));
+            $this->assertCount(0, $registry);
             $this->actingAs(User::factory()->create());
-            $result = $history->forPlayer($players[0], ['scope' => 'all']);
-            $this->assertNotEmpty($result['points']); $this->assertSame([], $result['evidence']['rows']);
-            $this->assertSame(2, $result['evidence']['restricted']); $this->assertSame(2, $result['evidence']['matches']);
+            $this->assertEmpty($history->forPlayer($players[0])['points'] ?? []);
             $this->actingAs($admin);
-            $result = $history->forPlayer($players[0], ['scope' => 'all']); $this->assertCount(2, $result['evidence']['rows']);
-            $this->assertStringStartsWith('teamsheet:', $result['evidence']['rows'][0]['source_id']);
-            $this->assertLessThan(0, $result['evidence']['rows'][0]['event_id']);
-            DB::table('teamsheet_tennis_feeds')->update(['last_success_at' => now()->subHours(25)]);
-            $this->assertSame([], $history->forPlayer($players[0])['series']);
+            $this->assertEmpty($history->forPlayer($players[0])['points'] ?? []);
         } finally { File::delete($path); }
     }
 
@@ -298,10 +290,10 @@ class TeamSheetTennisImportTest extends TestCase
         }
     }
 
-    public function test_a_match_already_in_cape_tennis_is_counted_once_and_reported_as_external_duplicate(): void
+    public function test_only_approved_native_match_counts_when_an_external_duplicate_exists(): void
     {
         $this->sync([$this->row()]); $players = $this->connect();
-        $event = \App\Models\Event::factory()->create(['start_date' => '2026-10-01', 'end_date' => '2026-11-02', 'published' => true]);
+        $event = \App\Models\Event::factory()->ctrApproved()->create(['start_date' => '2026-10-01', 'end_date' => '2026-11-02', 'published' => true]);
         $category = \App\Models\Category::factory()->create(['name' => 'U13 Boys']);
         $field = \App\Models\CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => $category->id]);
         $registrations = [];
@@ -319,6 +311,5 @@ class TeamSheetTennisImportTest extends TestCase
         $snapshot = app(PlayerSharedAbilityService::class)->calculateSnapshot(CarbonImmutable::today());
         $this->assertSame(['match:'.$fixture->id], $snapshot['source_matches']);
         $this->assertSame(1, $snapshot['all_age']['players'][$players[0]->id]['played']);
-        $this->assertSame('Possible duplicate across result sources; source correction required', $snapshot['teamsheet_held']['teamsheet:ts-challenge-1']);
     }
 }

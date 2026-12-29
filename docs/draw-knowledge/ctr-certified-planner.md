@@ -20,17 +20,12 @@ private scheduling and schedule publication remain explicit separate decisions.
 The event Draws workspace links to a private CTR planner. Only a super-user can
 certify or revoke an individual event, with actor/time and platform audit history.
 Certification is separate metadata: it does not publish an event, change its type,
-make results eligible, or carry into a copied event. Historical Panarottis events
+bypass result checks, or carry into a copied event. Historical Panarottis events
 must be identified by exact reviewed IDs; names, current administrators and
 organizer text do not prove who created an event. No automatic backfill is provided.
 
 The public **CTR Approved** badge appears on the homepage event card and event
-information page for a published event. Super Users can explicitly approve any
-event type on Edit Event. `CtrPublicApproval::set` records an event-specific
-decision in `ctr_public_approvals` and audits changes atomically. Unpublished
-events can hold approval privately. Removing manual approval leaves the
-existing planner certification and automatic rules in effect. See
-`PublicCtrApprovedBadgeTest` for authorization and publication coverage.
+information page for a published event. Super Users choose Automatic, CTR Approved or Not CTR Approved on Edit Event or the CTR overview. The audited decision in `ctr_public_approvals` can be saved before publication. Explicit exclusion overrides automatic approval, including planner certification. Historical removed approvals remain automatic. See `PublicCtrApprovedBadgeTest`.
 
 The automatic rules recognize trials and Wilson Series. Structured event
 types and Wilson Series membership take precedence. A whole-word Trials or
@@ -39,8 +34,7 @@ a generic type. An event linked to a host application, or identified as an
 academy event by its type or title, requires explicit public approval or
 recorded planner certification. Proposal approval alone does not qualify.
 
-The public badge does not grant planner access or change which results count
-toward CTR. Planner actions still require a recorded certificate and both
+The same decision gates match, placement and baseline evidence in every CTR pool. Saved calculations that include a revoked event are withheld pending a rebuild. TeamSheet competitions lack an approved Cape event and stay outside CTR. Approval cannot grant planner access. Planner actions still require a recorded certificate and both
 certification and saved-plan tables. Missing optional tables are checked once
 per request so public pages can load during a rolling deployment.
 

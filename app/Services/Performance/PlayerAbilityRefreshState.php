@@ -11,6 +11,7 @@ class PlayerAbilityRefreshState
     private array $available = [];
     private const SOURCES = ['events', 'draws', 'team_ties', 'teams', 'team_players', 'no_profile_team_players',
         'team_fixture_players', 'team_fixtures', 'event_regions', 'team_regions',
+        'ctr_public_approvals', 'ctr_event_certifications', 'host_event_applications', 'series', 'rank_types',
         'eventtypes', 'category_events', 'categories', 'fixtures',
         'category_event_registrations', 'player_registrations', 'category_results',
         'fixture_results', 'players', 'draw_settings', 'order_of_plays', 'team_fixture_results', 'historical_identity_recoveries'];

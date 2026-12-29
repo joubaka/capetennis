@@ -20,7 +20,7 @@ class CohortTransitionEvidenceService
         $rows = [];
         $seen = [];
         $excluded = [];
-        $events = Event::query()->with('eventTypeModel')->where('id', '!=', $holdoutId)
+        $events = Event::query()->whereIntegerInRaw('events.id', app(\App\Services\Draw\CtrCertificationStatus::class)->approvedEventIds())->with('eventTypeModel')->where('id', '!=', $holdoutId)
             ->where('published', true)->whereNotNull('end_date')->whereColumn('end_date', '>=', 'start_date')
             ->whereDate('end_date', '<', $holdoutStart->toDateString())
             ->whereDate('end_date', '>=', $asOf->subDays(self::WINDOW_DAYS)->toDateString());

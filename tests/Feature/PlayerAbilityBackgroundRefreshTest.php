@@ -82,7 +82,7 @@ class PlayerAbilityBackgroundRefreshTest extends TestCase
 
     public function test_publication_revocation_changes_status_revision_and_withholds_the_saved_snapshot(): void
     {
-        $event = \App\Models\Event::factory()->create(['published' => true]);
+        $event = \App\Models\Event::factory()->ctrApproved()->create(['published' => true]);
         $draw = \App\Models\Draw::factory()->create(['event_id' => $event->id, 'published' => true]);
         $payload = $this->payload();
         $payload['source_events'] = [$event->id];
@@ -102,7 +102,7 @@ class PlayerAbilityBackgroundRefreshTest extends TestCase
 
     public function test_pending_refresh_recovers_a_snapshot_withheld_after_context_changes(): void
     {
-        $event = \App\Models\Event::factory()->create(['published' => true]);
+        $event = \App\Models\Event::factory()->ctrApproved()->create(['published' => true]);
         $draw = \App\Models\Draw::factory()->create(['event_id' => $event->id, 'published' => true]);
         $payload = $this->payload();
         $payload['source_events'] = [$event->id];

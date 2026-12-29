@@ -117,7 +117,7 @@ class PlayerAbilityValidationTest extends TestCase
 
     public function test_run_explains_prefiltered_unpublished_and_unscored_sources_with_count_only_funnels(): void
     {
-        $event = Event::factory()->create(['start_date' => '2026-01-10', 'end_date' => '2026-01-11', 'published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => '2026-01-10', 'end_date' => '2026-01-11', 'published' => true]);
         $hidden = \App\Models\Draw::factory()->create(['event_id' => $event->id, 'published' => false]);
         $visible = \App\Models\Draw::factory()->create(['event_id' => $event->id, 'published' => true]);
         \App\Models\Fixture::factory()->create(['draw_id' => $hidden->id]);
@@ -134,7 +134,7 @@ class PlayerAbilityValidationTest extends TestCase
 
     private function finishEvent(string $start, ?string $end): Event
     {
-        $event = Event::factory()->create(['start_date' => $start, 'end_date' => $end, 'published' => true, 'results_published' => true]);
+        $event = Event::factory()->ctrApproved()->create(['start_date' => $start, 'end_date' => $end, 'published' => true, 'results_published' => true]);
         $category = Category::factory()->create(['name' => 'U10 Boys']);
         $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => $category->id]);
         foreach ([1, 2] as $rank) {

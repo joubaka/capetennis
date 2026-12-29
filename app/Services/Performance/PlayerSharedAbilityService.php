@@ -193,7 +193,7 @@ class PlayerSharedAbilityService
     protected function exactFingerprint(): string
     {
         $hash = hash_init('sha256');
-        hash_update($hash, 'teamsheet:'.app(TeamSheetTennisEvidence::class)->fingerprint());
+        hash_update($hash, 'ctr-approved:'.json_encode(app(\App\Services\Draw\CtrCertificationStatus::class)->approvedEventIds(), JSON_THROW_ON_ERROR));
         if (Schema::hasTable('historical_identity_recoveries')) {
             $recoveries = [];
             foreach (DB::table('historical_identity_recoveries')->orderBy('id')->lazyById(500) as $row) {
@@ -261,12 +261,11 @@ class PlayerSharedAbilityService
         $builtAt = CarbonImmutable::now('Africa/Johannesburg')->format('Y-m-d H:i:s').' SAST';
         $graphs = []; $ordinalFields = []; $trialBaselines = []; $names = []; $eventsSeen = 0; $edgeCount = 0; $scannedMatches = 0; $seenSources = []; $allAgeMatches = []; $allAgePlayers = []; $allAgeEvents = [];
         $formats = new AllAgeMatchFormatResolver;
-        $external = app(TeamSheetTennisEvidence::class); $nativeKeys = []; $externalHeld = [];
         $pilot = app(PlayerPerformancePilotService::class);
         $history = app(PlayerPerformanceHistoryService::class);
-        $events = Event::query()->with('eventTypeModel')->whereDate('start_date', '<=', $asOf->toDateString())
+        $events = Event::query()->whereIntegerInRaw('events.id', app(\App\Services\Draw\CtrCertificationStatus::class)->approvedEventIds())->with('eventTypeModel')->whereDate('start_date', '<=', $asOf->toDateString())
             ->whereNotNull('end_date')->whereColumn('end_date', '>=', 'start_date')
-            ->where(fn ($query) => $query->where('published', true)->orWhere('results_published', true));
+            ->where('published', true);
         if ($completedBefore) { $events->whereNotNull('end_date')->whereColumn('end_date', '>=', 'start_date')->whereDate('end_date', '<', $completedBefore->toDateString()); }
         if ($excludedEventId !== null) { $events->where('id', '!=', $excludedEventId); }
         foreach ($events->lazyById(25) as $event) {
@@ -366,7 +365,6 @@ class PlayerSharedAbilityService
                     $cohort = $match['source'] === 'Team match' ? ($match['shared_cohort'] ?? '') : $this->cohort($match['cohort']);
                     $winner = $match['winner_side'] === 1 ? $match['player1_id'] : $match['player2_id'];
                     $loser = $match['winner_side'] === 1 ? $match['player2_id'] : $match['player1_id'];
-                    if ($winner && $loser && ($duplicate = $external->duplicateKey((int) $match['player1_id'], (int) $match['player2_id'], $match['confidence_date'], $match['score']))) $nativeKeys[$duplicate] = true;
                     if ($allAgeReason === null) {
                         $globalCohort = $match['all_age_cohort'] ?? $cohort;
                         $allAgeMatches[] = ['winner' => $winner, 'loser' => $loser, 'source_id' => $source, 'event_id' => $event->id,
@@ -403,20 +401,7 @@ class PlayerSharedAbilityService
             foreach ($graphs as $graph) { foreach (array_keys($graph['players']) as $id) { $uniqueIds[$id] = true; } }
             if (count($uniqueIds) > self::PLAYER_CAP) { return $this->withheld($builtAt); }
         }
-        // Retrospective holdout experiments deliberately exclude external evidence: its
-        // competition provenance cannot establish non-overlap with a held-out Cape event.
-        if ($completedBefore === null && $excludedEventId === null) {
-            try {
-                foreach ($external->matches($asOf, $nativeKeys, held: $externalHeld) as $match) {
-                    if (++$scannedMatches > self::EDGE_CAP) return $this->withheld($builtAt);
-                    $allAgeMatches[] = $match; $seenSources[$match['source_id']] = true;
-                    $allAgePlayers[$match['winner']] = true; $allAgePlayers[$match['loser']] = true;
-                    if ($completedSources !== null) {
-                        $completedSources['teamsheet:'.$match['event_id']]['matches'][$match['source_id']] = $match;
-                    }
-                }
-            } catch (\OverflowException) { return $this->withheld($builtAt); }
-        }
+        // Imported TeamSheet competitions have synthetic IDs and no approved Cape event.
         foreach ($allAgeMatches as &$match) $match['rating_ball_type'] = BallRatingModel::forMatch($match);
         unset($match);
         $playerIds = collect($graphs)->flatMap(fn ($graph) => array_keys($graph['players']))->merge(array_keys($allAgePlayers))->unique()->all();
@@ -430,8 +415,8 @@ class PlayerSharedAbilityService
         // Compatibility key for existing history consumers: all ages within CTR,
         // never a fourth graph combining Red, Orange and Green/Yellow evidence.
         return ['cohorts' => [], 'all_age' => $ballRatings['standard'],
-            'ball_ratings' => $ballRatings, 'names' => $names, 'reason' => null, 'built_at' => $builtAt, 'teamsheet_held' => $externalHeld,
-            'source_events' => collect($graphs)->flatMap(fn ($g) => array_column($g['edges'], 'event_id'))->merge(array_keys($allAgeEvents))->unique()->values()->all(),
+            'ball_ratings' => $ballRatings, 'names' => $names, 'reason' => null, 'built_at' => $builtAt,
+            'source_events' => collect($graphs)->flatMap(fn ($g) => array_column($g['edges'], 'event_id'))->merge(array_keys($allAgeEvents))->merge(array_column($ballFields ?? [], 'event_id'))->unique()->values()->all(),
             'source_matches' => array_keys($seenSources)];
     }
 

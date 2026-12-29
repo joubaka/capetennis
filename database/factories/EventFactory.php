@@ -34,6 +34,13 @@ class EventFactory extends Factory
         ];
     }
 
+    public function ctrApproved(): static
+    {
+        return $this->afterCreating(function (Event $event) {
+            $event->ctrPublicApproval()->forceCreate(['approved' => true, 'updated_by' => 1]);
+        });
+    }
+
     public function unpublished(): static
     {
         return $this->state(['published' => false]);
