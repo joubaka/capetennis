@@ -20,20 +20,6 @@
 @section('page-style')
 <link rel="stylesheet" href="{{ asset('assets/vendor/css/pages/page-profile.css') }}">
 <style>
-  .event-ctr-certified {
-    display: inline-flex;
-    align-items: center;
-    gap: .45rem;
-    padding: .3rem .75rem .3rem .35rem;
-    border: 1px solid #dce5ef;
-    border-radius: 999px;
-    background: #f1f5f9;
-    color: #172e45;
-    font-size: .8rem;
-    font-weight: 700;
-    margin-bottom: .75rem;
-  }
-  .event-ctr-certified .ti { color: #285a87; }
   .event-withdraw-entry { max-width: 100%; white-space: normal; text-align: left; min-height: 44px; }
   .event-withdraw-entry > span { min-width: 0; overflow-wrap: anywhere; }
   .event-withdraw-entry small { display: block; font-weight: 400; }
@@ -347,14 +333,12 @@
 
         <div class="flex-grow-1 mt-3 mt-sm-5">
           <div class="mx-4">
-            <h4>{{ $event->name }}</h4>
-            @if(app(\App\Services\Draw\CtrCertificationStatus::class)->approvedForPublic($event))
-              <span class="event-ctr-certified">
-                <x-ctr-mark />
-                <span>CTR Approved</span>
-                <i class="ti ti-shield-check" aria-hidden="true"></i>
-              </span>
-            @endif
+            <h4 class="d-flex align-items-center gap-2">
+              <span class="text-break">{{ $event->name }}</span>
+              @if(app(\App\Services\Draw\CtrCertificationStatus::class)->approvedForPublic($event))
+                <x-ctr-approved />
+              @endif
+            </h4>
 
             <ul class="list-inline d-flex gap-2 flex-wrap">
               @if($event->isIndividual())

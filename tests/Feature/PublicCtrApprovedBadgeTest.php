@@ -46,7 +46,12 @@ class PublicCtrApprovedBadgeTest extends TestCase
         $this->assertTrue($data[$wilson->id]['ctr_approved']);
         $this->assertFalse($data[$general->id]['ctr_approved']);
         $this->assertFalse($data->has($hidden->id));
-        $this->get(route('events.show', $trials))->assertOk()->assertSee('CTR Approved');
+        $this->view('templates.homeEventTemplate')
+            ->assertSee('event-ctr-approved flex-shrink-0 d-none', false)
+            ->assertSee('aria-label="CTR Approved"', false);
+        $this->get(route('events.show', $trials))->assertOk()
+            ->assertSee('aria-label="CTR Approved"', false)
+            ->assertDontSee('event-ctr-approved flex-shrink-0 d-none', false);
         $this->get(route('events.show', $general))->assertOk()->assertDontSee('CTR Approved');
         $this->assertFalse($trials->isCtrCertified());
         $this->assertFalse($wilson->isCtrCertified());

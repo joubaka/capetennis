@@ -8,11 +8,8 @@ test('event withdrawal identifies the exact entry safely on phone and desktop', 
   const template = fs.readFileSync('resources/views/frontend/event/show.blade.php', 'utf8');
   const css = template.match(/<style>([\s\S]*?)<\/style>/)[1];
   const button = template.match(/<button type="button"\s+class="btn btn-danger[\s\S]*?<\/button>/)[0];
-  const mark = fs.readFileSync('resources/views/components/ctr-mark.blade.php', 'utf8')
-    .match(/<svg[\s\S]*<\/svg>/)[0]
-    .replace(/\{\{[\s\S]*?\}\}/, 'style="display:inline-block;width:1.8rem;height:1.8rem;flex-shrink:0"');
-  const badge = template.match(/<span class="event-ctr-certified"[\s\S]*?<\/span>\s*<i[\s\S]*?<\/span>/)[0]
-    .replace('<x-ctr-mark />', mark);
+  const badge = fs.readFileSync('resources/views/components/ctr-approved.blade.php', 'utf8')
+    .replace(/\{\{.*?\}\}/, 'class="event-ctr-approved flex-shrink-0"');
   const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const player = 'Alex <img src=x onerror=alert(1)> & Sam';
   const entries = ['Boys U12 A', 'Boys U14 B'];
@@ -31,9 +28,12 @@ test('event withdrawal identifies the exact entry safely on phone and desktop', 
       });
       await page.addScriptTag({ path: 'public/js/event-show.js' });
       assert.equal(await page.locator('img').count(), 0);
-      assert.equal(await page.locator('.event-ctr-certified [data-ctr-mark]').count(), 1);
-      assert.match(await page.locator('.event-ctr-certified').textContent(), /CTR\s+Certified/);
-      assert.equal(await page.locator('.event-ctr-certified [data-ctr-badge]').count(), 0, 'Certification must not imply a player rating');
+      const approval = page.getByRole('img', { name: 'CTR Approved' });
+      const box = await approval.boundingBox();
+      assert.ok(box.width === box.height && box.width <= 32);
+      assert.equal(await approval.locator('circle[stroke-dasharray]').count(), 2);
+      assert.equal(await approval.locator('path').count(), 1);
+      assert.equal(await page.locator('[data-ctr-badge]').count(), 0, 'Approval must not imply a player rating');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
       for (let index = 0; index < entries.length; index++) {
         const action = page.locator('.withDrawPlayer').nth(index);
