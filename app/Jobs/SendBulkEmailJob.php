@@ -204,6 +204,9 @@ class SendBulkEmailJob implements ShouldQueue
             case 'team_withdrawal_notification':
                 return app(\App\Services\TeamWithdrawalNotificationService::class)->authorizedMailable($log);
             case 'player_plus_activation':
+                return app(\App\Services\Performance\PlayerPlusNotifications::class)->prepareActivation($log);
+            case 'player_plus_welcome':
+            case 'player_plus_follow_up':
             case 'player_plus_renewal':
             case 'player_plus_reconciliation':
                 return app(\App\Services\Performance\PlayerPlusNotifications::class)->authorizedMailable($log);

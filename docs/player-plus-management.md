@@ -2,6 +2,16 @@
 
 Open **Super Admin → Player Plus → Manage Player Plus**, or `/superadmin/player-plus/manage`. Only `super-user` accounts can use these routes. The dashboard searches player names/profile numbers, original payer names/emails and order references such as `P123`. All lists are paginated. The payment review history filter includes already reviewed cases; open the review to inspect its receipt-specific resolution status.
 
+## Welcome and first steps
+
+The pathway page shows a dismissible introduction for linked accounts with Plus access. The browser remembers the first visit separately for each account and player. A different browser or cleared site storage can show it again. The introduction contains no payer details.
+
+Automatic onboarding is off by default. With `PLUS_ONBOARDING_ENABLED=true`, an eligible linked payer's first verified purchase for a player includes the welcome in the payment confirmation. Sponsors without private access and subsequent payments retain the ordinary receipt. Payment never links an account.
+
+For a customer who already received an ordinary confirmation, run `php artisan player-plus:welcome <numeric-order-id>` without options. This previews the recipient, subject and HTML without reserving mail. Review the rendered message and recipient privately. After explicit approval for that exact message, use the same command with `--approve=<reviewed-fingerprint>`. This reserves one managed welcome independently of automatic onboarding. A changed preview requires fresh review. Never replay the payment or reset the original receipt.
+
+With automatic onboarding enabled, the daily 08:32 Johannesburg notification run checks for a welcome accepted by the mail server at least 72 hours earlier. The follow-up requires continuing eligibility and the same recipient. A queued message is not proof of acceptance, and acceptance does not establish inbox delivery or opening.
+
 ## Access support
 
 - Select **All players · add access** to find a player with no purchase.

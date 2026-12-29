@@ -44,6 +44,140 @@ class PlayerPlusMonthlyTest extends TestCase
             'pf_payment_id' => $id, 'token' => 'synthetic-subscription-token-'.$order->id];
     }
 
+    private function acceptMail(\App\Models\BulkEmailLog $log): void
+    {
+        $log->forceFill(['status' => 'sent', 'evidence_status' => 'server_accepted',
+            'accepted_at' => now(), 'sent_at' => now()])->save();
+    }
+
+    public function test_onboarding_historical_welcome_requires_exact_review_and_follows_up_once_after_acceptance(): void
+    {
+        config(['plus_onboarding.enabled' => false]);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-29 17:25:23', 'Africa/Johannesburg'));
+        SiteSetting::set(PlayerPlusService::PRICE_SETTING, '69900');
+        $order = $this->order('annual_recurring');
+        $order->user->players()->attach($order->player_id);
+        $order->user->update(['name' => 'Alex Taylor']);
+        $order->player->update(['name' => 'Jamie', 'surname' => 'Taylor']);
+        app(PlayerPlusService::class)->receive($this->itn($order));
+        $order->refresh();
+        $activation = $order->mailLogs()->sole();
+        $notifications = app(PlayerPlusNotifications::class);
+        $this->assertStringNotContainsString('Welcome to', $notifications->authorizedMailable($activation)->body);
+        $command = 'player-plus:welcome '.$order->id;
+        $this->artisan($command)->assertFailed();
+        $this->acceptMail($activation);
+        $this->artisan($command)->expectsOutputToContain('Preview only')->assertSuccessful();
+        $this->artisan($command.' --approve=wrong')->assertFailed();
+        $this->assertSame(1, $order->mailLogs()->count());
+        $onboarding = app(\App\Services\Performance\PlayerPlusOnboarding::class);
+        $preview = $onboarding->content($order, 'welcome');
+        $this->assertStringContainsString('R699.00', $preview['body']);
+        $this->assertStringContainsString('29 Dec 2027 00:00 SAST', $preview['body']);
+        $this->assertStringContainsString('Jamie Taylor', $preview['body']);
+        $this->assertStringNotContainsString('Payment confirmed', $preview['body']);
+        $this->artisan($command.' --approve='.$preview['fingerprint'])->assertSuccessful();
+        $this->artisan($command.' --approve='.$preview['fingerprint'])->assertFailed();
+        $welcome = $order->mailLogs()->where('mail_type', 'player_plus_welcome')->sole();
+        $this->assertSame($preview['body'], $notifications->authorizedMailable($welcome)->body);
+        $this->travel(4)->days();
+        config(['plus_onboarding.enabled' => true]);
+        $this->artisan('player-plus:notifications --apply')->assertSuccessful();
+        $this->assertSame(2, $order->mailLogs()->count());
+        $this->acceptMail($welcome);
+        $this->travel(71)->hours();
+        $this->artisan('player-plus:notifications --apply')->assertSuccessful();
+        $this->assertSame(2, $order->mailLogs()->count());
+        $this->travel(1)->hours();
+        $this->artisan('player-plus:notifications --apply')->assertSuccessful();
+        $this->artisan('player-plus:notifications --apply')->assertSuccessful();
+        $followUp = $order->mailLogs()->where('mail_type', 'player_plus_follow_up')->sole();
+        $this->assertStringContainsString('Check the trend', $notifications->authorizedMailable($followUp)->body);
+        $response = $this->actingAs($order->user)->get(route('my.tennis.pathway', $order->player))->assertOk()->assertSee('data-plus-welcome', false);
+        if (getenv('CT_PLUS_QA_HTML') === '1') {
+            $folder = storage_path('framework/testing/plus-onboarding');
+            \Illuminate\Support\Facades\File::ensureDirectoryExists($folder);
+            $fixture = clone $order;
+            $fixture->id = 18;
+            foreach (['welcome', 'follow_up', 'activation'] as $kind) {
+                file_put_contents($folder.'/'.str_replace('_', '-', $kind).'.html', view('emails.player-plus-onboarding', ['order' => $fixture, 'kind' => $kind])->render());
+            }
+            file_put_contents($folder.'/pathway.html', $response->getContent());
+        }
+        $order->user->players()->detach($order->player_id);
+        $this->assertNull($notifications->authorizedMailable($followUp));
+        $this->assertNull($notifications->authorizedMailable($welcome));
+        Mail::assertNothingSent();
+    }
+
+    public function test_onboarding_lost_access_preserves_only_the_original_receipt(): void
+    {
+        config(['plus_onboarding.enabled' => true]);
+        $order = $this->order();
+        $order->user->players()->attach($order->player_id);
+        app(PlayerPlusService::class)->receive($this->itn($order));
+        $log = $order->mailLogs()->sole();
+        $this->assertTrue($log->payload['onboarding']);
+        $log->update(['status' => 'sending']);
+        $order->user->players()->detach($order->player_id);
+        $notifications = app(PlayerPlusNotifications::class);
+        $email = $order->user->email;
+        $order->user->update(['email' => 'different@example.test']);
+        $this->assertNull($notifications->prepareActivation($log));
+        $order->user->update(['email' => $email]);
+        $message = $notifications->prepareActivation($log);
+        $this->assertStringContainsString('payment confirmed', $message->subjectLine);
+        $this->assertStringNotContainsString('my-tennis', $message->body);
+        $this->assertFalse($log->refresh()->payload['onboarding']);
+        $this->acceptMail($log);
+        $order->user->players()->attach($order->player_id);
+        $this->travel(4)->days();
+        $this->artisan('player-plus:notifications --apply')->assertSuccessful();
+        $this->assertSame(1, $order->mailLogs()->count());
+        Mail::assertNothingSent();
+    }
+
+    public function test_onboarding_render_failure_does_not_prevent_payment_or_receipt(): void
+    {
+        config(['plus_onboarding.enabled' => true]);
+        $order = $this->order();
+        $order->user->players()->attach($order->player_id);
+        $this->mock(\App\Services\Performance\PlayerPlusOnboarding::class)
+            ->shouldReceive('content')->once()->andThrow(new \RuntimeException('Template unavailable'));
+        app(PlayerPlusService::class)->receive($this->itn($order));
+        $this->assertTrue($order->refresh()->hasVerifiedSettlement());
+        $log = $order->mailLogs()->sole();
+        $this->assertFalse($log->payload['onboarding']);
+        $this->assertStringContainsString('payment confirmed', app(PlayerPlusNotifications::class)->authorizedMailable($log)->subjectLine);
+        Mail::assertNothingSent();
+    }
+
+    public function test_onboarding_first_linked_charge_replaces_receipt_while_renewal_stays_transactional(): void
+    {
+        config(['plus_onboarding.enabled' => true]);
+        $root = $this->order();
+        $root->user->players()->attach($root->player_id);
+        $service = app(PlayerPlusService::class);
+        $service->receive($this->itn($root));
+        $service->receive($this->itn($root));
+        $log = $root->mailLogs()->sole();
+        $notifications = app(PlayerPlusNotifications::class);
+        $message = $notifications->authorizedMailable($log);
+        $this->assertStringContainsString('Welcome to Cape Tennis Plus', $message->body);
+        $this->assertStringContainsString('Renews monthly at R69.00', $message->body);
+        $this->assertStringContainsString(route('my.tennis.pathway', $root->player), $message->body);
+        $this->acceptMail($log);
+        $this->artisan('player-plus:welcome '.$root->id)->assertFailed();
+        $this->travel(3)->days();
+        $this->artisan('player-plus:notifications --apply')->assertSuccessful();
+        $this->assertSame(1, $root->mailLogs()->where('mail_type', 'player_plus_follow_up')->count());
+        $this->travelTo($root->fresh()->term_ends_at);
+        $service->receive($this->itn($root, 'synthetic-monthly-2'));
+        $renewal = PlayerPlusOrder::where('subscription_order_id', $root->id)->sole();
+        $this->assertStringNotContainsString('Welcome to', $notifications->authorizedMailable($renewal->mailLogs()->sole())->body);
+        Mail::assertNothingSent();
+    }
+
     public function test_monthly_handoff_and_consent_are_explicit_server_priced_and_signed(): void
     {
         $player = Player::factory()->create(); $payer = User::factory()->create();

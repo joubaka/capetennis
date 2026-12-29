@@ -147,6 +147,7 @@ class MyTennisController extends Controller
         $history = app(\App\Services\Performance\PlayerRatingHistoryService::class)->forPlayer($player);
         $pathway = app(\App\Services\Performance\PlayerPathwayService::class)->summary($player, $history);
         return response()->view('frontend.my-tennis.pathway-page', [
+            'showPlusWelcome' => app(\App\Services\Performance\PlayerPlusEntitlement::class)->forPlayer($request->user(), $player),
             'workspace' => app(\App\Services\PlayerWorkspaceContext::class)->forPlayer($request->user(), $player, $history),
             'ratingPlayer' => $player,
             'pathway' => $pathway,

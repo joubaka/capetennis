@@ -23,6 +23,13 @@ class PlayerPlusNotifications
     private function reserve(PlayerPlusOrder $order, string $kind, bool $repairSkipped): array
     {
         $content = $this->content($order, $kind);
+        if ($content && $kind === 'activation' && config('plus_onboarding.enabled')) {
+            $welcome = $this->optionalWelcome($order);
+            if ($welcome) {
+                $welcome['receipt'] = $this->receiptKey($order, $content);
+                $content = $welcome;
+            }
+        }
         if (! $content) {
             // A missing payer/profile must not occupy the bounded repair batch forever.
             if ($kind === 'activation' && $order->hasVerifiedSettlement()
@@ -46,19 +53,80 @@ class PlayerPlusNotifications
             $campaign .= ':repair:'.$content['fingerprint'];
             if ($existing->contains(fn ($log) => ($log->payload['campaign_key'] ?? '') === $campaign)) return ['queued' => 0];
         }
+        return $this->dispatch($order, $kind, $content, $campaign, $baseCampaign);
+    }
+
+    public function reserveOnboarding(PlayerPlusOrder $order, string $kind, ?string $approval = null): bool
+    {
+        return DB::transaction(function () use ($order, $kind, $approval) {
+            $order = PlayerPlusOrder::lockForUpdate()->findOrFail($order->id);
+            if (! in_array($kind, ['welcome', 'follow_up'], true)
+                || $order->mailLogs()->where('mail_type', 'player_plus_'.$kind)->exists()) {
+                return false;
+            }
+            $content = app(PlayerPlusOnboarding::class)->content($order, $kind);
+            if (! $content || ($kind === 'welcome' && ! hash_equals($content['fingerprint'], $approval ?? ''))) {
+                return false;
+            }
+            $campaign = 'player-plus:'.$order->id.':'.$kind;
+            return $this->dispatch($order, $kind, $content, $campaign, $campaign)['queued'] === 1;
+        }, 3);
+    }
+
+    private function dispatch(PlayerPlusOrder $order, string $kind, array $content, string $campaign, string $baseCampaign): array
+    {
         return app(BulkMailDispatcher::class)->dispatch('player_plus_'.$kind, $order,
             [['email' => $content['email'], 'name' => $content['name']]],
             ['system_initiated' => true, 'manual_retry_only' => true, 'campaign_key' => $campaign, 'base_campaign_key' => $baseCampaign,
+                'onboarding' => $content['onboarding'] ?? false, 'receipt' => $content['receipt'] ?? null,
                 'kind' => $kind, 'content_fingerprint' => $content['fingerprint']]);
+    }
+
+    private function optionalWelcome(PlayerPlusOrder $order): ?array
+    {
+        try {
+            return app(PlayerPlusOnboarding::class)->content($order, 'activation');
+        } catch (\Throwable $error) {
+            // An optional introduction must never roll back a verified payment.
+            logger()->warning('Plus introduction unavailable', ['order' => $order->id, 'exception' => $error::class]);
+            return null;
+        }
+    }
+
+    private function receiptKey(PlayerPlusOrder $order, array $receipt): string
+    {
+        return hash('sha256', implode(':', [$order->user_id, $order->player_id, $receipt['fingerprint']]));
+    }
+
+    /** Only the claimed job may replace an unavailable introduction with its original receipt. */
+    public function prepareActivation(BulkEmailLog $log): ?BulkEventMail
+    {
+        $message = $this->authorizedMailable($log);
+        if ($message || $log->status !== 'sending' || $log->mail_type !== 'player_plus_activation'
+            || $log->related_type !== PlayerPlusOrder::class || ($log->payload['kind'] ?? '') !== 'activation'
+            || ! ($log->payload['onboarding'] ?? false)) return $message;
+
+        $order = PlayerPlusOrder::find($log->related_id);
+        $receipt = $order ? $this->content($order, 'activation') : null;
+        if (! $receipt || $receipt['email'] !== $log->recipient_email
+            || ! hash_equals($this->receiptKey($order, $receipt), $log->payload['receipt'] ?? '')) return null;
+
+        // Persist the actual variant for transport review and follow-up eligibility.
+        $log->payload = array_merge($log->payload, ['onboarding' => false, 'content_fingerprint' => $receipt['fingerprint']]);
+        $log->saveOrFail();
+        return $this->authorizedMailable($log);
     }
 
     public function authorizedMailable(BulkEmailLog $log): ?BulkEventMail
     {
         $kind = $log->payload['kind'] ?? '';
-        if (! in_array($kind, self::TYPES, true) || $log->mail_type !== 'player_plus_'.$kind
+        if (! in_array($kind, [...self::TYPES, 'welcome', 'follow_up'], true) || $log->mail_type !== 'player_plus_'.$kind
             || $log->related_type !== PlayerPlusOrder::class) return null;
         $order = PlayerPlusOrder::find($log->related_id);
-        $content = $order ? $this->content($order, $kind) : null;
+        if (! $order) return null;
+        $content = ($log->payload['onboarding'] ?? false)
+            ? ($kind === 'activation' ? $this->optionalWelcome($order) : app(PlayerPlusOnboarding::class)->content($order, $kind))
+            : $this->content($order, $kind);
         if (! $content || $log->recipient_email !== $content['email']
             || ! hash_equals($content['fingerprint'], $log->payload['content_fingerprint'] ?? '')) return null;
         return (new BulkEventMail($content['subject'], $content['body'], config('mail.from.name', 'Cape Tennis'), 'support@capetennis.co.za'))

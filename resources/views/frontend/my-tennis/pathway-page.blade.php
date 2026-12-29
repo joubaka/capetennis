@@ -2,6 +2,9 @@
 @section('title', 'Your tennis pathway')
 @section('content')
 <div data-my-tennis-workspace class="container-xxl flex-grow-1 container-p-y ct-player-workspace" data-player-pathway-page>
+  @if($showPlusWelcome ?? false)
+    @include('frontend.my-tennis.plus-welcome')
+  @endif
   @php
     $pathwayHeaderSnapshot = $workspace['snapshot'];
     if (isset($pathway['move']) && $pathway['move']['score'] === null) {

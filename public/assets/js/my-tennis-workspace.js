@@ -28,6 +28,29 @@
     return true;
   }
   if (root.document) {
+    function showWelcome() {
+      const panel = root.document.querySelector('[data-plus-welcome]');
+      if (!panel) return;
+      const key = 'ct:plus-welcome:' + panel.dataset.plusWelcome;
+      try {
+        if (root.localStorage.getItem(key)) {
+          panel.hidden = true;
+          return;
+        }
+        root.localStorage.setItem(key, 'seen');
+      } catch {
+        // Storage may be unavailable in private browsing. Keep dismissal usable.
+      }
+      panel.hidden = false;
+      panel.querySelectorAll('[data-plus-dismiss]').forEach(button => {
+        button.addEventListener('click', () => {
+          panel.hidden = true;
+          panel.nextElementSibling?.querySelector('a,button')?.focus({preventScroll: true});
+        });
+      });
+    }
+    root.document.addEventListener('DOMContentLoaded', showWelcome);
+    root.document.addEventListener('my-tennis:mounted', showWelcome);
     root.MyTennisWorkspace = {integrateRating: panel => integrateRating(root.document, panel)};
     root.document.addEventListener('DOMContentLoaded', function () {
       root.document.addEventListener('click', function (event) {
