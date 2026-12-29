@@ -44,11 +44,11 @@
         @if(! $graphicsEligible)
           <p role="status">The recalculated ratings are unavailable. Refresh the draft to check eligibility.</p>
         @endif
-        @if(! $reviewLayout && ! $showRankingsSidebar && ! $previewUpcoming && $wrap->status === 'draft' && $connected && array_filter($wrap->content)
+        @if((! $canReviewFullRankings || $publicationLayout) && ! $showRankingsSidebar && ! $previewUpcoming && $wrap->status === 'draft' && $connected && array_filter($wrap->content)
             && $graphicsEligible && (! $previewHistorical || isset($wrap->content['ratings'][0]['recalculated'])))
           <form method="POST" action="{{ route('superadmin.marketing.instagram.approve', $wrap) }}">
             @csrf
-            <input type="hidden" name="preview" value="{{ \App\Http\Controllers\Backend\WeeklyInstagramWrapController::previewHash($wrap) }}">
+            <input type="hidden" name="preview" value="{{ \App\Http\Controllers\Backend\WeeklyInstagramWrapController::previewHash($wrap, $publicationLayout) }}">
             <button class="btn btn-primary">Approve and publish</button>
           </form>
         @elseif($wrap->status === 'publishing' && $connected)
@@ -77,6 +77,9 @@
         @foreach($wrap->content['ratings'] as $section)
           <div class="col-12 col-md-6 col-xl-4">
             @if(isset($reviewLayout[$section['label']]))
+              @if($publicationLayout || $wrap->status !== 'draft')
+                <img loading="lazy" class="img-fluid rounded" src="{{ route('superadmin.marketing.instagram.preview', ['wrap' => $wrap, 'slide' => $loop->iteration]) }}" alt="{{ $section['label'] }}">
+              @endif
               @include('backend.marketing.instagram-review-slide', ['groups' => $reviewLayout[$section['label']]])
             @else
               <img loading="lazy" class="img-fluid rounded" src="{{ route('superadmin.marketing.instagram.preview', ['wrap' => $wrap, 'slide' => $loop->iteration]) }}" alt="{{ $section['label'] }}">

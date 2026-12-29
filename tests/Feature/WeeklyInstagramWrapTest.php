@@ -6,6 +6,7 @@ use App\Http\Controllers\Backend\WeeklyInstagramWrapController;
 use App\Models\Event;
 use App\Models\InstagramWeeklyWrap;
 use App\Models\User;
+use App\Services\Marketing\WeeklyInstagramWrap;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -304,6 +305,78 @@ class WeeklyInstagramWrapTest extends TestCase
         $evidence->update(['published' => false]);
         $this->get($route)->assertOk()->assertDontSee('Red Preview Player 00')->assertDontSee('Orange Preview Player 27');
         Http::assertNothingSent();
+    }
+
+    public function test_reviewed_carousel_is_frozen_and_published_with_the_matching_caption(): void
+    {
+        if (! function_exists('imagejpeg') || ! function_exists('imagettftext')) {
+            $this->markTestSkipped('Requires the application JPEG renderer.');
+        }
+        $this->travelTo(Carbon::parse('2026-12-29 12:00', 'Africa/Johannesburg'));
+        config([
+            'app.url' => 'https://cape-tennis.example',
+            'instagram.login_mode' => 'instagram',
+            'instagram.account' => '123',
+            'instagram.token' => 'test-token',
+            'instagram.version' => 'v27.0',
+        ]);
+        URL::forceRootUrl(config('app.url'));
+        URL::forceScheme('https');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://graph.instagram.com/v27.0/123/media' => Http::sequence()
+                ->push(['id' => '101'])->push(['id' => '102'])->push(['id' => '103'])->push(['id' => '104'])
+                ->push(['id' => '105'])->push(['id' => '106'])->push(['id' => '107'])->push(['id' => '108'])
+                ->push(['id' => '109']),
+            'https://graph.instagram.com/v27.0/123/media_publish' => Http::response(['id' => '222']),
+        ]);
+        $content = ['results' => [], 'ratings' => [], 'entries' => [['name' => 'Refreshed entry']]];
+        $layout = [];
+        foreach (['Red ball top 5', 'Orange ball top 5', 'U9', 'U10', 'U11', 'U12', 'U13'] as $label) {
+            if (str_starts_with($label, 'U')) {
+                $label = 'Green/Yellow CTR '.$label;
+                $layout[$label] = ['Boys' => [], 'Girls' => [
+                    ['name' => 'Estimated Player', 'score' => '88', 'low' => true],
+                    ['name' => 'Ranked Player', 'score' => '75', 'low' => false],
+                ]];
+            }
+            $content['ratings'][] = ['label' => $label, 'date' => '2026-12-27', 'players' => [
+                ['name' => 'Ranked Player', 'value' => '75', 'gender' => 'Girls'],
+            ]];
+        }
+        $this->partialMock(WeeklyInstagramWrap::class)->shouldReceive('approvalContent')->andReturn($content);
+        $files = Storage::fake('local');
+        $files->put('instagram-review/2026-12-28.json', json_encode($layout, JSON_THROW_ON_ERROR));
+        $wrap = InstagramWeeklyWrap::create(['week_of' => '2026-12-28', 'status' => 'draft', 'content' => $content]);
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        $approve = route('superadmin.marketing.instagram.approve', $wrap);
+        $preview = WeeklyInstagramWrapController::previewHash($wrap, $layout);
+        $this->post($approve, ['preview' => $preview])->assertConflict();
+
+        $files->put('instagram-review/2026-12-28-publication.json', json_encode([
+            'ratings' => WeeklyInstagramWrapController::reviewDigest($content['ratings']),
+            'layout' => WeeklyInstagramWrapController::reviewDigest($layout),
+        ], JSON_THROW_ON_ERROR));
+        $this->post($approve, ['preview' => WeeklyInstagramWrapController::previewHash($wrap)])->assertSessionHasErrors('preview');
+        Http::assertNothingSent();
+
+        $draftGraphic = $this->get(route('superadmin.marketing.instagram.preview', ['wrap' => $wrap, 'slide' => 7]));
+        $draftGraphic->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->post($approve, ['preview' => $preview])->assertSessionHas('success', 'Published to Instagram.');
+        $this->assertSame('222', $wrap->refresh()->media_id);
+        $this->assertEquals($layout, $wrap->content['review_layout']);
+        Http::assertSentCount(10);
+        Http::assertSent(fn ($request) => ($request['media_type'] ?? null) === 'CAROUSEL'
+            && $request['children'] === '101,102,103,104,105,106,107,108'
+            && str_contains($request['caption'], 'Numbered Low Confidence Estimates are shown separately below the ranked ratings.')
+            && str_contains($request['caption'], 'Refreshed entry'));
+        Http::assertSent(fn ($request) => str_contains($request['alt_text'] ?? '', 'Low Confidence Estimates. Girls: 1. Estimated Player 88.'));
+
+        $files->delete('instagram-review/2026-12-28.json');
+        $publishedGraphic = $this->get(URL::temporarySignedRoute('instagram-wrap.image', now()->addHour(), ['wrap' => $wrap, 'slide' => 7]));
+        $publishedGraphic->assertOk();
+        $this->assertSame($draftGraphic->getContent(), $publishedGraphic->getContent());
     }
 
     public static function loginModes(): array

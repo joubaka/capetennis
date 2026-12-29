@@ -24,7 +24,8 @@ class InstagramWrapGraphic
         if ($slide === 0) {
             $this->cover($image, $wrap, $colours);
         } else {
-            $this->ratingCard($image, $wrap->content['ratings'][$slide - 1], $colours);
+            $section = $wrap->content['ratings'][$slide - 1];
+            $this->ratingCard($image, $section, $colours, $wrap->content['review_layout'][$section['label']] ?? null);
         }
 
         ob_start();
@@ -57,7 +58,7 @@ class InstagramWrapGraphic
         imageline($image, 76, 1020, 1004, 1020, $colours['white']);
     }
 
-    private function ratingCard(GdImage $image, array $section, array $colours): void
+    private function ratingCard(GdImage $image, array $section, array $colours, ?array $reviewLayout): void
     {
         $pool = strtolower($section['label']);
         $accent = match (true) {
@@ -73,6 +74,12 @@ class InstagramWrapGraphic
         $measure = str_starts_with($section['players'][0]['value'] ?? '', '+') ? 'CTR point gains' : 'Saved ratings';
         $dates = isset($section['comparison_start']) ? $section['comparison_start'].' to '.$section['date'] : $section['date'];
         $this->text($image, $section['recalculated'] ?? $measure.'  /  '.$dates, 62, 280, 23, $colours['muted'], width: 956);
+
+        if ($reviewLayout !== null) {
+            $this->reviewRatings($image, $reviewLayout, $colours, $accent);
+
+            return;
+        }
 
         $estimates = collect($section['estimates'] ?? [])->groupBy('gender');
         if (isset($section['players'][0]['gender']) || $estimates->isNotEmpty()) {
@@ -133,6 +140,57 @@ class InstagramWrapGraphic
             $this->text($image, (string) ($index + 1), 83, $top + $baseline, 28, $accent, bold: true);
             $this->text($image, $player['name'], 145, $top + $baseline, 34, $colours['navy'], width: 660);
             $this->text($image, $player['value'], 838, $top + $baseline, 32, $accent, bold: true, width: 155);
+        }
+    }
+
+    private function reviewRatings(GdImage $image, array $layout, array $colours, int $accent): void
+    {
+        $ranked = $this->reviewGroups($layout, false);
+        $estimates = $this->reviewGroups($layout, true);
+        $rankedRows = max(1, ...array_values(array_map('count', $ranked)));
+        $estimateRows = max(array_map('count', $estimates));
+        $rowHeight = min(60, intdiv($estimateRows > 0 ? 573 : 640, $rankedRows + $estimateRows));
+        $this->reviewRows($image, $ranked, 350, $rowHeight, 'No ranked ratings', $colours, $accent);
+
+        if ($estimateRows === 0) {
+            return;
+        }
+
+        $divider = 363 + $rankedRows * $rowHeight;
+        imageline($image, 62, $divider, 1018, $divider, $colours['muted']);
+        $this->text($image, 'Low Confidence Estimates', 62, $divider + 44, 34, $colours['navy'], bold: true);
+        $this->reviewRows($image, $estimates, $divider + 95, $rowHeight, 'No estimates', $colours, $accent);
+        $this->text($image, WeeklyInstagramWrap::LOW_CONFIDENCE_EXPLANATION, 62, 1051, 21, $colours['muted'], width: 956);
+    }
+
+    private function reviewGroups(array $layout, bool $estimates): array
+    {
+        return collect($layout)->map(fn (array $group) => collect($group)
+            ->filter(fn (array $row) => $row['low'] === $estimates)
+            ->sortByDesc(fn (array $row) => (float) $row['score'])
+            ->values()
+            ->all())->all();
+    }
+
+    private function reviewRows(GdImage $image, array $groups, int $top, int $rowHeight, string $empty, array $colours, int $accent): void
+    {
+        foreach (['Boys' => 62, 'Girls' => 552] as $gender => $left) {
+            $this->text($image, $gender, $left + 12, $top - 15, 26, $accent, bold: true);
+            $rows = $groups[$gender];
+            if ($rows === []) {
+                $this->text($image, $empty, $left + 12, $top + 26, 22, $colours['muted']);
+            }
+            $fontSize = min(26, $rowHeight - 12);
+            foreach ($rows as $index => $row) {
+                $rowTop = $top + $rowHeight * $index;
+                $baseline = $rowTop + intdiv($rowHeight + $fontSize, 2) - 1;
+                if ($index % 2 === 0) {
+                    imagefilledrectangle($image, $left, $rowTop, $left + 466, $rowTop + $rowHeight - 2, $colours['blue']);
+                }
+                $this->text($image, (string) ($index + 1), $left + 12, $baseline, min(22, $fontSize), $accent, bold: true);
+                $this->text($image, $row['name'], $left + 48, $baseline, $fontSize, $colours['navy'], width: 306);
+                $this->text($image, $row['score'], $left + 364, $baseline, min(24, $fontSize), $accent, bold: true, width: 90);
+            }
         }
     }
 

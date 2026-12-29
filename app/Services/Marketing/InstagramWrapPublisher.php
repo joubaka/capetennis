@@ -5,6 +5,7 @@ namespace App\Services\Marketing;
 use App\Models\InstagramWeeklyWrap;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
@@ -78,8 +79,8 @@ class InstagramWrapPublisher
         if ($wrap->status !== 'publishing' || $wrap->container_id) {
             return 'This wrap already has an Instagram publication request.';
         }
-        if (isset($wrap->content['ratings'][0]['recalculated'])
-            && $wrap->content != app(WeeklyInstagramWrap::class)->approvalContent($wrap)) {
+        if ((isset($wrap->content['ratings'][0]['recalculated']) || isset($wrap->content['review_layout']))
+            && $this->hasChanged($wrap)) {
             $this->updateClaim($wrap, ['status' => 'draft']);
 
             return 'The approved draft changed before upload. Refresh the draft and review it again.';
@@ -111,7 +112,8 @@ class InstagramWrapPublisher
 
     private function createContainer(string $account, InstagramWeeklyWrap $wrap): mixed
     {
-        $caption = app(WeeklyInstagramWrap::class)->caption($wrap);
+        $layout = $wrap->content['review_layout'] ?? [];
+        $caption = app(WeeklyInstagramWrap::class)->caption($wrap, numberedReviewEstimates: $layout !== []);
         $image = fn (int $slide) => URL::temporarySignedRoute('instagram-wrap.image', now()->addHour(), [
             'wrap' => $wrap,
             'slide' => $slide,
@@ -127,15 +129,7 @@ class InstagramWrapPublisher
 
         $children = [];
         foreach ([null, ...$sections] as $slide => $section) {
-            $alt = $section ? implode(' ', array_filter([
-                $section['recalculated'] ?? null,
-                $section['label'].'.',
-                implode('; ', array_map(
-                    fn (array $row) => (isset($row['gender']) ? $row['gender'].': ' : '').$row['name'].' '.$row['value']
-                        .(! empty($row['low_confidence']) ? ' (low confidence)' : ''),
-                    $section['players'],
-                )),
-            ])) : 'Cape Tennis Weekly Wrap';
+            $alt = $section ? $this->slideAlt($section, $layout[$section['label']] ?? null) : 'Cape Tennis Weekly Wrap';
             $child = $this->client()->post($account.'/media', [
                 'image_url' => $image($slide),
                 'is_carousel_item' => true,
@@ -154,14 +148,44 @@ class InstagramWrapPublisher
         ])->json('id');
     }
 
+    private function slideAlt(array $section, ?array $layout): string
+    {
+        if ($layout !== null) {
+            $alt = [$section['label'].'.'];
+            foreach (['Ranked ratings', 'Low Confidence Estimates'] as $estimates => $title) {
+                $alt[] = $title.'.';
+                foreach (['Boys', 'Girls'] as $gender) {
+                    $rows = $layout[$gender];
+                    $players = collect($rows)->whereStrict('low', (bool) $estimates)
+                        ->sortByDesc(fn (array $row) => (float) $row['score'])->values();
+                    if ($players->isNotEmpty()) {
+                        $alt[] = $gender.': '.$players->map(fn (array $row, int $index) => ($index + 1).'. '.$row['name'].' '.$row['score'])->implode('; ').'.';
+                    }
+                }
+            }
+
+            return implode(' ', $alt);
+        }
+
+        return implode(' ', array_filter([
+            $section['recalculated'] ?? null,
+            $section['label'].'.',
+            implode('; ', array_map(
+                fn (array $row) => (isset($row['gender']) ? $row['gender'].': ' : '').$row['name'].' '.$row['value']
+                    .(! empty($row['low_confidence']) ? ' (low confidence)' : ''),
+                $section['players'],
+            )),
+        ]));
+    }
+
+    private function hasChanged(InstagramWeeklyWrap $wrap): bool
+    {
+        return Arr::except($wrap->content, ['review_layout']) != app(WeeklyInstagramWrap::class)->approvalContent($wrap);
+    }
+
     private function finish(InstagramWeeklyWrap $wrap, bool $firstAttempt = false): string
     {
-        $service = app(WeeklyInstagramWrap::class);
-        $week = $service->week();
-        $changed = isset($wrap->content['ratings'][0]['recalculated'])
-            ? $wrap->content != $service->approvalContent($wrap)
-            : $wrap->week_of !== $week->toDateString() || $wrap->content != $service->content($week);
-        if ($changed) {
+        if ($this->hasChanged($wrap)) {
             if ($firstAttempt) {
                 $this->updateClaim($wrap, ['status' => 'draft', 'container_id' => null]);
 

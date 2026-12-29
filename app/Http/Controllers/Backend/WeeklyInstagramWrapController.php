@@ -19,6 +19,10 @@ class WeeklyInstagramWrapController extends Controller
 {
     private const FULL_RANKINGS_WEEK = '2026-12-28';
 
+    private const REVIEW_LAYOUT_PATH = 'instagram-review/2026-12-28.json';
+
+    private const REVIEW_MANIFEST_PATH = 'instagram-review/2026-12-28-publication.json';
+
     public function index(Request $request, WeeklyInstagramWrap $service, InstagramWrapPublisher $publisher)
     {
         return response($this->draftPreview($request, $service, $publisher))
@@ -67,9 +71,8 @@ class WeeklyInstagramWrapController extends Controller
             default => $ready ? InstagramWeeklyWrap::where('week_of', $week->toDateString())->first() : null,
         };
         $graphicsEligible = ! $wrap || $service->recalculatedGraphicsEligible($wrap);
-        $reviewLayout = $wrap && $this->canReviewFullRankings($wrap)
-            ? Storage::disk('local')->json('instagram-review/2026-12-28.json')
-            : null;
+        $reviewLayout = $wrap ? $this->reviewLayout($wrap) : null;
+        $publicationLayout = $wrap && $reviewLayout ? $this->publicationLayout($wrap, $reviewLayout) : null;
         if (! $graphicsEligible || $rankingsUnavailable) {
             $wrap->content = array_replace($wrap->content, ['ratings' => []]);
         }
@@ -98,6 +101,7 @@ class WeeklyInstagramWrapController extends Controller
             'rankingsUnavailable' => $rankingsUnavailable,
             'privateRankings' => $privateRankings,
             'reviewLayout' => $reviewLayout,
+            'publicationLayout' => $publicationLayout,
             'reportDate' => $reportDate,
             'history' => $history,
             'connected' => $publisher->ready(),
@@ -109,6 +113,34 @@ class WeeklyInstagramWrapController extends Controller
     private function canReviewFullRankings(InstagramWeeklyWrap $wrap): bool
     {
         return $wrap->week_of === self::FULL_RANKINGS_WEEK && $wrap->status === 'draft';
+    }
+
+    private function reviewLayout(InstagramWeeklyWrap $wrap): ?array
+    {
+        if (! $this->canReviewFullRankings($wrap)) {
+            return $wrap->content['review_layout'] ?? null;
+        }
+
+        $layout = Storage::disk('local')->json(self::REVIEW_LAYOUT_PATH);
+
+        return is_array($layout) && $layout !== [] ? $layout : null;
+    }
+
+    private function publicationLayout(InstagramWeeklyWrap $wrap, array $layout): ?array
+    {
+        $manifest = Storage::disk('local')->json(self::REVIEW_MANIFEST_PATH);
+        if (! is_array($manifest)
+            || ($manifest['ratings'] ?? null) !== self::reviewDigest($wrap->content['ratings'])
+            || ($manifest['layout'] ?? null) !== self::reviewDigest($layout)) {
+            return null;
+        }
+
+        return $layout;
+    }
+
+    public static function reviewDigest(array $data): string
+    {
+        return hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
     }
 
     public function recalculate(InstagramWeeklyWrap $wrap, WeeklyInstagramWrap $service)
@@ -170,15 +202,23 @@ class WeeklyInstagramWrapController extends Controller
             abort_unless($locked->status === 'draft', 409, 'This wrap has already been approved.');
             $currentContent = $service->approvalContent($locked);
             abort_if($currentContent === null, 409, 'Only the current wrap or the eligible recalculated December wrap can be approved.');
-            $unchanged = $locked->content == $currentContent;
+            $layout = null;
+            if ($this->canReviewFullRankings($locked)) {
+                $review = $this->reviewLayout($locked);
+                $layout = $review ? $this->publicationLayout($locked, $review) : null;
+                abort_unless($layout !== null, 409, 'The reviewed December carousel must match the verified ratings and player list.');
+            }
+            $approvedContent = $currentContent + ($layout ? ['review_layout' => $layout] : []);
+            $unchanged = array_diff_key($locked->content, ['review_layout' => true]) == $currentContent;
             if (! $unchanged) {
                 $locked->update(['content' => $currentContent]);
             }
-            if (! $unchanged || ! hash_equals(self::previewHash($locked), $data['preview'])) {
+            if (! $unchanged || ! hash_equals(self::previewHash($locked, $layout), $data['preview'])) {
                 return false;
             }
             abort_unless(array_filter($locked->content), 409, 'There is nothing to publish for this week.');
             $locked->update([
+                'content' => $approvedContent,
                 'status' => 'publishing',
                 'approved_by' => $request->user()->id,
                 'approved_at' => now(),
@@ -209,6 +249,11 @@ class WeeklyInstagramWrapController extends Controller
         $slide = $request->integer('slide');
         abort_unless($slide >= 0 && $slide <= count($wrap->content['ratings']), 404);
         abort_if($slide > 0 && ! isset($wrap->content['ratings'][$slide - 1]['players']), 404);
+        if ($this->canReviewFullRankings($wrap) && ($layout = $this->reviewLayout($wrap))) {
+            if ($this->publicationLayout($wrap, $layout)) {
+                $wrap->content = array_replace($wrap->content, ['review_layout' => $layout]);
+            }
+        }
 
         return $this->jpeg($graphic->jpeg($wrap, $slide));
     }
@@ -229,9 +274,9 @@ class WeeklyInstagramWrapController extends Controller
         return view('frontend.instagram-events', ['entries' => $service->openEntries(), 'results' => $results]);
     }
 
-    public static function previewHash(InstagramWeeklyWrap $wrap): string
+    public static function previewHash(InstagramWeeklyWrap $wrap, ?array $layout = null): string
     {
-        return hash('sha256', json_encode($wrap->content, JSON_THROW_ON_ERROR));
+        return self::reviewDigest($layout ? array_replace($wrap->content, ['review_layout' => $layout]) : $wrap->content);
     }
 
     private function jpeg(string $data)
