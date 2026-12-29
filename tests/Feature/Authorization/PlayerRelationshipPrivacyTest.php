@@ -63,14 +63,15 @@ class PlayerRelationshipPrivacyTest extends TestCase
             'ends_at' => now()->addDays(17), 'version' => 1]);
         $readiness = Mockery::mock(PlayerPlusReadiness::class); $readiness->shouldReceive('forPlayer')->andReturn(null);
         $this->app->instance(PlayerPlusReadiness::class, $readiness);
-        $privateWorkspaceUrl = route('my.tennis', ['player' => $player->id, 'tab' => 'pathway']);
+        $privateWorkspaceUrl = route('my.tennis', ['player' => $player->id, 'tab' => 'rating']);
         $response = $this->actingAs($sponsor)->get(route('player-plus.player', $player))->assertOk()
             ->assertSee('A new purchase for this player is not currently available')
             ->assertDontSee('admin-granted')->assertDontSee('Private support case detail')
             ->assertDontSee(route('my.tennis.record', $player), false)
             ->assertDontSee(route('my.tennis.event-history', $player), false)
             ->assertDontSee($privateWorkspaceUrl)
-            ->assertDontSee(route('my.tennis', ['player' => $player->id, 'tab' => 'rating']));
+            ->assertDontSee(route('my.tennis.pathway', $player), false)
+            ->assertDontSee(route('my.tennis', ['player' => $player->id, 'tab' => 'pathway']));
         $this->assertNull($response->viewData('adminAccess')); $this->assertNull($response->viewData('membership'));
         $this->assertTrue($response->viewData('purchaseBlocked'));
         $this->assertFalse($response->viewData('canViewRating'));
