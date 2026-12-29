@@ -6,11 +6,13 @@ use PHPUnit\Framework\TestCase;
 
 class DeploymentConfigTest extends TestCase
 {
-    public function test_instagram_wrap_migration_is_explicitly_allowlisted(): void
+    public function test_instagram_post_migrations_are_explicitly_allowlisted(): void
     {
         $config = (string) file_get_contents(dirname(__DIR__, 2).'/deploy.config');
         preg_match('/^MIGRATION_PATHS="([^"]*)"/ms', $config, $match);
-        $this->assertContains('database/migrations/2026_12_24_120000_create_instagram_weekly_wraps.php', preg_split('/\s+/', trim($match[1] ?? '')));
+        $migrations = preg_split('/\s+/', trim($match[1] ?? ''));
+        $this->assertContains('database/migrations/2026_12_24_120000_create_instagram_weekly_wraps.php', $migrations);
+        $this->assertContains('database/migrations/2026_12_29_160000_create_instagram_event_wraps.php', $migrations);
     }
 
     public function test_event_calendar_region_migration_is_explicitly_allowlisted(): void

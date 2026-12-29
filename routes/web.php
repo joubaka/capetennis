@@ -198,6 +198,7 @@ Route::get('instagram-events/graphic/{wrap}', [$weeklyInstagram, 'image'])
     ->whereNumber('wrap')->middleware('signed')->name('instagram-wrap.image');
 
 Route::middleware(['auth', 'role:super-user', 'throttle:60,1'])->prefix('superadmin/marketing')->name('superadmin.marketing.')->group(function () use ($weeklyInstagram) {
+    Route::get('instagram-event-wraps', [\App\Http\Controllers\Backend\InstagramEventWrapController::class, 'index'])->name('instagram-event-wraps.index');
     Route::get('instagram', [$weeklyInstagram, 'index'])->name('instagram.index');
     Route::post('instagram', [$weeklyInstagram, 'generate'])->name('instagram.generate');
     Route::post('instagram/{wrap}/recalculate', [$weeklyInstagram, 'recalculate'])->whereNumber('wrap')->name('instagram.recalculate');
