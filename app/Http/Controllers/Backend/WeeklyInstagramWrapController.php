@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class WeeklyInstagramWrapController extends Controller
 {
@@ -20,7 +21,8 @@ class WeeklyInstagramWrapController extends Controller
 
     public function index(Request $request, WeeklyInstagramWrap $service, InstagramWrapPublisher $publisher)
     {
-        return $this->draftPreview($request, $service, $publisher);
+        return response($this->draftPreview($request, $service, $publisher))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function rankings(
@@ -65,6 +67,9 @@ class WeeklyInstagramWrapController extends Controller
             default => $ready ? InstagramWeeklyWrap::where('week_of', $week->toDateString())->first() : null,
         };
         $graphicsEligible = ! $wrap || $service->recalculatedGraphicsEligible($wrap);
+        $reviewLayout = $wrap && $this->canReviewFullRankings($wrap)
+            ? Storage::disk('local')->json('instagram-review/2026-12-28.json')
+            : null;
         if (! $graphicsEligible || $rankingsUnavailable) {
             $wrap->content = array_replace($wrap->content, ['ratings' => []]);
         }
@@ -92,6 +97,7 @@ class WeeklyInstagramWrapController extends Controller
             'showRankingsSidebar' => $showRankingsSidebar,
             'rankingsUnavailable' => $rankingsUnavailable,
             'privateRankings' => $privateRankings,
+            'reviewLayout' => $reviewLayout,
             'reportDate' => $reportDate,
             'history' => $history,
             'connected' => $publisher->ready(),

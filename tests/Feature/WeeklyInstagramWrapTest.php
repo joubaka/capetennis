@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
@@ -111,6 +112,34 @@ class WeeklyInstagramWrapTest extends TestCase
             ->assertDontSee('Refresh draft')->assertDontSee('Approve and publish');
         $this->assertSame('draft', $wrap->refresh()->status);
         Http::assertNothingSent();
+    }
+
+    public function test_private_december_review_separates_saved_estimates_without_mutating_the_draft(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-27 12:00', 'Africa/Johannesburg'));
+        Storage::fake('local')->put('instagram-review/2026-12-28.json', json_encode([
+            'Green/Yellow CTR U13' => ['Girls' => [
+                ['name' => 'Lower estimate', 'score' => '70', 'low' => true],
+                ['name' => 'Higher estimate', 'score' => '85', 'low' => true],
+                ['name' => 'Eligible rating', 'score' => '75', 'low' => false],
+            ]],
+        ], JSON_THROW_ON_ERROR));
+        $content = ['results' => [], 'entries' => [], 'ratings' => [[
+            'label' => 'Green/Yellow CTR U13',
+            'date' => '2026-12-27',
+            'players' => [['name' => 'Eligible rating', 'value' => '75', 'gender' => 'Girls']],
+        ]]];
+        $wrap = InstagramWeeklyWrap::create(['week_of' => '2026-12-28', 'status' => 'draft', 'content' => $content]);
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+
+        $this->get(route('superadmin.marketing.instagram.index', ['preview' => 'next']))
+            ->assertOk()
+            ->assertSeeInOrder(['Eligible rating', 'Low Confidence Estimates', 'Higher estimate', 'Lower estimate'])
+            ->assertDontSee('Approve and publish');
+
+        $this->assertSame($content, $wrap->refresh()->content);
+        $this->assertSame('draft', $wrap->status);
     }
 
     public function test_historical_recalculation_is_labelled_and_rechecks_publication_at_approval(): void

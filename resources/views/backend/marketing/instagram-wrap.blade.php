@@ -44,7 +44,7 @@
         @if(! $graphicsEligible)
           <p role="status">The recalculated ratings are unavailable. Refresh the draft to check eligibility.</p>
         @endif
-        @if(! $showRankingsSidebar && ! $previewUpcoming && $wrap->status === 'draft' && $connected && array_filter($wrap->content)
+        @if(! $reviewLayout && ! $showRankingsSidebar && ! $previewUpcoming && $wrap->status === 'draft' && $connected && array_filter($wrap->content)
             && $graphicsEligible && (! $previewHistorical || isset($wrap->content['ratings'][0]['recalculated'])))
           <form method="POST" action="{{ route('superadmin.marketing.instagram.approve', $wrap) }}">
             @csrf
@@ -76,7 +76,10 @@
       <div class="row g-3 mt-3">
         @foreach($wrap->content['ratings'] as $section)
           <div class="col-12 col-md-6 col-xl-4">
-            <img loading="lazy" class="img-fluid rounded" src="{{ route('superadmin.marketing.instagram.preview', ['wrap' => $wrap, 'slide' => $loop->iteration]) }}" alt="{{ $section['label'] }}">
+            @if(isset($reviewLayout[$section['label']]))
+              @include('backend.marketing.instagram-review-slide', ['groups' => $reviewLayout[$section['label']]])
+            @else
+              <img loading="lazy" class="img-fluid rounded" src="{{ route('superadmin.marketing.instagram.preview', ['wrap' => $wrap, 'slide' => $loop->iteration]) }}" alt="{{ $section['label'] }}">
             <details class="mt-1"><summary>{{ $section['label'] }} text</summary>
               @foreach(collect($section['players'])->groupBy(fn ($player) => $player['gender'] ?? '') as $gender => $players)
                 @if($gender)
@@ -101,6 +104,7 @@
                 @endforeach
               @endif
             </details>
+            @endif
           </div>
         @endforeach
       </div>
