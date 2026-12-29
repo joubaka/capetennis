@@ -565,7 +565,9 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
   selector preserve canonical IDs/workflow keys and existing selections; they
   do not merge stored types or rebuild draws. New ordinary individual events
   default to ID 1; ID 6 remains Advanced and retains its compatibility limits
-  (the CTR Certified planner currently requires ID 1). See
+  (the CTR Certified planner currently requires ID 1). Super Users can grant
+  separate public CTR approval for any event type, visible only on publication.
+  See `docs/draw-knowledge/ctr-certified-planner.md` and
   `docs/draw-knowledge/setup-taxonomy-audit.md` and verify the owning setup
   controller before changing selectors or existing records.
 

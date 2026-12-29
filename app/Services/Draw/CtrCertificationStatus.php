@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 class CtrCertificationStatus
 {
     private ?bool $available = null;
+    private ?bool $publicApprovalsAvailable = null;
     private ?bool $plannerAvailable = null;
     private ?bool $hostApplicationsAvailable = null;
     private ?bool $seriesAvailable = null;
@@ -28,8 +29,21 @@ class CtrCertificationStatus
         return $this->available() && (bool) $event->ctrCertification?->certified;
     }
 
+    public function publicApprovalsAvailable(): bool
+    {
+        return $this->publicApprovalsAvailable ??= Schema::hasTable('ctr_public_approvals');
+    }
+
+    public function explicitlyApproved(Event $event): bool
+    {
+        return $this->publicApprovalsAvailable() && (bool) $event->ctrPublicApproval?->approved;
+    }
+
     public function preparePublicQuery(Builder $query): void
     {
+        if ($this->publicApprovalsAvailable()) {
+            $query->with('ctrPublicApproval:event_id,approved');
+        }
         if ($this->available()) {
             $query->with('ctrCertification');
         }
@@ -46,7 +60,7 @@ class CtrCertificationStatus
         if (! $event->published) {
             return false;
         }
-        if ($this->certified($event)) {
+        if ($this->explicitlyApproved($event) || $this->certified($event)) {
             return true;
         }
 

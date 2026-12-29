@@ -53,6 +53,21 @@
     @endif
   </div>
 
+  @if(auth()->user()->hasRole('super-user') && app(\App\Services\Draw\CtrCertificationStatus::class)->publicApprovalsAvailable())
+    @php($explicitApproval = app(\App\Services\Draw\CtrCertificationStatus::class)->explicitlyApproved($event))
+    <form id="ctr-public-approval" class="d-flex flex-wrap gap-2 align-items-center mb-3" method="POST"
+          action="{{ route('backend.events.ctr-public-approval', $event) }}">
+      @csrf
+      @method('PUT')
+      <input type="hidden" name="approved" value="{{ $explicitApproval ? 0 : 1 }}">
+      <button type="submit" class="btn btn-sm btn-outline-secondary" data-super-admin-only>
+        {{ $explicitApproval ? 'Remove manual CTR approval' : 'Approve for CTR' }}
+      </button>
+      <small class="text-muted">Public badge only. Automatic approvals still apply.</small>
+      <small role="status"></small>
+    </form>
+  @endif
+
   <div class="row g-4 mb-4">
     <div class="col-xl-8">
       <div class="card h-100">
@@ -384,6 +399,33 @@
 <link rel="stylesheet" href="{{ asset('css/event-rich-text.css') }}">
 <script src="{{ asset('js/event-rich-text.js') }}"></script>
 <script>
+@isset($explicitApproval)
+document.getElementById('ctr-public-approval')?.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    const button = this.querySelector('button');
+    const status = this.querySelector('[role="status"]');
+    button.disabled = true;
+    status.textContent = 'Saving…';
+    try {
+        const response = await fetch(this.action, {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+            body: new FormData(this)
+        });
+        if (!response.ok) throw new Error();
+        const { approved } = await response.json();
+        if (typeof approved !== 'boolean') throw new Error();
+        this.elements.approved.value = approved ? '0' : '1';
+        button.textContent = approved ? 'Remove manual CTR approval' : 'Approve for CTR';
+        status.textContent = 'Saved';
+    } catch {
+        status.textContent = 'Could not confirm approval. Refresh to check.';
+    } finally {
+        button.disabled = false;
+    }
+});
+@endisset
+
 window.eventConfig = {
     logoBaseUrl: "{{ asset('assets/img/logos') }}/"
 };

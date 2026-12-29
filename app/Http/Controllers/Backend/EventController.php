@@ -363,6 +363,17 @@ class EventController extends Controller
       ->with('success', $sourceEvent ? 'Copied event saved successfully.' : 'Event created successfully.');
   }
 
+  public function setCtrPublicApproval(Request $request, Event $event, \App\Services\Draw\CtrPublicApproval $approval)
+  {
+    $request->validate(['approved' => ['required', 'boolean'], 'event_id' => ['prohibited']]);
+    $approved = $request->boolean('approved');
+    $approval->set($event, $request->user(), $approved);
+
+    return $request->expectsJson()
+      ? response()->json(['approved' => $approved])
+      : back()->with('success', 'CTR approval saved.');
+  }
+
   public function edit(Event $event)
   {
     $this->authorize('event.settings.manage', $event);

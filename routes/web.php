@@ -2457,6 +2457,9 @@ Route::delete(
   [\App\Http\Controllers\Backend\EventController::class, 'edit']
 )->name('backend.events.edit');
 
+  Route::put('events/{event}/ctr-public-approval', [BackendEventController::class, 'setCtrPublicApproval'])
+    ->middleware(['auth', 'role:super-user'])->name('backend.events.ctr-public-approval');
+
 
   Route::patch(
     'backend/events/{event}',

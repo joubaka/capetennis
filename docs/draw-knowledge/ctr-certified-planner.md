@@ -25,13 +25,19 @@ must be identified by exact reviewed IDs; names, current administrators and
 organizer text do not prove who created an event. No automatic backfill is provided.
 
 The public **CTR Approved** badge appears on the homepage event card and event
-information page for a published event. It uses recorded manual certification
-and also recognizes trials and Wilson Series automatically. Structured event
+information page for a published event. Super Users can explicitly approve any
+event type on Edit Event. `CtrPublicApproval::set` records an event-specific
+decision in `ctr_public_approvals` and audits changes atomically. Unpublished
+events can hold approval privately. Removing manual approval leaves the
+existing planner certification and automatic rules in effect. See
+`PublicCtrApprovedBadgeTest` for authorization and publication coverage.
+
+The automatic rules recognize trials and Wilson Series. Structured event
 types and Wilson Series membership take precedence. A whole-word Trials or
 Proewe label also recognizes historical individual and team trials stored under
 a generic type. An event linked to a host application, or identified as an
-academy event by its type or title, requires the existing event-specific
-Super User certification. Proposal approval alone does not certify the event.
+academy event by its type or title, requires explicit public approval or
+recorded planner certification. Proposal approval alone does not qualify.
 
 The public badge does not grant planner access or change which results count
 toward CTR. Planner actions still require a recorded certificate and both

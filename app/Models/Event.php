@@ -21,6 +21,11 @@ class Event extends Model
     return $this->hasOne(CtrEventCertification::class);
   }
 
+  public function ctrPublicApproval()
+  {
+    return $this->hasOne(CtrPublicApproval::class);
+  }
+
   public function hostEventApplication()
   {
     return $this->hasOne(HostEventApplication::class);
