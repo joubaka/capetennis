@@ -56,7 +56,7 @@ class InstagramSchedulePreviewTest extends TestCase
                     'more_entries' => false,
                 ]);
             $mock->shouldReceive('automaticContent')
-                ->once()->withArgs(fn ($date) => $date->toDateString() === '2026-12-28')->andReturnNull();
+                ->once()->withArgs(fn ($date) => $date->toDateString() === '2027-01-04')->andReturnNull();
         });
 
         $response = $this->get($url('monthly').'?month=2026-11')->assertOk()
@@ -78,6 +78,60 @@ class InstagramSchedulePreviewTest extends TestCase
         $this->assertDatabaseCount('instagram_monthly_movers_posts', 0);
         $this->assertDatabaseCount('instagram_friday_entries_posts', 0);
         $this->assertDatabaseCount('instagram_weekly_wraps', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_weekly_schedules_follow_local_post_dates_and_keep_saved_history_separate(): void
+    {
+        Http::fake();
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        config(['instagram.weekly_auto_publish_from' => '2027-01-04', 'instagram.friday_auto_publish_from' => '2027-01-01',
+            'instagram.login_mode' => 'unified', 'instagram.username' => 'capetennis1']);
+        $this->mock(\App\Services\Marketing\InstagramWrapPublisher::class)->shouldReceive('ready')->andReturnTrue();
+        $monday = ['automatic' => true, 'entries' => [], 'results' => [], 'ratings' => [
+            ['label' => 'Green/Yellow CTR U10', 'date' => '2026-12-30', 'players' => [['name' => 'Example Player', 'gender' => 'Girls', 'value' => '40.00']]],
+        ]];
+        $friday = ['automatic' => true, 'ratings' => [], 'more_entries' => false,
+            'entries' => [['name' => 'Friday Fixture', 'closes' => '2027-01-05T18:00:00+02:00']]];
+        $this->partialMock(WeeklyInstagramWrap::class, function ($mock) use ($monday, $friday) {
+            foreach (['automaticContent' => $monday, 'fridayContent' => $friday] as $method => $content) {
+                $mock->shouldReceive($method)->andReturnUsing(fn ($week) => $week->toDateString() === '2027-01-04' ? $content : null);
+            }
+        });
+        foreach (['friday' => '2027-01-01', 'weekly-auto' => '2027-01-04'] as $kind => $day) {
+            $url = route('superadmin.marketing.instagram.scheduled', ['kind' => $kind]);
+            $weekly = $kind === 'weekly-auto';
+            $this->travelTo(Carbon::parse('2026-12-30 12:00', 'Africa/Johannesburg'));
+            $this->get($url)->assertOk()->assertSee('Previous weeks')->assertSee('Upcoming post')
+                ->assertViewHas('publishDate', fn ($date) => $date->toDateString() === $day)
+                ->assertViewHas('status', 'Ready')->assertSee($weekly ? 'Manage manual drafts' : 'Friday Fixture')
+                ->assertSee($weekly ? 'Weekly wrap cover · 1 / 2' : 'Entries closing next week · 1 / 1')
+                ->assertSee($weekly ? '28 Dec – 3 Jan 2027' : '4 Jan – 10 Jan 2027');
+            foreach (['2027-01-11', '2027-01-03', '2027-01-04&post=1', 'invalid'] as $invalid) {
+                $this->get($url.'?week='.$invalid)->assertNotFound();
+            }
+            $this->get($url.'?week=2026-12-28')->assertViewHas('status', 'History')->assertSee('No published automatic post');
+            $this->travelTo(Carbon::parse($day.' 09:01', 'Africa/Johannesburg'));
+            $this->get($url)->assertViewHas('status', 'Scheduled')->assertViewHas('period', fn ($week) => $week->toDateString() === '2027-01-11');
+            $this->travelTo(Carbon::parse($day.' 08:02', 'Africa/Johannesburg'));
+            $this->get($url)->assertViewHas('status', 'Ready');
+            $model = $weekly ? new InstagramWeeklyWrap : new InstagramFridayEntriesPost;
+            $this->assertDatabaseCount($model->getTable(), 0);
+            $row = $model->create(['week_of' => '2027-01-04', 'content' => $weekly ? $monday : $friday, 'status' => 'publishing', 'container_id' => '123']);
+            if ($weekly) {
+                $row->update(['content' => ['entries' => [['name' => 'Private draft']]]]);
+                $this->get($url)->assertViewHas('status', 'Blocked')->assertDontSee('Private draft');
+                $this->travelTo(Carbon::parse($day.' 09:10', 'Africa/Johannesburg'));
+                $this->get($url)->assertViewHas('period', fn ($week) => $week->toDateString() === '2027-01-11');
+                $row->update(['content' => $monday]);
+            }
+            $this->travelTo(Carbon::parse($day.' 09:10', 'Africa/Johannesburg'));
+            $this->get($url)->assertViewHas('status', 'Publishing');
+            $row->update(['status' => 'published']);
+            $this->get($url)->assertViewHas('status', 'Scheduled');
+            $this->get($url.'?week=2027-01-04')->assertViewHas('status', 'Published')->assertSee('Back to upcoming post');
+        }
         Http::assertNothingSent();
     }
 

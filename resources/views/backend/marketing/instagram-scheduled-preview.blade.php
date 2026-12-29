@@ -15,7 +15,7 @@
   .scheduled-instagram-caption { max-width: 32rem; margin-inline: auto; }
   .scheduled-instagram-caption-text { white-space: pre-wrap; overflow-wrap: anywhere; }
   .movers-preview { container-type: inline-size; }
-  .movers-picker { width: min(100%, 20rem); }
+  .movers-picker { width: min(100%, 23rem); }
   .movers-picker .form-select { min-width: 0; flex: 1; }
   .movers-summary { background: #f3f7fa; border-radius: .75rem; padding: 1rem; color: #253d55; }
   .movers-summary .badge { background: #e0e9f6; color: #234568; }
@@ -39,19 +39,34 @@
   <div class="{{ $saved->isEmpty() ? 'col-12' : 'col-12 col-lg-8' }}">
     <article class="card">
       <div class="card-body">
-        @if($kind === 'monthly')
-          @php($monthlyUrl = route('superadmin.marketing.instagram.scheduled', 'monthly'))
+        @php
+          $scheduleUrl = route('superadmin.marketing.instagram.scheduled', $kind);
+          $monthly = $kind === 'monthly';
+          $selectedPeriod = $period->format($monthly ? 'Y-m' : 'Y-m-d');
+          $options = $monthly ? $months : $weeks;
+          $periodLabel = match ($kind) {
+              'monthly' => $period->format('F Y'),
+              'friday' => $period->format('j M').' – '.$period->addDays(6)->format('j M Y'),
+              default => $period->subWeek()->format('j M').' – '.$period->subDay()->format('j M Y'),
+          };
+        @endphp
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
             <div>
               <h2 class="h5 mb-1">{{ $title }}</h2>
-              <p class="small text-muted mb-0">{{ $post?->exists ? 'Saved post' : 'Preview from current data' }} · {{ $period->format('F Y') }}</p>
+              <p class="small text-muted mb-0">{{ $post?->exists ? 'Saved post' : 'Preview from current data' }} · {{ $periodLabel }}</p>
+              @if($kind === 'weekly-auto')
+                <a class="d-inline-block mt-2" href="{{ route('superadmin.marketing.instagram.index') }}">Manage manual drafts</a>
+              @endif
             </div>
-            <form method="get" action="{{ $monthlyUrl }}" class="movers-picker">
-              <label for="movers-month" class="form-label">Previous months</label>
+            <form method="get" action="{{ $scheduleUrl }}" class="movers-picker">
+              <label for="instagram-period" class="form-label">{{ $monthly ? 'Previous months' : 'Previous weeks' }}</label>
               <div class="d-flex gap-2">
-                <select id="movers-month" name="month" class="form-select">
-                  @foreach($months as $key => $label)
-                    <option value="{{ $key }}" @selected($key === $period->format('Y-m'))>{{ $label }}{{ $loop->first ? ' · Upcoming' : '' }}</option>
+                <select id="instagram-period" name="{{ $monthly ? 'month' : 'week' }}" class="form-select">
+                  @if(!isset($options[$selectedPeriod]))
+                    <option disabled selected>{{ $periodLabel }} · Saved</option>
+                  @endif
+                  @foreach($options as $key => $label)
+                    <option value="{{ $key }}" @selected($key === $selectedPeriod)>{{ $label }}{{ $loop->first ? ' · Upcoming' : '' }}</option>
                   @endforeach
                 </select>
                 <button type="submit" class="btn btn-outline-primary">View</button>
@@ -68,36 +83,18 @@
             @endif
             <p class="mb-0">{{ $detail }}</p>
             @if(!$isUpcoming || request()->has('post'))
-              <a class="d-inline-block mt-2" href="{{ $monthlyUrl }}">Back to upcoming post</a>
+              <a class="d-inline-block mt-2" href="{{ $scheduleUrl }}">Back to upcoming post</a>
             @endif
           </section>
-        @else
-          <h2 class="h5 mb-3">{{ $title }}</h2>
-          @if($post?->exists)
-            <p class="small text-muted mb-1">{{ match($post->status) {
-                'published' => 'Published',
-                'publishing' => 'Awaiting Instagram confirmation',
-                default => 'Saved draft',
-            } }}</p>
-          @else
-            <p class="small text-muted mb-1">Preview from current data</p>
-          @endif
-          <h3 class="h6">{{ match ($kind) {
-              'friday' => $period->format('j M').' – '.$period->addDays(6)->format('j M Y'),
-              default => $period->subWeek()->format('j M').' – '.$period->subDay()->format('j M Y'),
-          } }}</h3>
-        @endif
 
         @if($caption !== null)
-          @if($kind === 'monthly')
-            <div class="movers-preview"><div class="movers-content"><div>
-          @endif
+          <div class="movers-preview"><div class="movers-content"><div>
           <div class="scheduled-instagram-track" role="region" aria-label="Swipeable Instagram slides" tabindex="0">
             @foreach($slides as $slide)
               <figure id="scheduled-instagram-slide-{{ $loop->iteration }}" class="scheduled-instagram-slide m-0">
                 @if($slide['image'])
                   <img src="{{ $slide['image'] }}" alt="{{ $slide['label'] }}" width="1080" height="1080">
-                @elseif($kind === 'monthly')
+                @else
                   <p class="p-3 mb-0">Image preview unavailable. Check the server’s graphics support.</p>
                 @endif
                 <figcaption class="small text-muted mt-2">{{ $slide['label'] }} · {{ $loop->iteration }} / {{ $loop->count }}</figcaption>
@@ -112,16 +109,12 @@
               @endforeach
             </nav>
           @endif
-          @if($kind === 'monthly')
-            </div>
-          @endif
-          <section class="scheduled-instagram-caption {{ $kind === 'monthly' ? '' : 'border-top mt-3 pt-3' }}" aria-label="Instagram caption">
+          </div>
+          <section class="scheduled-instagram-caption" aria-label="Instagram caption">
             <h3 class="h6">Instagram caption</h3>
             <p class="scheduled-instagram-caption-text mb-0">{{ $caption }}</p>
           </section>
-          @if($kind === 'monthly')
-            </div></div>
-          @endif
+          </div></div>
         @else
           <p role="status" class="mb-0">{{ $emptyMessage }}</p>
         @endif

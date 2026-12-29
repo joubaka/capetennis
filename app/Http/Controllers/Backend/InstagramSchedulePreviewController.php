@@ -22,7 +22,7 @@ class InstagramSchedulePreviewController extends Controller
         $friday = $today->isFriday() ? $today : $today->next(CarbonImmutable::FRIDAY);
         [$model, $dateColumn, $target, $title, $emptyMessage] = match ($kind) {
             'weekly-auto' => [
-                new InstagramWeeklyWrap, 'week_of', $service->week(), 'Monday Weekly Wrap',
+                new InstagramWeeklyWrap, 'week_of', $today->isMonday() ? $today : $today->next(CarbonImmutable::MONDAY), 'Monday Weekly Wrap',
                 'No eligible saved ratings are available for this reporting week.',
             ],
             'monthly' => [
@@ -42,7 +42,7 @@ class InstagramSchedulePreviewController extends Controller
         }
         $saved = $query ? (clone $query)->orderByDesc($dateColumn)->limit(8)->get() : collect();
 
-        $months = [];
+        $months = $weeks = [];
         if ($kind === 'monthly') {
             if ($today->day === 1 && $now->format('H:i') <= '12:00') {
                 $previous = $target->subMonthNoOverflow();
@@ -62,6 +62,28 @@ class InstagramSchedulePreviewController extends Controller
                 }
             }
             krsort($months);
+        } else {
+            // Friday reports the following Monday's week. Monday reports the preceding week.
+            $offsetDays = $kind === 'friday' ? 3 : 0;
+            if ($target->subDays($offsetDays)->isSameDay($today)) {
+                $active = $query ? (clone $query)->where('week_of', $target->toDateString())->first() : null;
+                $pending = $active?->status === 'publishing' && $active->container_id
+                    && $active->approved_by === null && ! empty($active->content['automatic']);
+                if ($active?->status === 'published' || $now->format('H:i') > ($pending ? '12:00' : '09:00')) {
+                    $target = $target->addWeek();
+                }
+            }
+            foreach (range(0, 12) as $offset) {
+                $week = $target->subWeeks($offset);
+                $weeks[$week->toDateString()] = $week->subDays($offsetDays)->format('j M Y');
+            }
+            foreach ($saved as $entry) {
+                $week = CarbonImmutable::parse($entry->week_of, WeeklyInstagramWrap::TIMEZONE);
+                if ($week->isMonday() && $week->lessThanOrEqualTo($target)) {
+                    $weeks[$week->toDateString()] = $week->subDays($offsetDays)->format('j M Y');
+                }
+            }
+            krsort($weeks);
         }
         $period = $target;
         if ($request->has('month')) {
@@ -69,7 +91,12 @@ class InstagramSchedulePreviewController extends Controller
             abort_unless(is_string($month) && isset($months[$month]) && ! $request->has('post'), 404);
             $period = CarbonImmutable::parse($month.'-01', WeeklyInstagramWrap::TIMEZONE);
         }
-        $record = $kind === 'monthly' && $query && ! $request->has('post')
+        if ($request->has('week')) {
+            $week = $request->query('week');
+            abort_unless(is_string($week) && isset($weeks[$week]) && ! $request->has('post'), 404);
+            $period = CarbonImmutable::parse($week, WeeklyInstagramWrap::TIMEZONE);
+        }
+        $record = $query && ! $request->has('post')
             ? (clone $query)->where($dateColumn, $period->toDateString())->first() : null;
         $showPreview = true;
         if ($request->has('post')) {
@@ -83,6 +110,10 @@ class InstagramSchedulePreviewController extends Controller
             );
         } elseif ($record?->status === 'published') {
             $post = $record;
+        } elseif ($kind !== 'monthly' && ! $period->isSameDay($target)) {
+            // Today's open entries cannot reconstruct an earlier week's published content.
+            $post = null;
+            $emptyMessage = 'No published automatic post was saved for this week.';
         } else {
             $content = $this->content($service, $kind, $period);
             $post = $content ? $model->fill([$dateColumn => $period->toDateString(), 'content' => $content]) : null;
@@ -110,15 +141,23 @@ class InstagramSchedulePreviewController extends Controller
             $caption = $service->caption($post, numberedReviewEstimates: ! empty($post->content['review_layout']));
         }
 
-        $monthly = [];
-        if ($kind === 'monthly') {
-            $publishDate = $period->startOfMonth()->addMonth();
-            $isUpcoming = $period->isSameDay($target);
-            [$status, $detail] = $this->monthlyStatus($record, $publishDate, $isUpcoming, $query !== null, $showPreview, $slides !== []);
-            $monthly = compact('months', 'publishDate', 'isUpcoming', 'status', 'detail');
+        $publishDate = match ($kind) {
+            'monthly' => $period->startOfMonth()->addMonth(),
+            'friday' => $period->subDays(3),
+            default => $period,
+        };
+        $isUpcoming = $period->isSameDay($target);
+        [$status, $detail] = $this->publishingStatus($kind, $record, $publishDate, $isUpcoming, $query !== null, $showPreview, $slides !== []);
+        if ($kind === 'weekly-auto' && $isUpcoming && ! $record && $query) {
+            // The scheduler shares its unique week with manual drafts. Never expose their content here.
+            $manual = $model->newQuery()->where('week_of', $period->toDateString())
+                ->select(['status', 'approved_at', 'container_id', 'media_id'])->first();
+            if ($manual && ($manual->status !== 'draft' || $manual->approved_at || $manual->container_id || $manual->media_id)) {
+                [$status, $detail] = ['Blocked', 'A manual wrap already occupies this week. Check manual drafts before posting.'];
+            }
         }
 
-        return response()->view('backend.marketing.instagram-scheduled-preview', $monthly + [
+        return response()->view('backend.marketing.instagram-scheduled-preview', compact('months', 'weeks', 'publishDate', 'isUpcoming', 'status', 'detail') + [
             'kind' => $kind,
             'title' => $title,
             'saved' => $saved,
@@ -131,17 +170,18 @@ class InstagramSchedulePreviewController extends Controller
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    private function monthlyStatus(?InstagramMonthlyMoversPost $record, CarbonImmutable $date, bool $upcoming,
+    private function publishingStatus(string $kind, ?InstagramWeeklyWrap $record, CarbonImmutable $date, bool $upcoming,
         bool $available, bool $current, bool $content): array
     {
-        $from = config('instagram.monthly_auto_publish_from');
+        $cadence = $kind === 'weekly-auto' ? 'weekly' : $kind;
+        $from = config("instagram.{$cadence}_auto_publish_from");
 
         return match (true) {
             $record?->status === 'published' => ['Published', 'Showing the saved post.'],
             ! $current => ['Blocked', 'The saved preview is no longer current.'],
             $record?->status === 'publishing' => ['Publishing', 'Awaiting Instagram confirmation.'],
-            ! $upcoming => ['History', 'Preview only. This month is outside the upcoming schedule.'],
-            ! $available => ['Blocked', 'The monthly publishing table is unavailable.'],
+            ! $upcoming => ['History', 'Preview only. This period is outside the upcoming schedule.'],
+            ! $available => ['Blocked', 'The publishing table is unavailable.'],
             $record && ($record->status !== 'draft' || $record->approved_at || $record->media_id || $record->container_id)
                 => ['Blocked', 'An existing publication request needs review.'],
             ! is_string($from) || ! CarbonImmutable::canBeCreatedFromFormat($from, 'Y-m-d') || $from > $date->toDateString()
@@ -149,6 +189,11 @@ class InstagramSchedulePreviewController extends Controller
             ! app(InstagramWrapPublisher::class)->ready() || config('instagram.login_mode') !== 'unified'
                 || strtolower((string) config('instagram.username')) !== 'capetennis1'
                 => ['Blocked', 'Check the Instagram account and image rendering settings.'],
+            ! $content && $kind !== 'monthly' => [
+                $date->isAfter(CarbonImmutable::today(WeeklyInstagramWrap::TIMEZONE)) ? 'Scheduled' : 'Blocked',
+                ($kind === 'friday' ? 'Waiting for eligible entry deadlines.' : 'Waiting for eligible weekly ratings.')
+                    .' The post will be skipped if none qualify.',
+            ],
             ! $content && ! config('instagram.monthly_reconstructions.'.$date->subMonth()->format('Y-m'))
                 && $date->isAfter(CarbonImmutable::today(WeeklyInstagramWrap::TIMEZONE))
                 => ['Scheduled', 'Waiting for qualifying gains. The post will be skipped if none qualify.'],

@@ -2,7 +2,7 @@
   $today = \Carbon\CarbonImmutable::today(\App\Services\Marketing\WeeklyInstagramWrap::TIMEZONE)->toDateString();
   $activeKind = ($kind ?? 'weekly') === 'weekly-auto' ? 'weekly' : ($kind ?? 'weekly');
   $posts = [
-      'weekly' => ['Monday Wrap', 'Mondays · 08:00–09:00', route('superadmin.marketing.instagram.index'), 'weekly'],
+      'weekly' => ['Monday Wrap', 'Mondays · 08:00–09:00', route('superadmin.marketing.instagram.scheduled', 'weekly-auto'), 'weekly'],
       'friday' => ['Friday Entry Deadlines', 'Fridays · 08:00–09:00', route('superadmin.marketing.instagram.scheduled', 'friday'), 'friday'],
       'monthly' => ['Monthly Biggest Movers', '1st of each month · 08:00–09:00', route('superadmin.marketing.instagram.scheduled', 'monthly'), 'monthly'],
       'events' => ['Event Wrap-Ups', 'Review from day two', route('superadmin.marketing.instagram.events'), null],

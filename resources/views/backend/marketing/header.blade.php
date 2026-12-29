@@ -24,7 +24,7 @@
   @foreach(['contacts' => 'Coach contacts', 'campaigns' => 'Campaign drafts', 'calculator' => 'Stage One calculator', 'applications' => 'Host proposals', 'instagram' => 'Instagram wrap'] as $key => $label)
     @php($routeName = 'superadmin.marketing.'.$key.($key === 'calculator' ? '' : '.index'))
     @php($current = request()->routeIs('superadmin.marketing.'.$key.'.*') || ($key === 'calculator' && request()->routeIs('superadmin.marketing.calculator', 'superadmin.marketing.calculate')) || ($key === 'instagram' && request()->routeIs('superadmin.marketing.instagram-event-wraps.index')))
-    <a class="marketing-tab" href="{{ route($routeName) }}" @if($current) aria-current="page" @endif>{{ $label }}</a>
+    <a class="marketing-tab" href="{{ $key === 'instagram' ? route('superadmin.marketing.instagram.scheduled', 'weekly-auto') : route($routeName) }}" @if($current) aria-current="page" @endif>{{ $label }}</a>
   @endforeach
 </nav>
 @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
