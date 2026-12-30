@@ -193,6 +193,8 @@ Route::middleware('auth')->prefix('host-an-event')->name('host-events.')->group(
 });
 
 $weeklyInstagram = \App\Http\Controllers\Backend\WeeklyInstagramWrapController::class;
+Route::post('instagram-events/click', [\App\Http\Controllers\Backend\InstagramGrowthController::class, 'click'])
+    ->middleware('throttle:10,1,instagram-growth-click')->name('instagram-growth.click');
 Route::get('instagram-events', [$weeklyInstagram, 'linkInBio'])->name('instagram-wrap.events');
 Route::get('instagram-events/graphic/{wrap}', [$weeklyInstagram, 'image'])
     ->whereNumber('wrap')->middleware('signed')->name('instagram-wrap.image');
@@ -202,6 +204,8 @@ Route::get('instagram-events/friday-graphic/{wrap}', [$weeklyInstagram, 'fridayI
     ->whereNumber('wrap')->middleware('signed')->name('instagram-friday-entries.image');
 
 Route::middleware(['auth', 'role:super-user', 'throttle:60,1'])->prefix('superadmin/marketing')->name('superadmin.marketing.')->group(function () use ($weeklyInstagram) {
+    Route::get('instagram/growth', [\App\Http\Controllers\Backend\InstagramGrowthController::class, 'index'])->name('growth.index');
+    Route::post('instagram/growth', [\App\Http\Controllers\Backend\InstagramGrowthController::class, 'sync'])->middleware('throttle:2,10,instagram-growth-sync')->name('growth.sync');
     Route::get('instagram-event-wraps', [\App\Http\Controllers\Backend\InstagramEventWrapController::class, 'index'])->name('instagram-event-wraps.index');
     Route::get('instagram/events', [\App\Http\Controllers\Backend\InstagramEventWrapController::class, 'index'])->name('instagram.events');
     Route::get('instagram/scheduled/{kind}', [\App\Http\Controllers\Backend\InstagramSchedulePreviewController::class, 'show'])

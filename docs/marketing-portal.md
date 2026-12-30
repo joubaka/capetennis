@@ -194,3 +194,20 @@ financial data remain readable. No migration, payment flow, receipt or ledger
 mutation is involved. Tests cover exact cents, manually reduced limits, revised
 fees/costs, assigned-only rent, maximum Red capacity, zero-entry loss, forged
 commercial fees/totals, invalid monetary inputs and mocked browser request races.
+
+## Instagram growth
+
+Super Users can open Marketing → Instagram growth. The read-only Meta collector
+(`marketing:instagram-growth`) uses the existing Instagram settings. With a token,
+the scheduler attempts collection at 18:02 Johannesburg time. Refresh now runs
+the same collector. Neither operation approves or publishes content.
+
+Snapshots start at first successful collection. Seven-day change compares the latest
+reading with the exact date a week earlier. Reach and interactions are per post,
+not unique audience totals. A partial refresh retains earlier same-day insights
+by media ID. Missing metrics remain unknown. Homepage clicks count
+best-effort outbound clicks to @capetennis1, without visitor identifiers in the
+counter. They cannot confirm follows. Calendar prompts are suggestions only.
+Review player permissions before sharing any downloaded preview.
+
+See InstagramGrowthDashboardTest and InstagramGrowthSyncTest for coverage.

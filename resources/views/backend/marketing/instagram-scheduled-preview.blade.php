@@ -98,6 +98,9 @@
                   <p class="p-3 mb-0">Image preview unavailable. Check the server’s graphics support.</p>
                 @endif
                 <figcaption class="small text-muted mt-2">{{ $slide['label'] }} · {{ $loop->iteration }} / {{ $loop->count }}</figcaption>
+                @if($slide['image'])
+                  <a class="small" download="cape-tennis-{{ $kind }}-{{ $loop->iteration }}.jpg" href="#" onclick="this.href=this.closest('figure').querySelector('img').src">Download graphic</a>
+                @endif
               </figure>
             @endforeach
           </div>

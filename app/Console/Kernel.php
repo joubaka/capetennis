@@ -19,6 +19,9 @@ class Kernel extends ConsoleKernel
         $schedule->command('player-plus:notifications --apply')->dailyAt('08:32')->timezone('Africa/Johannesburg')->withoutOverlapping();
         $schedule->command('player-plus:publication-notifications')->everyMinute()->withoutOverlapping();
         $schedule->command('player-plus:event-updates')->everyMinute()->withoutOverlapping();
+        $schedule->command('marketing:instagram-growth')->dailyAt('18:02')
+            ->timezone('Africa/Johannesburg')->withoutOverlapping(10)
+            ->when(fn () => filled(config('instagram.token')));
         $schedule->command('marketing:instagram-wrap')->everyMinute()->mondays()
             ->between('08:00', '09:00')->timezone('Africa/Johannesburg')->withoutOverlapping();
         $schedule->command('marketing:instagram:publish')->everyMinute()->mondays()
