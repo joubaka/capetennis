@@ -222,9 +222,6 @@
                 <a href="{{ url('backend/series') }}" class="sa-action text-decoration-none">
                   <i class="ti ti-timeline me-1"></i>Series
                 </a>
-                <a href="{{ url('backend/league') }}" class="sa-action text-decoration-none">
-                  <i class="ti ti-trophy me-1"></i>League
-                </a>
                 <a class="sa-action"
                          href="{{ route('backend.superadmin.workspace', ['tab' => 'settings']) }}">
                   <i class="ti ti-settings me-1"></i>Site Settings

@@ -57,7 +57,6 @@ final class SuperAdminNavigation
             'Tennis operations' => ['calendar-event', [
                 'Events' => route('backend.dashboard').'#tab-events',
                 'Series' => $link('Series'),
-                'Leagues' => $link('League'),
                 'Calendar regions' => route('superadmin.calendar-regions.index'),
                 'Photos' => $link('Photos'),
             ]],

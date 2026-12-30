@@ -105,12 +105,6 @@
           "slug": ""
         },
         {
-          "url": "backend/league",
-          "name": "League",
-          "icon": "circle",
-          "slug": ""
-        },
-        {
           "url": "/backend/eventPhoto",
           "name": "Photos",
           "icon": "circle",

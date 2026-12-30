@@ -125,6 +125,35 @@ class SuperAdminDashboardRefundsTest extends TestCase
         $this->assertSame('Refund history', trim($current->item(0)->textContent));
     }
 
+    public function test_retired_backend_league_resource_and_front_index_are_not_registered(): void
+    {
+        $routes = app('router')->getRoutes();
+        foreach (['front.index', 'index', 'create', 'store', 'show', 'edit', 'update', 'destroy'] as $action) {
+            $this->assertNull($routes->getByName('league.'.$action), 'league.'.$action);
+        }
+
+        $this->assertSame([], collect($routes->getRoutes())->map(fn ($route) => $route->uri())
+            ->filter(fn ($uri) => $uri === 'backend/league' || str_starts_with($uri, 'backend/league/'))->all());
+    }
+
+    public function test_both_menus_dashboard_and_workspace_omit_league_and_keep_series(): void
+    {
+        foreach (['horizontalMenu', 'verticalMenu'] as $menu) {
+            $data = json_decode(file_get_contents(resource_path("menu/{$menu}.json")), false, 512, JSON_THROW_ON_ERROR);
+            $items = collect(collect($data->menu)->firstWhere('name', 'Super Admin')->submenu);
+            $this->assertContains('backend/series', $items->pluck('url')->all(), $menu);
+            $this->assertNotContains('backend/league', $items->pluck('url')->all(), $menu);
+            $this->assertNotContains('League', $items->pluck('name')->all(), $menu);
+        }
+
+        $this->actingAs($this->superUser());
+        foreach ([route('backend.superadmin.index'), route('backend.superadmin.workspace', ['tab' => 'overview'])] as $url) {
+            $this->get($url)->assertOk()
+                ->assertSee('href="'.url('backend/series').'"', false)
+                ->assertDontSee('href="'.url('backend/league'), false);
+        }
+    }
+
     public function test_event_quick_actions_link_to_the_dashboard_event_list(): void
     {
         $response = $this->actingAs($this->superUser())

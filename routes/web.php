@@ -43,7 +43,6 @@ use App\Http\Controllers\Backend\GoalController;
 use App\Http\Controllers\Backend\HeadOfficeController;
 use App\Http\Controllers\Backend\BulkDrawPublicationController;
 use App\Http\Controllers\Backend\ImportExportController;
-use App\Http\Controllers\Backend\LeagueController;
 use App\Http\Controllers\Backend\ManageDrawController;
 use App\Http\Controllers\Backend\NominateController;
 use App\Http\Controllers\Backend\OrderController;
@@ -2362,9 +2361,6 @@ Route::delete(
   Route::get('/scoreboard/showScoreboard/{event}', [ScoreboardController::class, 'showScoreboard'])->name('scoreboard.teams.show');
 
   Route::resource('scoreboard', ScoreboardController::class);
-
-  Route::get('league/frontindex', [LeagueController::class, 'frontIndex'])->name('league.front.index');
-  Route::resource('league', LeagueController::class);
 
   //Player
   Route::get('player/search', [PlayerController::class, 'search'])->name('player.search');
