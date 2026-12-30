@@ -23,6 +23,12 @@ class PlayerPathwayTest extends TestCase
         Schema::create('user_players', function (Blueprint $table) {
             $table->unsignedBigInteger('user_id'); $table->unsignedBigInteger('player_id');
         });
+        Schema::create('player_family_relationships', function (Blueprint $table) {
+            $table->unsignedBigInteger('user_id');
+            $table->unsignedBigInteger('player_id');
+            $table->string('kind', 20);
+            $table->timestamp('revoked_at')->nullable();
+        });
         Schema::create('users', function (Blueprint $table) {
             $table->id();
         });
