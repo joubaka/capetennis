@@ -8,7 +8,7 @@ named, expiring advisory exception is not permission to allow other findings.
 ## Development process and local server dependencies
 
 The npm and Yarn locks use `cross-spawn` 7.1.2 (the patched 7.1 line) and the
-existing `engine.io` override pins 6.6.12. These address the Windows batch-file
+existing `engine.io` override pins 6.6.13. These address the Windows batch-file
 argument escaping and unhandled upgrade-error advisories, respectively. They
 are development-tool dependencies; the Socket.IO audit finding is resolved by
 its patched Engine.IO dependency. Keep the existing audit exception unchanged.
@@ -16,12 +16,19 @@ Validate a clean install, both security regression suites, live audit and the
 production build. Review emitted assets separately rather than assuming every
 generated difference belongs to a development-only package update.
 
-The frontend gate runs on Node 22. Laravel Mix's HTML template loader uses
+The frontend gate uses Node 22 (22.13 or later on that line).
+Laravel Mix's HTML template loader uses
 `html-loader` 5.1.0 and patched `parse5` 8.1.1. Mix's CSS optimizer retains
 SVGO and uses `css-select` 7.0.0 with patched `domutils` 4.1.2. The scoped
 overrides keep CSS and HTML processing enabled. Verify a clean install and the
 complete frontend gate after changing these chains, since the new parser and
 selector dependencies use ES modules. Update both lockfiles when the pins change.
+
+For HTML templates, `html-loader` 5 requires a CommonJS module and awaits its
+`minify` result. The local adapter in `tools/npm-compat/html-minifier-terser`
+forwards that call to the ES module `html-minifier`. Keep the adapter and both
+lockfiles aligned until the loader supports a patched minifier directly.
+Run `npm run test:vendor-security` to exercise the loader after a clean install.
 
 ## Shepherd's embedded merge helper
 

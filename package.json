@@ -10,7 +10,7 @@
     "prod": "npm run production",
     "production": "mix --production",
     "test:audit-security": "node tests/Frontend/check-npm-audit.test.js",
-    "test:vendor-security": "node tests/Frontend/shepherd-safe-merge.test.cjs",
+    "test:vendor-security": "node tests/Frontend/shepherd-safe-merge.test.cjs && node tests/Frontend/html-minifier.test.cjs",
     "audit:security": "node scripts/check-npm-audit.js",
     "gate:frontend": "npm run test:audit-security && npm run test:vendor-security && npm run audit:security && npm run production"
   },
@@ -111,7 +111,8 @@
     "sass-loader": "13.0.2",
     "node-libs-browser": "file:tools/npm-stubs/node-libs-browser",
     "webpack-dev-server": "file:tools/npm-stubs/webpack-dev-server",
-    "glob": "file:tools/npm-compat/glob"
+    "glob": "file:tools/npm-compat/glob",
+    "html-minifier-terser": "file:tools/npm-compat/html-minifier-terser"
   },
   "overrides": {
     "shepherd.js": {
@@ -124,7 +125,10 @@
     "prop-types": "15.7.2",
     "semver": "7.8.6",
     "engine.io": "6.6.13",
-    "brace-expansion": "1.1.21",
+    "brace-expansion@^1": "1.1.21",
+    "minimatch@^11": "11.0.25",
+    "ua-parser-js": "1.0.42",
+    "html-minifier-terser": "$html-minifier-terser",
     "glob": "$glob",
     "css-what": "8.1.0",
     "laravel-mix": {
@@ -140,10 +144,13 @@
       }
     },
     "terser@^4": "4.8.2",
-    "terser@^5": "5.51.3",
+    "terser@^5": "5.51.4",
     "ws": "8.23.0"
   },
   "resolutions": {
+    "**/glob-modern/minimatch": "11.0.25",
+    "ua-parser-js": "1.0.42",
+    "html-minifier-terser": "file:tools/npm-compat/html-minifier-terser",
     "shepherd.js/deepmerge-ts": "8.0.0",
     "autoprefixer": "10.4.5",
     "webpack": "5.105.4",
