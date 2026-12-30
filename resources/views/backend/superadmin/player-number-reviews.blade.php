@@ -1,8 +1,12 @@
 @extends('layouts.backend')
 @section('content')
 <div class="container-xxl container-p-y">
-  <a href="{{ route('superadmin.player-duplicates.index') }}">← Player duplicates</a>
-  <h1 class="h3 mt-3">Cape Tennis player numbers</h1>
+  <x-backend.page-header title="Cape Tennis player numbers" eyebrow="People" icon="ti-users">
+    <x-slot:actions>
+      <a class="btn btn-outline-primary" href="{{ route('superadmin.player-duplicates.index') }}">Player duplicates</a>
+      <a class="btn btn-outline-secondary" href="{{ route('backend.superadmin.index') }}">Dashboard</a>
+    </x-slot:actions>
+  </x-backend.page-header>
   <form method="GET" class="row g-2 align-items-end mb-3">
     <div class="col-auto">
       <label class="form-label" for="ct-number">Cape Tennis player number</label>

@@ -160,7 +160,8 @@ class EventMailLogTest extends TestCase
         $history = DB::table('event_mail_attempt_history')->orderBy('id')->get()->toArray();
         $page = $this->actingAs($actor)->get(route('backend.email-issues', ['page' => 2]))->assertOk()
             ->assertViewHas('issues', fn ($issues) => $issues->total() === 30)
-            ->assertSee('Clear list')->assertDontSee('Secret tournament name')->assertDontSee('parent@example.test');
+            ->assertSee('Mark all pages as reviewed')->assertSee('Mark as reviewed')->assertSee('does not resend the email')
+            ->assertDontSee('Review email record')->assertDontSee('Secret tournament name')->assertDontSee('parent@example.test');
         if (getenv('CT_EMAIL_ISSUES_BROWSER_FIXTURE')) file_put_contents(storage_path('app/testing/email-issues.html'), $page->getContent());
         $token = $page->viewData('clearToken');
         $this->post(route('backend.email-issues.clear'), ['snapshot' => $token, 'user_id' => $other->id])->assertRedirect(route('backend.email-issues'));
@@ -175,7 +176,7 @@ class EventMailLogTest extends TestCase
         $this->assertEquals($history, DB::table('event_mail_attempt_history')->orderBy('id')->get()->toArray());
         $this->assertDatabaseCount('event_mail_issues', 32);
         $empty = $this->get(route('backend.email-issues'))->assertOk()->assertSee('No email issues need attention.')
-            ->assertDontSee('Clear list</button>', false)->assertViewHas('issues', fn ($issues) => $issues->total() === 0)
+            ->assertDontSee('Mark all pages as reviewed')->assertViewHas('issues', fn ($issues) => $issues->total() === 0)
             ->assertDontSee('email issues need attention"', false);
         if (getenv('CT_EMAIL_ISSUES_BROWSER_FIXTURE')) file_put_contents(storage_path('app/testing/email-issues-cleared.html'), $empty->getContent());
         $this->get(route('backend.email-issues', ['show' => 'all', 'page' => 2]))->assertOk()->assertSee('Acknowledged')

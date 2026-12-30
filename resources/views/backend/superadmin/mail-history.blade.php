@@ -3,9 +3,11 @@
 @section('title', 'Mail history')
 
 @section('content')
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div><h1 class="h3 mb-1">Mail history</h1><p class="text-muted mb-0">Check recipients, sending progress and acceptance evidence.</p></div>
-  <a class="btn btn-sm btn-outline-secondary" href="{{ route('backend.superadmin.index') }}">Dashboard</a>
-</div>
+<x-backend.page-header title="Mail history" eyebrow="Communications" icon="ti-mail" subtitle="Check recipients, sending progress and acceptance evidence.">
+  <x-slot:actions>
+    <a href="{{ route('backend.email-issues') }}" class="btn btn-outline-primary">My email issues</a>
+    <a href="{{ route('backend.superadmin.index') }}" class="btn btn-outline-secondary">Dashboard</a>
+  </x-slot:actions>
+</x-backend.page-header>
   @include('backend.superadmin.partials.mail-history')
 @endsection

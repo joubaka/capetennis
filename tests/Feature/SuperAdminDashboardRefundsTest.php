@@ -59,7 +59,70 @@ class SuperAdminDashboardRefundsTest extends TestCase
         $response->assertOk()
             ->assertSee('Needs attention')
             ->assertSee('Platform pulse')
-            ->assertSee('Workspaces');
+            ->assertSee('Workspaces')
+            ->assertSeeInOrder(['Needs attention', 'Platform pulse', 'Workspaces'])
+            ->assertSee('Review bank refunds')
+            ->assertSee('Bulk refund processing')
+            ->assertSee('System administration');
+
+        if (getenv('CT_SUPERADMIN_WORKSPACE_QA_HTML') === '1') {
+            file_put_contents(storage_path('framework/testing/superadmin-home.html'), $response->getContent());
+        }
+    }
+
+    public function test_player_plus_preview_is_local_only_in_both_super_admin_menus(): void
+    {
+        $this->actingAs($this->superUser());
+        $preview = url('backend/player-performance/membership-preview');
+        $this->get(route('backend.superadmin.index'))->assertOk()
+            ->assertDontSee('href="'.$preview.'"', false)
+            ->assertDontSee('Player Plus preview');
+
+        $environment = app()->environment();
+        try {
+            foreach (['production', 'local'] as $mode) {
+                app()->detectEnvironment(fn () => $mode);
+                foreach (array_slice(view()->shared('menuData'), 0, 2) as $menu) {
+                    $items = collect($menu->menu)->firstWhere('name', 'Super Admin')->submenu;
+                    $html = view('backend.superadmin.partials.navigation', compact('items'))->render();
+                    $this->assertSame($mode === 'local', str_contains($html, 'href="'.$preview.'"'));
+                    $this->assertSame($mode === 'local', str_contains($html, 'Player Plus preview'));
+                    if ($mode === 'production') {
+                        $this->assertStringNotContainsString('Engine Debug', $html);
+                    }
+                }
+            }
+        } finally {
+            app()->detectEnvironment(fn () => $environment);
+        }
+    }
+
+    public function test_super_admin_menu_retains_ratings_mark_and_both_disciplinary_destinations(): void
+    {
+        $html = $this->actingAs($this->superUser())->get(route('backend.superadmin.index'))->assertOk()->getContent();
+        $document = new \DOMDocument;
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $links = '//ul[@data-sa-directory]//a';
+        $ratings = route('backend.player-performance.ratings');
+        $this->assertSame(1, $xpath->query($links.'[@href="'.$ratings.'"]//*[@data-ctr-mark]')->length);
+        foreach (['backend.disciplinary.cases.index', 'backend.disciplinary.index'] as $route) {
+            $this->assertSame(1, $xpath->query($links.'[@href="'.route($route).'"]')->length, $route);
+        }
+    }
+
+    public function test_refund_history_opens_completed_refunds_and_remains_current_when_paginated(): void
+    {
+        $history = route('backend.superadmin.workspace', ['tab' => 'withdrawals', 'withdrawal_tab' => 'completed']);
+        $html = $this->actingAs($this->superUser())->get($history.'&refund_page=2')
+            ->assertOk()->assertViewHas('withdrawalTab', 'completed')->getContent();
+        $document = new \DOMDocument;
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $current = $xpath->query('//ul[@data-sa-directory]//a[@aria-current="page"]');
+        $this->assertSame(1, $current->length);
+        $this->assertSame($history, $current->item(0)->getAttribute('href'));
+        $this->assertSame('Refund history', trim($current->item(0)->textContent));
     }
 
     public function test_event_quick_actions_link_to_the_dashboard_event_list(): void

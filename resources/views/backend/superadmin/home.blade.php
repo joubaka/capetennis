@@ -23,9 +23,12 @@
   .sa-attention-copy { min-width: 0; flex: 1; }
   .sa-attention-title { color: var(--bs-heading-color); font-weight: 600; }
   .sa-attention-note { color: var(--bs-secondary-color); font-size: .78rem; }
-  .sa-workspace-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+  .sa-workspace-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
   .sa-workspace { border: 1px solid var(--sa-border); border-radius: .8rem; background: var(--bs-card-bg); padding: 1rem; }
   .sa-workspace-heading { display: flex; align-items: center; gap: .55rem; margin-bottom: .7rem; color: var(--bs-heading-color); font-weight: 700; }
+  .sa-home { overflow-wrap:anywhere; }
+  .sa-home summary { min-height:44px; cursor:pointer; }
+  .sa-workspace-grid { align-items:start; }
   .sa-workspace-links { display: grid; gap: .4rem; }
   .sa-workspace-link { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .4rem .7rem; border: 1px solid var(--sa-border); border-radius: .55rem; color: var(--bs-body-color); background: transparent; text-decoration: none; font-size: .82rem; }
   .sa-workspace-link:hover { border-color: rgba(105,108,255,.35); color: var(--bs-primary); background: rgba(105,108,255,.04); }
@@ -45,7 +48,7 @@
     .sa-pulse-item:nth-child(n+3) { border-top: 1px solid var(--sa-border); }
     .sa-workspace-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  @media (max-width: 419.98px) {
+  @media (max-width: 575.98px) {
     .sa-workspace-grid { grid-template-columns: 1fr; }
     .sa-home-title { align-items: flex-start; gap: .75rem; }
     .sa-home-icon { width: 2.75rem; height: 2.75rem; flex-basis: 2.75rem; }
@@ -67,37 +70,33 @@
       <div>
         <div class="text-uppercase text-primary fw-semibold small mb-1">Administration</div>
         <h1 class="h3 mb-1">Super Admin</h1>
-        <p class="text-muted mb-0">What needs attention today, with platform tools one step away.</p>
       </div>
     </div>
+    <a class="btn btn-outline-secondary" href="{{ route('backend.superadmin.workspace', ['tab'=>'settings']) }}"><i class="ti ti-settings me-2"></i>Site Settings</a>
   </header>
+  @php
+    $unread = \Illuminate\Support\Facades\Schema::hasTable('event_mail_issues')
+        ? \App\Models\EventMailIssue::where('user_id', auth()->id())->whereNull('read_at')->count() : 0;
+    $items = collect($menuData[1]->menu)->firstWhere('name', 'Super Admin')->submenu;
+  @endphp
 
-  <section class="mb-4" aria-labelledby="sa-pulse-heading">
-    <h2 id="sa-pulse-heading" class="sa-section-title">Platform pulse</h2>
-    <div class="sa-pulse">
-      <div class="sa-pulse-item"><div class="sa-pulse-value">{{ number_format($activeEvents) }}</div><div class="sa-pulse-label">Active events</div></div>
-      <div class="sa-pulse-item"><div class="sa-pulse-value">{{ number_format($paidRegistrationsThisYear) }}</div><div class="sa-pulse-label">Paid registrations · {{ $currentYear }}</div></div>
-      <div class="sa-pulse-item"><div class="sa-pulse-value">{{ number_format($paidRegistrationsLastMonth) }}</div><div class="sa-pulse-label">Paid registrations · {{ $lastMonthLabel }}</div></div>
-      <div class="sa-pulse-item"><div class="sa-pulse-value">{{ number_format($newUsersThisWeek) }}</div><div class="sa-pulse-label">New users · this week</div></div>
-      <div class="sa-pulse-item" id="sa-balance" data-url="{{ route('backend.superadmin.balance') }}" aria-busy="true">
-        <div class="sa-pulse-value" data-balance-value role="status">Loading…</div>
-        <div class="sa-pulse-label"><span data-balance-year>{{ $currentYear }}</span> event balance</div>
-        <button type="button" class="btn btn-sm btn-link p-0" data-balance-retry hidden>Retry balance</button>
-        <noscript><a class="small" href="{{ route('superadmin.finances') }}">View balance in Finance</a></noscript>
-      </div>
-    </div>
-    <p class="small text-muted mt-2 mb-0">Paid registrations counted by registration date. Last month is the previous calendar month.</p>
-  </section>
-
-  <div class="row g-4">
+  <div class="row g-0">
     <div class="col-12">
       <section class="mb-4" aria-labelledby="sa-today-heading">
         <h2 id="sa-today-heading" class="sa-section-title">Needs attention</h2>
         <div class="sa-attention-list">
+          @if($unread)
+            <a href="{{ route('backend.email-issues') }}" class="sa-attention-item">
+              <span class="sa-attention-icon bg-label-warning"><i class="ti ti-mail"></i></span>
+              <span class="sa-attention-copy"><span class="sa-attention-title d-block">Email issues · {{ $unread }} unreviewed</span>
+                <span class="sa-attention-note">Check delivery outcomes before acknowledging.</span></span>
+              <i class="ti ti-chevron-right text-muted"></i>
+            </a>
+          @endif
           @if($pendingRefunds > 0)
             <a href="{{ route('admin.registration.refunds.bank.index') }}" class="sa-attention-item">
               <span class="sa-attention-icon bg-label-danger"><i class="ti ti-cash-banknote"></i></span>
-              <span class="sa-attention-copy"><span class="sa-attention-title d-block">{{ $pendingRefunds }} bank refund{{ $pendingRefunds === 1 ? '' : 's' }} {{ $pendingRefunds === 1 ? 'requires' : 'require' }} processing</span><span class="sa-attention-note">Review bank details and complete the refund audit trail.</span></span>
+              <span class="sa-attention-copy"><span class="sa-attention-title d-block">{{ $pendingRefunds }} bank refund{{ $pendingRefunds === 1 ? '' : 's' }} {{ $pendingRefunds === 1 ? 'requires' : 'require' }} processing</span><span class="sa-attention-note">Bulk refund processing</span></span>
               <i class="ti ti-chevron-right text-muted"></i>
             </a>
           @endif
@@ -115,7 +114,7 @@
               <i class="ti ti-chevron-right text-muted"></i>
             </a>
           @endif
-          @if($pendingRefunds === 0 && $activeSuspensions === 0 && $playersNeedingAttention === 0)
+          @if(!$unread && $pendingRefunds === 0 && $activeSuspensions === 0 && $playersNeedingAttention === 0)
             <div class="sa-attention-item">
               <span class="sa-attention-icon bg-label-success"><i class="ti ti-circle-check"></i></span>
               <span class="sa-attention-copy"><span class="sa-attention-title d-block">No urgent operational items</span><span class="sa-attention-note">Refunds, suspensions and player-profile queues are clear.</span></span>
@@ -128,59 +127,64 @@
     </div>
 
     <div class="col-12">
+  <section class="mb-4" aria-labelledby="sa-pulse-heading">
+    <h2 id="sa-pulse-heading" class="sa-section-title">Platform pulse</h2>
+    <div class="sa-pulse">
+      <div class="sa-pulse-item"><div class="sa-pulse-value">{{ number_format($activeEvents) }}</div><div class="sa-pulse-label">Active events</div></div>
+      <div class="sa-pulse-item"><div class="sa-pulse-value">{{ number_format($paidRegistrationsThisYear) }}</div><div class="sa-pulse-label">Paid registrations · {{ $currentYear }}</div></div>
+      <div class="sa-pulse-item"><div class="sa-pulse-value">{{ number_format($paidRegistrationsLastMonth) }}</div><div class="sa-pulse-label">Paid registrations · {{ $lastMonthLabel }}</div></div>
+      <div class="sa-pulse-item"><div class="sa-pulse-value">{{ number_format($newUsersThisWeek) }}</div><div class="sa-pulse-label">New users · this week</div></div>
+      <div class="sa-pulse-item" id="sa-balance" data-url="{{ route('backend.superadmin.balance') }}" aria-busy="true">
+        <div class="sa-pulse-value" data-balance-value role="status">Loading…</div>
+        <div class="sa-pulse-label"><span data-balance-year>{{ $currentYear }}</span> event balance</div>
+        <button type="button" class="btn btn-sm btn-link p-0" data-balance-retry hidden>Retry balance</button>
+        <noscript><a class="small" href="{{ route('superadmin.finances') }}">View balance in Finance</a></noscript>
+      </div>
+    </div>
+    <p class="small text-muted mt-2 mb-0">Paid registrations counted by registration date. Last month is the previous calendar month.</p>
+  </section>
+
       <section aria-labelledby="sa-workspaces-heading">
         <h2 id="sa-workspaces-heading" class="sa-section-title">Workspaces</h2>
         <div class="sa-workspace-grid">
-          <div class="sa-workspace">
-            <div class="sa-workspace-heading"><i class="ti ti-star text-primary"></i>Player Plus</div>
-            <p class="small text-muted">Manage memberships, activate access and resolve payment problems.</p>
-            <div class="sa-workspace-links"><a class="sa-workspace-link" href="{{ route('superadmin.player-plus.manage.index') }}">Manage Player Plus</a><a class="sa-workspace-link" href="{{ route('superadmin.player-plus.index') }}">Payment reviews</a></div>
-          </div>
-          <div class="sa-workspace">
-            <div class="sa-workspace-heading"><i class="ti ti-calendar-event text-primary"></i>Operations</div>
-            <div class="sa-workspace-links">
-              <a class="sa-workspace-link" href="{{ route('backend.dashboard') }}#tab-events">Events</a>
-              <a class="sa-workspace-link" href="{{ url('backend/user') }}">Users</a>
-              <a class="sa-workspace-link" href="{{ url('backend/player') }}">Players</a>
-              <a class="sa-workspace-link" href="{{ url('backend/series') }}">Series</a>
-              <a class="sa-workspace-link" href="{{ url('backend/league') }}">Leagues</a>
-            </div>
-          </div>
-          <div class="sa-workspace">
-            <div class="sa-workspace-heading"><i class="ti ti-report-money text-success"></i>Finance</div>
-            <div class="sa-workspace-links">
-              <a class="sa-workspace-link" href="{{ route('superadmin.finances') }}">Finance dashboard</a>
-              <a class="sa-workspace-link" href="{{ route('superadmin.account-statements.index') }}">Account statements</a>
-              <a class="sa-workspace-link" href="{{ route('admin.registration.refunds.bank.index') }}">Bank refunds @if($pendingRefunds > 0)<span class="badge bg-danger ms-1">{{ $pendingRefunds }}</span>@endif</a>
-              <a class="sa-workspace-link" href="{{ route('backend.superadmin.workspace', ['tab' => 'wallets']) }}">Wallets</a>
-            </div>
-          </div>
-          <div class="sa-workspace">
-            <div class="sa-workspace-heading"><i class="ti ti-scale text-warning"></i>Governance</div>
-            <div class="sa-workspace-links">
-              <a class="sa-workspace-link" href="{{ route('backend.agreements.index') }}">Agreements</a>
-              <a class="sa-workspace-link" href="{{ route('backend.disciplinary.index') }}">Disciplinary</a>
-              <a class="sa-workspace-link" href="{{ route('superadmin.audit.index') }}">Audit trail</a>
-            </div>
-          </div>
-          <div class="sa-workspace">
-            <div class="sa-workspace-heading"><i class="ti ti-adjustments text-info"></i>Platform</div>
-            <div class="sa-workspace-links">
-              <a class="sa-workspace-link" href="{{ route('settings.index') }}">Settings</a>
-              <a class="sa-workspace-link" href="{{ route('superadmin.calendar-regions.index') }}">Calendar regions</a>
-              <a class="sa-workspace-link" href="{{ route('backend.superadmin.mail-history') }}">Mail history</a>
-              <a class="sa-workspace-link" href="{{ route('platform.health') }}">Platform health</a>
-              <a class="sa-workspace-link" href="{{ route('superadmin.api-integrations.index') }}">API connections</a>
-              <a class="sa-workspace-link" href="{{ url('backend/eventPhoto') }}">Photos</a>
-            </div>
-          </div>
+          @foreach(\App\Support\SuperAdminNavigation::groups($items) as $title => [$icon, $links])
+            @if($title === 'System')
+              <details class="sa-workspace" style="grid-column:1/-1">
+                <summary class="fw-semibold py-2">System administration</summary>
+            @else
+              <div class="sa-workspace">
+                <div class="sa-workspace-heading"><i class="ti ti-{{ $icon }} text-primary"></i>{{ $title }}</div>
+            @endif
+              <div class="sa-workspace-links">
+                @foreach($links as $label => $href)
+                  @if($loop->index === 3)
+                    <details><summary class="py-2 px-2 text-primary">More <span class="visually-hidden">{{ $title }}</span> ({{ count($links) - 3 }})</summary>
+                      <div class="sa-workspace-links">
+                  @endif
+                  <a class="sa-workspace-link" href="{{ $href }}">
+                    @if($label === 'Player ratings')
+                      <x-ctr-mark class="me-2" />
+                    @endif
+                    {{ $label }}
+                  </a>
+                @endforeach
+                @if(count($links) > 3)
+                    </div></details>
+                @endif
+              </div>
+            @if($title === 'System')
+              </details>
+            @else
+              </div>
+            @endif
+          @endforeach
         </div>
       </section>
     </div>
   </div>
-      <section class="mt-4" aria-labelledby="sa-activity-heading">
+      <details class="mt-4 sa-workspace"><summary class="fw-semibold py-2">Recent platform activity</summary>
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-          <h2 id="sa-activity-heading" class="sa-section-title mb-0">Recent platform activity</h2>
+
           <a href="{{ route('superadmin.audit.index') }}" class="small">View audit</a>
         </div>
         <div class="sa-activity">
@@ -196,7 +200,7 @@
             <div class="p-3 text-muted small">No recent administrative activity.</div>
           @endforelse
         </div>
-      </section>
+      </details>
 </div>
 @endsection
 

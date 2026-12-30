@@ -4,7 +4,7 @@
 
 @extends('layouts.backend')
 
-@section('title', 'Super Admin Dashboard')
+@section('title', 'Super Admin workspace')
 
 @section('vendor-style')
 @if($selectedTab === 'audit')
@@ -53,7 +53,10 @@
   .sa-action:hover { color: var(--bs-primary); border-color: rgba(105,108,255,.35); background: rgba(105,108,255,.04); }
   .sa-action > i { font-size: 1.2rem; width: 1.4rem; text-align: center; }
   @media (max-width: 1199.98px) { .sa-kpi-grid { grid-template-columns: repeat(3, 1fr); } }
-  @media (max-width: 991.98px) { .sa-tabs-wrap { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; } #sa-main-tabs { flex-wrap: nowrap !important; min-width: max-content; } }
+  @media (max-width: 991.98px) {
+    #sa-main-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); margin:0; padding:0 !important; }
+    #sa-main-tabs .nav-link { white-space:normal; width:100%; justify-content:flex-start; }
+  }
   @media (max-width: 767.98px) { .sa-kpi-grid, .sa-status-grid { grid-template-columns: repeat(2, 1fr); } .sa-action-grid { grid-template-columns: 1fr; } }
   @media (max-width: 767.98px) {
     .sa-main-card > .tab-content, #sa-settings-form > .tab-content { padding: 0; }
@@ -71,20 +74,23 @@
 {{-- ═══════════════ PAGE HEADER ═══════════════ --}}
 @php $totalPending = $pendingWithdrawals; @endphp
 <div class="sa-shell">
-<x-backend.page-header title="Super Admin Control Centre" eyebrow="Administration" subtitle="Operations, finance, access and platform health." icon="ti-shield-check">
+@php
+  $workspaceNames = ['overview'=>'Overview', 'finance'=>'Finance summary', 'withdrawals'=>'Refunds & withdrawals',
+    'agreements'=>'Agreement status', 'players'=>'Profile reviews', 'audit'=>'Login & activity',
+    'mails'=>'Mail history', 'settings'=>'Site Settings', 'wallets'=>'Wallets', 'disciplinary'=>'Disciplinary overview'];
+@endphp
+<x-backend.page-header :title="$workspaceNames[$selectedTab]" eyebrow="Super Admin" icon="ti-shield-check">
   <x-slot:actions>
-      @if($totalPending > 0)
-        <a class="btn btn-danger btn-sm"  href="{{ route('backend.superadmin.workspace', ['tab' => 'withdrawals']) }}">
-          <i class="ti ti-alert-circle me-1"></i>{{ $totalPending }} refund{{ $totalPending === 1 ? '' : 's' }} need attention
-        </a>
-      @else
-        <span class="badge bg-label-success px-3 py-2"><i class="ti ti-circle-check me-1"></i>No urgent refunds</span>
-      @endif
-      <span class="badge bg-label-primary px-3 py-2"><i class="ti ti-user me-1"></i>{{ auth()->user()->name }}</span>
+    <a class="btn btn-outline-secondary" href="{{ route('backend.superadmin.index') }}">Dashboard</a>
+    @if($selectedTab === 'settings')
+      <a class="btn btn-outline-primary" href="{{ route('settings.index') }}">Pricing, fees & content</a>
+    @endif
   </x-slot:actions>
 </x-backend.page-header>
 
 {{-- ═══════════════ STAT STRIP ═══════════════ --}}
+<details class="mb-3" @if($selectedTab === 'overview') open @endif>
+<summary class="fw-semibold">Platform totals</summary>
 <div class="sa-kpi-grid mb-3">
   <a href="{{ url('backend/user') }}" class="sa-kpi text-decoration-none"><span class="sa-kpi-icon bg-label-primary"><i class="ti ti-users"></i></span><span class="badge bg-label-success sa-kpi-meta">+{{ $newUsersThisWeek }} wk</span><div class="sa-kpi-value">{{ number_format($totalUsers) }}</div><div class="sa-kpi-label">Users</div></a>
   <a href="{{ url('backend/player') }}" class="sa-kpi text-decoration-none"><span class="sa-kpi-icon bg-label-success"><i class="ti ti-user-check"></i></span><span class="badge bg-label-success sa-kpi-meta">+{{ $newPlayersThisWeek }} wk</span><div class="sa-kpi-value">{{ number_format($totalPlayers) }}</div><div class="sa-kpi-label">Player profiles</div></a>
@@ -93,11 +99,12 @@
   <a class="sa-kpi text-start"  href="{{ route('backend.superadmin.workspace', ['tab' => 'withdrawals']) }}"><span class="sa-kpi-icon {{ $totalPending > 0 ? 'bg-label-danger' : 'bg-label-success' }}"><i class="ti ti-cash-banknote"></i></span><div class="sa-kpi-value {{ $totalPending > 0 ? 'text-danger' : '' }}">{{ $totalPending }}</div><div class="sa-kpi-label">Pending refunds</div></a>
   <a class="sa-kpi text-start"  href="{{ route('backend.superadmin.workspace', ['tab' => 'agreements']) }}"><span class="sa-kpi-icon bg-label-primary"><i class="ti ti-file-certificate"></i></span>@if($agreementStats['pending_players'] > 0)<span class="badge bg-label-warning sa-kpi-meta">{{ number_format($agreementStats['pending_players']) }} pending</span>@endif<div class="sa-kpi-value">{{ number_format($agreementStats['total_acceptances']) }}</div><div class="sa-kpi-label">Conduct accepted</div></a>
 </div>
-
+</details>
 
 {{-- ═══════════════ MAIN TABS ═══════════════ --}}
 <div class="card sa-main-card">
-  <div class="card-header p-0 border-bottom-0 sa-tabs-wrap">
+  <details class="card-header px-3 py-1 border-bottom-0 sa-tabs-wrap" @if($selectedTab === 'overview') open @endif>
+    <summary class="fw-semibold">Switch workspace</summary>
     <ul class="nav nav-tabs card-header-tabs px-3 pt-2 flex-wrap" id="sa-main-tabs" aria-label="Administration workspaces">
       <li class="nav-item" role="presentation">
         <a class="nav-link {{ $selectedTab === 'overview' ? 'active' : '' }}" id="sa-tab-overview"
@@ -166,7 +173,7 @@
         </a>
       </li>
     </ul>
-  </div>
+  </details>
 
   <div class="tab-content">
     @if($selectedTab === 'mails')
@@ -226,7 +233,7 @@
                   <i class="ti ti-photo me-1"></i>Photos
                 </a>
                 <a href="{{ route('admin.refunds.bank.index') }}" class="sa-action text-decoration-none">
-                  <i class="ti ti-cash-banknote me-1"></i>Bank Refunds
+                  <i class="ti ti-cash-banknote me-1"></i>Review bank refunds
                   @if($totalPending > 0)
                     <span class="badge bg-danger ms-1">{{ $totalPending }}</span>
                   @endif

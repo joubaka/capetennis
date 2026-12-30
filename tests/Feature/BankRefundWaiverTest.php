@@ -52,6 +52,26 @@ class BankRefundWaiverTest extends TestCase
         $this->assertSame('pending', $refund->fresh()->refund_status);
     }
 
+    public function test_refund_lists_distinguish_review_email_requests_and_bulk_processing(): void
+    {
+        $refund = CategoryEventRegistration::factory()->pendingRefund()->create(['refund_net' => 180]);
+        $this->actingAs($this->superUser())->get(route('admin.refunds.bank.index'))->assertOk()
+            ->assertSee('href="'.route('admin.registration.refunds.bank.index').'"', false)
+            ->assertSee('href="'.route('admin.refunds.bank.show', $refund).'"', false)
+            ->assertSee('View refund details')
+            ->assertSee('action="'.route('admin.refunds.bank.request-bank-details', $refund).'"', false)
+            ->assertSee('Request bank details by email')->assertSee('Email the payer about all their pending registration bank refunds across events?')
+            ->assertSee('Submit to PayFast');
+
+        $bulk = $this->get(route('admin.registration.refunds.bank.index'))->assertOk()
+            ->assertSee('href="'.route('admin.refunds.bank.index').'"', false)
+            ->assertSee('action="'.route('admin.refunds.bank.bulk-complete').'"', false)
+            ->assertSee('Select all registrations')->assertSee('Process selected refunds')
+            ->assertSee('Processing can submit PayFast refunds')->assertDontSee('Request bank details by email');
+        $this->writeBatchPreview('bulk-refunds', $bulk->getContent());
+        $this->assertSame('pending', $refund->fresh()->refund_status);
+    }
+
     public function test_payfast_detail_action_matches_provider_submission_and_waiver_status(): void
     {
         $refund = CategoryEventRegistration::factory()->pendingRefund()->create(['refund_net' => 180]);

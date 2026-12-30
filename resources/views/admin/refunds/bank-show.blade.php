@@ -2,17 +2,21 @@
 
 @section('title', 'Bank Refund Details')
 
+@section('page-style')
+@include('backend.refunds._review-styles')
+@endsection
+
 @section('content')
-<div class="container mt-4">
+<div class="container-xl refund-review">
 
   <div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
       <h5 class="mb-0">Bank Refund #{{ $registration->id }}</h5>
 
       <a href="{{ route('admin.registration.refunds.bank.index') }}"
          class="btn btn-sm btn-outline-secondary">
         <i class="ti ti-arrow-left me-1"></i>
-        Back to Refund List
+        Bulk refund processing
       </a>
     </div>
 
@@ -32,12 +36,13 @@
       <hr>
 
       @if($registration->refund_status === 'pending')
+      <p class="small">Processing can submit a PayFast refund and credit the payer’s wallet. For a manual refund, record payment only after paying through your bank.</p>
       <form method="POST"
             action="{{ route('admin.registration.refunds.bank.complete', $registration) }}">
         @csrf
         <button class="btn btn-success"
                 onclick="this.disabled=true; this.form.submit();">
-          Mark as Completed
+          Process this refund
         </button>
       </form>
       @else

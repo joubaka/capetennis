@@ -139,7 +139,7 @@ $containerNav = ($containerNav ?? 'container-xxl');
                 toggle.focus();
               }
               if (event.key === 'Tab' && layout.classList.contains('mobile-menu-open')) {
-                const focusable = [...menu.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+                const focusable = [...menu.querySelectorAll('a[href], details > summary, button:not([disabled]), [tabindex]:not([tabindex="-1"])')]
                   .filter(element => element.offsetParent !== null);
                 if (!focusable.length) return;
                 const first = focusable[0];

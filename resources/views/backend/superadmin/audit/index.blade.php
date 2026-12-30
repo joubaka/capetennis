@@ -6,18 +6,14 @@
 <div class="operational-page">
 @include('backend.partials.operational-controls')
 <div class="container-xxl flex-grow-1 container-p-y">
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-    <div>
-      <h4 class="mb-1"><i class="ti ti-shield-search me-2 text-primary"></i>Audit Centre</h4>
-      <p class="text-muted mb-0">Append-only user, system, data-change and navigation history.</p>
-    </div>
-    <div class="d-flex gap-2">
+  <x-backend.page-header title="Audit Centre" eyebrow="Governance" icon="ti-shield-search" subtitle="User, system, data-change and navigation history.">
+    <x-slot:actions>
       <a href="{{ route('superadmin.audit.export', request()->query()) }}" class="btn btn-outline-primary btn-sm">
         <i class="ti ti-download me-1"></i>Export filtered CSV
       </a>
-      <a href="{{ route('backend.superadmin.index') }}" class="btn btn-outline-secondary btn-sm">Super Admin</a>
-    </div>
-  </div>
+      <a href="{{ route('backend.superadmin.index') }}" class="btn btn-outline-secondary btn-sm">Dashboard</a>
+    </x-slot:actions>
+  </x-backend.page-header>
 
   <div class="row g-3 mb-4">
     @foreach([

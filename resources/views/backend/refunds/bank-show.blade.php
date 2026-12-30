@@ -2,17 +2,21 @@
 
 @section('title', 'Bank Refund Details')
 
+@section('page-style')
+@include('backend.refunds._review-styles')
+@endsection
+
 @section('content')
 @php
   $paymentInfo = $registration->paymentInfo();
   $hasPayFastPayment = !empty($paymentInfo['pf_payment_id']);
 @endphp
-<div class="container-xl">
+<div class="container-xl refund-review">
 
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <h4 class="mb-0">Bank Refund #{{ $registration->id }}</h4>
     <a href="{{ route('admin.refunds.bank.index') }}" class="btn btn-outline-secondary btn-sm">
-      <i class="ti ti-arrow-left me-1"></i> Back to Refund List
+      <i class="ti ti-arrow-left me-1"></i> Review bank refunds
     </a>
   </div>
 

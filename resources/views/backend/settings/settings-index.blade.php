@@ -70,10 +70,11 @@
   <header class="settings-header">
     <div>
       <p class="ct-eyebrow">Super Admin</p>
-      <h1>Site settings</h1>
+      <h1>Pricing, fees &amp; content</h1>
       <p>Manage Player Plus plans, payment fees and the requirements shown to players.</p>
     </div>
     <div class="d-flex flex-wrap gap-3">
+      <a href="{{ route('backend.superadmin.workspace', ['tab'=>'settings']) }}" class="settings-dashboard-link">Site Settings</a>
       <a href="{{ route('superadmin.audit.index', ['category' => 'business', 'action' => 'settings.updated']) }}"
          class="settings-dashboard-link"><i class="ti ti-history" aria-hidden="true"></i> Settings change history</a>
       <a href="{{ route('backend.superadmin.index') }}"

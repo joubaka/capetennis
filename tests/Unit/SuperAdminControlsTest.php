@@ -8,6 +8,9 @@ use Tests\TestCase;
 
 class SuperAdminControlsTest extends TestCase
 {
+    // Rendering the shared layout reads the pending refund badge.
+    use \Illuminate\Foundation\Testing\RefreshDatabase;
+
     public function test_only_exclusive_guards_are_marked(): void
     {
         $controls = new SuperAdminControls;

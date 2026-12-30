@@ -112,7 +112,11 @@ $configData = Helper::appClasses();
 
         {{-- submenu --}}
         @isset($menu->submenu)
-        @include('layouts.sections.menu.submenu',['menu' => $menu->submenu])
+        @if($menu->name === 'Super Admin')
+          @include('backend.superadmin.partials.navigation', ['items' => $menu->submenu])
+        @else
+          @include('layouts.sections.menu.submenu',['menu' => $menu->submenu])
+        @endif
         @endisset
       </li>
       @endif

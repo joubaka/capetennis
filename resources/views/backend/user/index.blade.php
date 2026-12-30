@@ -21,7 +21,7 @@
 <div class="container-xxl flex-grow-1 container-p-y">
 
   {{-- Page Header --}}
-  <div class="d-flex justify-content-between align-items-center mb-4">
+  <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
     <div>
       <h4 class="mb-1"><i class="ti ti-users me-2"></i> Manage Users</h4>
       <p class="text-muted mb-0">Search users by name, email or phone. Results load one page at a time; open a profile to review linked players.</p>

@@ -15,14 +15,15 @@
 @endsection
 
 @section('content')
-<a class="btn btn-outline-primary mb-3" href="{{ route('superadmin.payout-requests') }}">Review event payout requests</a>
+
 <div class="operational-page">
 @include('backend.partials.operational-controls')
 <div class="container-xl">
 
   {{-- HEADER --}}
   <x-backend.page-header title="Financial dashboard" eyebrow="Administration" subtitle="Financial years, balances and event statements." icon="ti-report-money">
-  <x-slot:actions><a href="{{ route('backend.superadmin.index') }}" class="btn btn-outline-secondary btn-sm">
+  <x-slot:actions><a class="btn btn-outline-primary btn-sm" href="{{ route('superadmin.payout-requests') }}">Review event payout requests</a>
+    <a href="{{ route('backend.superadmin.index') }}" class="btn btn-outline-secondary btn-sm">
         <i class="ti ti-arrow-left me-1"></i>Back to Dashboard
       </a></x-slot:actions>
 </x-backend.page-header>
@@ -97,7 +98,7 @@
           @foreach($financeByEvent as $row)
             <tr>
               <td class="finance-event"><a href="{{ route('superadmin.finances.event', $row['event']) }}" class="fw-semibold text-primary">{{ $row['event']->name }}</a></td>
-              <td class="finance-date" data-order="{{ $row['event']->start_date?->format('Y-m-d') ?? '' }}"><small class="text-muted">{{ $row['event']->start_date?->format('d M Y') ?? '—' }}</small></td>
+              <td class="finance-date" data-order="{{ $row['event']->start_date?->format('Y-m-d') ?? '' }}"><small class="text-muted">{{ $row['event']->start_date?->format('d M Y') ?? 'ï¿½' }}</small></td>
               @foreach($columns as $key => $label)
                 @php($amount = $row[$category.'_'.$key])
                 <td class="text-end finance-amount {{ $key === 'balance' ? ($amount < 0 ? 'balance-negative' : 'balance-positive') : '' }}" data-order="{{ number_format($amount, 2, '.', '') }}">R {{ number_format($amount, 2) }}</td>

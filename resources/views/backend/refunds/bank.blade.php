@@ -1,16 +1,23 @@
 @extends('layouts.backend')
 
-@section('title', 'Bank Refunds')
+@section('title', 'Review bank refunds')
+
+@section('page-style')
+@include('backend.refunds._review-styles')
+@endsection
 
 @section('content')
-<div class="container-xl">
+<div class="container-xl refund-review">
 
-  <x-backend.page-header title="Refund operations" eyebrow="Administration" subtitle="Process pending refunds and keep a clear audit trail. Processed records an action in Cape Tennis; use PayFast Status to verify provider settlement." icon="ti-receipt-refund">
-  <x-slot:meta><div class="d-flex gap-2">
+  <x-backend.page-header title="Review bank refunds" eyebrow="Finance" subtitle="Processed means recorded in Cape Tennis. Check PayFast status separately to verify settlement." icon="ti-receipt-refund">
+  <x-slot:meta><div class="d-flex flex-wrap gap-2">
       <span class="badge bg-label-warning">{{ $refunds->total() + $pendingTeamRefunds->count() }} pending</span>
       <span class="badge bg-label-success">{{ $completedRefunds->total() + $completedTeamRefunds->count() }} processed</span>
       <span class="badge bg-label-secondary">{{ $waivedRefunds->total() + $waivedTeamRefunds->count() }} waived</span>
     </div></x-slot:meta>
+  <x-slot:actions>
+    <a class="btn btn-outline-primary" href="{{ route('admin.registration.refunds.bank.index') }}">Bulk refund processing</a>
+  </x-slot:actions>
 </x-backend.page-header>
 
   @if(session('pf_query_result'))
@@ -63,61 +70,61 @@
 
         @foreach($refunds as $reg)
           <tr>
-            <td>
+            <td data-label="Event">
               <strong>{{ $reg->categoryEvent->event->name }}</strong><br>
               <small class="text-muted">
                 {{ $reg->categoryEvent->name ?? '' }}
               </small>
             </td>
 
-            <td>{{ $reg->display_name }}</td>
+            <td data-label="Player(s)">{{ $reg->display_name }}</td>
 
-            <td>
+            <td data-label="User">
               {{ $reg->user->name ?? '—' }}<br>
               <small class="text-muted">
                 {{ $reg->user->email ?? '' }}
               </small>
             </td>
 
-            <td>
+            <td data-label="PayFast ID">
               <code>{{ $reg->pf_transaction_id ?? '—' }}</code>
               @if($reg->pf_transaction_id && $reg->refund_account_name)
-                <br><small class="text-success"><i class="ti ti-building-bank"></i> Bank details ✓</small>
+                <br><small class="text-success"><i class="ti ti-building-bank"></i> Bank details supplied</small>
               @elseif($reg->pf_transaction_id)
-                <br><small class="text-warning"><i class="ti ti-alert-triangle"></i> Bank details missing � review before payment</small>
+                <br><small class="text-warning"><i class="ti ti-alert-triangle"></i> Bank details missing. Review before payment.</small>
               @endif
             </td>
 
-            <td>R{{ number_format($reg->refund_gross, 2) }}</td>
-            <td class="text-danger">
+            <td data-label="Gross">R{{ number_format($reg->refund_gross, 2) }}</td>
+            <td data-label="Fee" class="text-danger">
               R{{ number_format($reg->refund_fee, 2) }}
             </td>
-            <td class="fw-bold text-success">
+            <td data-label="Net" class="fw-bold text-success">
               R{{ number_format($reg->refund_net, 2) }}
             </td>
 
-            <td>
+            <td data-label="Withdrawn">
               {{ optional($reg->withdrawn_at)->format('Y-m-d') }}
             </td>
 
-            <td class="text-end">
+            <td><div class="refund-actions">
               <a href="{{ route('admin.refunds.bank.show', $reg) }}" class="btn btn-sm btn-outline-primary me-1">
-                <i class="ti ti-eye me-1" aria-hidden="true"></i>View
+                <i class="ti ti-eye me-1" aria-hidden="true"></i>View refund details
               </a>
               @if($reg->pf_transaction_id)
                 <a href="{{ route('admin.refunds.bank.payfast-query', $reg) }}"
                    class="btn btn-sm btn-outline-secondary me-1"
                    title="Query PayFast refund status">
-                  <i class="ti ti-credit-card me-1" aria-hidden="true"></i>PF Status
+                  <i class="ti ti-credit-card me-1" aria-hidden="true"></i>PayFast status
                 </a>
-                {{-- Request bank details from player --}}
+                {{-- Request bank details from payer --}}
                 <form method="POST"
                       action="{{ route('admin.refunds.bank.request-bank-details', $reg) }}"
-                      onsubmit="return confirm('Send bank details request email to {{ $reg->user->email ?? 'the player' }}?');"
+                      onsubmit="return confirm('Email the payer about all their pending registration bank refunds across events?');"
                       class="d-inline me-1">
                   @csrf
-                  <button class="btn btn-sm btn-outline-info" title="Email player to submit bank details">
-                    <i class="ti ti-mail me-1" aria-hidden="true"></i>Bank Details
+                  <button class="btn btn-sm btn-outline-info" title="Request bank details from payer">
+                    <i class="ti ti-mail me-1" aria-hidden="true"></i>Request bank details by email
                   </button>
                 </form>
                 <form method="POST"
@@ -147,7 +154,7 @@
                       title="Close without paying">
                 <i class="ti ti-ban me-1"></i>Waive
               </button>
-            </td>
+            </div></td>
           </tr>
         @endforeach
 
@@ -158,21 +165,21 @@
           </tr>
           @foreach($pendingTeamRefunds as $t)
             <tr>
-              <td>
+              <td data-label="Event">
                 <strong>{{ optional($t->event)->name ?? 'Event #' . ($t->event_id ?? '') }}</strong><br>
                 <small class="text-muted">Team ID: {{ $t->team_id }}</small>
               </td>
-              <td>{{ optional($t->player)->name ?? 'Player #' . ($t->player_id ?? '') }}</td>
-              <td>
+              <td data-label="Player(s)">{{ optional($t->player)->name ?? 'Player #' . ($t->player_id ?? '') }}</td>
+              <td data-label="User">
                 {{ $t->user->name ?? '—' }}<br>
                 <small class="text-muted">{{ $t->user->email ?? '' }}</small>
               </td>
-              <td><code>{{ $t->payfast_pf_payment_id ?? '—' }}</code></td>
-              <td>R{{ number_format($t->refund_gross, 2) }}</td>
-              <td class="text-danger">R{{ number_format($t->refund_fee, 2) }}</td>
-              <td class="fw-bold text-success">R{{ number_format($t->refund_net, 2) }}</td>
-              <td>{{ optional($t->updated_at)->format('Y-m-d') }}</td>
-              <td class="text-end">
+              <td data-label="PayFast ID"><code>{{ $t->payfast_pf_payment_id ?? '—' }}</code></td>
+              <td data-label="Gross">R{{ number_format($t->refund_gross, 2) }}</td>
+              <td data-label="Fee" class="text-danger">R{{ number_format($t->refund_fee, 2) }}</td>
+              <td data-label="Net" class="fw-bold text-success">R{{ number_format($t->refund_net, 2) }}</td>
+              <td data-label="Withdrawn">{{ optional($t->updated_at)->format('Y-m-d') }}</td>
+              <td><div class="refund-actions">
                 @if($t->payfast_pf_payment_id)
                   <form method="POST" action="{{ route('admin.refunds.bank.complete.team', $t) }}" onsubmit="return confirm('Process PayFast refund of R{{ number_format($t->refund_net, 2) }}? This will submit to PayFast.');" class="d-inline me-1">
                     @csrf
@@ -193,7 +200,7 @@
                         title="Close without paying">
                   <i class="ti ti-ban me-1"></i>Waive
                 </button>
-              </td>
+              </div></td>
             </tr>
           @endforeach
         @endif
@@ -231,51 +238,51 @@
           <tbody>
             @foreach($completedRefunds as $reg)
               <tr>
-                <td>
+                <td data-label="Event">
                   <strong>{{ optional($reg->categoryEvent?->event)->name ?? '—' }}</strong><br>
                   <small class="text-muted">{{ $reg->categoryEvent->name ?? '' }}</small>
                 </td>
-                <td>{{ $reg->display_name }}</td>
-                <td>
+                <td data-label="Player(s)">{{ $reg->display_name }}</td>
+                <td data-label="User">
                   {{ $reg->user->name ?? '—' }}<br>
                   <small class="text-muted">{{ $reg->user->email ?? '' }}</small>
                 </td>
-                <td><code>{{ $reg->pf_transaction_id ?? '—' }}</code></td>
-                <td class="fw-bold text-success">R{{ number_format($reg->refund_net, 2) }}</td>
-                <td>{{ optional($reg->refunded_at)->format('Y-m-d') }}</td>
-                <td>
+                <td data-label="PayFast ID"><code>{{ $reg->pf_transaction_id ?? '—' }}</code></td>
+                <td data-label="Net Refunded" class="fw-bold text-success">R{{ number_format($reg->refund_net, 2) }}</td>
+                <td data-label="Recorded At">{{ optional($reg->refunded_at)->format('Y-m-d') }}</td>
+                <td data-label="Status">
                   @if($reg->pf_transaction_id)
                     <span class="badge bg-label-info">Processed</span>
                   @else
                     <span class="badge bg-label-success">Processed</span>
                   @endif
                 </td>
-                <td class="text-end">
+                <td><div class="refund-actions">
                   @if($reg->pf_transaction_id)
                     <a href="{{ route('admin.refunds.bank.payfast-query', $reg) }}"
                        class="btn btn-sm btn-outline-secondary"
                        title="Query PayFast refund status">
-                      <i class="ti ti-credit-card me-1" aria-hidden="true"></i>PF Status
+                      <i class="ti ti-credit-card me-1" aria-hidden="true"></i>PayFast status
                     </a>
                   @endif
-                </td>
+                </div></td>
               </tr>
             @endforeach
             @foreach($completedTeamRefunds as $order)
               <tr>
-                <td>
+                <td data-label="Event">
                   <strong>{{ optional($order->event)->name ?? '—' }}</strong><br>
                   <small class="text-muted">Team refund</small>
                 </td>
-                <td>{{ optional($order->player)->name ?? 'Team refund #' . $order->id }}</td>
-                <td>
+                <td data-label="Player(s)">{{ optional($order->player)->name ?? 'Team refund #' . $order->id }}</td>
+                <td data-label="User">
                   {{ $order->user->name ?? '—' }}<br>
                   <small class="text-muted">{{ $order->user->email ?? '' }}</small>
                 </td>
-                <td><code>{{ $order->payfast_pf_payment_id ?? '—' }}</code></td>
-                <td class="fw-bold text-success">R{{ number_format($order->refund_net, 2) }}</td>
-                <td>{{ optional($order->refunded_at)->format('Y-m-d') }}</td>
-                <td>
+                <td data-label="PayFast ID"><code>{{ $order->payfast_pf_payment_id ?? '—' }}</code></td>
+                <td data-label="Net Refunded" class="fw-bold text-success">R{{ number_format($order->refund_net, 2) }}</td>
+                <td data-label="Recorded At">{{ optional($order->refunded_at)->format('Y-m-d') }}</td>
+                <td data-label="Status">
                   @if($order->payfast_pf_payment_id)
                     <span class="badge bg-label-info">Processed</span>
                   @else
@@ -315,20 +322,20 @@
           <tbody>
             @foreach($waivedRefunds as $reg)
               <tr>
-                <td>{{ optional($reg->categoryEvent?->event)->name ?? '—' }}</td>
-                <td>{{ $reg->display_name }}</td>
-                <td>R{{ number_format($reg->refund_net, 2) }}</td>
-                <td>{{ optional($reg->refund_waived_at)->format('Y-m-d H:i') }}</td>
-                <td class="text-wrap" style="min-width: 16rem">{{ $reg->refund_waiver_reason }}</td>
+                <td data-label="Event">{{ optional($reg->categoryEvent?->event)->name ?? '—' }}</td>
+                <td data-label="Player">{{ $reg->display_name }}</td>
+                <td data-label="Amount not paid">R{{ number_format($reg->refund_net, 2) }}</td>
+                <td data-label="Waived at">{{ optional($reg->refund_waived_at)->format('Y-m-d H:i') }}</td>
+                <td data-label="Reason" class="text-wrap" style="min-width: 16rem">{{ $reg->refund_waiver_reason }}</td>
               </tr>
             @endforeach
             @foreach($waivedTeamRefunds as $order)
               <tr>
-                <td>{{ optional($order->event)->name ?? '—' }}</td>
-                <td>{{ optional($order->player)->name ?? 'Team refund #' . $order->id }}</td>
-                <td>R{{ number_format($order->refund_net, 2) }}</td>
-                <td>{{ optional($order->refund_waived_at)->format('Y-m-d H:i') }}</td>
-                <td class="text-wrap" style="min-width: 16rem">{{ $order->refund_waiver_reason }}</td>
+                <td data-label="Event">{{ optional($order->event)->name ?? '—' }}</td>
+                <td data-label="Player">{{ optional($order->player)->name ?? 'Team refund #' . $order->id }}</td>
+                <td data-label="Amount not paid">R{{ number_format($order->refund_net, 2) }}</td>
+                <td data-label="Waived at">{{ optional($order->refund_waived_at)->format('Y-m-d H:i') }}</td>
+                <td data-label="Reason" class="text-wrap" style="min-width: 16rem">{{ $order->refund_waiver_reason }}</td>
               </tr>
             @endforeach
           </tbody>

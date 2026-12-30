@@ -67,24 +67,6 @@
     width: 1.35rem;
   }
 
-  .mobile-menu-refund-badge {
-    align-items: center;
-    background: #28c76f;
-    border: 2px solid #fff;
-    border-radius: 999px;
-    color: #fff;
-    display: flex;
-    font-size: .65rem;
-    font-weight: 700;
-    height: 1.25rem;
-    justify-content: center;
-    min-width: 1.25rem;
-    padding: 0 .2rem;
-    position: absolute;
-    right: -.45rem;
-    top: -.45rem;
-  }
-
   .mobile-navbar-action {
     display: none !important;
   }
@@ -189,13 +171,6 @@ $emailIssueCount = 0;
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
         <path d="M4 6h16M4 12h16M4 18h16"></path>
       </svg>
-      @if(auth()->check()
-          && auth()->user()->hasRole('super-user')
-          && ($pendingBankRefundCount ?? 0) > 0)
-        <span class="mobile-menu-refund-badge" aria-label="{{ $pendingBankRefundCount }} pending bank refunds">
-          {{ $pendingBankRefundCount }}
-        </span>
-      @endif
     </button>
 @endif
 
@@ -249,41 +224,26 @@ $emailIssueCount = 0;
     </div>
     @if(auth()->check() && \Illuminate\Support\Facades\Schema::hasTable('event_mail_issues'))
       @php($emailIssueCount=\App\Models\EventMailIssue::where('user_id',Auth::id())->whereNull('read_at')->count())
-      @if($emailIssueCount && !($drawWorkspaceShell ?? false))<a class="btn btn-sm btn-outline-danger me-2 d-none d-sm-inline-flex align-items-center gap-1" href="{{ route('backend.email-issues') }}" aria-label="{{ $emailIssueCount }} email issues need attention">Email issues <span class="badge bg-danger">{{ $emailIssueCount }}</span></a>@endif
+      @if($emailIssueCount && !($drawWorkspaceShell ?? false) && !auth()->user()->hasRole('super-user'))<a class="btn btn-sm btn-outline-danger me-2 d-none d-sm-inline-flex align-items-center gap-1" href="{{ route('backend.email-issues') }}" aria-label="{{ $emailIssueCount }} email issues need attention">Email issues <span class="badge bg-danger">{{ $emailIssueCount }}</span></a>@endif
     @endif
 
     <ul class="navbar-nav flex-row align-items-center ms-auto">
 
-      @if($drawWorkspaceShell ?? false)
+      @if(($drawWorkspaceShell ?? false) || auth()->user()?->hasRole('super-user'))
         @php($drawRefundCount = auth()->user()?->hasRole('super-user') ? ($pendingBankRefundCount ?? 0) : 0)
         @if($emailIssueCount + $drawRefundCount > 0)
-        <li class="nav-item dropdown me-2" data-draw-attention>
-          <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" id="draw-attention-toggle">Attention <span class="badge bg-danger">{{ $emailIssueCount + $drawRefundCount }}</span></button>
+        <li class="nav-item dropdown me-2" @if($drawWorkspaceShell ?? false) data-draw-attention @else data-admin-attention @endif>
+          <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" id="draw-attention-toggle" aria-label="Attention · {{ $emailIssueCount + $drawRefundCount }} items"><strong class="d-none d-md-inline">Attention</strong><i class="ti ti-bell d-md-none" aria-hidden="true"></i> <span class="badge bg-danger">{{ $emailIssueCount + $drawRefundCount }}</span></button>
           <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="draw-attention-toggle">
             @if($emailIssueCount > 0)
             <li><a class="dropdown-item" href="{{ route('backend.email-issues') }}">Email issues <span class="badge bg-danger ms-2">{{ $emailIssueCount }}</span></a></li>
             @endif
             @if($drawRefundCount > 0)
-            <li><a class="dropdown-item" href="{{ route('admin.refunds.bank.index') }}" data-super-admin-only>Bank refunds <span class="badge bg-success ms-2">{{ $drawRefundCount }}</span></a></li>
+            <li><a class="dropdown-item" href="{{ route('admin.refunds.bank.index') }}" data-super-admin-only>Bank refunds · Review <span class="badge bg-warning ms-2">{{ $drawRefundCount }}</span></a></li>
             @endif
           </ul>
         </li>
         @endif
-      @endif
-
-      {{-- 🔔 ADMIN: Pending bank refunds --}}
-      @if(!($drawWorkspaceShell ?? false) && auth()->check()
-          && auth()->user()->hasRole('super-user')
-          && ($pendingBankRefundCount ?? 0) > 0)
-        <li class="nav-item me-2 mobile-navbar-action">
-          <a href="{{ route('admin.refunds.bank.index') }}" class="btn btn-outline-primary btn-sm position-relative" data-super-admin-only>
-            <i class="ti ti-clock"></i>
-            Bank refunds
-            <span class="ml-2 badge rounded-pill bg-success text-dark">
-              {{ $pendingBankRefundCount }}
-            </span>
-          </a>
-        </li>
       @endif
 
       {{-- Create an event through the existing authorised setup. --}}
@@ -380,7 +340,7 @@ $emailIssueCount = 0;
               <span class="badge rounded-pill ms-1 d-none" role="img" data-announcement-menu-badge></span>
             </button>
           </li>
-          @if((!($drawWorkspaceShell ?? false) || $emailIssueCount === 0) && \Illuminate\Support\Facades\Schema::hasTable('event_mail_issues'))
+          @if(((!($drawWorkspaceShell ?? false) && !auth()->user()->hasRole('super-user')) || $emailIssueCount === 0) && \Illuminate\Support\Facades\Schema::hasTable('event_mail_issues'))
           <li><a class="dropdown-item" href="{{ route('backend.email-issues') }}"><i class="ti ti-mail" aria-hidden="true"></i><span class="account-menu-label">Email issues</span><span class="badge bg-danger">{{ \App\Models\EventMailIssue::where('user_id',Auth::id())->whereNull('read_at')->count() }}</span></a></li>
           @endif
           <li>

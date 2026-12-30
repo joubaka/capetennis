@@ -1,7 +1,9 @@
 @extends('layouts.backend')
 @section('title', 'Event payout requests')
 @section('content')
-<h1 class="h4">Event payout requests</h1>
+<x-backend.page-header title="Event payout requests" eyebrow="Finance" icon="ti-report-money">
+  <x-slot:actions><a class="btn btn-outline-secondary" href="{{ route('superadmin.finances') }}">Finance dashboard</a></x-slot:actions>
+</x-backend.page-header>
 <p>Review only. No bank transfer, payout record, wallet change or notification is made here. Reconcile expenses, reimbursements, director profit shares, refunds and recipient identity separately.</p>
 @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="alert alert-danger" role="alert"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif

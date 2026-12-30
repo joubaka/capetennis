@@ -31,6 +31,7 @@ const fixture = path.join(outputRoot, 'superadmin-workspace.html');
       await page.setContent(html, { waitUntil: 'networkidle' });
       await page.evaluate(() => {
         document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active', 'show'));
+        for (const selector of ['.sa-kpi-grid', '#sa-main-tabs']) document.querySelector(selector).closest('details').open = true;
         document.querySelectorAll('#sa-main-tabs .nav-link, #sa-settings-tabs .nav-link').forEach(el => el.classList.remove('active'));
         for (const id of ['sa-pane-settings', 'sa-spane-registration']) document.getElementById(id).classList.add('active', 'show');
         for (const id of ['sa-tab-settings', 'sa-stab-registration']) document.getElementById(id).classList.add('active');
@@ -67,6 +68,24 @@ const fixture = path.join(outputRoot, 'superadmin-workspace.html');
         await page.screenshot({path: path.join(outputRoot, `superadmin-workspace-${width}.png`), fullPage: true});
       }
       console.log(`PASS ${width}px: Settings/Registration visible, ten tabs, contained layout, compact discipline, full-width Plus`);
+    }
+    const home = fs.readFileSync(path.join(outputRoot, 'superadmin-home.html'), 'utf8');
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.setContent(home.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ''), { waitUntil: 'load' });
+      assert.equal(await page.locator('.sa-workspace-grid > div').count(), 6);
+      await page.locator('.sa-home details').evaluateAll(nodes => nodes.forEach(node => node.open = true));
+      assert.ok(await page.locator('.sa-home').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      assert.equal(await page.locator('[data-sa-directory] details').count(), 7);
+      await page.evaluate(() => {
+        document.querySelector('[data-sa-directory]').parentElement.classList.add('open');
+        document.querySelector('.layout-wrapper').classList.add('mobile-menu-open');
+        document.documentElement.classList.add('layout-menu-expanded');
+      });
+      const finance = page.locator('[data-sa-directory] summary').filter({hasText:'Finance'});
+      await finance.click({timeout:3000});
+      await page.locator('[data-sa-directory] a').filter({hasText:'Bulk refund processing'}).waitFor({state:'visible',timeout:3000});
+      console.log('PASS', width, 'dashboard and Finance menu');
     }
     assert.ok(styles.size > 0, 'Actual local CSS loaded');
   } finally { await browser.close(); }
