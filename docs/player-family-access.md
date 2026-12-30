@@ -7,7 +7,10 @@ cards come from the latest twelve eligible individual divisions. Finishes use
 the exact registration, event and category. Singles wins require a published
 draw in the same event and division, two distinct singles players and completed,
 non-void scores confirming the declared winner. A later opponent withdrawal
-does not erase a valid played win. Private Plus records are excluded.
+does not erase a valid played win. An explicit draw division is authoritative.
+For a missing division, both registrations must share exactly one division in
+the draw's event across all history batches. Carried copies do not count again.
+Private Plus records are excluded.
 
 Career cards unlock at 10, 25, 50 and 100 verified singles victories. They
 use the same eligibility checks across published Cape Tennis history, beyond

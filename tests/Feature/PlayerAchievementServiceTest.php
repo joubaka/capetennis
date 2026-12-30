@@ -98,6 +98,7 @@ class PlayerAchievementServiceTest extends TestCase
         $this->assertCount(5, array_unique(array_column($cards, 'key')));
 
         // Push all wins past both the recent gallery and the first history batch.
+        $draw->update(['category_event_id' => null]);
         for ($i = 1; $i <= 40; $i++) {
             $field = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create()->id]);
             $this->enter($field, $player);
@@ -110,6 +111,31 @@ class PlayerAchievementServiceTest extends TestCase
             Fixture::whereKey($fixtures->slice($wins)->modelKeys())->update(['match_status' => 3]);
             $this->assertSame($expected, array_column($service->forPlayer($player), 'milestone'));
         }
+    }
+
+    public function test_legacy_draw_needs_one_shared_division_in_its_own_event(): void
+    {
+        [$event, $division, $player, $registration] = $this->setupDivision();
+        $opponent = $this->enter($division, Player::factory()->create());
+        $draw = Draw::factory()->create(['event_id' => $event->id, 'category_event_id' => null, 'published' => true]);
+        DrawSetting::create(['draw_id' => $draw->id, 'workflow' => 'round_robin', 'score_format' => 'one_full_set', 'num_sets' => 1]);
+        $fixture = Fixture::factory()->create(['draw_id' => $draw->id, 'registration1_id' => $registration->id,
+            'registration2_id' => $opponent->id, 'match_status' => 1, 'winner_registration' => $registration->id]);
+        FixtureResult::create(['fixture_id' => $fixture->id, 'set_nr' => 1, 'registration1_score' => 6, 'registration2_score' => 2]);
+        $service = app(PlayerAchievementService::class);
+        $this->assertSame(['Singles win'], array_column($service->forPlayer($player), 'title'));
+        $draw->update(['event_id' => Event::factory()->create()->id]);
+        $this->assertSame([], $service->forPlayer($player));
+        $other = CategoryEvent::factory()->create(['event_id' => $event->id, 'category_id' => Category::factory()->create()->id]);
+        $draw->update(['event_id' => $event->id, 'category_event_id' => $other->id]);
+        CategoryEventRegistration::factory()->create(['category_event_id' => $other->id, 'registration_id' => $registration->id]);
+        $this->assertSame([], $service->forPlayer($player));
+        $draw->update(['category_event_id' => null]);
+        $this->assertSame(['Singles win'], array_column($service->forPlayer($player), 'title'));
+        CategoryEventRegistration::factory()->create(['category_event_id' => $other->id, 'registration_id' => $opponent->id]);
+        $this->assertSame([], $service->forPlayer($player));
+        $draw->update(['category_event_id' => $division->id]);
+        $this->assertSame(['Singles win'], array_column($service->forPlayer($player), 'title'));
     }
 
     public function test_only_verified_singles_scores_in_the_exact_published_draw_count(): void

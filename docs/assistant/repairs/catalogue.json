@@ -1151,19 +1151,7 @@
       "sources": ["app/Http/Controllers/Backend/EventCommunicationController.php"],
       "tests": ["tests/Feature/EventCommunicationsTest.php"]
     },
-    {
-      "id": "RK-036",
-      "title": "A verified legacy result is excluded from player performance history",
-      "scope": "Read-only player profile history for published legacy individual results and team singles.",
-      "symptoms": "A complete saved score appears as pending or a team draw with a readable age category has no direct event-category link.",
-      "cause": "The profile relied on a completed status or direct category link even when the shared reader could verify the legacy score and category from the stored evidence.",
-      "fix": "Check complete set sequences and any saved winner before counting pending individual results. For legacy team singles without a direct category link or tie, require unique event-side roster matches, exact identities, an agreed cohort, and a complete score. Preserve the specific exclusion reason when any check fails.",
-      "verification": "Use the player performance regression to check counting, partial and conflicting scores, wrong-year rosters, competing identity identifiers and publication. Verify the source status, winner and category remain unmodified.",
-      "limits": "Guide only. A draw name can corroborate a category but cannot establish team membership. No source result, roster or publication repair is authorized by this guide.",
-      "assistant_action": "guide_only",
-      "sources": ["app/Services/Performance/PlayerPerformanceHistoryService.php"],
-      "tests": ["tests/Feature/PlayerPerformancePilotTest.php"]
-    },
+    {"id":"RK-036","title":"A verified legacy result is excluded from player performance history","scope":"Published legacy individual results, team singles history and achievement cards.","symptoms":"Complete scores appear pending or missing when a draw lacks its division.","cause":"Readers relied on status or a direct category link despite verifiable legacy evidence.","fix":"For pending profile results verify complete set sequences and any saved winner. Team singles without a link or tie need unique event-side roster matches, exact identities, agreed cohort and complete scores. Preserve exclusion reasons. Achievement cards require completed singles and validated winners. Only infer a null division from one shared division in the draw event across both registrations. Skip carried copies.","verification":"Test partial and conflicting scores, publication, competing identities, wrong-year rosters and ambiguous divisions. Confirm status, winner and category remain unchanged.","limits":"Guide only. Draw names cannot prove team membership. No result, roster or publication changes.","assistant_action":"guide_only","sources":["app/Services/Performance/PlayerPerformanceHistoryService.php","app/Services/PlayerAchievementService.php"],"tests":["tests/Feature/PlayerPerformancePilotTest.php","tests/Feature/PlayerAchievementServiceTest.php"]},
     {
       "id": "RK-037",
       "title": "Single-tiebreak team results show no rubbers or standings points",

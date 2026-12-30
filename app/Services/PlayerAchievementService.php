@@ -9,6 +9,7 @@ use App\Models\CategoryResult;
 use App\Models\EventType;
 use App\Models\Fixture;
 use App\Models\Player;
+use App\Services\Draw\InterproRoundRobinFormat;
 use Illuminate\Support\Collection;
 
 final class PlayerAchievementService
@@ -126,8 +127,9 @@ final class PlayerAchievementService
             ->whereIn('winner_registration', $registrations)
             ->whereColumn('registration1_id', '<>', 'registration2_id')
             ->whereHas('draw', fn ($q) => $q->where('published', true)->whereNull('team_category_id')
-                ->whereIn('category_event_id', array_keys($registrations))
-                ->whereHas('categoryEvent', fn ($field) => $field->whereColumn('category_events.event_id', 'draws.event_id')))
+                ->where(fn ($draw) => $draw->whereNull('category_event_id')
+                    ->orWhereHas('categoryEvent', fn ($field) => $field->whereKey(array_keys($registrations))
+                        ->whereColumn('category_events.event_id', 'draws.event_id'))))
             ->has('registration1.players', '=', 1)->has('registration2.players', '=', 1)
             ->whereHas('fixtureResults')
             ->with(['draw' => fn ($q) => $q->without('venues')->with('settings'), 'registration1.players:id',
@@ -141,6 +143,18 @@ final class PlayerAchievementService
 
     private function countVerifiedWins(Collection $fixtures, array $registrations, array &$wins): void
     {
+        $legacy = $fixtures->filter(fn ($fixture) => $fixture->draw->category_event_id === null);
+        // Resolve across the entire draw event, not just this page of the player's history.
+        $inferred = $legacy->isEmpty() ? collect() : CategoryEvent::query()
+            ->join('draws', 'draws.event_id', '=', 'category_events.event_id')
+            ->join('fixtures', 'fixtures.draw_id', '=', 'draws.id')
+            ->whereNull('draws.category_event_id')->whereIn('fixtures.id', $legacy->pluck('id'))
+            ->whereHas('categoryEventRegistrations', fn ($q) => $q->whereColumn('registration_id', 'fixtures.registration1_id'))
+            ->whereHas('categoryEventRegistrations', fn ($q) => $q->whereColumn('registration_id', 'fixtures.registration2_id'))
+            ->groupBy('fixtures.id')->havingRaw('COUNT(*) = 1')
+            ->selectRaw('fixtures.id as fixture_id, MIN(category_events.id) as division_id')
+            ->get()->pluck('division_id', 'fixture_id');
+
         $participants = $fixtures->pluck('registration1_id')->merge($fixtures->pluck('registration2_id'))->unique();
         // Later withdrawal does not erase a played, non-voided result against that opponent.
         $entries = CategoryEventRegistration::query()
@@ -148,7 +162,10 @@ final class PlayerAchievementService
             ->distinct()->get(['category_event_id', 'registration_id'])->groupBy('category_event_id');
 
         foreach ($fixtures as $fixture) {
-            $division = $fixture->draw->category_event_id;
+            $division = $fixture->draw->category_event_id ?? $inferred->get($fixture->id);
+            if (! isset($registrations[$division]) || InterproRoundRobinFormat::source($fixture)) {
+                continue;
+            }
             $members = $entries->get($division, collect())->pluck('registration_id');
             $sets = $fixture->fixtureResults;
             if ($fixture->isRoundRobinVoided() || ! $members->contains($fixture->registration1_id)
