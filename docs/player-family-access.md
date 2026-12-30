@@ -1,5 +1,27 @@
 # Shared family player access
 
+My Tennis → Overview → My achievements is free for current linked accounts,
+excluding technical staff previews. The gallery checks access and published
+results on each visit. A player card is always available. Up to twelve result
+cards come from the latest twelve eligible individual divisions. Finishes use
+the exact registration, event and category. Singles wins require a published
+draw in the same event and division, two distinct singles players and completed,
+non-void scores confirming the declared winner. A later opponent withdrawal
+does not erase a valid played win. Private Plus records are excluded.
+
+Career cards unlock at 10, 25, 50 and 100 verified singles victories. They
+use the same eligibility checks across published Cape Tennis history, beyond
+the recent division limit. The gallery recomputes them on each visit and can
+stop after confirming 100 wins. Each earned threshold remains selectable.
+Corrections and publication changes can remove cards. The cards omit milestone
+dates because event finish dates do not establish the order of individual wins.
+
+Names are hidden on the image by default. Sharing and download use the preview
+already rendered on the device. No public gallery, stored image or automatic
+post is created. Shared copies cannot be recalled if results change.
+See PlayerAchievementServiceTest, PlayerAchievementGalleryTest and
+`tests/Browser/player-achievements.cjs`.
+
 Family linking is free and specific to one existing player. Separate accounts
 may access the same player and that player's active Plus membership. Linking
 does not transfer purchases, receipts, wallets, checkout ownership or subscription

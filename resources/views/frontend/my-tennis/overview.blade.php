@@ -16,6 +16,13 @@
       <p class="small mt-3 mb-0">Latest entry: <strong>{{ $latestEntry->categoryEvent?->event?->name ?? 'Event' }}</strong> · {{ ucfirst($latestEntry->status ?: 'Active') }} · {{ $latestEntry->is_paid ? 'Paid' : 'Unpaid' }}</p>
     @endif
   </section>
+  @if(app(\App\Services\PlayerRelationshipAccess::class)->canShareAchievements(auth()->user(), $selectedPlayer))
+    <a class="card card-body mb-3 d-flex flex-row align-items-center gap-3" href="{{ route('my.tennis.achievements', $selectedPlayer) }}">
+      <i class="ti ti-trophy fs-2 text-primary" aria-hidden="true"></i>
+      <span class="flex-grow-1"><strong>My achievements</strong><small class="d-block text-muted">Free player cards to save or share</small></span>
+      <span aria-hidden="true">→</span>
+    </a>
+  @endif
   @include('frontend.my-tennis.player-overview')
   <details class="card card-body mb-3">
     <summary class="py-2">Published event results</summary>

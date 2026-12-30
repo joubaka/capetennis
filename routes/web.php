@@ -2566,6 +2566,8 @@ Route::get('/admin/draws/format-options/{id}', function ($id) {
 });
 Route::middleware('auth')->group(function () {
   Route::get('/my-tennis', [MyTennisController::class, 'index'])->name('my.tennis');
+  Route::get('/my-tennis/players/{player}/achievements', \App\Http\Controllers\Frontend\PlayerAchievementController::class)
+    ->whereNumber('player')->middleware('throttle:30,1,achievement-cards')->name('my.tennis.achievements');
   Route::get('/my-tennis/players/{player}/number', [\App\Http\Controllers\Frontend\PlayerNumberController::class, 'show'])
     ->whereNumber('player')->name('my.tennis.player-number.show');
   Route::post('/my-tennis/players/{player}/number', [\App\Http\Controllers\Frontend\PlayerNumberController::class, 'store'])

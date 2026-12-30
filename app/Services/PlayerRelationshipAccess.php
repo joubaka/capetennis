@@ -20,6 +20,13 @@ class PlayerRelationshipAccess
         return $user?->hasAnyRole(['super-user', 'admin']) === true;
     }
 
+    public function canShareAchievements(?User $user, Player $player): bool
+    {
+        return $this->related($user, $player)
+            && ! \App\Models\PlayerFamilyRelationship::where('player_id', $player->id)
+                ->where('user_id', $user->id)->where('kind', 'staff_preview')->whereNull('revoked_at')->exists();
+    }
+
     public function canView(?User $user, Player $player): bool
     {
         return $this->related($user, $player) || $this->staff($user);
