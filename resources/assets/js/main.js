@@ -31,13 +31,48 @@ if (document.getElementById('layout-menu')) {
     menu = new Menu(element, {
       orientation: isHorizontalLayout ? 'horizontal' : 'vertical',
       closeChildren: isHorizontalLayout ? true : false,
-      // ? This option only works with Horizontal menu
-      showDropdownOnHover: localStorage.getItem('templateCustomizer-' + templateName + '--ShowDropdownOnHover') // If value(showDropdownOnHover) is set in local storage
-        ? localStorage.getItem('templateCustomizer-' + templateName + '--ShowDropdownOnHover') === 'true' // Use the local storage value
-        : window.templateCustomizer !== undefined // If value is set in config.js
-        ? window.templateCustomizer.settings.defaultShowDropdownOnHover // Use the config.js value
-        : true // Use this if you are not using the config.js and want to set value directly from here
+      showDropdownOnHover: true
     });
+    const directory = element.querySelector('[data-sa-directory]');
+    if (directory && isHorizontalLayout) {
+      const item = directory.parentElement;
+      const toggle = item.querySelector('.menu-toggle');
+      const desktop = window.matchMedia('(min-width: 1200px) and (hover: hover) and (pointer: fine)');
+      const canHover = event => desktop.matches && event.pointerType === 'mouse';
+      let pending;
+
+      // The vendor mouseover handler only recognises the anchor itself, not its text or icon.
+      toggle.addEventListener('pointerenter', event => {
+        if (canHover(event)) menu.open(toggle);
+      });
+
+      directory.querySelectorAll('summary').forEach(summary => {
+        // Only deliberate pointer movement can start a hover. An accordion layout
+        // shift can bring another heading under a stationary pointer.
+        summary.addEventListener('pointermove', event => {
+          if (!canHover(event) || pending || summary.parentElement.open) return;
+          pending = setTimeout(() => {
+            pending = null;
+            summary.parentElement.open = true;
+          }, 150);
+        });
+        summary.addEventListener('pointerleave', cancelHover);
+        summary.addEventListener('click', cancelHover);
+      });
+      function cancelHover() {
+        clearTimeout(pending);
+        pending = null;
+      }
+      item.addEventListener('pointerleave', event => {
+        cancelHover();
+        if (!canHover(event)) return;
+        directory.querySelectorAll('details[open]').forEach(group => (group.open = false));
+        // Let the vendor's mouseout toggle finish first so it cannot reopen the menu.
+        requestAnimationFrame(() => {
+          if (item.classList.contains('open') && !item.matches(':hover')) menu.close(item);
+        });
+      });
+    }
     // Change parameter to true if you want scroll animation
     window.Helpers.scrollToActive((animate = false));
     window.Helpers.mainMenu = menu;
