@@ -49,6 +49,10 @@ const fixtureRoot = path.join(root, 'storage/framework/testing');
           assert.ok(target.height >= 44, `${name} ${width}px: touch target ${JSON.stringify(target)}`);
         }
         if (name === 'index' || name === 'empty') {
+          for (const label of await content.locator('.pp-banner h1, .pp-banner a').all()) {
+            assert.equal(await label.evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+          }
+          if (name === 'index' && (width === 320 || width === 1440)) await content.screenshot({ path: path.join(fixtureRoot, `player-plus-management-directory-${width}.png`) });
           await content.getByLabel('Show', { exact: true }).selectOption('all');
           await content.locator('[name=q]').fill('Synthetic player');
           assert.equal(await content.locator('[name=q]').inputValue(), 'Synthetic player');
@@ -74,5 +78,27 @@ const fixtureRoot = path.join(root, 'storage/framework/testing');
       console.log(`PASS ${width}px: management list, empty, detail and validation; filters, access options, confirmation and containment`);
     }
     assert.ok(styles.size, 'Actual local stylesheet links loaded');
+    const directory = 'http://localhost/superadmin/player-plus/manage';
+    const source = fs.readFileSync(path.join(fixtureRoot, 'player-plus-management-index.html'), 'utf8');
+    const script = source.match(/<script data-plus-search>[\s\S]*?<\/script>/)[0];
+    await page.route(directory + '**', route => {
+      const url = new URL(route.request().url());
+      if (route.request().isNavigationRequest()) {
+        return route.fulfill({ contentType: 'text/html', body: fixtures[0].html + script });
+      }
+      if (url.searchParams.get('status') === 'expired') return route.fulfill({ status: 503 });
+      const html = url.searchParams.has('page') ? 'Second page' : '<a href="?page=2">More results</a>';
+      return route.fulfill({ json: { html, activeCount: '8' } });
+    });
+    await page.goto(directory);
+    await page.fill('#plus-search', 'Synthetic');
+    await page.getByText('More results').click();
+    await page.getByText('Second page').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'Synthetic');
+    assert.equal(await page.textContent('[data-plus-count]'), '8');
+    await page.selectOption('#plus-status', 'expired');
+    await page.getByText('Reload this search').waitFor();
+    assert.equal(await page.textContent('#plus-results'), 'Second page');
+    console.log('PASS AJAX search, pagination and failure recovery');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

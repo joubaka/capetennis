@@ -36,7 +36,18 @@ class PlayerPlusManagementController extends Controller
         $players = $players->orderBy('surname')->orderBy('name')->orderBy('id')->paginate(20)->withQueryString();
         $activeIds = $access->activePlayers()->whereIn('id', $players->pluck('id'))->pluck('id')->all();
         $activeCount = $access->activePlayers()->count();
-        return response()->view('backend.player-plus.manage-index', compact('players', 'search', 'status', 'activeIds', 'activeCount'))->header('Cache-Control', 'private, no-store');
+        $view = compact('players', 'search', 'status', 'activeIds', 'activeCount');
+        $response = $request->expectsJson()
+            ? response()->json([
+                'html' => view('backend.player-plus.manage-results', $view)->render(),
+                'activeCount' => number_format($activeCount),
+            ])
+            : response()->view('backend.player-plus.manage-index', $view);
+
+        return $response->withHeaders([
+            'Cache-Control' => 'private, no-store',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ]);
     }
 
     public function show(Player $player, PlayerPlusManagement $management, PlayerPlusEntitlement $access)

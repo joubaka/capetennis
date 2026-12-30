@@ -51,6 +51,7 @@ class PlayerPlusManagementTest extends TestCase
         $url = route('superadmin.player-plus.manage.show', $player);
         $this->get($url)->assertRedirect();
         $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
+        $this->getJson(route('superadmin.player-plus.manage.index'))->assertForbidden()->assertDontSee($player->full_name);
         $this->post(route('superadmin.player-plus.manage.update', $player), $this->changeData())->assertForbidden();
         $order = app(PlayerPlusService::class)->start($player, User::factory()->create(), (string) Str::uuid());
         $this->post(route('superadmin.player-plus.manage.order-action', [$player, $order]), ['action' => 'close', 'reason' => 'Attempt unauthorised closure', 'confirm' => 1])->assertForbidden();
@@ -182,6 +183,14 @@ class PlayerPlusManagementTest extends TestCase
         app(PlayerPlusManagement::class)->change($player, $admin, $this->changeData());
         $response = $this->get($index)->assertOk()->assertSee('Management Example');
         $this->export('index', $response);
+        $response->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        $ajax = $this->getJson($index.'?status=active&q=Management')->assertOk()
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow')->assertJsonPath('activeCount', '1');
+        $this->assertStringContainsString('no-store', $ajax->headers->get('Cache-Control'));
+        $this->assertStringContainsString('Management Example', $ajax->json('html'));
+        $this->assertStringNotContainsString('<form', $ajax->json('html'));
+        $this->getJson($index.'?status=suspended')->assertOk()->assertDontSee('Management Example');
+        $this->getJson($index.'?status=invalid')->assertUnprocessable();
         $this->get($index.'?q=P'.$order->id)->assertOk()->assertSee('Management Example');
         $this->get($index.'?q='.urlencode($order->user->email))->assertOk()->assertSee('Management Example');
         $this->get($index.'?status=suspended')->assertOk()->assertDontSee('Management Example');
