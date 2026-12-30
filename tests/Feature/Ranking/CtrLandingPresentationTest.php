@@ -32,6 +32,8 @@ class CtrLandingPresentationTest extends TestCase
             $this->assertStringContainsString($text, $html);
         }
         $this->assertStringNotContainsString('R69.00', $html);
+        $this->assertSame(2, substr_count($html, 'One cappuccino a month. A whole year of tennis insights.'));
+        $this->assertSame(2, substr_count($html, 'Equivalent to R58.25 per month, paid annually.'));
         $this->assertStringContainsString('monthly reports', $html);
         $this->assertStringContainsString('Event email updates, including draw alerts, are coming soon and are not included in the current purchase.', $html);
         $this->assertStringNotContainsString('Open CTR ratings', $html);

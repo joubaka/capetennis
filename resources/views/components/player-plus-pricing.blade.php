@@ -1,5 +1,6 @@
 @php
-    $annualPrice = \App\Services\Performance\PlayerPlusService::amount(\App\Services\Performance\PlayerPlusService::priceCents());
+    $annualCents = \App\Services\Performance\PlayerPlusService::priceCents();
+    $annualPrice = \App\Services\Performance\PlayerPlusService::amount($annualCents);
     $monthlyPrice = \App\Services\Performance\PlayerPlusService::amount(\App\Services\Performance\PlayerPlusService::monthlyPriceCents());
 @endphp
 <div {{ $attributes->class(['d-flex flex-column gap-1']) }} data-player-plus-pricing>
@@ -9,6 +10,7 @@
       <div><strong>R{{ $monthlyPrice }}</strong> <span class="small">per player / month</span></div>
     @endif
     <div><strong>R{{ $annualPrice }}</strong> <span class="small">per player / year</span></div>
+    <x-player-plus-annual-equivalent :annual-cents="$annualCents" />
     <p class="small mb-0">PayFast plans renew automatically until cancelled. Annual wallet payments are once off. Manage renewal in My Plus orders.</p>
   @else
     <p class="small mb-0">Pricing will be published when Player Plus launches.</p>

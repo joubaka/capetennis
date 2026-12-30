@@ -27,6 +27,8 @@ class PlayerPlusPricingDisplayTest extends TestCase
         $this->assertStringContainsString('R699.00', $html);
         $this->assertStringNotContainsString('per player / month', $html);
         $this->assertStringContainsString('per player / year', $html);
+        $this->assertStringContainsString('One cappuccino a month. A whole year of tennis insights.', $html);
+        $this->assertStringContainsString('Equivalent to R58.25 per month, paid annually.', $html);
         $this->assertStringContainsString('PayFast plans renew automatically until cancelled', $html);
         $this->assertStringContainsString('Annual wallet payments are once off.', $html);
         $this->assertStringContainsString('Monthly purchases are currently unavailable.', $html);
@@ -38,6 +40,8 @@ class PlayerPlusPricingDisplayTest extends TestCase
         $html = Blade::render('<x-player-plus-pricing />');
         $this->assertStringNotContainsString('R69.00', $html);
         $this->assertStringNotContainsString('R699.00', $html);
+        $this->assertStringNotContainsString('Equivalent to', $html);
+        $this->assertStringNotContainsString('cappuccino', $html);
         $this->assertStringContainsString('Pricing will be published when Player Plus launches.', $html);
         $this->assertStringNotContainsString('plans renew automatically', $html);
         $this->assertStringNotContainsString('<form', $html);
@@ -59,6 +63,7 @@ class PlayerPlusPricingDisplayTest extends TestCase
         $html = Blade::render('<x-player-plus-pricing />');
         $this->assertStringContainsString('R69.00', $html);
         $this->assertStringContainsString('R799.95', $html);
+        $this->assertStringContainsString('Equivalent to R66.66 per month', $html);
         $this->assertStringNotContainsString('currently unavailable', $html);
         $html = Blade::render('<x-player-plus-benefits :price-cents="6900" plan="monthly" />');
         $this->assertStringContainsString('R69.00', $html);

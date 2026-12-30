@@ -15,11 +15,17 @@
       <h1 id="ctr-title">Know your game.<br><span>Find your next step.</span></h1>
       <p class="ctr-hero-description">Track your Cape Tennis Rating (CTR), review your matches and explore tournaments in My Tennis.</p>
       @if($plusSalesOpen)
-        @php $monthly = \App\Services\Performance\PlayerPlusService::monthlyEnabled(); @endphp
+        @php
+          $monthly = \App\Services\Performance\PlayerPlusService::monthlyEnabled();
+          $offerCents = $monthly ? \App\Services\Performance\PlayerPlusService::monthlyPriceCents() : \App\Services\Performance\PlayerPlusService::priceCents();
+        @endphp
         <p class="ctr-start-price">
-          <strong>R{{ \App\Services\Performance\PlayerPlusService::amount($monthly ? \App\Services\Performance\PlayerPlusService::monthlyPriceCents() : \App\Services\Performance\PlayerPlusService::priceCents()) }}</strong>
+          <strong>R{{ \App\Services\Performance\PlayerPlusService::amount($offerCents) }}</strong>
           per player / {{ $monthly ? 'month' : 'year' }}
           <a href="#ctr-offer-title">Plans &amp; renewal</a>
+          @unless($monthly)
+            <x-player-plus-annual-equivalent :annual-cents="$offerCents" />
+          @endunless
         </p>
       @endif
       <div class="ctr-intro-actions">
