@@ -2,6 +2,15 @@
 
 Use this checklist only after the named phase changes are reviewed and committed. Do not treat command availability as a passing result.
 
+## Missing static files on shared hosting
+
+- [ ] After each deployment, run `php scripts/check-caretaker-assets.php` from the local Cape Tennis checkout. Require exit 0 and 20 completed checks with no high or blocked results. Follow the [caretaker workflow](../caretaker/DAILY_WORKFLOW.md) for any failure.
+- [ ] Check deliberately absent JS and CSS files with uncached GETs on both public hostnames. Require HTTP 404 and no PHP opening tag without printing the body. Also verify a real script, stylesheet, uploaded logo, public page and authenticated dashboard.
+- [ ] If a missing script returns the PHP front controller as text, obtain hosting repair authority. A zero-byte placeholder can contain a confirmed absent path temporarily. Never overwrite a real asset. Keep a private backup of the served configuration and verify it has not changed before atomic replacement.
+- [ ] Keep the missing-file guard before the Laravel catch-all in the **served** web root. The current asset deployment does not sync the root `.htaccess`. Preserve real files, directories, authorization headers, the event-logo image fallback and the finance PDF route. Recheck the original URL after removing any temporary placeholder. Roll back incompatible rules while keeping containment in place.
+
+On 2026-12-30 the LiteSpeed web root sent a missing script through the front-controller fallback. Returning 404 before that fallback stopped source delivery for the tested missing JS and CSS paths. The old URL returned 404 without a placeholder on both hosts. Existing assets and Laravel pages loaded.
+
 ## Repository and build
 
 - [ ] Confirm branch and commit: `git status -sb`, `git rev-parse HEAD`.
