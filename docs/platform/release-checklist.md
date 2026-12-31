@@ -39,6 +39,7 @@ On 2026-12-30 the LiteSpeed web root sent a missing script through the front-con
 
 ## Security and integrations
 
+- [ ] Keep rendered QA pages outside `public/`. When retiring previously tracked snapshots, check every served document root for stale copies. After approved cleanup, verify the retired URLs return 404 on both public hostnames without printing response bodies.
 - [ ] Run authorization/policy suite, including cross-event and cross-family isolation.
 - [ ] Run public-data leakage and disciplinary privacy tests.
 - [ ] Run JTA v1 contract, token scope/expiry, throttle, pagination, `updated_since`, and full-snapshot tests.

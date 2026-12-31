@@ -6,6 +6,11 @@ use PHPUnit\Framework\TestCase;
 
 class DeploymentConfigTest extends TestCase
 {
+    public function test_clothing_qa_snapshots_are_kept_out_of_the_public_directory(): void
+    {
+        $this->assertDirectoryDoesNotExist(dirname(__DIR__, 2).'/public/local-clothing-qa');
+    }
+
     public function test_instagram_post_migrations_are_explicitly_allowlisted(): void
     {
         $config = (string) file_get_contents(dirname(__DIR__, 2).'/deploy.config');
