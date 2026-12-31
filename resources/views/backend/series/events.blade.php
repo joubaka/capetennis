@@ -33,7 +33,7 @@
 
   @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
   @if($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-  @if($wilson !== null)
+  @if(isset($wilson))
     @include('backend.series.wilson-dashboard')
     <div class="row g-4">
   @else
@@ -139,7 +139,7 @@
               </select>
             </div>
 
-            @if($wilson !== null) {{ $availableEvents->links() }} @endif
+            @if(isset($wilson)) {{ $availableEvents->links() }} @endif
             <button class="btn btn-primary w-100">
               Add to Series
             </button>
@@ -149,7 +149,7 @@
 @can('event.create')
 {{-- CREATE NEW EVENT --}}
 <details class="card" {{ $errors->any() && !$errors->has('event_id') && !old('kind') ? 'open' : '' }}>
-  <summary class="card-header">{{ $wilson !== null ? 'Advanced · Create a different event' : 'Create New Event in Series' }}</summary>
+  <summary class="card-header">{{ isset($wilson) ? 'Advanced · Create a different event' : 'Create New Event in Series' }}</summary>
 
   <div class="card-body">
     <form method="POST"
