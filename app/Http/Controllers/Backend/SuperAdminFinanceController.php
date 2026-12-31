@@ -34,33 +34,7 @@ class SuperAdminFinanceController extends Controller
 
     public function index()
     {
-        $availableFYs = Event::whereNotNull('start_date')
-            ->select('start_date')->distinct()->pluck('start_date')
-            ->map(fn ($date) => (string) \Carbon\Carbon::parse($date)->year)->unique()->sort()->values();
-        $currentFY = request('fy');
-        if (! $availableFYs->contains($currentFY)) {
-            $currentFY = $availableFYs->last() ?? (string) now()->year;
-        }
-        $eventsForFY = Event::whereYear('start_date', $currentFY)
-            ->orderByDesc('start_date')->get();
-
-        $financeByEvent = $eventsForFY->map(
-            fn($event) => $this->ledger->buildFySummaryRow($event)
-        );
-
-        $financeSummary = [];
-        foreach (['registration_received', 'registration_net', 'registration_paid_out', 'registration_balance',
-            'clothing_received', 'clothing_net', 'clothing_paid_out', 'clothing_recoveries', 'clothing_offsets', 'clothing_balance',
-            'total_entries'] as $key) {
-            $financeSummary[$key] = round($financeByEvent->sum($key), 2);
-        }
-
-        return view('backend.superadmin.finances', compact(
-            'financeByEvent',
-            'financeSummary',
-            'availableFYs',
-            'currentFY'
-        ));
+        return view('backend.superadmin.finances', app(\App\Domain\Finance\Services\FinanceYearReport::class)->build(request('fy'), 'page'));
     }
 
     /* ------------------------------------------------------------------ */

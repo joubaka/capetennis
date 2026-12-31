@@ -205,6 +205,11 @@ class FinancialLedgerService
 
         return [
             'event'            => $event,
+            'registration_fees' => round(-$entryRows->where('type', 'payment')->where('subtype', '!=', 'superseded_payfast_receipt')->sum('capeFee'), 2),
+            'registration_admin' => round(-$entryRows->where('type', 'admin_entry_fee')->sum('capeFee'), 2),
+            'registration_held' => round($entryRows->where('subtype', 'superseded_payfast_receipt')->sum('gross'), 2),
+            'registration_pending' => round(-$refundRows->where('type', 'refund')->where('subtype', '!=', 'clothing_refund')
+                ->where('refund_status', CategoryEventRegistration::REFUND_PENDING)->sum('net'), 2),
             'registration_received' => $totals['registration_received'],
             'registration_net' => $totals['registration_net'],
             'registration_paid_out' => $totals['total_paid_out'],

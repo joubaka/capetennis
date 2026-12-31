@@ -28,6 +28,34 @@ class SuperAdminFinancePayoutDefaultsTest extends TestCase
         $this->superUser->assignRole('super-user');
     }
 
+    public function test_registration_shortcuts_open_the_correct_blank_form_for_event_recipients_only(): void
+    {
+        $event = Event::factory()->create(['start_date' => '2026-06-01']);
+        $other = Event::factory()->create(['start_date' => '2025-06-01']);
+        $director = User::factory()->create(['name' => 'Assigned Director']);
+        EventConvenor::create(['event_id' => $event->id, 'user_id' => $director->id, 'role' => 'hoof']);
+        EventAdmin::create(['event_id' => $event->id, 'user_id' => $this->superUser->id]);
+        $link = route('superadmin.finances.event', ['event' => $event, 'tab' => 'payouts']);
+        $shortcut = $link.'#registration-payment';
+
+        $this->actingAs($this->superUser)->get(route('superadmin.finances', ['fy' => 2026]))
+            ->assertOk()->assertSee($shortcut);
+        $this->get(route('backend.superadmin.workspace', ['tab' => 'finance', 'finance_year' => 2026]))
+            ->assertOk()->assertSee($shortcut);
+        $this->get(route('superadmin.finances', ['fy' => 2026, 'category' => 'clothing']))
+            ->assertOk()->assertDontSee($shortcut);
+        $this->get($link)->assertOk()
+            ->assertSee('class="tab-pane fade show active" id="pane-payouts"', false)
+            ->assertSee('class="collapse show" id="payoutFormCollapse"', false)
+            ->assertSee(route('superadmin.finances.payout.store', $event))
+            ->assertSee('Assigned Director')->assertSee('(Event admin) · You')
+            ->assertSee('id="payoutRecipientUserId" name="recipient_user_id" value=""', false);
+        $this->get(route('superadmin.finances.event', ['event' => $other, 'tab' => 'payouts']))
+            ->assertOk()->assertDontSee('(Event admin) · You')->assertDontSee('Assigned Director');
+        $this->actingAs($director)->get($link)->assertForbidden();
+        $this->assertDatabaseCount('event_payouts', 0);
+    }
+
     public function test_payout_form_defaults_to_remaining_balance_convenor_entry_fees_bank_and_today(): void
     {
         $event = Event::factory()->create(['cape_tennis_fee' => 15.00]);

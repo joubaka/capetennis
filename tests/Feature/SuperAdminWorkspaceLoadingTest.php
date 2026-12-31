@@ -112,13 +112,16 @@ class SuperAdminWorkspaceLoadingTest extends TestCase
         Event::factory()->create(['start_date' => '2025-06-01']);
         $this->mock(SuperAdminMailHistory::class)->shouldNotReceive('data');
         $this->mock(FinancialLedgerService::class)->shouldReceive('buildFySummaryRow')->times(27)
-            ->andReturnUsing(fn ($event) => ['event' => $event, 'total_gross' => 10.01, 'total_income' => 9.01,
-                'total_entries' => 1, 'combined_paid_out' => 11.01, 'balance' => -2.00]);
+            ->andReturnUsing(fn ($event) => ['event' => $event, 'registration_received' => 10.01, 'registration_net' => 9.01,
+                'total_entries' => 1, 'registration_paid_out' => 11.01, 'registration_balance' => -2.00,
+                'registration_fees' => 1, 'registration_pending' => 0, 'registration_held' => 0, 'registration_admin' => 0,
+                'clothing_received' => 0, 'clothing_net' => 0, 'clothing_paid_out' => 0, 'clothing_recoveries' => 0,
+                'clothing_offsets' => 0, 'clothing_balance' => 0]);
         $this->get(route('backend.superadmin.workspace', ['tab' => 'finance', 'finance_year' => '2026', 'finance_page' => 2]))
             ->assertOk()->assertViewHas('financeEvents', fn ($rows) => $rows->total() === 27 && $rows->count() === 2)
             ->assertViewHas('financeByEvent', fn ($rows) => $rows->count() === 2)
-            ->assertViewHas('financeSummary', fn ($totals) => $totals['total_gross'] === 270.27
-                && $totals['total_paid_out'] === 297.27 && $totals['balance'] === -54.0 && $totals['total_entries'] == 27)
+            ->assertViewHas('financeSummary', fn ($totals) => $totals['registration_received'] === 270.27
+                && $totals['registration_paid_out'] === 297.27 && $totals['registration_balance'] === -54.0 && $totals['total_entries'] == 27)
             ->assertSee('finance_year=2026', false)->assertSee('tab=finance', false);
     }
 

@@ -43,7 +43,8 @@ class SuperAdminConvenorBalanceTest extends TestCase
             ->assertSee('PayFast fees, Cape Tennis fees, completed refunds and recorded payouts')
             ->assertSee('Zero means fully paid')
             ->assertViewHas('financeSummary', fn ($summary) =>
-                $summary['registration_received'] === 1300.0
+                $summary['fees'] === 20.0 && $summary['pending'] === 40.0 && $summary['registration_held'] === 300.0
+                && $summary['owed'] === 660.0 && $summary['registration_received'] === 1300.0
                 && $summary['registration_net'] === 860.0
                 && $summary['registration_paid_out'] === 200.0
                 && $summary['registration_balance'] === 660.0
@@ -57,5 +58,31 @@ class SuperAdminConvenorBalanceTest extends TestCase
         $this->get(route('superadmin.finances', ['fy' => '2026']))->assertOk()
             ->assertViewHas('financeSummary', fn ($summary) => $summary['registration_balance'] === -10.0);
         $this->assertDatabaseCount('event_payouts', 4);
+    }
+
+    public function test_ctr_only_year_counts_matched_payfast_receipts_separately_and_excludes_tests(): void
+    {
+        Role::findOrCreate('super-user', 'web');
+        $admin = User::factory()->create()->assignRole('super-user');
+        $player = \App\Models\Player::factory()->create();
+        foreach (['matched', 'missing', 'test', 'wrong-price'] as $id) {
+            $order = \App\Models\PlayerPlusOrder::create([
+                'player_id' => $player->id, 'user_id' => $admin->id, 'request_token' => (string) \Illuminate\Support\Str::uuid(),
+                'price_cents' => 49900, 'status' => 'completed', 'pay_status' => true, 'payfast_paid' => true,
+                'activated_at' => '2026-06-01', 'expires_at' => '2026-06-02', 'payfast_pf_payment_id' => $id,
+                'super_user_test' => $id === 'test',
+            ]);
+            if ($id !== 'missing') {
+                app(\App\Domain\Payments\Services\PaymentTransactionService::class)->record([
+                    'custom_str5' => 'PlayerPlus', 'custom_int5' => $order->id, 'custom_int2' => $player->id,
+                    'custom_int4' => $admin->id, 'pf_payment_id' => $id, 'payment_status' => 'COMPLETE',
+                    'amount_gross' => $id === 'wrong-price' ? 498 : 499,
+                ], $order);
+            }
+        }
+        $this->actingAs($admin)->get(route('superadmin.finances', ['fy' => '2026']))
+            ->assertOk()->assertViewHas('ctr', ['payfast' => 49900, 'wallet' => 0, 'review' => 2])
+            ->assertViewHas('financeSummary', fn ($summary) => $summary['fees'] === 0.0 && $summary['owed'] === 0.0)
+            ->assertSee('R 499.00');
     }
 }

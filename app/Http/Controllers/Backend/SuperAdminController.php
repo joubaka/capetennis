@@ -110,7 +110,7 @@ class SuperAdminController extends Controller
             ->where('start_date', '<', Carbon::create($year + 1, 1, 1)->toDateString())
             ->chunkById(25, function ($events) use (&$balance) {
                 foreach ($events as $event) {
-                    $balance += $this->ledger->buildFySummaryRow($event)['balance'];
+                    $balance += max(0, $this->ledger->buildFySummaryRow($event)['registration_balance']);
                 }
             });
 
@@ -293,33 +293,7 @@ class SuperAdminController extends Controller
             $data += compact('activityLogs', 'activityByUser', 'logNames', 'loginAuditLogs', 'loginAuditTodayCount', 'loginAuditFailedToday');
         }
         if ($selectedTab === 'finance') {
-            $yearExpression = DB::getDriverName() === 'sqlite' ? "strftime('%Y', start_date)" : 'YEAR(start_date)';
-            $financeYears = Event::whereNotNull('start_date')->selectRaw("{$yearExpression} as finance_year")
-                ->distinct()->orderBy('finance_year')->pluck('finance_year')->map(fn ($year) => (string) $year)->values();
-            $requestedYear = $request->input('finance_year');
-            $financeYear = is_string($requestedYear) && $financeYears->contains($requestedYear)
-                ? $requestedYear : ($financeYears->last() ?? (string) now()->year);
-            $yearQuery = Event::whereYear('start_date', (int) $financeYear);
-            $financeEvents = (clone $yearQuery)->orderByDesc('start_date')->orderByDesc('id')
-                ->paginate(25, ['*'], 'finance_page')->appends(['tab' => 'finance', 'finance_year' => $financeYear]);
-            $pageIds = $financeEvents->pluck('id')->flip();
-            $pageRows = [];
-            $financeSummary = ['total_gross' => 0, 'total_income' => 0, 'total_entries' => 0, 'total_paid_out' => 0, 'balance' => 0];
-            $yearQuery->with('incomeItems')->chunkById(25, function ($events) use (&$financeSummary, &$pageRows, $pageIds) {
-                foreach ($events as $event) {
-                    $row = $this->ledger->buildFySummaryRow($event);
-                    foreach (['total_gross', 'total_income', 'total_entries', 'balance'] as $key) {
-                        $financeSummary[$key] += $row[$key];
-                    }
-                    $financeSummary['total_paid_out'] += $row['combined_paid_out'];
-                    if ($pageIds->has($event->id)) $pageRows[$event->id] = $row;
-                }
-            });
-            foreach (['total_gross', 'total_income', 'total_paid_out', 'balance'] as $key) {
-                $financeSummary[$key] = round($financeSummary[$key], 2);
-            }
-            $financeByEvent = $financeEvents->getCollection()->map(fn ($event) => $pageRows[$event->id]);
-            $data += compact('financeYear', 'financeYears', 'financeSummary', 'financeByEvent', 'financeEvents');
+            $data += app(\App\Domain\Finance\Services\FinanceYearReport::class)->build($request->input('finance_year'), 'finance_page');
         }
         if ($selectedTab === 'settings') {
             // ── Settings variables (for the embedded Settings tab) ──────────────

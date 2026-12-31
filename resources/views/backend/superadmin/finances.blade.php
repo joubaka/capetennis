@@ -34,7 +34,7 @@
       <div class="d-flex align-items-center flex-wrap gap-2">
         <span class="text-muted me-1 small fw-semibold">Financial Year:</span>
         @foreach($availableFYs->reverse() as $fy)
-          <a href="{{ request()->fullUrlWithQuery(['fy' => $fy]) }}"
+          <a href="{{ request()->fullUrlWithQuery(['fy' => $fy, 'page' => 1]) }}"
              class="btn btn-sm {{ $fy === $currentFY ? 'btn-warning' : 'btn-outline-secondary' }}">
             {{ $fy }}
           </a>
@@ -46,8 +46,9 @@
   @php
     $category = request('category') === 'clothing' ? 'clothing' : 'registration';
     $isClothing = $category === 'clothing';
-    $summaryColumns = ['received' => 'Received', 'net' => $isClothing ? 'Net income' : 'Available to convenors', 'paid_out' => $isClothing ? 'Paid out' : 'Paid to convenors', 'balance' => $isClothing ? 'Balance' : 'Owed to convenors'];
+    $summaryColumns = ['received' => 'Received', 'net' => $isClothing ? 'Net income' : 'Available to convenors', 'paid_out' => $isClothing ? 'Paid out' : 'Paid to convenors', 'balance' => $isClothing ? 'Balance' : 'Net balance'];
     $columns = $summaryColumns;
+    if (!$isClothing) $columns += ['fees' => 'CT fees', 'admin' => 'Admin fees', 'pending' => 'Pending refunds'];
     unset($columns['balance']);
     if ($isClothing) $columns['recoveries'] = 'Recoveries';
     $columns['balance'] = $summaryColumns['balance'];
@@ -58,6 +59,9 @@
          href="{{ request()->fullUrlWithQuery(['category' => $key]) }}">{{ $label }}</a>
     @endforeach
   </nav>
+  @unless($isClothing)
+    @include('backend.superadmin.fee-snapshot')
+  @endunless
   <div class="row g-3 mb-3">
     @foreach($summaryColumns as $key => $label)
       <div class="col-12 col-sm-6 col-lg-3">
@@ -78,8 +82,8 @@
       @endif
       Open an event for the regional breakdown.
     @else
-      Owed to convenors = registration receipts less PayFast fees, Cape Tennis fees, completed refunds and recorded payouts.
-      Zero means fully paid; a negative amount means payouts exceed available funds.
+      Each event balance starts with eligible receipts less PayFast fees, Cape Tennis fees, completed refunds and recorded payouts. Only positive balances count as owed.
+      Zero means fully paid on recorded figures for one event. Negative balances are shortfalls.
       Payments awaiting payer reconciliation are excluded.
       Pending refunds remain separate liabilities.
     @endif
@@ -97,7 +101,12 @@
         <tbody>
           @foreach($financeByEvent as $row)
             <tr>
-              <td class="finance-event"><a href="{{ route('superadmin.finances.event', $row['event']) }}" class="fw-semibold text-primary">{{ $row['event']->name }}</a></td>
+              <td class="finance-event">
+                <a href="{{ route('superadmin.finances.event', $row['event']) }}" class="fw-semibold text-primary">{{ $row['event']->name }}</a>
+                @unless($isClothing)
+                  @include('backend.superadmin.record-payment-link', ['event' => $row['event']])
+                @endunless
+              </td>
               <td class="finance-date" data-order="{{ $row['event']->start_date?->format('Y-m-d') ?? '' }}"><small class="text-muted">{{ $row['event']->start_date?->format('d M Y') ?? '�' }}</small></td>
               @foreach($columns as $key => $label)
                 @php($amount = $row[$category.'_'.$key])
@@ -109,12 +118,13 @@
           @endforeach
         </tbody>
         <tfoot class="table-light fw-bold"><tr>
-          <td colspan="2">Totals</td>
+          <td colspan="2">Year totals</td>
           @foreach($columns as $key => $label)<td class="text-end finance-amount">R {{ number_format($financeSummary[$category.'_'.$key], 2) }}</td>@endforeach
           @unless($isClothing)<td class="text-center">{{ number_format($financeSummary['total_entries']) }}</td>@endunless
           <td></td>
         </tr></tfoot>
       </table>
+      {{ $financeEvents->links() }}
     </div>
   </div>
 
@@ -135,7 +145,7 @@ $(function () {
     columnDefs: [{ orderable: false, targets: [-1] }, { type: 'num', targets: [2, 3, 4, 5, 6] }],
     autoWidth: false,
     language: { emptyTable: 'No events found for this financial year.' },
-    pageLength: 25,
+    paging: false, searching: false, info: false,
   });
 });
 </script>

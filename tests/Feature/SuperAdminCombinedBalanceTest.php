@@ -18,7 +18,7 @@ class SuperAdminCombinedBalanceTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_combined_workspace_includes_clothing_payouts_and_retains_negative_balance(): void
+    public function test_workspace_and_home_keep_clothing_shortfalls_separate_from_registration_payouts(): void
     {
         $this->travelTo(\Carbon\CarbonImmutable::parse('2026-10-22 12:00:00'));
         Role::findOrCreate('super-user', 'web');
@@ -43,12 +43,12 @@ class SuperAdminCombinedBalanceTest extends TestCase
         $this->actingAs($admin)->get(route('backend.superadmin.workspace', ['tab' => 'finance', 'finance_year' => '2026']))
             ->assertOk()
             ->assertViewHas('financeSummary', fn ($summary) =>
-                $summary['total_paid_out'] === 130.0 && $summary['balance'] === -30.0)
-            ->assertSee('R 130.00')
-            ->assertSee('R -30.00');
+                $summary['registration_paid_out'] === 10.0 && $summary['clothing_paid_out'] === 120.0)
+            ->assertDontSee('R 130.00')
+            ->assertDontSee('R -30.00');
         $this->getJson(route('backend.superadmin.balance'))
             ->assertOk()
-            ->assertJsonPath('balance', '-30.00');
+            ->assertJsonPath('balance', '0.00');
         $this->assertDatabaseCount('regional_clothing_settlements', 1);
         $this->assertDatabaseCount('event_payouts', 1);
     }

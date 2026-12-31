@@ -299,42 +299,16 @@
             {{ $yr }}
           </a>
         @endforeach
-        <a href="{{ route('superadmin.finances') }}" class="btn btn-sm btn-outline-warning ms-auto">
+        <a href="{{ route('superadmin.finances', ['fy' => $financeYear]) }}" class="btn btn-sm btn-outline-warning ms-auto">
           <i class="ti ti-report-money me-1"></i>Full Financial Dashboard
         </a>
       </div>
 
-      {{-- Finance summary strip --}}
-      <div class="card mb-3">
-        <div class="card-body py-2 px-3">
-          <div class="row g-0 text-center divide-x">
-            <div class="col py-2">
-              <div class="fw-bold text-success">R {{ number_format($financeSummary['total_gross'], 2) }}</div>
-              <small class="text-muted">Gross Income</small>
-            </div>
-            <div class="col py-2">
-              <div class="fw-bold">R {{ number_format($financeSummary['total_income'], 2) }}</div>
-              <small class="text-muted">Net Income</small>
-            </div>
-            <div class="col py-2">
-              <div class="fw-bold text-danger">R {{ number_format($financeSummary['total_paid_out'] ?? 0, 2) }}</div>
-              <small class="text-muted">Paid Out</small>
-            </div>
-            <div class="col py-2">
-              <div class="fw-bold {{ ($financeSummary['balance'] ?? 0) < 0 ? 'text-danger' : 'text-success' }}">R {{ number_format($financeSummary['balance'] ?? 0, 2) }}</div>
-              <small class="text-muted">Balance</small>
-            </div>
-            <div class="col py-2">
-              <div class="fw-bold">{{ number_format($financeSummary['total_entries']) }}</div>
-              <small class="text-muted">Entries</small>
-            </div>
-          </div>
-        </div>
-      </div>
+      @include('backend.superadmin.fee-snapshot')
       <div class="card mb-0">
         <div class="card-header d-flex align-items-center">
           <i class="ti ti-calendar-stats me-2 text-warning"></i>
-          <h6 class="mb-0">Per-Event Summary – {{ $financeYear }}</h6>
+          <h6 class="mb-0">Registrations by event – {{ $financeYear }}</h6>
         </div>
         <div class="table-responsive">
           <table class="table table-hover mb-0">
@@ -342,10 +316,10 @@
               <tr>
                 <th>Event</th>
                 <th>Date</th>
-                <th class="text-end">Gross Income</th>
-                <th class="text-end">Net Income</th>
+                <th class="text-end">Received</th>
+                <th class="text-end">Available to convenors</th>
                 <th class="text-end">Paid Out</th>
-                <th class="text-end">Balance</th>
+                <th class="text-end">Net balance</th>
                 <th class="text-center">Entries</th>
                 <th></th>
               </tr>
@@ -357,19 +331,20 @@
                     <a href="{{ route('superadmin.finances.event', $row['event']) }}" class="fw-semibold text-primary">
                       {{ $row['event']->name }}
                     </a>
+                    @include('backend.superadmin.record-payment-link', ['event' => $row['event']])
                   </td>
                   <td>
                     <small class="text-muted">
                       {{ $row['event']->start_date ? \Carbon\Carbon::parse($row['event']->start_date)->format('d M Y') : '—' }}
                     </small>
                   </td>
-                  <td class="text-end text-success">R {{ number_format($row['total_gross'], 2) }}</td>
-                  <td class="text-end">R {{ number_format($row['total_income'], 2) }}</td>
+                  <td class="text-end text-success">R {{ number_format($row['registration_received'], 2) }}</td>
+                  <td class="text-end">R {{ number_format($row['registration_net'], 2) }}</td>
                   <td class="text-end text-danger">
-                    {{ ($row['combined_paid_out'] ?? 0) > 0 ? 'R ' . number_format($row['combined_paid_out'], 2) : '—' }}
+                    R {{ number_format($row['registration_paid_out'], 2) }}
                   </td>
-                  <td class="text-end {{ ($row['balance'] ?? 0) < 0 ? 'balance-negative' : 'balance-positive' }}">
-                    R {{ number_format($row['balance'] ?? 0, 2) }}
+                  <td class="text-end {{ ($row['registration_balance'] ?? 0) < 0 ? 'balance-negative' : 'balance-positive' }}">
+                    R {{ number_format($row['registration_balance'] ?? 0, 2) }}
                   </td>
                   <td class="text-center">{{ number_format($row['total_entries']) }}</td>
                   <td>
@@ -387,10 +362,10 @@
             <tfoot class="table-light fw-bold">
               <tr>
                 <td colspan="2">Totals</td>
-                <td class="text-end text-success">R {{ number_format($financeSummary['total_gross'], 2) }}</td>
-                <td class="text-end">R {{ number_format($financeSummary['total_income'], 2) }}</td>
-                <td class="text-end text-danger">R {{ number_format($financeSummary['total_paid_out'] ?? 0, 2) }}</td>
-                <td class="text-end">R {{ number_format($financeSummary['balance'] ?? 0, 2) }}</td>
+                <td class="text-end text-success">R {{ number_format($financeSummary['registration_received'], 2) }}</td>
+                <td class="text-end">R {{ number_format($financeSummary['registration_net'], 2) }}</td>
+                <td class="text-end text-danger">R {{ number_format($financeSummary['registration_paid_out'] ?? 0, 2) }}</td>
+                <td class="text-end">R {{ number_format($financeSummary['registration_balance'] ?? 0, 2) }}</td>
                 <td class="text-center">{{ number_format($financeSummary['total_entries']) }}</td>
                 <td></td>
               </tr>

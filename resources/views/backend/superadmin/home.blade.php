@@ -136,7 +136,7 @@
       <div class="sa-pulse-item"><div class="sa-pulse-value">{{ number_format($newUsersThisWeek) }}</div><div class="sa-pulse-label">New users · this week</div></div>
       <div class="sa-pulse-item" id="sa-balance" data-url="{{ route('backend.superadmin.balance') }}" aria-busy="true">
         <div class="sa-pulse-value" data-balance-value role="status">Loading…</div>
-        <div class="sa-pulse-label"><span data-balance-year>{{ $currentYear }}</span> event balance</div>
+        <div class="sa-pulse-label"><span data-balance-year>{{ $currentYear }}</span> owed to convenors before pending refunds</div>
         <button type="button" class="btn btn-sm btn-link p-0" data-balance-retry hidden>Retry balance</button>
         <noscript><a class="small" href="{{ route('superadmin.finances') }}">View balance in Finance</a></noscript>
       </div>

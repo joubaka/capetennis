@@ -192,12 +192,12 @@ class SuperAdminDashboardRefundsTest extends TestCase
         Event::factory()->create(['start_date' => '2025-12-31']);
         Event::factory()->create(['start_date' => '2027-01-01']);
         $ledger = $this->mock(FinancialLedgerService::class);
-        $ledger->shouldReceive('buildFySummaryRow')->once()->withArgs(fn (Event $event) => $event->is($first))->andReturn(['balance' => 123.45]);
-        $ledger->shouldReceive('buildFySummaryRow')->once()->withArgs(fn (Event $event) => $event->is($last))->andReturn(['balance' => -200.55]);
-        $ledger->shouldReceive('buildFySummaryRow')->times(24)->withArgs(fn (Event $event) => $otherEvents->contains('id', $event->id))->andReturn(['balance' => 0]);
+        $ledger->shouldReceive('buildFySummaryRow')->once()->withArgs(fn (Event $event) => $event->is($first))->andReturn(['registration_balance' => 123.45]);
+        $ledger->shouldReceive('buildFySummaryRow')->once()->withArgs(fn (Event $event) => $event->is($last))->andReturn(['registration_balance' => -200.55]);
+        $ledger->shouldReceive('buildFySummaryRow')->times(24)->withArgs(fn (Event $event) => $otherEvents->contains('id', $event->id))->andReturn(['registration_balance' => 0]);
 
         $response = $this->actingAs($this->superUser())->getJson(route('backend.superadmin.balance'));
-        $response->assertOk()->assertExactJson(['year' => 2026, 'balance' => '-77.10', 'formatted' => 'R -77.10']);
+        $response->assertOk()->assertExactJson(['year' => 2026, 'balance' => '123.45', 'formatted' => 'R 123.45']);
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->assertStringContainsString('private', $response->headers->get('Cache-Control'));
     }

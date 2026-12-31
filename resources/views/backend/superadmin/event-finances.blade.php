@@ -62,7 +62,7 @@
         <a href="{{ route('transactions.pdf', $event) }}" class="btn btn-outline-primary btn-sm">
           Export Transactions
         </a>
-        <a href="{{ route('superadmin.finances') }}" class="btn btn-outline-secondary btn-sm">
+        <a href="{{ route('superadmin.finances', ['fy' => $event->start_date?->year]) }}" class="btn btn-outline-secondary btn-sm">
           <i class="ti ti-arrow-left me-1"></i>Back to Dashboard
         </a>
       </div>
@@ -198,15 +198,23 @@
   </div>
 
   {{-- TABS --}}
+  @php
+    $quickPayment = request()->query('tab') === 'payouts';
+    $showPayouts = $quickPayment || old('payment_method');
+    $selectedConvenor = old('convenor_id', $quickPayment ? null : $defaultConvenor?->id);
+    $selectedAdmin = !$selectedConvenor
+        ? $eventAdmins->firstWhere('id', old('recipient_user_id', $quickPayment ? null : $defaultAdmin?->id))
+        : null;
+  @endphp
   <ul class="nav nav-tabs mb-0" id="financesTabs" role="tablist">
     <li class="nav-item" role="presentation">
-      <button class="nav-link active" id="tab-transactions" data-bs-toggle="tab" data-bs-target="#pane-transactions" type="button" role="tab">
+      <button class="nav-link{{ $showPayouts ? '' : ' active' }}" id="tab-transactions" data-bs-toggle="tab" data-bs-target="#pane-transactions" type="button" role="tab">
         <i class="ti ti-list me-1"></i>Transactions
         <span class="badge bg-secondary ms-1">{{ $transactions->count() }}</span>
       </button>
     </li>
     <li class="nav-item" role="presentation">
-      <button class="nav-link" id="tab-payouts" data-bs-toggle="tab" data-bs-target="#pane-payouts" type="button" role="tab">
+      <button class="nav-link{{ $showPayouts ? ' active' : '' }}" id="tab-payouts" data-bs-toggle="tab" data-bs-target="#pane-payouts" type="button" role="tab">
         <i class="ti ti-cash-banknote me-1"></i>Payouts
         @if($payoutModels->count())
           <span class="badge bg-info ms-1">{{ $payoutModels->count() }}</span>
@@ -227,7 +235,7 @@
   <div class="tab-content border border-top-0 rounded-bottom mb-4">
 
     {{-- TRANSACTIONS PANE --}}
-    <div class="tab-pane fade show active p-0" id="pane-transactions" role="tabpanel">
+    <div class="tab-pane fade{{ $showPayouts ? '' : ' show active' }} p-0" id="pane-transactions" role="tabpanel">
       <div class="card border-0 mb-0 rounded-0">
         <div class="card-body p-0">
           <table id="txTable" class="table table-striped mb-0">
@@ -472,23 +480,27 @@
     </div>{{-- /pane-transactions --}}
 
     {{-- PAYOUTS PANE --}}
-    <div class="tab-pane fade" id="pane-payouts" role="tabpanel">
+    <div class="tab-pane fade{{ $showPayouts ? ' show active' : '' }}" id="pane-payouts" role="tabpanel">
       @include('backend.event.partials.clothing-settlements')
-      <div class="card border-0 mb-0 rounded-0">
+      <div class="card border-0 mb-0 rounded-0" id="registration-payment" style="scroll-margin-top: 7rem">
         <div class="card-header d-flex justify-content-between align-items-center">
           <h5 class="mb-0"><i class="ti ti-cash-banknote me-2 text-info"></i>Registration convenor payouts</h5>
-          <button class="btn btn-success btn-sm" data-bs-toggle="collapse" data-bs-target="#payoutFormCollapse" aria-controls="payoutFormCollapse" aria-expanded="{{ old('payment_method') ? 'true' : 'false' }}">
+          <button class="btn btn-success btn-sm" data-bs-toggle="collapse" data-bs-target="#payoutFormCollapse" aria-controls="payoutFormCollapse" aria-expanded="{{ $showPayouts ? 'true' : 'false' }}">
             <i class="ti ti-plus me-1"></i>Add Payout
           </button>
         </div>
 
     {{-- ADD PAYOUT FORM --}}
-    <div class="collapse {{ old('payment_method') ? 'show' : '' }}" id="payoutFormCollapse">
+    <div class="collapse {{ $showPayouts ? 'show' : '' }}" id="payoutFormCollapse">
       <div class="card-body border-bottom bg-light">
         <form method="POST" action="{{ route('superadmin.finances.payout.store', $event) }}">
           @csrf
           <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
+          <p class="mb-1 fw-semibold">{{ $event->name }} · Registration balance R {{ number_format($balance, 2) }}</p>
           <p class="small text-muted">Record a payout already made. Saving this evidence does not transfer money.</p>
+          @if($quickPayment)
+            <p class="small">Choose an assigned director or event admin. You can select yourself only if assigned. The event balance is not a personal entitlement.</p>
+          @endif
           <div class="row g-3">
             <div class="col-md-6">
               <label for="payoutRecipient" class="form-label">Recipient</label>
@@ -499,8 +511,8 @@
                           data-convenor-id="{{ $c->id }}"
                           data-recipient-user-id="{{ $c->user_id }}"
                           data-recipient-name=""
-                          @selected((string) old('convenor_id', $defaultConvenor?->id) === (string) $c->id)>
-                    {{ $c->user->name ?? 'Unknown' }} (Convenor{{ $c->role ? ' · '.ucfirst($c->role) : '' }})
+                          @selected((string) $selectedConvenor === (string) $c->id)>
+                    {{ $c->user->name ?? 'Unknown' }} (Convenor{{ $c->role ? ' · '.ucfirst($c->role) : '' }}){{ $c->user_id == auth()->id() ? ' · You' : '' }}
                   </option>
                 @endforeach
                 @foreach($eventAdmins->reject(fn ($admin) => $convenors->contains('user_id', $admin->id)) as $admin)
@@ -508,19 +520,19 @@
                           data-convenor-id=""
                           data-recipient-user-id="{{ $admin->id }}"
                           data-recipient-name="{{ $admin->name }}"
-                          @selected(!$defaultConvenor && (string) $defaultAdmin?->id === (string) $admin->id)>
-                    {{ $admin->name }} (Event admin)
+                          @selected($selectedAdmin?->is($admin))>
+                    {{ $admin->name }} (Event admin){{ $admin->id == auth()->id() ? ' · You' : '' }}
                   </option>
                 @endforeach
               </select>
-              <input type="hidden" id="payoutConvenorId" name="convenor_id" value="{{ old('convenor_id', $defaultConvenor?->id) }}">
-              <input type="hidden" id="payoutRecipientName" name="recipient_name" value="{{ old('recipient_name', $defaultAdmin?->name) }}">
-              <input type="hidden" id="payoutRecipientUserId" name="recipient_user_id" value="{{ old('recipient_user_id', $defaultConvenor?->user_id ?? $defaultAdmin?->id) }}">
+              <input type="hidden" id="payoutConvenorId" name="convenor_id" value="{{ $selectedConvenor }}">
+              <input type="hidden" id="payoutRecipientName" name="recipient_name" value="{{ $selectedAdmin?->name }}">
+              <input type="hidden" id="payoutRecipientUserId" name="recipient_user_id" value="{{ $convenors->firstWhere('id', $selectedConvenor)?->user_id ?? $selectedAdmin?->id }}">
             </div>
             <div class="col-md-2">
               <label for="admin-field-1" class="form-label">Amount (R) <span class="text-danger">*</span></label>
               <input id="admin-field-1" type="number" name="amount" step="0.01" min="0.01" max="99999999.99" class="form-control"
-                     value="{{ old('amount', $defaultPayoutAmount > 0 ? number_format($defaultPayoutAmount, 2, '.', '') : '') }}" required>
+                     value="{{ old('amount', !$quickPayment && $defaultPayoutAmount > 0 ? number_format($defaultPayoutAmount, 2, '.', '') : '') }}" required>
             </div>
             <div class="col-md-2">
               <label for="admin-field-2" class="form-label">Payment Method <span class="text-danger">*</span></label>
