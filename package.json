@@ -126,7 +126,7 @@
     "semver": "7.8.6",
     "engine.io": "6.6.13",
     "brace-expansion@^1": "1.1.21",
-    "minimatch@^11": "11.0.25",
+    "minimatch@^11": "11.0.31",
     "ua-parser-js": "1.0.42",
     "html-minifier-terser": "$html-minifier-terser",
     "glob": "$glob",
@@ -145,10 +145,12 @@
     },
     "terser@^4": "4.8.2",
     "terser@^5": "5.51.4",
-    "ws": "8.23.0"
+    "ws": "8.23.4"
   },
   "resolutions": {
-    "**/glob-modern/minimatch": "11.0.25",
+    "ws": "8.23.4",
+    "glob": "file:tools/npm-compat/glob",
+    "**/glob-modern/minimatch": "11.0.31",
     "ua-parser-js": "1.0.42",
     "html-minifier-terser": "file:tools/npm-compat/html-minifier-terser",
     "shepherd.js/deepmerge-ts": "8.0.0",

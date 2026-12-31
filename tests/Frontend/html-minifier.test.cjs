@@ -23,7 +23,7 @@ test('Mix HTML loader uses the local bridge and minifies production templates', 
 test('glob uses the patched modern minimatch with brace expansion', () => {
   const fromBridge = createRequire(require.resolve('glob'));
   const fromGlob = createRequire(fromBridge.resolve('glob-modern'));
-  assert.equal(fromGlob('minimatch/package.json').version, '11.0.25');
+  assert.equal(fromGlob('minimatch/package.json').version, '11.0.31');
   const { minimatch } = fromGlob('minimatch');
   assert.equal(minimatch('app.js', '*.{css,js}'), true);
   assert.equal(minimatch('app.php', '*.{css,js}'), false);
