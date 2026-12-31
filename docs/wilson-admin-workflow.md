@@ -38,6 +38,23 @@ rollback must not tighten constraints on an already-nullable installation.
 
 ## Preparing the next leg
 
+For Wilson series, start on the tournament dashboard. The guided form creates
+a one-day private Individual draft with a generated town and season name, or
+a separate Masters draft without open divisions. Masters qualification and
+invitations remain separate actions. The checklist and draw suggestions are
+advisory and never schedule matches or publish results.
+
+Choose the standard 28 existing divisions or an authorised regular leg on the
+current page. Standard setup stops if a category identity is ambiguous or
+missing. A previous leg supplies active divisions, limits, pathways and contact
+settings. Review the new fee and closing days. Base-following division fees
+stay null so subsequent event fee edits apply. Preserve keeps differing explicit
+amounts, including zero. Uniform removes those exceptions in the new draft only.
+See WilsonSeriesSetup and WilsonSeriesAdministrationTest.
+
+The separate exact-copy option below retains the original event type, including
+legacy Individual PDF, and clears dates.
+
 Use **My series** and the series events screen to create a private leg or copy
 setup from an event you administer in that series. The creator retains event
 administration access. Next-leg copying uses an explicit setup whitelist:

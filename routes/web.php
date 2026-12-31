@@ -2420,6 +2420,9 @@ Route::delete(
       [SeriesController::class, 'events']
     )->name('series.events');
 
+    Route::post('series/{series}/events/wilson', [SeriesController::class, 'createWilsonEvent'])
+      ->name('series.events.wilson');
+
     Route::post(
       'series/{series}/events/add',
       [SeriesController::class, 'addEvent']

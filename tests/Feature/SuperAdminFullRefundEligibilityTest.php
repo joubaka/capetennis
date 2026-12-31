@@ -59,6 +59,17 @@ class SuperAdminFullRefundEligibilityTest extends TestCase
         $this->assertSame(0, $counts[$wallet->id]->payfast_transaction_count);
     }
 
+    public function test_withdrawn_entry_missing_ledger_evidence_requires_review(): void
+    {
+        Role::findOrCreate('super-user', 'web');
+        $admin = User::factory()->create()->assignRole('super-user');
+        $event = Event::factory()->create();
+        $entry = $this->paidEntry($event, 'PF-REVIEW', ['status' => 'withdrawn', 'refund_status' => 'pending', 'withdrawn_at' => now()]);
+        $this->actingAs($admin)->get(route('superadmin.finances.event', $event))
+            ->assertSuccessful()->assertSee('Review payment')
+            ->assertDontSee(route('superadmin.finances.full-refund.registration', [$event, $entry]), false);
+    }
+
     public function test_full_refunds_tab_lists_real_uncompleted_event_entry_and_excludes_other_records(): void
     {
         Role::findOrCreate('super-user', 'web');

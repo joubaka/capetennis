@@ -383,6 +383,7 @@
           @forelse($eventTransactions as $transaction)
             @php
               $isWithdrawal = $transaction->type === 'withdrawal';
+              $unknownAmount = $isWithdrawal && ($transaction->original_amount_verified ?? true) === false;
               $gross = $isWithdrawal ? ($transaction->original_gross ?? 0) : ($transaction->gross ?? 0);
               $fees = ($transaction->fee ?? 0) + ($transaction->capeFee ?? 0);
               $details = collect($transaction->registrationDetails ?? []);
@@ -409,7 +410,7 @@
               </td>
               <td>{{ $transaction->method ?? $transaction->payment_method ?? '—' }}</td>
               <td><small class="text-muted">{{ $transaction->source_pf_id ?? $transaction->pf_payment_id ?? ($transaction->source_tx_id ? '#'.$transaction->source_tx_id : '—') }}</small></td>
-              <td class="text-end text-nowrap {{ !$isWithdrawal && $gross < 0 ? 'text-danger' : '' }}">R {{ number_format(abs($gross), 2) }}</td>
+              <td class="text-end text-nowrap {{ !$isWithdrawal && $gross < 0 ? 'text-danger' : '' }}">{{ $unknownAmount ? 'Unverified' : 'R '.number_format(abs($gross), 2) }}</td>
               <td class="text-end text-nowrap {{ $fees < 0 ? 'text-danger' : '' }}">{{ $fees < 0 ? '−' : '' }}R {{ number_format(abs($fees), 2) }}</td>
               <td class="text-end text-nowrap fw-semibold {{ ($transaction->net ?? 0) < 0 ? 'text-danger' : 'text-success' }}">
                 {{ ($transaction->net ?? 0) < 0 ? '−' : '' }}R {{ number_format(abs($transaction->net ?? 0), 2) }}
@@ -439,7 +440,7 @@
                             <tr>
                               <td>{{ $isClothing ? ($detail['item'] ?? $detail['category'] ?? '—') : ($detail['player'] ?? '—') }}</td>
                               <td>{{ $isClothing ? ($detail['size'] ?? '—') : ($detail['category'] ?? '—') }}</td>
-                              <td class="text-end">R {{ number_format($detail['price'] ?? 0, 2) }}</td>
+                              <td class="text-end">{{ $unknownAmount ? 'Unverified' : 'R '.number_format($detail['price'] ?? 0, 2) }}</td>
                             </tr>
                           @empty
                             <tr><td colspan="3" class="text-center text-muted">No linked player details were recorded for this transaction.</td></tr>

@@ -62,8 +62,8 @@
                   View
                 </a>
                 <a href="{{ route('series.events', $s) }}"
-                   class="btn btn-sm btn-outline-secondary">
-                  Events
+                   class="btn btn-sm {{ $s->isWilsonSeries() ? 'btn-primary' : 'btn-outline-secondary' }}">
+                  {{ $s->isWilsonSeries() ? 'Wilson dashboard' : 'Events' }}
                 </a>
                 <a href="{{ route('ranking.series.list', $s) }}"
                    class="btn btn-sm btn-outline-primary ms-1">

@@ -343,7 +343,7 @@ if ($tx->type === 'clothing_payment') {
                 'mode'           => 'withdrawal',
                 'category'       => $tx->category ?? '—',
                 'paid_at'        => optional($tx->paid_at ?? null)->format('Y-m-d'),
-                'original_gross' => number_format($tx->original_gross ?? 0, 2),
+                'original_gross' => ($tx->original_amount_verified ?? true) ? 'R '.number_format($tx->original_gross ?? 0, 2) : 'Unverified',
                 'refund_status'  => 'No Refund Issued',
               ]]);
             }
@@ -407,7 +407,9 @@ if ($tx->type === 'clothing_payment') {
             {{-- Gross --}}
             <td class="text-end {{ $tx->type === 'payout' ? 'text-secondary' : ($tx->type === 'withdrawal' ? 'text-muted' : '') }}">
               @if($tx->type === 'withdrawal')
-                @if(($tx->original_gross ?? 0) > 0)
+                @if(($tx->original_amount_verified ?? true) === false)
+                  <span class="text-muted">Unverified</span>
+                @elseif(($tx->original_gross ?? 0) > 0 || ($tx->original_amount_verified ?? false))
                   <span class="text-muted">R {{ number_format($tx->original_gross, 2) }}</span>
                 @else
                   <span class="text-muted">—</span>
@@ -569,8 +571,8 @@ $(function () {
             <tr><th>Status</th><td><span class="badge bg-secondary">No Refund Issued</span></td></tr>
             <tr><th>Category</th><td>${w.category}</td></tr>
             <tr><th>Original Payment Date</th><td>${w.paid_at || '—'}</td></tr>
-            <tr><th>Original Amount Paid</th><td class="text-muted">R ${w.original_gross}</td></tr>
-            <tr><td colspan="2" class="text-muted small">This withdrawal was processed without a refund. The entry fee is retained.</td></tr>
+            <tr><th>Original Amount Paid</th><td class="text-muted">${w.original_gross}</td></tr>
+            <tr><td colspan="2" class="text-muted small">No refund was issued for this withdrawal.</td></tr>
           </tbody>
         </table>
       `;

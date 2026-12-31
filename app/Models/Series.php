@@ -9,6 +9,11 @@ use App\Models\RankType;
 
 class Series extends Model
 {
+    public function isWilsonSeries(): bool
+    {
+        return preg_match('/\bWilson\b/iu', (string) $this->name) === 1;
+    }
+
   use HasFactory;
   protected $fillable = [
     'name',

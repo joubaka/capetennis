@@ -357,7 +357,7 @@ class FinancialLedgerService
      */
     public function buildRefundRows(Event $event, float $feePerEntry): Collection
     {
-        return CategoryEventRegistration::with([
+        $entries = CategoryEventRegistration::with([
             'players',
             'categoryEvent.category',
             'payfastTransaction',
@@ -369,22 +369,20 @@ class FinancialLedgerService
                 CategoryEventRegistration::REFUND_PENDING,
                 'not_refunded',
             ])
-            ->get()
-            ->map(function ($reg) use ($event) {
-                $payment = $reg->paymentInfo();
+            ->get();
+        $originals = app(\App\Domain\Payments\Services\WithdrawalAmountEvidence::class)
+            ->resolve($event, $entries->where('refund_status', 'not_refunded'));
 
+        return $entries->map(function ($reg) use ($originals) {
                 $refundStatus = $reg->refund_status ?? 'not_refunded';
                 $isNoRefund   = $refundStatus === 'not_refunded';
+                $payment = $isNoRefund ? $originals->get($reg->id, []) : $reg->paymentInfo();
 
                 $grossRefund      = round((float) ($reg->refund_gross ?? 0), 2);
                 $totalPaid        = round((float) ($payment['gross'] ?? 0) + (float) ($payment['wallet_paid'] ?? 0), 2);
 
-                // For no-refund withdrawals: show the full entry fee if they paid anything,
-                // or R 0 if admin-entered (no payment linked). Never show split amounts.
-                $entryFee         = (float) ($event->entry_fee ?? $event->entryFee ?? 0);
-                $originalPaymentGross = $isNoRefund
-                    ? ($totalPaid > 0 ? $entryFee : 0.0)
-                    : $totalPaid;
+                // Missing evidence must not suggest a refund amount or inflate retained income.
+                $originalPaymentGross = $totalPaid;
 
                 $displayGross = $isNoRefund ? $originalPaymentGross : $grossRefund;
 
@@ -422,7 +420,7 @@ class FinancialLedgerService
                     'status_label'      => $statusLabel,
                     'status_colour'     => $isNoRefund ? 'secondary' : RefundType::colour($refundStatus),
                     'source_tx_id'      => $payment['transaction_id'] ?? null,
-                    'source_order_id'   => null,
+                    'source_order_id'   => $isNoRefund ? ($payment['order_id'] ?? null) : null,
                     'source_pf_id'      => $payment['pf_payment_id'] ?? null,
                     'cer_id'            => $reg->id,
                     'user_name'         => $reg->display_name,
@@ -445,6 +443,8 @@ class FinancialLedgerService
                     'net'           => $isNoRefund ? 0 : -$refundNet,
                     // For display: original amount paid (shown on withdrawal rows)
                     'original_gross' => $originalPaymentGross,
+                    'original_amount_verified' => $isNoRefund ? $originals->has($reg->id) : null,
+                    'original_amount_requires_review' => $isNoRefund && (! $originals->has($reg->id) || ($payment['requires_review'] ?? false)),
                     'registrationDetails' => $reg->players->map(fn ($player) => [
                         'player' => trim($player->name . ' ' . $player->surname),
                         'category' => $reg->categoryEvent?->category?->name ?? '—',

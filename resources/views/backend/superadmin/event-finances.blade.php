@@ -189,7 +189,7 @@
           <div class="text-muted mb-1">Withdrawal after deadline / no refund</div>
           <div class="d-flex flex-wrap gap-2">
             <span class="badge bg-label-secondary">
-              <i class="ti ti-ban me-1"></i>Fee retained — R {{ number_format($event->entryFee, 2) }} not refunded
+              <i class="ti ti-ban me-1"></i>No automatic refund
             </span>
           </div>
         </div>
@@ -314,12 +314,13 @@
                 'mode'              => 'withdrawal',
                 'withdrawn_at'      => \Carbon\Carbon::parse($tx->created_at)->format('Y-m-d H:i'),
                 'category'          => $tx->category ?? '—',
-                'original_paid'     => number_format($tx->original_gross ?? 0, 2),
+                'original_paid'     => ($tx->original_amount_verified ?? true) ? 'R '.number_format($tx->original_gross ?? 0, 2) : 'Unverified',
                 'withdrawal_deadline' => $withdrawalDeadline->format('d M Y H:i'),
                 'deadline_passed'   => $wDeadlinePassed,
                 'refund_status'     => 'No refund issued',
-                'reason'            => $wDeadlinePassed ? 'Withdrawal after deadline — fee retained' : 'Withdrawal before deadline — no refund chosen',
-                'admin_can_refund'  => ($tx->original_gross ?? 0) > 0,
+                'reason'            => $wDeadlinePassed ? 'Withdrawal after deadline' : 'Withdrawal before deadline',
+                'review'            => $tx->original_amount_requires_review ?? false,
+                'admin_can_refund'  => !($tx->original_amount_requires_review ?? false) && ($tx->original_gross ?? 0) > 0,
               ]]);
             }
 
@@ -380,7 +381,7 @@
               @if($tx->type === 'withdrawal')
                 <span class="text-muted small">No Refund
                   @if(now()->gt($withdrawalDeadline))
-                    <i class="ti ti-clock-x ms-1 text-danger" title="After deadline — fee retained"></i>
+                    <i class="ti ti-clock-x ms-1 text-danger" title="After deadline"></i>
                   @else
                     <i class="ti ti-clock-check ms-1 text-secondary" title="Before deadline — no refund chosen"></i>
                   @endif
@@ -405,7 +406,9 @@
 
             <td class="text-end">
               @if($tx->type === 'withdrawal')
-                @if(($tx->original_gross ?? 0) > 0)
+                @if(($tx->original_amount_verified ?? true) === false)
+                  <span class="text-muted">Unverified</span>
+                @elseif(($tx->original_gross ?? 0) > 0 || ($tx->original_amount_verified ?? false))
                   <span class="text-muted">R {{ number_format($tx->original_gross, 2) }}</span>
                 @else
                   <span class="text-muted">—</span>
@@ -435,7 +438,9 @@
               {{ $netToEvent < 0 ? '− ' : '' }} R {{ number_format(abs($netToEvent), 2) }}
             </td>
             <td class="text-center">
-              @if($tx->type === 'withdrawal' && ($tx->original_gross ?? 0) > 0 && ($tx->cer_id ?? null))
+              @if($tx->original_amount_requires_review ?? false)
+                <span class="text-muted small">Review payment</span>
+              @elseif($tx->type === 'withdrawal' && ($tx->original_gross ?? 0) > 0 && ($tx->cer_id ?? null))
                 <button type="button"
                         class="btn btn-xs btn-outline-warning py-0 px-1"
                         data-bs-toggle="modal"
@@ -676,10 +681,15 @@
           <tbody>
 
             {{-- Individual registrations --}}
+            @php
+              $withdrawals = $transactions->where('type', 'withdrawal')->whereNotNull('cer_id')->keyBy('cer_id');
+            @endphp
             @foreach($eligibleForRefund as $reg)
               @php
-                $payment = $reg->paymentInfo();
-                $refundGross = round(($payment['gross'] ?? 0) + ($payment['wallet_paid'] ?? 0), 2);
+                $withdrawal = $withdrawals->get($reg->id);
+                $missingWithdrawal = $reg->status === 'withdrawn' && !$withdrawal;
+                $payment = $reg->status === 'withdrawn' ? [] : $reg->paymentInfo();
+                $refundGross = $withdrawal->original_gross ?? round(($payment['gross'] ?? 0) + ($payment['wallet_paid'] ?? 0), 2);
               @endphp
               <tr>
                 <td class="fw-semibold">{{ $reg->display_name }}</td>
@@ -691,7 +701,7 @@
                     <span class="badge bg-success">Active</span>
                   @endif
                 </td>
-                <td class="text-end">R {{ number_format($refundGross, 2) }}</td>
+                <td class="text-end">{{ !$missingWithdrawal && ($withdrawal->original_amount_verified ?? true) ? 'R '.number_format($refundGross, 2) : 'Unverified' }}</td>
                 <td class="text-end">
                   @if($reg->refund_status === 'pending')
                     <span class="badge bg-warning text-dark">Pending</span>
@@ -700,15 +710,21 @@
                   @endif
                 </td>
                 <td class="text-end">
+                  @if($missingWithdrawal || ($withdrawal->original_amount_requires_review ?? false))
+                    <span class="text-muted">Review payment</span>
+                  @elseif($withdrawal && $refundGross <= 0)
+                    <span class="text-muted">No charge</span>
+                  @else
                   <button type="button"
                           class="btn btn-sm btn-outline-warning"
                           data-bs-toggle="modal"
                           data-bs-target="#fullRefundModal"
                           data-player="{{ $reg->display_name }}"
-                          data-amount="{{ number_format($refundGross, 2) }}"
+                          data-amount="{{ number_format($refundGross, 2, '.', '') }}"
                           data-route="{{ route('superadmin.finances.full-refund.registration', [$event, $reg]) }}">
                     <i class="ti ti-cash-banknote me-1"></i>Full Refund
                   </button>
+                  @endif
                 </td>
               </tr>
             @endforeach
@@ -906,16 +922,18 @@ $(function () {
     if (items[0].mode === 'withdrawal') {
       const w = items[0];
       const deadlineBadge = w.deadline_passed
-        ? `<span class="badge bg-danger">After deadline — fee retained by event</span>`
+        ? `<span class="badge bg-danger">After deadline</span>`
         : `<span class="badge bg-secondary">Before deadline — no refund chosen / admin withdrawal</span>`;
-      const adminRefundHint = w.admin_can_refund
+      const adminRefundHint = w.review
+        ? `<tr><th>Payment review</th><td>Reconcile the original payment before refunding.</td></tr>`
+        : w.admin_can_refund
         ? `<tr><th>Super-admin Action</th><td><span class="badge bg-warning text-dark">Use the Refund button on this row to issue a full refund</span></td></tr>`
         : `<tr><th>Super-admin Action</th><td class="text-muted">No payment on file — nothing to refund</td></tr>`;
       return `<table class="table table-sm mb-0 child-table">
         <tbody>
           <tr><th>Withdrawn At</th><td>${w.withdrawn_at}</td></tr>
           <tr><th>Category</th><td>${w.category}</td></tr>
-          <tr><th>Original Amount Paid</th><td>R ${w.original_paid}</td></tr>
+          <tr><th>Original Amount Paid</th><td>${w.original_paid}</td></tr>
           <tr><th>Withdrawal Deadline</th><td>${w.withdrawal_deadline}</td></tr>
           <tr><th>Deadline Status</th><td>${deadlineBadge}</td></tr>
           <tr><th>Refund Status</th><td class="text-muted">${w.refund_status}</td></tr>

@@ -2,14 +2,13 @@
 
 namespace App\Http\Controllers\Backend;
 
-use App\Services\TransactionHelper;
+use App\Domain\Payments\Services\PaymentTransactionService;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Frontend\RegisterController;
 use App\Models\CategoryEvent;
 use App\Models\CategoryEventRegistration;
 use App\Models\Registration;
 use App\Models\RegistrationOrder;
-use App\Models\RegistrationOrderItems;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Withdrawals;
@@ -20,12 +19,6 @@ use Illuminate\Support\Facades\DB;
 
 class RegistrationController extends Controller
 {
-  protected $transaction;
-  public function __construct(TransactionHelper $transaction)
-  {
-
-    $this->transaction = $transaction;
-  }
   /**
    * Display a listing of the resource.
    *
@@ -104,62 +97,29 @@ class RegistrationController extends Controller
   }
 
 
-  public function delete(Request $request)
+  public function delete(Request $request, PaymentTransactionService $transactions)
   {
-    $registration_id = (int) $request->id;
-    $categoryEventId = (int) $request->categoryEvent;
+    $input = $request->validate(['id' => 'required|integer|min:1', 'categoryEvent' => 'required|integer|min:1']);
+    $actor = $request->user();
+    abort_unless($actor?->hasAnyRole(['admin', 'super-user']), 403);
 
-    return DB::transaction(function () use ($registration_id, $categoryEventId) {
+    return DB::transaction(function () use ($input, $actor, $transactions) {
+      $category = CategoryEvent::lockForUpdate()->findOrFail($input['categoryEvent']);
+      $this->authorize('event.settings.manage', $category->event);
+      $entries = CategoryEventRegistration::where('category_event_id', $category->id)
+        ->where('registration_id', $input['id'])->lockForUpdate()->get();
+      abort_if($entries->isEmpty(), 404);
+      abort_unless($entries->count() === 1, 409, 'Ambiguous registration. Review the entry.');
+      $entry = $entries->first();
 
-      // 🔒 Find registration entry (must exist)
-      $categoryEventRegistration = CategoryEventRegistration::where(
-        'category_event_id',
-        $categoryEventId
-      )->where(
-          'registration_id',
-          $registration_id
-        )->first();
-
-      if (!$categoryEventRegistration) {
-        return response()->json([
-          'status' => 'error',
-          'message' => 'Registration not found for this category event',
-        ], 404);
-      }
-
-      // 🔒 Prevent double withdrawal
-      if ($categoryEventRegistration->status === 'withdrawn') {
-        return response()->json([
-          'status' => 'error',
-          'message' => 'Registration already withdrawn',
-        ], 409);
-      }
-
-      // 🔎 Correct order item lookup
-      $orderItem = RegistrationOrderItems::where(
-        'registration_id',
-        $registration_id
-      )->where(
-          'category_event_id',
-          $categoryEventId
-        )->first();
-
-      $user_id = $orderItem?->user_id ?? 0;
-
-      /**
-       * 💰 Financial reversal
-       */
-      $response = $this->transaction->withdrawal($categoryEventRegistration);
-
-      /**
-       * 🧾 Canonical withdrawal transition
-       */
-      app(\App\Domain\Entries\Services\EntryService::class)
-        ->withdrawEntryAsAdmin($categoryEventRegistration, auth()->user());
+      $transaction = $transactions->record([
+        'categoryEventRegistration' => $entry->id,
+      ], PaymentTransactionService::WITHDRAWAL_BEFORE_DEADLINE_CONTEXT);
+      app(\App\Domain\Entries\Services\EntryService::class)->withdrawEntryAsAdmin($entry, $actor);
 
       return response()->json([
         'status' => 'success',
-        'data' => $response,
+        'data' => ['message' => 'Withdrawal recorded', 'transaction' => $transaction],
       ]);
     });
   }

@@ -107,7 +107,7 @@
           <div class="text-muted">Add the events, choose how many results count, and confirm the points allocation.</div>
           @if($seriesWorkflowStep === 1)
             <div class="d-grid gap-1 mt-3">
-              <a href="{{ route('series.events', $series) }}" class="btn btn-sm btn-primary">Manage Events</a>
+              <a href="{{ route('series.events', $series) }}" class="btn btn-sm btn-primary">{{ $series->isWilsonSeries() ? 'Wilson dashboard' : 'Manage Events' }}</a>
               <a href="{{ route('series.settings', $series) }}" class="btn btn-sm btn-outline-primary">Series Settings</a>
               <a href="{{ route('ranking.points', $series) }}" class="btn btn-sm btn-outline-primary">Points Allocation</a>
             </div>
@@ -242,7 +242,7 @@
 
   <a href="{{ route('series.events', $series) }}"
      class="btn btn-outline-secondary">
-    Manage Events
+    {{ $series->isWilsonSeries() ? 'Wilson dashboard' : 'Manage Events' }}
   </a>
 
   <a href="{{ route('series.settings', $series) }}"

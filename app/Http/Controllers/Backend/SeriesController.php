@@ -13,6 +13,7 @@ use App\Models\Player;
 use App\Models\RankingList;
 use App\Models\SeriesRanking;
 use App\Models\RankingReviewCampaign;
+use App\Services\WilsonSeriesSetup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
@@ -208,28 +209,61 @@ class SeriesController extends Controller
    |  SERIES → EVENTS
    ===================================================== */
 
-  public function events(Series $series)
+  public function events(Series $series, WilsonSeriesSetup $setup)
   {
     $this->authorize('view', $series);
-    $seriesEvents = $this->scopeSeriesEvents(Event::where('series_id', $series->id), $series->id)
-      ->orderBy('start_date')
-      ->get();
+    $events = $this->scopeSeriesEvents(Event::where('series_id', $series->id), $series->id)
+      ->orderBy('start_date')->orderBy('id');
+    $wilson = null;
+    if ($series->isWilsonSeries()) {
+      $seriesEvents = $events->with('eventTypeModel')->paginate(20);
+      $wilson = $setup->dashboard($series, $seriesEvents->getCollection(), request()->user());
+    } else {
+      $seriesEvents = $events->get();
+    }
 
-    $availableEvents = ! request()->user()->can('manageEvents', $series) ? collect() : Event::when(!auth()->user()->hasRole('super-user'), fn ($query) => $query->whereHas('admins', fn ($users) => $users->where('users.id', auth()->id())))->where(function ($q) use ($series) {
-          $q->whereNull('series_id')
-            ->orWhere('series_id', 0)
-            ->orWhere('series_id', '!=', $series->id);
-      })
-      ->orderBy('start_date')
-      ->get();
+    $canManageSeries = request()->user()->can('manageEvents', $series);
+    $availableEvents = collect();
+    if ($canManageSeries) {
+      $available = Event::when(!auth()->user()->hasRole('super-user'), fn ($query) =>
+        $query->whereHas('admins', fn ($users) => $users->where('users.id', auth()->id())))
+        ->where(fn ($query) => $query->whereNull('series_id')->orWhere('series_id', '!=', $series->id))
+        ->select('id', 'name');
+      $availableEvents = $wilson !== null
+        ? $available->orderByDesc('start_date')->orderByDesc('id')->simplePaginate(100, ['id', 'name'], 'available')->fragment('series-attach')
+        : $available->orderBy('start_date')->get();
+    }
 
     $eventTypes = \App\Models\EventType::orderBy('name')->get(['id', 'name']);
     return view('backend.series.events', compact(
       'eventTypes',
+      'wilson',
+      'canManageSeries',
       'series',
       'seriesEvents',
       'availableEvents'
     ));
+  }
+
+  public function createWilsonEvent(Request $request, Series $series, WilsonSeriesSetup $setup)
+  {
+    $this->authorize('manageEvents', $series);
+    $this->authorize('event.create');
+    abort_unless($series->isWilsonSeries(), 404);
+    $data = $request->validate([
+      'kind' => 'sometimes|in:leg,masters',
+      'town' => 'exclude_if:kind,masters|required|string|max:100',
+      'start_date' => 'required|date_format:Y-m-d',
+      'venue_notes' => 'required|string|max:255',
+      'entryFee' => 'required|integer|min:0|max:99999',
+      'deadline' => 'required|integer|min:0|max:365',
+      'source_event_id' => 'prohibited_if:kind,masters|nullable|integer|min:1',
+      'fee_policy' => 'nullable|in:uniform,preserve',
+    ]);
+    $event = $setup->create($series, $request->user(), $data);
+
+    return redirect()->route('admin.events.settings', $event)
+      ->with('success', 'Private draft created. Review settings before publishing or opening entries.');
   }
 
   private function scopeSeriesEvents($query, int $seriesId)

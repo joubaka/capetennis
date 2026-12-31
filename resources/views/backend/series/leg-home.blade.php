@@ -3,6 +3,9 @@
 @section('content')
 <div class="container-xl">
   <x-backend.page-header :title="$series->name" subtitle="Manage your event. Series coordinators manage shared rules and ranking publication." icon="ti-layers" />
+  @if($series->isWilsonSeries())
+    <a class="btn btn-primary mb-3" href="{{ route('series.events', $series) }}">Wilson dashboard</a>
+  @endif
   <a class="btn btn-outline-primary mb-3" href="{{ route('ranking.series.list', $series) }}">View series rankings</a>
   @if($series->leaderboard_published)
     <a class="btn btn-outline-primary mb-3" href="{{ route('frontend.ranking.show', $series) }}">Public rankings</a>

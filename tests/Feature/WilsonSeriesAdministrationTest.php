@@ -164,6 +164,107 @@ class WilsonSeriesAdministrationTest extends TestCase
         Mail::assertNothingSent(); Queue::assertNothingPushed();
     }
 
+    private function wilsonInput(): array
+    {
+        return [
+            'town' => 'Paarl', 'start_date' => '2027-02-13', 'venue_notes' => 'Club courts',
+            'entryFee' => 310, 'deadline' => 10,
+        ];
+    }
+
+    public function test_wilson_template_converts_legacy_setup_only_and_requires_a_fee_decision(): void
+    {
+        $admin = $this->admin();
+        $series = $this->series();
+        $this->configured($series, $admin);
+        $source = $this->event($series, $admin);
+        if (! EventType::find(6)) {
+            EventType::forceCreate(['id' => 6, 'name' => 'Individual Pdf', 'type' => EventType::INDIVIDUAL]);
+        }
+        $source->forceFill(['eventType' => 6, 'entryFee' => 285, 'name' => 'Legacy leg'])->save();
+        foreach ([285, 175, 0] as $fee) {
+            CategoryEvent::factory()->create(['event_id' => $source->id, 'entry_fee' => $fee, 'entry_limit' => 24, 'locked_at' => now()]);
+        }
+        $before = $source->fresh()->getAttributes();
+        $url = route('series.events.wilson', $series);
+        $input = $this->wilsonInput() + ['source_event_id' => $source->id, 'published' => 1, 'signUp' => 1, 'eventType' => 6];
+        $this->actingAs($admin)->post($url, $input)->assertSessionHasErrors('fee_policy');
+        $this->assertDatabaseCount('events', 1);
+        $input['fee_policy'] = 'preserve';
+        $response = $this->post($url, $input);
+        $response->assertSessionHasNoErrors();
+        $leg = $series->events()->where('name', 'Wilson Series 2027 – Paarl')->sole();
+        $response->assertRedirect(route('admin.events.settings', $leg));
+        $this->assertSame(1, (int) $leg->eventType);
+        $this->assertSame('draft', $leg->status);
+        $this->assertFalse((bool) $leg->published);
+        $this->assertFalse((bool) $leg->signUp);
+        $this->assertEquals(310, $leg->entryFee);
+        $this->assertEquals(10, $leg->deadline);
+        $this->assertSame([$admin->id], $leg->admins()->pluck('users.id')->all());
+        $this->assertSame(1, $leg->categoryEvents()->whereNull('entry_fee')->count());
+        $leg->update(['entryFee' => 330]);
+        $this->assertEquals([0, 175, 330], $leg->categoryEvents()->get()->map->effectiveEntryFee()->sort()->values()->all());
+        $this->assertSame(3, $leg->categoryEvents()->whereNull('locked_at')->where('entry_limit', 24)->count());
+        $this->post($url, $input)->assertSessionHasErrors();
+        $this->assertDatabaseCount('events', 2);
+        $this->assertSame($before, $source->fresh()->getAttributes());
+        $this->capture('wilson-template', $this->get(route('series.events', $series))->assertOk()->assertSee('wilson-dashboard'));
+        $this->post($url, ['town' => 'Strand', 'fee_policy' => 'uniform'] + $input)->assertSessionHasNoErrors();
+        $uniform = $series->events()->where('name', 'Wilson Series 2027 – Strand')->sole();
+        $this->assertSame(3, $uniform->categoryEvents()->whereNull('entry_fee')->count());
+    }
+
+    public function test_wilson_template_requires_both_series_and_source_authority(): void
+    {
+        $owner = $this->admin();
+        $admin = $this->admin();
+        $series = $this->series();
+        $this->configured($series, $owner);
+        $source = $this->event($series, $admin);
+        $source->update(['entryFee' => 943]);
+        $this->actingAs($owner)->get(route('series.events', $series))->assertOk()->assertDontSee('R943');
+        $foreign = $this->event($this->series(), $owner);
+        $url = route('series.events.wilson', $series);
+        $input = $this->wilsonInput() + ['source_event_id' => $source->id];
+        $this->actingAs($admin)->post($url, $input)->assertForbidden();
+        $this->actingAs($owner)->postJson($url, $input)->assertStatus(403);
+        $input['source_event_id'] = $foreign->id;
+        $this->postJson($url, $input)->assertStatus(404);
+        $this->assertDatabaseCount('events', 2);
+    }
+
+    public function test_first_wilson_leg_uses_exact_divisions_and_masters_is_separate(): void
+    {
+        $admin = $this->admin();
+        $series = $this->series();
+        $this->configured($series, $admin);
+        if (! EventType::find(1)) {
+            EventType::forceCreate(['id' => 1, 'name' => 'Individual', 'type' => EventType::INDIVIDUAL]);
+        }
+        $mastersType = EventType::where('code', EventType::MASTERS_CODE)->first()
+            ?? EventType::forceCreate(['name' => 'Masters', 'type' => 1, 'code' => EventType::MASTERS_CODE]);
+        $url = route('series.events.wilson', $series);
+        $this->actingAs($admin)->post($url, $this->wilsonInput())->assertSessionHasErrors();
+        $this->assertDatabaseCount('events', 0);
+        foreach ([9, 10, 11, 12, 13, 14, 18] as $age) {
+            foreach (['Boys', 'Girls'] as $gender) {
+                foreach (['A', 'B'] as $level) {
+                    \App\Models\Category::factory()->create(['name' => "u/$age $gender - $level division"]);
+                }
+            }
+        }
+        $this->post($url, $this->wilsonInput())->assertSessionHasNoErrors();
+        $this->assertSame(28, $series->events()->sole()->categoryEvents()->count());
+        $this->assertSame(28, $series->events()->sole()->categoryEvents()->whereNull('entry_fee')->count());
+        $this->post($url, ['kind' => 'masters', 'start_date' => '2027-10-02'] + $this->wilsonInput())->assertSessionHasNoErrors();
+        $masters = $series->events()->where('name', 'Wilson Masters 2027')->sole();
+        $this->assertEquals($mastersType->id, $masters->eventType);
+        $this->assertFalse((bool) $masters->signUp);
+        $this->assertSame(0, $masters->categoryEvents()->count());
+        $this->capture('wilson-season', $this->get(route('series.events', $series))->assertOk()->assertSee($masters->name));
+    }
+
     private function ensureOptionalCalendarFixture(): void
     {
         $hasColumn = Schema::hasColumn('events', 'calendar_region');

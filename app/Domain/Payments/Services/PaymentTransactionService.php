@@ -72,7 +72,6 @@ class PaymentTransactionService
     }
 
     public const WITHDRAWAL_BEFORE_DEADLINE_CONTEXT = 'withdrawel_before_deadline';
-    private const CAPE_TENNIS_FEE = 10;
 
     public function classifyReconciledTeamReceipt(Transaction $receipt, \App\Models\TeamPaymentOrder $order): void
     {
@@ -143,42 +142,41 @@ class PaymentTransactionService
 
     protected function recordWithdrawalTransaction(array $data): ?Transaction
     {
-        $registration = CategoryEventRegistration::with('categoryEvent.event', 'categoryEvent.category')
-            ->find($data['categoryEventRegistration'] ?? null);
+        $registration = CategoryEventRegistration::with('categoryEvent.event', 'categoryEvent.category', 'players')
+            ->lockForUpdate()->findOrFail($data['categoryEventRegistration'] ?? null);
+        $event = $registration->categoryEvent->event;
+        $actor = auth()->user();
+        abort_unless($actor?->hasAnyRole(['admin', 'super-user']) && $actor->can('event.settings.manage', $event), 403);
+        abort_unless($registration->status === 'active' && ! $registration->withdrawn_at
+            && in_array((string) $registration->refund_status, CategoryEventRegistration::NO_REFUND_STATUSES, true)
+            && ! $registration->refunded_at && ! $registration->refund_waived_at && blank($registration->refund_method)
+            && (float) $registration->refund_gross === 0.0 && (float) $registration->refund_net === 0.0
+            && (float) $registration->refund_fee === 0.0, 409, 'This entry is not available for withdrawal.');
+        abort_if(Transaction::where('transaction_type', 'Withdrawal')->where('event_id', $event->id)
+            ->where('registration_id', $registration->registration_id)->where('category_event_id', $registration->category_event_id)
+            ->lockForUpdate()->exists(), 409, 'Withdrawal already recorded.');
 
-        if (!$registration) {
-            return null;
-        }
+        $proof = app(WithdrawalAmountEvidence::class)->resolve($event, collect([$registration]), lock: true)->get($registration->id);
+        abort_unless($proof, 422, 'Review the original payment before recording this withdrawal.');
+        $player = $registration->players->sole();
 
+        // Informational only. The original receipt stays intact and only a separate
+        // refund execution can move funds, reverse a fee or change the ledger net.
         $transaction = new Transaction();
         $transaction->transaction_type = 'Withdrawal';
+        $transaction->registration_id = $registration->registration_id;
         $transaction->category_event_id = $registration->category_event_id;
-        $transaction->event_id = $registration->categoryEvent->event->id;
-        $transaction->item_name = $registration->categoryEvent->event->name;
+        $transaction->event_id = $event->id;
+        $transaction->item_name = $event->name;
         $transaction->custom_int1 = $registration->category_event_id;
         $transaction->custom_str1 = $registration->categoryEvent->category?->name;
-
-        if ($registration->payfast_id === 'Admin') {
-            $transaction->amount_gross = 0;
-            $transaction->amount_fee = 0;
-            $transaction->amount_net = self::CAPE_TENNIS_FEE;
-        } else {
-            $entryFee = (float) $registration->categoryEvent->entry_fee;
-            $payfastFee = \App\Models\SiteSetting::calculatePayfastFee($entryFee);
-
-            $transaction->cape_tennis_fee = self::CAPE_TENNIS_FEE;
-            $transaction->amount_gross = -$entryFee;
-            $transaction->amount_fee = -$payfastFee;
-            $transaction->amount_net = $entryFee - ($payfastFee - self::CAPE_TENNIS_FEE);
-        }
-
-        $player = $registration->registration->players->first();
-        if ($player) {
-            $transaction->custom_int2 = $player->player_id;
-            $transaction->custom_str2 = trim($player->name . ' ' . $player->surname);
-            $transaction->player_id = $player->player_id;
-        }
-
+        $transaction->amount_gross = -$proof['gross'];
+        $transaction->amount_fee = 0;
+        $transaction->amount_net = 0;
+        $transaction->cape_tennis_fee = 0;
+        $transaction->custom_int2 = $player->id;
+        $transaction->custom_str2 = trim($player->name . ' ' . $player->surname);
+        $transaction->player_id = $player->id;
         $transaction->custom_int3 = $registration->categoryEvent->event->id;
         $transaction->custom_str3 = $registration->categoryEvent->event->name;
 

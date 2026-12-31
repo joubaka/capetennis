@@ -33,6 +33,10 @@
 
   @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
   @if($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+  @if($wilson !== null)
+    @include('backend.series.wilson-dashboard')
+    <div class="row g-4">
+  @else
   <p class="text-muted">{{ $seriesEvents->count() }} events in this series. Edit an event for its full setup; removing it here keeps the event and its records.</p>
   <div class="row g-4">
 
@@ -107,12 +111,13 @@
       </div>
     </div>
 
+    @endif
     @can('manageEvents', $series)
     {{-- ADD / CREATE EVENT --}}
     <div class="col-12">
 
       {{-- ADD EXISTING EVENT --}}
-      <details class="card mb-4" {{ $errors->has('event_id') ? 'open' : '' }}>
+      <details id="series-attach" class="card mb-4" {{ $errors->has('event_id') || request()->has('available') ? 'open' : '' }}>
         <summary class="card-header">Add Existing Event</summary>
         <div class="card-body">
           <form method="POST" action="{{ route('series.events.add', $series) }}">
@@ -134,6 +139,7 @@
               </select>
             </div>
 
+            @if($wilson !== null) {{ $availableEvents->links() }} @endif
             <button class="btn btn-primary w-100">
               Add to Series
             </button>
@@ -142,8 +148,8 @@
       </details>
 @can('event.create')
 {{-- CREATE NEW EVENT --}}
-<details class="card" {{ $errors->any() && !$errors->has('event_id') ? 'open' : '' }}>
-  <summary class="card-header">Create New Event in Series</summary>
+<details class="card" {{ $errors->any() && !$errors->has('event_id') && !old('kind') ? 'open' : '' }}>
+  <summary class="card-header">{{ $wilson !== null ? 'Advanced · Create a different event' : 'Create New Event in Series' }}</summary>
 
   <div class="card-body">
     <form method="POST"

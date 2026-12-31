@@ -246,6 +246,10 @@ class CategoryAdjustmentTest extends TestCase
         $this->start($f);
         $entry = $f['entry']->fresh();
         $entry->update(['status' => 'withdrawn', 'withdrawn_at' => now()]);
+        $row = app(FinancialLedgerService::class)->buildRefundRows($f['event'], 0)->firstWhere('type', 'withdrawal');
+        $this->assertTrue($row->original_amount_verified);
+        $this->assertFalse($row->original_amount_requires_review);
+        $this->assertEquals(300, $row->original_gross);
         try {
             app(RefundExecutionService::class)->executeWalletRefund($entry, $f['payer']->fresh()->wallet, 450,
                 'event_registration_refund', $entry->id, [], ['refund_gross' => 500, 'refund_fee' => 50, 'refund_net' => 450]);
