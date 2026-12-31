@@ -7,6 +7,7 @@ use App\Models\InstagramMonthlyMoversPost;
 use App\Models\InstagramWeeklyWrap;
 use Carbon\CarbonImmutable;
 use GdImage;
+use Normalizer;
 
 class InstagramWrapGraphic
 {
@@ -242,6 +243,12 @@ class InstagramWrapGraphic
     {
         if ($text === '') {
             return;
+        }
+
+        // Compose combining marks before GD measures and draws the text.
+        $composed = Normalizer::normalize($text, Normalizer::FORM_C);
+        if ($composed !== false) {
+            $text = $composed;
         }
 
         // KaTeX lacks accented letters and the less-than sign used for tiny gains.

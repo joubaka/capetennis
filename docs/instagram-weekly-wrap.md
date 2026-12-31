@@ -1,5 +1,18 @@
 # Verify the Weekly Wrap Instagram connection
 
+## Check accented names in new graphics
+
+If a ranking shows a box in place of ë, compare the input spelling with a
+fresh local JPEG. The bundled KaTeX Sans Serif font lacks that glyph.
+Normalize to NFC before measuring and drawing non-ASCII text with DejaVu Sans
+in `app/Services/Marketing/InstagramWrapGraphic.php`. With isolated SQLite
+(`DB_CONNECTION=sqlite` and `DB_DATABASE=:memory:`), run
+`php vendor/bin/phpunit tests/Unit/InstagramWrapGraphicTest.php` to check
+weekly and monthly output. This is a rendering check only. Leave saved
+names and archived graphics unchanged.
+
+## Connection
+
 Unified Login uses `graph.facebook.com`. Keep the account access token in the
 deployment environment. Cape Tennis verifies the business portfolio, the
 assigned Instagram ID and username, and access to the publishing limit before
