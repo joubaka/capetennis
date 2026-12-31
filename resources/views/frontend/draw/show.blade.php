@@ -49,4 +49,5 @@
   @include('frontend.draw.print')
 </div>
 
+<x-instagram-follow placement="draws" />
 @endsection

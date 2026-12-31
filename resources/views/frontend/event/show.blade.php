@@ -315,6 +315,10 @@
   </div>
 @endif
 
+@if((int) session('confirmed_registration_event') === (int) $event->id)
+  @include('frontend.partials.instagram-registration')
+@endif
+
 {{-- ================= HEADER ================= --}}
 <div class="row event-hero">
   <div class="col-12">

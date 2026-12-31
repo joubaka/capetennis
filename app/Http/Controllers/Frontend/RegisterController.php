@@ -1668,7 +1668,8 @@ class RegisterController extends Controller
 
     if ($eventId) {
       return redirect()->route('events.show', $eventId)
-        ->with('success', 'Registration completed successfully!');
+        ->with('success', 'Registration completed successfully!')
+        ->with('confirmed_registration_event', $eventId);
     }
 
     return view('frontend.event.registration_success', compact('order'));

@@ -6,10 +6,53 @@ use App\Http\Controllers\Controller;
 use App\Services\InstagramGrowthSync;
 use App\Services\Marketing\WeeklyInstagramWrap;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 
 class InstagramGrowthController extends Controller
 {
+    public const PLACEMENTS = [
+        'home' => 'Homepage',
+        'registration' => 'Registration confirmation',
+        'popup' => 'Registration popup',
+        'results' => 'Tournament results',
+        'rankings' => 'CTR rankings',
+        'dashboard' => 'Player dashboard',
+        'draws' => 'Draws',
+        'schedules' => 'Schedules',
+        'email' => 'Confirmation email',
+        'footer' => 'Website footer',
+        'poster' => 'Poster QR',
+        'pdf' => 'Tournament PDF',
+        'achievement' => 'Player achievement',
+    ];
+
+    public function follow(Request $request, string $placement): RedirectResponse
+    {
+        // Link previews, email scanners and browser prefetches are not intentional visits.
+        if ($request->isMethod('GET') && ! $request->prefetch()
+            && ! preg_match('/bot|crawler|spider|preview|facebookexternalhit|whatsapp|safelinks/i', $request->userAgent() ?? '')) {
+            rescue(function () use ($request, $placement) {
+                RateLimiter::attempt('ig-follow:'.sha1($request->ip()), 30, function () use ($placement) {
+                    $key = [
+                        'click_date' => CarbonImmutable::today(WeeklyInstagramWrap::TIMEZONE)->toDateString(),
+                        'placement' => $placement,
+                    ];
+                    DB::table('instagram_placement_clicks')->insertOrIgnore($key);
+                    DB::table('instagram_placement_clicks')->where($key)->increment('clicks');
+                });
+            });
+        }
+
+        return redirect()->away('https://www.instagram.com/capetennis1/', 302, [
+            'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ]);
+    }
+
     public function click()
     {
         $day = ['click_date' => CarbonImmutable::today(WeeklyInstagramWrap::TIMEZONE)->toDateString()];
@@ -42,9 +85,16 @@ class InstagramGrowthController extends Controller
             }
         }
         $trend = $snapshots->filter(fn ($row) => $row->snapshot_date >= $today->subDays(29)->toDateString())->reverse();
-        $clicks = DB::table('instagram_growth_clicks')->whereBetween('click_date', [
-            $today->subDays(6)->toDateString(), $today->toDateString(),
-        ])->sum('clicks');
+        $window = [$today->subDays(6)->toDateString(), $today->toDateString()];
+        $counts = DB::table('instagram_placement_clicks')->whereBetween('click_date', $window)
+            ->selectRaw('placement, SUM(clicks) as total')->groupBy('placement')->pluck('total', 'placement');
+        // Older homepage versions reported clicks via a separate beacon.
+        $counts['home'] = $counts->get('home', 0)
+            + DB::table('instagram_growth_clicks')->whereBetween('click_date', $window)->sum('clicks');
+        $placements = collect(self::PLACEMENTS)->mapWithKeys(fn ($label, $key) => [
+            $label => (int) $counts->get($key, 0),
+        ])->sortDesc();
+        $clicks = $placements->sum();
         $media = $snapshots->first(fn ($row) => $row->posts !== null);
         $posts = collect(json_decode($media->posts ?? '[]', true))
             ->sortByDesc(fn ($post) => $post['reach'] ?? -1);
@@ -63,6 +113,6 @@ class InstagramGrowthController extends Controller
             return [$day, $idea, $kind];
         });
 
-        return view('backend.marketing.growth', compact('today', 'username', 'latest', 'change', 'trend', 'clicks', 'media', 'posts', 'calendar'));
+        return view('backend.marketing.growth', compact('today', 'username', 'latest', 'change', 'trend', 'clicks', 'placements', 'media', 'posts', 'calendar'));
     }
 }

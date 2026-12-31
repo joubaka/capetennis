@@ -348,4 +348,5 @@
 
 </div>
 
+<x-instagram-follow placement="results" />
 @endsection

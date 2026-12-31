@@ -156,6 +156,7 @@
   <details class="ctr-disclosure"><summary>Coming soon: event email updates</summary><x-player-plus-morning-updates class="mt-3" /></details>
   @if($isSuperUser)<aside class="ctr-admin"><p>Your CTR access is active.</p><a href="{{ route('backend.player-performance.ratings') }}">Open CTR ratings <i class="ti ti-arrow-up-right ms-1" aria-hidden="true"></i></a></aside>@endif
 </main>
+<x-instagram-follow placement="rankings" />
 @endsection
 
 @section('page-script')

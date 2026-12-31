@@ -226,17 +226,21 @@ class RegistrationPayfastConfirmationTest extends TestCase
         $this->actingAs(User::factory()->create())->get($route)->assertForbidden();
         $this->actingAs($order->user)->get($route)->assertRedirect(route('events.show', $order->items->first()->category_event->event_id))
             ->assertSessionHas('warning', fn ($message) => str_contains($message, 'not confirmed yet'))
-            ->assertSessionMissing('success');
+            ->assertSessionMissing('success')
+            ->assertSessionMissing('confirmed_registration_event');
         $order->update(['status' => 'cancelled']);
         $this->get($route)->assertSessionHas('warning', fn ($message) => str_contains($message, 'before paying again'))
-            ->assertSessionMissing('success');
+            ->assertSessionMissing('success')
+            ->assertSessionMissing('confirmed_registration_event');
         $order->update(['status' => 'completed', 'pay_status' => true]);
         $entry = \App\Models\CategoryEventRegistration::where('registration_id', $order->items->first()->registration_id)->sole();
         $entry->update(['payment_status_id' => 1]);
-        $this->get($route)->assertSessionHas('success', 'Registration completed successfully!');
+        $this->get($route)->assertSessionHas('success', 'Registration completed successfully!')
+            ->assertSessionHas('confirmed_registration_event', $order->items->first()->category_event->event_id);
         $entry->update(['status' => 'withdrawn_refunded', 'withdrawn_at' => now(), 'refund_status' => 'completed']);
         $this->get($route)->assertSessionHas('info', fn ($message) => str_starts_with($message, 'Payment recorded.'))
-            ->assertSessionMissing('success');
+            ->assertSessionMissing('success')
+            ->assertSessionMissing('confirmed_registration_event');
         $this->assertTrue($order->fresh()->pay_status);
         $this->assertDatabaseCount('transactions_pf', 0);
         $this->assertDatabaseCount('wallet_transactions', 1);

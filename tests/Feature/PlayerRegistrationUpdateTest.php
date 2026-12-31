@@ -33,8 +33,16 @@ class PlayerRegistrationUpdateTest extends TestCase
         foreach (BulkEmailLog::all() as $log) {
             $mail = $service->authorizedMailable($log);
             $this->assertNotNull($mail);
+            $this->assertStringContainsString('/ig/email', $mail->body);
             $this->assertStringContainsString(e($player->full_name), $mail->body);
             $this->assertStringContainsString(route('events.show', $entry->categoryEvent->event), $mail->body);
+            $legacy = $log->payload;
+            unset($legacy['instagram_cta']);
+            $log->payload = $legacy;
+            $this->assertNull($service->authorizedMailable($log));
+            $legacy['body'] = substr($legacy['body'], 0, strrpos($legacy['body'], '<p>'));
+            $log->payload = $legacy;
+            $this->assertNotNull($service->authorizedMailable($log));
             foreach (['order_id', 'checkout', 'wallet', 'PayFast', 'token=', 'signature='] as $secret) {
                 $this->assertStringNotContainsString($secret, $mail->body);
             }

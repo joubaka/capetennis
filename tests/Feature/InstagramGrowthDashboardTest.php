@@ -14,6 +14,48 @@ class InstagramGrowthDashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_follow_links_only_redirect_to_cape_tennis_and_count_real_get_requests_by_placement(): void
+    {
+        $url = route('instagram-growth.follow', 'poster');
+        $destination = 'https://www.instagram.com/capetennis1/';
+        $this->get('/ig/unknown')->assertNotFound();
+        $this->head($url)->assertRedirect($destination);
+        $this->get($url, ['Purpose' => 'prefetch'])->assertRedirect($destination);
+        $this->get($url, ['User-Agent' => 'facebookexternalhit/1.1'])->assertRedirect($destination);
+        $this->assertDatabaseCount('instagram_placement_clicks', 0);
+
+        $this->get($url.'?url=https://example.org')->assertRedirect($destination)
+            ->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->get($url)->assertRedirect($destination);
+        $this->get(route('instagram-growth.follow', 'email'))->assertRedirect($destination);
+        $this->assertDatabaseCount('instagram_placement_clicks', 2);
+        $this->assertDatabaseHas('instagram_placement_clicks', ['placement' => 'poster', 'clicks' => 2]);
+        $this->assertDatabaseHas('instagram_placement_clicks', ['placement' => 'email', 'clicks' => 1]);
+    }
+
+    public function test_dashboard_combines_legacy_home_clicks_with_recent_placements_only(): void
+    {
+        config(['instagram.username' => 'capetennis1']);
+        $this->post(route('instagram-growth.click'))->assertNoContent();
+        $this->get(route('instagram-growth.follow', 'home'))->assertRedirect();
+        $this->get(route('instagram-growth.follow', 'results'))->assertRedirect();
+        foreach ([6, 7] as $age) {
+            DB::table('instagram_placement_clicks')->insert([
+                'click_date' => today('Africa/Johannesburg')->subDays($age)->toDateString(),
+                'placement' => 'pdf', 'clicks' => $age,
+            ]);
+        }
+        Role::findOrCreate('super-user', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super-user'));
+        $this->get(route('superadmin.marketing.growth.index'))->assertOk()
+            ->assertViewHas('clicks', 9)
+            ->assertViewHas('placements', fn ($rows) => $rows->take(3)->all() === [
+                'Tournament PDF' => 6, 'Homepage' => 2, 'Tournament results' => 1,
+            ])
+            ->assertSeeInOrder(['Tournament PDF', 'Homepage', 'Tournament results', 'Placements with no clicks'])
+            ->assertSee('automated previews');
+    }
+
     public function test_history_is_private_and_refresh_is_explicit(): void
     {
         Http::preventStrayRequests();

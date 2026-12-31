@@ -194,6 +194,9 @@ Route::middleware('auth')->prefix('host-an-event')->name('host-events.')->group(
 $weeklyInstagram = \App\Http\Controllers\Backend\WeeklyInstagramWrapController::class;
 Route::post('instagram-events/click', [\App\Http\Controllers\Backend\InstagramGrowthController::class, 'click'])
     ->middleware('throttle:10,1,instagram-growth-click')->name('instagram-growth.click');
+Route::get('ig/{placement}', [\App\Http\Controllers\Backend\InstagramGrowthController::class, 'follow'])
+    ->whereIn('placement', array_keys(\App\Http\Controllers\Backend\InstagramGrowthController::PLACEMENTS))
+    ->name('instagram-growth.follow');
 Route::get('instagram-events', [$weeklyInstagram, 'linkInBio'])->name('instagram-wrap.events');
 Route::get('instagram-events/graphic/{wrap}', [$weeklyInstagram, 'image'])
     ->whereNumber('wrap')->middleware('signed')->name('instagram-wrap.image');

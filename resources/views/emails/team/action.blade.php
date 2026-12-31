@@ -44,6 +44,10 @@ The player has been removed from the team registration. Any eligible refund is h
 Payment was confirmed and the player is registered for the team event.
 @endif
 
+@if($action === 'registration' && !empty($details['instagram_cta']))
+<x-mail::button :url="route('instagram-growth.follow', ['placement' => 'email'])">Follow Cape Tennis on Instagram</x-mail::button>
+
+@endif
 Thanks,
 Cape Tennis
 @endcomponent

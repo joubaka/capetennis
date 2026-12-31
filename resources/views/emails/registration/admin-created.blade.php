@@ -11,6 +11,8 @@ An administrator has registered you for the following event:
 
 No payment is required for this administrator-created entry.
 
+<x-mail::button :url="route('instagram-growth.follow', ['placement' => 'email'])">Follow Cape Tennis on Instagram</x-mail::button>
+
 Thanks,
 Cape Tennis
 @endcomponent

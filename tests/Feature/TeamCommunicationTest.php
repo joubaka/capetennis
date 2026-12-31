@@ -41,7 +41,19 @@ class TeamCommunicationTest extends TestCase
         $log = BulkEmailLog::sole();
         $this->assertSame($order->user->email, $log->recipient_email);
         $this->assertSame('team_payment_confirmation', $log->mail_type);
+        $this->assertStringContainsString('/ig/email', $log->payload['body']);
         $this->assertSame($order->event_id, $log->payload['event_id']);
+
+        // Previously queued confirmations have no template flag and retain their original fingerprint.
+        $service = app(TeamRegistrationConfirmationService::class);
+        $legacy = (new \ReflectionMethod($service, 'content'))->invoke($service, $order, false);
+        $payload = $log->payload;
+        unset($payload['instagram_cta']);
+        $log->payload = $payload;
+        $this->assertNull($service->authorizedMailable($log));
+        $log->payload = array_replace($payload, ['body' => $legacy['body'], 'confirmation_fingerprint' => $legacy['fingerprint']]);
+        $this->assertStringNotContainsString('/ig/email', $legacy['body']);
+        $this->assertNotNull($service->authorizedMailable($log));
         Bus::assertDispatched(SendBulkEmailJob::class, 1);
     }
 

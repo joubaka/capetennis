@@ -78,4 +78,5 @@
         </div>
     </div>
 </div>
+<x-instagram-follow placement="schedules" />
 @endsection

@@ -181,6 +181,7 @@
   @endif
 @endforeach
 
+<x-instagram-follow placement="rankings" />
 @section('page-script')
 <script>
   document.addEventListener('DOMContentLoaded', function () {

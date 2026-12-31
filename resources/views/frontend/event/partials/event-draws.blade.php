@@ -90,4 +90,5 @@
       @endif
     </div>
   </div>
+  <x-instagram-follow placement="schedules" />
 @endif

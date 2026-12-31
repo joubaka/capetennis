@@ -206,4 +206,5 @@
     @endif
   </section>
 </main>
+<x-instagram-follow placement="rankings" />
 @endsection

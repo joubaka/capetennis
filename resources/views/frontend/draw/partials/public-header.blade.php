@@ -46,3 +46,7 @@
 </header>
 
 @if($draw->published)@include('frontend.draw.partials.player-overview-dialog')@endif
+
+@if($draw->published)
+  <x-instagram-follow placement="draws" />
+@endif

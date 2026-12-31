@@ -13,4 +13,8 @@ th { background: #edf3f6; } thead { display: table-header-group; } tr { page-bre
 <p>{{ $scope['source'] === 'working' ? 'Working schedule — private staff copy' : 'Published schedule' }}</p>
 <table><thead><tr><th class="time">Date / time</th><th class="court">Court</th><th class="draw">Draw / match</th><th>Players / qualification</th><th class="result">Result</th></tr></thead><tbody>
 @foreach($rows as $row)<tr><td>{{ \Carbon\Carbon::parse($row['time'])->format('D j M Y H:i') }}</td><td>{{ $row['court'] }}</td><td>{{ $row['draw'] }}<br>Match {{ $row['match'] }}</td><td>{{ implode(' / ', $row['players']) }}</td><td class="result">{{ $row['result'] }}</td></tr>@endforeach
-</tbody></table></body></html>
+</tbody></table>
+@if($scope['source'] === 'published')
+<div style="page-break-inside:avoid"><x-instagram-qr placement="pdf" size="88" /> Follow Cape Tennis on Instagram · {{ '@capetennis1' }}</div>
+@endif
+</body></html>

@@ -25,18 +25,18 @@ final class PlayerRegistrationUpdateService
         DB::afterCommit(function () use ($source, $action): void {
             $source = $source->fresh();
             if (! $source) return;
-            foreach ($this->messages($source, $action) as $message) {
+            foreach ($this->messages($source, $action, true) as $message) {
                 app(BulkMailDispatcher::class)->dispatch('player_registration_update', $source,
                     [['email' => $message['email'], 'name' => $message['name']]],
                     ['event_id' => $message['event_id'], 'player_id' => $message['player_id'], 'action' => $action,
                         'campaign_key' => 'participant:'.$source->getMorphClass().':'.$source->id.':'.$action.':'.$message['player_id'],
                         'subject' => $message['subject'], 'body' => $message['body'], 'system_initiated' => true,
-                        'manual_retry_only' => true]);
+                        'instagram_cta' => $action === 'registration', 'manual_retry_only' => true]);
             }
         });
     }
 
-    private function messages(Model $source, string $action): array
+    private function messages(Model $source, string $action, bool $instagram): array
     {
         if (! in_array($action, ['registration', 'withdrawal'], true)) return [];
         if ($source instanceof CategoryEventRegistration) {
@@ -65,10 +65,13 @@ final class PlayerRegistrationUpdateService
         if (! $event || ($action === 'withdrawal' && ! $withdrawn)) return [];
 
         $payerEmail = mb_strtolower(trim((string) $source->user?->email));
-        return $players->flatMap(function (Player $player) use ($event, $category, $payerEmail, $action, $source) {
+        return $players->flatMap(function (Player $player) use ($event, $category, $payerEmail, $action, $source, $instagram) {
             $subject = ($action === 'registration' ? 'Registration confirmed' : 'Withdrawal confirmed').' – '.$event->name;
             $body = '<p>'.e($player->full_name).($action === 'registration' ? ' is registered for ' : ' has withdrawn from ').e($event->name)
                 .($category ? ' ('.e($category).')' : '').'.</p><p><a href="'.e(route('events.show', $event)).'">View event</a></p>';
+            if ($action === 'registration' && $instagram) {
+                $body .= '<p><a href="'.e(route('instagram-growth.follow', ['placement' => 'email'])).'" style="display:inline-block;background:#93205c;color:white;padding:12px 16px;border-radius:8px">Follow Cape Tennis on Instagram</a></p>';
+            }
             if ($action === 'withdrawal') $body .= WithdrawalNoticeFacts::html($player->full_name, $source->withdrawn_at, $source->withdrawn_by);
             $additional = collect([$player->email_2, $player->email_3])->map(fn ($email) => mb_strtolower(trim((string) $email)));
             return app(TeamSelectionContactService::class)->emails($player)->intersect($additional)->reject(fn ($email) => $email === $payerEmail)
@@ -86,7 +89,7 @@ final class PlayerRegistrationUpdateService
             default => null,
         };
         if (! $source) return null;
-        foreach ($this->messages($source, $log->payload['action'] ?? '') as $message) {
+        foreach ($this->messages($source, $log->payload['action'] ?? '', ($log->payload['instagram_cta'] ?? false) === true) as $message) {
             if ($message['email'] === $log->recipient_email && $message['player_id'] === (int) ($log->payload['player_id'] ?? 0)
                 && $message['event_id'] === (int) ($log->payload['event_id'] ?? 0)
                 && $message['subject'] === ($log->payload['subject'] ?? null) && $message['body'] === ($log->payload['body'] ?? null)) {

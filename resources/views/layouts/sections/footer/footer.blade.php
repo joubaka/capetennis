@@ -6,9 +6,7 @@
         &copy; {{ now()->year }} Cape Tennis. All rights reserved.
         <span class="d-block d-md-inline">Developed by SportStack Technologies.</span>
       </div>
-      <div>
-   
-      </div>
+      <div><x-instagram-follow placement="footer" /></div>
     </div>
   </div>
 </footer>

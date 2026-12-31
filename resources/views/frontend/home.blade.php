@@ -232,9 +232,9 @@
       <div class="home-brand-copy">
         <h1 class="h3">Cape Tennis</h1>
         <p class="text-muted mb-0">Find events, follow results and explore the latest series rankings.</p>
-        <a id="instagram-follow" class="small fw-semibold" href="https://www.instagram.com/capetennis1/" target="_blank" rel="noopener noreferrer">Follow Cape Tennis on Instagram for weekly highlights ↗</a>
       </div>
     </section>
+    <x-instagram-follow placement="home" />
     <section class="home-controls" aria-label="Filter events">
       <fieldset class="m-0 time_period">
         <legend class="visually-hidden">Event period</legend>
@@ -328,9 +328,6 @@
       'use strict';
 
       const prefix = '[HomeEvents]';
-      document.getElementById('instagram-follow')?.addEventListener('click', () => {
-        navigator.sendBeacon?.(@json(route('instagram-growth.click', [], false)), new URLSearchParams({_token: @json(csrf_token())}));
-      });
       const bundleUrl = @json(asset(mix('js/home.js')));
 
       console.info(`${prefix} Bootstrap diagnostics`, {

@@ -73,6 +73,7 @@
           <a class="btn btn-outline-primary disabled" download="cape-tennis.png" id="card-download">Download PNG</a>
         </div>
         <p role="status" class="small mt-2 mb-0"></p>
+        <x-instagram-follow placement="achievement" />
         <noscript>Enable JavaScript to create your image.</noscript>
       </div>
     </section>
