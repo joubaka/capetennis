@@ -17,7 +17,7 @@ debug('Bundle evaluated', {
 });
 
 window.homeEventsRuntime = {
-  version: '2026-12-15.1',
+  version: '2026-12-31.1',
   initialized: false
 };
 
@@ -68,6 +68,8 @@ $(function () {
   const periodLabels = { upcoming: 'Upcoming events', past: 'Past events', all: 'All events' };
   const dateOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 
+  const $social = $('#homeSocial');
+  let lastMonth = null;
   let searchTimer = null;
   let activeRequest = null;
   let currentPage = 1;
@@ -82,8 +84,17 @@ $(function () {
     return new Date(parts[0], parts[1] - 1, parts[2]);
   }
 
-  function formatDate(date) {
-    return date ? date.toLocaleDateString('en-ZA', dateOptions) : 'Not set';
+  function formatDate(date, options = dateOptions) {
+    return date.toLocaleDateString('en-ZA', options).replace(/^0(?=\d)/, '');
+  }
+
+  function dateRange(start, end) {
+    if (!end || end <= start) return formatDate(start);
+    if (start.getFullYear() !== end.getFullYear()) return formatDate(start) + ' – ' + formatDate(end);
+    const first = start.getMonth() === end.getMonth()
+      ? start.getDate()
+      : formatDate(start, { day: 'numeric', month: 'short' });
+    return first + '–' + formatDate(end);
   }
 
   function eventUrl(id) {
@@ -124,12 +135,6 @@ $(function () {
       return false;
     }
 
-    let deadlineDate = null;
-    if (event.deadline !== null && event.deadline !== '' && !Number.isNaN(Number(event.deadline))) {
-      deadlineDate = new Date(startDate);
-      deadlineDate.setDate(startDate.getDate() - Number(event.deadline));
-    }
-
     const $card = $('#eventInfo').children().first().clone();
     const url = eventUrl(event.id);
 
@@ -140,16 +145,28 @@ $(function () {
     if (event.ctr_approved === true) {
       $card.find('.event-ctr-approved').removeClass('d-none');
     }
-    for (const badge of (Array.isArray(event.pathway_badges) ? event.pathway_badges : [])) {
-      if (!badge?.category || !badge?.stage) continue;
-      $card.find('.event-pathway-badges').append($('<span>', { class: 'badge bg-label-primary', text: badge.category + ' · ' + badge.stage }));
+    const month = startDate.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' });
+    if (lastMonth !== month) {
+      $list.append($('<h2>', { class: 'event-month', text: month }));
+      lastMonth = month;
     }
-    $card.find('.start_date').text(formatDate(startDate));
-    $card.find('.end_date').text(formatDate(endDate));
-    $card.find('.deadline').text(formatDate(deadlineDate));
+    $card.find('.event-range').text(dateRange(startDate, endDate));
+    const status = event.registration_window;
+    const labels = { open: 'Entries open', closing_soon: 'Closing soon', closed: 'Entries closed' };
+    if (labels[status]) {
+      $card.find('.event-window').text(labels[status]).attr('data-window', status);
+    }
+    const close = event.registration_closes_at;
+    if (close) {
+      const time = close.slice(11, 16);
+      const date = formatDate(parseLocalDate(close));
+      const prefix = status === 'open' || status === 'closing_soon' ? 'Closes ' : 'Deadline ';
+      $card.find('.deadline').text(prefix + date + (time === '23:59' ? '' : ' · ' + time));
+    }
     $card.find('.buttons').append($('<a>', {
       class: 'btn btn-label-primary',
       href: url,
+      'aria-label': 'View event for ' + event.name,
       text: 'View event'
     }).append(' ').append($('<i>', { class: 'ti ti-arrow-right', 'aria-hidden': 'true' })));
 
@@ -189,7 +206,9 @@ $(function () {
       activeRequest.abort();
     }
     if (!appending) {
+      $social.insertAfter($list);
       $list.empty();
+      lastMonth = null;
       renderedTotal = 0;
       const regionLabel = $region.find('option:selected').text();
       $('#eventsHeading').text(region === 'all' ? periodLabels[period] : `${periodLabels[period]} · ${regionLabel}`);
@@ -226,6 +245,7 @@ $(function () {
         );
 
         renderedTotal += renderedCount;
+        if (renderedTotal >= 4) $social.insertAfter($list.children('article').eq(3));
         currentPage = Number(meta.current_page) || page;
         lastPage = Number(meta.last_page) || currentPage;
         const total = Number(meta.total) || renderedTotal;

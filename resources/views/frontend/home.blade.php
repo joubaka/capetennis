@@ -19,20 +19,10 @@
     margin-bottom: 1.5rem;
     padding: 1rem;
   }
-  .home-brand {
-    align-items: center;
-    display: flex;
-    gap: 1.25rem;
-    margin-bottom: 1.5rem;
-  }
-  .home-brand-logo {
-    height: 5.5rem;
-    max-width: 13rem;
-    object-fit: contain;
-    width: auto;
-  }
-  .home-brand-copy { min-width: 0; }
-  .home-brand-copy h1 { color: #004177; margin-bottom: .25rem; }
+  .home-brand { align-items: center; display: flex; gap: .65rem; margin-bottom: .75rem; }
+  .home-brand-logo { height: 2.4rem; max-width: 5rem; object-fit: contain; }
+  .home-brand strong { color: #004177; font-size: 1.15rem; }
+  .home-brand a { align-content: center; color: #126661; font-weight: 600; margin-left: auto; min-height: 44px; }
   .home-periods { display: grid; gap: .45rem; grid-template-columns: repeat(3, 1fr); }
   .home-periods .period-option {
     align-items: center;
@@ -64,7 +54,7 @@
     box-shadow: 0 .25rem 1rem rgba(75,70,92,.07);
     overflow: hidden;
   }
-  .event-card-header { background: #004177; padding: 1.15rem 1.35rem; }
+  .event-card-header { background: #004177; padding: .75rem 1rem; justify-content: space-between; }
   .event-name {
     border-radius: .35rem;
     color: #fff;
@@ -76,24 +66,26 @@
     transition: background-color .2s ease;
   }
   .event-name:hover { background: rgba(255,255,255,.14); color: #fff; text-decoration: none; }
-  .event-card-body { align-items: center; display: grid; gap: 1.5rem; grid-template-columns: 9rem minmax(0, 1fr); }
-  .event-logo-wrap { align-items: center; display: flex; justify-content: center; min-height: 8rem; }
-  .event-logo { height: 8rem; max-width: 9rem; object-fit: contain; width: 100%; }
-  .event-logo-placeholder { color: #14796e; font-size: 3rem; }
-  .event-details { min-width: 0; }
-  .event-dates { display: grid; gap: .7rem; grid-template-columns: 1fr 1fr; margin: 0; }
-  .event-date { align-items: center; display: flex; flex-wrap: wrap; gap: .45rem; margin: 0; min-width: 0; }
-  .event-date dt { color: #6f6b7d; font-size: .84rem; font-weight: 600; margin: 0; }
-  .event-date dd { margin: 0; }
-  .event-date-value { border: 1px solid transparent; border-radius: .45rem; display: inline-block; font-size: .78rem; font-weight: 700; line-height: 1.4; padding: .35rem .65rem; }
-  .home-layout .event-date-value.start_date { background: #e7f0ff; border-color: #c4d8f7; color: #174575; }
-  .home-layout .event-date-value.end_date { background: #edf1f6; border-color: #d0dce8; color: #243e59; }
-  .home-layout .event-date-value.deadline { background: #fff0dc; border-color: #f4cc95; color: #874600; }
-  .deadline-date { grid-column: 1 / -1; }
-  .event-card-footer { align-items: center; display: flex; justify-content: space-between; margin-top: 1rem; }
-  .event-card .buttons { position: relative; }
-  .event-card .buttons .btn { background: #dff7e9; border: 0; color: #28c76f; font-weight: 700; }
-  .event-card .buttons .btn:hover { background: #28c76f; color: #fff; }
+  .event-month { color: #46637a; font-size: .9rem; font-weight: 700; margin: 1.25rem 0 .55rem; }
+  .event-month:first-child { margin-top: 0; }
+  .event-card-header .h4 { font-size: 1.1rem; min-width: 0; }
+  .event-card-body { align-items: center; display: grid; gap: .9rem; grid-template-columns: 4.5rem minmax(0, 1fr) auto; padding: .8rem 1rem; }
+  .event-logo-wrap { text-align: center; }
+  .event-logo { height: 4.5rem; object-fit: contain; width: 100%; }
+  .event-logo-placeholder { color: #14796e; font-size: 2.5rem; }
+  .event-details { color: #526578; font-size: .875rem; overflow-wrap: anywhere; }
+  .event-details p { margin: 0; }
+  .event-range { color: #163a59; font-size: 1rem; font-weight: 700; }
+  .event-card .deadline { color: #864802; }
+  .event-card-actions { align-items: center; display: flex; flex-direction: column; gap: .35rem; }
+  .event-window { color: #565f71; font-size: .84rem; font-weight: 700; }
+  .event-window:empty { display: none; }
+  .event-window[data-window="open"] { color: #096548; }
+  .event-window[data-window="closing_soon"] { color: #994200; }
+  .event-card .buttons { position: relative; z-index: 2; }
+  .event-card .buttons .btn { background: #def7ec; border: 0; color: #075c45; font-weight: 700; min-height: 44px; }
+  .event-card .buttons .btn:hover { background: #096548; color: #fff; }
+  #rankingsHeading { scroll-margin-top: 6rem; }
 
   .rankings-title { color: #5d596c; font-size: 1.8rem; margin-bottom: 1.1rem; }
   .rankings-list { border: 1px solid rgba(75,70,92,.14); border-radius: .45rem; overflow: hidden; }
@@ -136,7 +128,8 @@
   .home-layout .home-ctr .btn:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
 
   @media (max-width: 991.98px) {
-    .home-controls { grid-template-columns: 1fr; }
+    .home-controls { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: .5rem; padding: .55rem; margin-bottom: .9rem; }
+    .home-controls fieldset { grid-column: 1 / -1; min-width: 0; }
     .rankings-title { font-size: 1.45rem; margin-top: .5rem; }
   }
   @media (min-width: 1200px) {
@@ -165,24 +158,26 @@
     .home-ctr-badge-preview [data-ctr-badge] { height: clamp(3.1rem, 16vw, 5.5rem) !important; width: clamp(3.1rem, 16vw, 5.5rem) !important; }
     body { overflow-x: hidden; }
     .content-backdrop { max-width: 100%; }
-    .home-controls { min-width: 0; padding: .8rem; }
-    .home-brand { align-items: flex-start; gap: .9rem; }
-    .home-brand-logo { height: 4.5rem; max-width: 8rem; }
-    .home-periods .period-option { font-size: .78rem; padding-inline: .25rem; }
-    .event-card-header { padding: 1rem; }
-    .event-card-header .h4 { font-size: 1.05rem; }
-    .event-card-body { align-items: start; gap: 1rem; grid-template-columns: 5.25rem minmax(0, 1fr); }
-    .event-logo-wrap { min-height: 5.25rem; }
-    .event-logo { height: 5.25rem; max-width: 5.25rem; }
-    .event-dates { gap: .6rem; grid-template-columns: 1fr; }
-    .deadline-date { grid-column: auto; }
-    .event-card-footer { align-items: stretch; flex-direction: column; gap: .7rem; }
-    .event-card .buttons .btn { width: 100%; }
+    .home-layout { --bs-gutter-y: .75rem; }
+    .home-periods { gap: .25rem; }
+    .home-periods .period-option { font-size: .8rem; padding-inline: .1rem; min-height: 44px; }
+    .home-controls .form-control, #eventRegion { min-width: 0; font-size: 1rem; padding-inline-start: .5rem; }
+    .event-search-wrap .ti { display: none; }
+    .event-card-header { padding: .6rem .8rem; }
+    .event-card-header .h4 { font-size: 1rem; }
+    .event-card-body { gap: .45rem .7rem; grid-template-columns: 3.5rem minmax(0, 1fr); padding: .65rem .8rem; }
+    .event-logo { height: 3.5rem; }
+    .event-card-actions { flex-direction: row; grid-column: 1 / -1; justify-content: space-between; }
+    .event-card .buttons { margin-left: auto; }
+    .event-card .buttons .btn { padding-inline: .75rem; }
+    .events-title-row { gap: .5rem; }
+    #eventResults { flex-shrink: 0; }
   }
   @media (max-width: 359.98px) {
-    .home-periods { grid-template-columns: 1fr; }
-    .event-card-body { grid-template-columns: 1fr; }
-    .event-logo-wrap { justify-content: flex-start; }
+    .home-controls { grid-template-columns: minmax(0, 1fr); }
+    .home-periods .period-option { font-size: .73rem; }
+    .home-brand { font-size: .85rem; gap: .4rem; }
+    .home-brand strong { font-size: 1rem; }
   }
 </style>
 @endsection
@@ -229,12 +224,9 @@
     @php($homeBrandLogoUrl = filter_var($homeBrandLogo, FILTER_VALIDATE_URL) ? $homeBrandLogo : asset(ltrim($homeBrandLogo, '/')))
     <section class="home-brand" aria-label="Cape Tennis">
       <img class="home-brand-logo" src="{{ $homeBrandLogoUrl }}" alt="Cape Tennis logo">
-      <div class="home-brand-copy">
-        <h1 class="h3">Cape Tennis</h1>
-        <p class="text-muted mb-0">Find events, follow results and explore the latest series rankings.</p>
-      </div>
+      <strong>Cape Tennis</strong>
+      <a href="#rankingsHeading">Series rankings</a>
     </section>
-    <x-instagram-follow placement="home" />
     <section class="home-controls" aria-label="Filter events">
       <fieldset class="m-0 time_period">
         <legend class="visually-hidden">Event period</legend>
@@ -260,7 +252,7 @@
         <label class="visually-hidden" for="eventSearch">Search events</label>
         <div class="event-search-wrap">
           <i class="ti ti-search" aria-hidden="true"></i>
-          <input type="search" id="eventSearch" class="form-control" maxlength="100" autocomplete="off" placeholder="Search events by name…">
+          <input type="search" id="eventSearch" class="form-control" maxlength="100" autocomplete="off" placeholder="Search events">
         </div>
       </div>
     </section>
@@ -271,6 +263,7 @@
     </div>
 
     <div id="eventList" aria-labelledby="eventsHeading" aria-busy="true"></div>
+    <div id="homeSocial"><x-instagram-follow placement="home" /></div>
     <div class="home-state" id="eventLoading" role="status">
       <div class="spinner-border text-primary mb-2" aria-hidden="true"></div>
       <div>Loading events…</div>

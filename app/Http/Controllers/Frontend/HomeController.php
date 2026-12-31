@@ -308,9 +308,12 @@ class HomeController extends Controller
         'eventType',
         'calendar_region',
         'published',
-      ])->with(['eventTypeModel', 'categoryEvents' => fn ($q) => $q->with('category')->orderBy('id')->limit(21)]);
+        'signUp',
+      ])->with('eventTypeModel');
 
-    if (\Illuminate\Support\Facades\Schema::hasColumn('events', 'pathway_level')) $query->addSelect('pathway_level');
+    if (\Illuminate\Support\Facades\Schema::hasTable('camp_configurations')) {
+      $query->with('campConfiguration:event_id,registration_closes_at');
+    }
     $certification = app(\App\Services\Draw\CtrCertificationStatus::class);
     $certification->preparePublicQuery($query);
 
@@ -350,8 +353,19 @@ class HomeController extends Controller
       $query->orderBy('start_date', 'desc');
     }
 
-    $events = $query->paginate(20);
-    $data = $events->getCollection()->map(function (Event $event) use ($calendarRegions, $certification) {
+    $events = $query->orderBy('id')->paginate(20);
+    $now = now();
+    $data = $events->getCollection()->map(function (Event $event) use ($calendarRegions, $certification, $now) {
+      $lastDay = $event->end_date ?? $event->start_date;
+      $showWindow = $event->published && $lastDay && $lastDay->gte($now->copy()->startOfDay());
+      $close = $showWindow ? $event->registrationClosesAt() : null;
+      $window = null;
+      if ($showWindow) {
+        $window = $event->registrationIsOpen($now) ? 'open' : 'closed';
+        if ($window === 'open' && $close && $close->lte($now->copy()->addDays(3))) {
+          $window = 'closing_soon';
+        }
+      }
       $payload = [
         'id' => $event->id,
         'name' => $event->name,
@@ -362,7 +376,8 @@ class HomeController extends Controller
         'calendar_region' => $event->calendar_region,
         'calendar_region_label' => $calendarRegions[$event->calendar_region ?? ''] ?? null,
         'ctr_approved' => $certification->approvedForPublic($event),
-        'pathway_badges' => app(\App\Services\Performance\PlayerPathwayEvents::class)->badgesForEvent($event),
+        'registration_window' => $window,
+        'registration_closes_at' => $close && $close->gte($now) ? $close->toIso8601String() : null,
       ];
 
       return $payload;

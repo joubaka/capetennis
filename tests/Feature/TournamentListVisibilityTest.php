@@ -29,6 +29,10 @@ class TournamentListVisibilityTest extends TestCase
         $this->get(route('home'))
             ->assertOk()
             ->assertSee('Upcoming events')
+            ->assertSee('href="#rankingsHeading"', false)
+            ->assertSee('class="event-range"', false)
+            ->assertDontSee('event-pathway-badges')
+            ->assertDontSee('View tournament details and entry information')
             ->assertSee('Event period')
             ->assertSee('All regions')
             ->assertSee('Winelands')
@@ -121,10 +125,45 @@ class TournamentListVisibilityTest extends TestCase
             ->assertJsonMissing(['id' => $draft->id])
             ->assertJsonPath('meta.total', 1)
             ->assertJsonMissingPath('data.0.signUp')
+            ->assertJsonMissingPath('data.0.pathway_badges')
             ->assertJsonMissingPath('data.0.published')
             ->assertJsonMissingPath('data.0.status');
 
         $this->assertArrayNotHasKey('admin_status', $response->json('data.0'));
+    }
+
+    public function test_home_reports_the_registration_window_without_assuming_player_eligibility(): void
+    {
+        $this->travelTo(now()->startOfDay()->addHours(12));
+        $dates = ['start_date' => today()->addDays(10), 'end_date' => today()->addDays(10)];
+        $open = Event::factory()->create($dates + ['deadline' => 5, 'signUp' => true]);
+        $soon = Event::factory()->create($dates + ['deadline' => 8, 'signUp' => true]);
+        $disabled = Event::factory()->create($dates + ['deadline' => 5, 'signUp' => false]);
+        $expired = Event::factory()->create($dates + ['deadline' => 11, 'signUp' => true]);
+
+        $events = collect($this->getJson(route('home.events.get'))->assertOk()->json('data'))->keyBy('id');
+        $this->assertSame('open', $events[$open->id]['registration_window']);
+        $this->assertSame('closing_soon', $events[$soon->id]['registration_window']);
+        $this->assertSame(today()->addDays(2)->endOfDay()->toIso8601String(), $events[$soon->id]['registration_closes_at']);
+        $this->assertSame('closed', $events[$disabled->id]['registration_window']);
+        $this->assertSame(today()->addDays(5)->endOfDay()->toIso8601String(), $events[$disabled->id]['registration_closes_at']);
+        $this->assertSame('closed', $events[$expired->id]['registration_window']);
+        $this->assertNull($events[$expired->id]['registration_closes_at']);
+    }
+
+    public function test_ended_events_never_advertise_open_registration_in_past_or_all_lists(): void
+    {
+        $ended = Event::factory()->create([
+            'start_date' => today()->subDays(2), 'end_date' => today()->subDay(),
+            'deadline' => 0, 'signUp' => true,
+        ]);
+        foreach (['past', 'all'] as $period) {
+            $this->getJson(route('home.events.get', ['period' => $period]))
+                ->assertOk()
+                ->assertJsonPath('data.0.id', $ended->id)
+                ->assertJsonPath('data.0.registration_window', null)
+                ->assertJsonPath('data.0.registration_closes_at', null);
+        }
     }
 
     public function test_legacy_home_event_route_returns_the_public_paginated_feed(): void
