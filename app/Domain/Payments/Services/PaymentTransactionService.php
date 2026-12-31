@@ -152,19 +152,23 @@ class PaymentTransactionService
             && ! $registration->refunded_at && ! $registration->refund_waived_at && blank($registration->refund_method)
             && (float) $registration->refund_gross === 0.0 && (float) $registration->refund_net === 0.0
             && (float) $registration->refund_fee === 0.0, 409, 'This entry is not available for withdrawal.');
-        abort_if(Transaction::where('transaction_type', 'Withdrawal')->where('event_id', $event->id)
-            ->where('registration_id', $registration->registration_id)->where('category_event_id', $registration->category_event_id)
-            ->lockForUpdate()->exists(), 409, 'Withdrawal already recorded.');
-
         $proof = app(WithdrawalAmountEvidence::class)->resolve($event, collect([$registration]), lock: true)->get($registration->id);
         abort_unless($proof, 422, 'Review the original payment before recording this withdrawal.');
         $player = $registration->players->sole();
+        $hasReceiptRegistration = \Illuminate\Support\Facades\Schema::hasColumn('transactions_pf', 'registration_id');
+        abort_if(Transaction::where('transaction_type', 'Withdrawal')->where('event_id', $event->id)
+            ->where('category_event_id', $registration->category_event_id)
+            ->when($hasReceiptRegistration, fn ($q) => $q->where('registration_id', $registration->registration_id),
+                fn ($q) => $q->where('player_id', $player->id))
+            ->lockForUpdate()->exists(), 409, 'Withdrawal already recorded.');
 
         // Informational only. The original receipt stays intact and only a separate
         // refund execution can move funds, reverse a fee or change the ledger net.
         $transaction = new Transaction();
         $transaction->transaction_type = 'Withdrawal';
-        $transaction->registration_id = $registration->registration_id;
+        if ($hasReceiptRegistration) {
+            $transaction->registration_id = $registration->registration_id;
+        }
         $transaction->category_event_id = $registration->category_event_id;
         $transaction->event_id = $event->id;
         $transaction->item_name = $event->name;

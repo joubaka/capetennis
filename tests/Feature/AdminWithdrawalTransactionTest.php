@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -112,6 +113,37 @@ class AdminWithdrawalTransactionTest extends TestCase
         $this->assertDatabaseHas('category_event_registrations', ['id' => $entry->id, 'status' => 'withdrawn',
             'payment_status_id' => 1, 'refund_status' => 'not_refunded', 'refund_net' => 0]);
         $this->assertSame('active', $sibling->fresh()->status);
+    }
+
+    public function test_paid_withdrawal_and_ledger_work_without_legacy_receipt_registration_column(): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Schema simulation requires transactional SQLite DDL.');
+        }
+        $this->assertGreaterThan(0, DB::transactionLevel());
+        DB::statement('ALTER TABLE transactions_pf DROP COLUMN registration_id');
+        $this->assertFalse(Schema::hasColumn('transactions_pf', 'registration_id'));
+
+        [$sibling, $entry] = $this->basket([21500, 31025]);
+        $this->withdraw($entry)->assertOk();
+        $this->withdraw($entry)->assertStatus(409);
+
+        $withdrawal = DB::table('transactions_pf')->where('transaction_type', 'Withdrawal')->sole();
+        $this->assertEquals(-310.25, $withdrawal->amount_gross);
+        $this->assertEquals($entry->players->sole()->id, $withdrawal->player_id);
+        $this->assertEquals($this->division->id, $withdrawal->category_event_id);
+        $this->assertEquals($this->event->id, $withdrawal->event_id);
+        $this->assertSame('active', $sibling->fresh()->status);
+        $this->assertSame('withdrawn', $entry->fresh()->status);
+
+        $row = app(FinancialLedgerService::class)->buildRefundRows($this->event, 0)->sole();
+        $this->assertTrue($row->original_amount_verified);
+        $this->assertTrue($row->original_amount_requires_review);
+        $this->assertEquals($entry->id, $row->cer_id);
+        $this->assertEquals(310.25, $row->original_gross);
+        $this->assertEquals(0, $row->net);
+        $this->assertDatabaseCount('transactions_pf', 2);
+        $this->assertDatabaseCount('wallet_transactions', 0);
     }
 
     public function test_forbidden_event_and_conflicting_evidence_write_nothing(): void

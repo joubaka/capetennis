@@ -355,7 +355,7 @@
       "scope": "Participant withdrawal timing and individual no-refund reporting.",
       "symptoms": "Late self-service withdrawal or incorrect withdrawal gross, including zero for an inherited fee.",
       "cause": "Refund deadlines differ from withdrawal access. Current tariffs and basket averages can differ from the purchased item.",
-      "fix": "Use Event::allowsWithdrawalBy and assertWithdrawalAllowedFor. Close self-service at local start-day midnight, including team refund choice while active. Only otherwise authorized admin or super-user may bypass. Preserve guarded unpaid cancellation and expiry. For individual no-refund rows use WithdrawalAmountEvidence to verify the exact paid item. Mark uncertain amounts unverified. Lock and authorize legacy registration.delete before recording once via PaymentTransactionService and withdrawing via EntryService.",
+      "fix": "Apply Event::allowsWithdrawalBy/assertWithdrawalAllowedFor at local start-day midnight including active team choices. Only authorized admin or super-user bypass. Preserve unpaid cancellation and expiry guards. Verify paid items via WithdrawalAmountEvidence. Guard transactions_pf.registration_id reads/writes by schema. Only when absent match unique admin receipts by event/division/player/actor. Lock and authorize registration.delete via PaymentTransactionService and EntryService.",
       "verification": "SQLite cutoff checks passed including stale team choices and expiry. AdminWithdrawalTransactionTest covers exact cents, unequal items, permission, conflicts, repeats and zero net.",
       "limits": "Guide only. No refund, live repair or ownership grant. Invitation decline and post-withdrawal refund requests remain separate.",
       "assistant_action": "guide_only",

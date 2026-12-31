@@ -14,6 +14,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /** Read the original item, never a current tariff or an equal share of the basket. */
@@ -55,7 +56,17 @@ final class WithdrawalAmountEvidence
                 ->where('transaction_type', 'Registration')->whereNotNull('pf_payment_id')));
         $byProvider = $receipts->groupBy('pf_payment_id');
         $byOrder = $receipts->filter(fn ($row) => blank($row->custom_str5))->groupBy('custom_int5');
-        $admin = $read($pairs(Transaction::where('transaction_type', 'Registration')->where('item_name', 'Admin Entry')))->groupBy($key);
+        $hasReceiptRegistration = Schema::hasColumn('transactions_pf', 'registration_id');
+        $adminQuery = Transaction::where('transaction_type', 'Registration')->where('item_name', 'Admin Entry');
+        if ($hasReceiptRegistration) {
+            $admin = $read($pairs($adminQuery))->groupBy($key);
+        } else {
+            // Legacy receipts have only the event, division, player and recording admin.
+            $admin = $read($adminQuery->where('event_id', $event->id)
+                ->whereIn('category_event_id', $entries->pluck('category_event_id'))
+                ->whereIn('player_id', $entries->flatMap(fn ($entry) => $entry->players->modelKeys())))
+                ->groupBy(fn ($row) => $row->player_id.':'.$row->category_event_id);
+        }
 
         $result = collect();
         foreach ($entries as $entry) {
@@ -84,9 +95,15 @@ final class WithdrawalAmountEvidence
                 continue;
             }
             $playerId = (int) $entry->players->first()->id;
+            $receiptKey = $hasReceiptRegistration ? $pair : $playerId.':'.$entry->category_event_id;
             if ($entry->isAdminEntry() || $entry->payfast_id === 'Admin') {
-                $rows = $admin->get($pair, collect());
+                $rows = $admin->get($receiptKey, collect());
                 $receipt = $rows->first();
+                if (!$hasReceiptRegistration && CategoryEventRegistration::withTrashed()
+                    ->where('category_event_id', $entry->category_event_id)->whereKeyNot($entry->id)
+                    ->whereHas('registration.players', fn ($q) => $q->where('players.id', $playerId))->exists()) {
+                    continue;
+                }
                 if ($rows->count() === 1 && ! $groups->has($pair) && ! $entry->pf_transaction_id && ! $entry->wallet_transaction_id
                     && ! $receipt->is_test && ! $receipt->archived_at && ! $receipt->custom_int5 && blank($entry->payment_method)
                     && ! $receipt->pf_payment_id && (int) $receipt->event_id === (int) $event->id
@@ -99,7 +116,7 @@ final class WithdrawalAmountEvidence
             }
 
             $matches = $groups->get($pair, collect());
-            if ($matches->count() !== 1 || $admin->has($pair)) {
+            if ($matches->count() !== 1 || $admin->has($receiptKey)) {
                 continue;
             }
             $item = $matches->first();
@@ -174,7 +191,7 @@ final class WithdrawalAmountEvidence
                     || (int) $receipt->event_id !== (int) $event->id || $this->cents($receipt->amount_gross) !== $provider
                     || ! $basket->contains(fn ($row) => (int) $row->category_event_id === (int) $receipt->category_event_id
                         && (int) $row->player_id === (int) $receipt->player_id
-                        && (! $receipt->registration_id || (int) $receipt->registration_id === (int) $row->registration_id))) {
+                        && (! $hasReceiptRegistration || ! $receipt->registration_id || (int) $receipt->registration_id === (int) $row->registration_id))) {
                     continue;
                 }
                 $proof += ['transaction_id' => $receipt->id, 'pf_payment_id' => $receipt->pf_payment_id, 'paid_at' => $receipt->created_at];
