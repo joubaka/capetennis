@@ -155,6 +155,7 @@ Route::controller(\App\Http\Controllers\HostingEnquiryController::class)->name('
     Route::post('host-an-event/enquire', 'store')->middleware('throttle:5,60,hosting-enquiries')->name('store');
     Route::middleware(['auth', 'role:super-user'])->prefix('superadmin/marketing/hosting-enquiries')->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::get('{enquiry}', 'show')->whereNumber('enquiry')->name('show');
         Route::patch('{enquiry}', 'update')->whereNumber('enquiry')->name('update');
     });
 });

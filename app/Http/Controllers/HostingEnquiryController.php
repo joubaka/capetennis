@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\CalendarRegion;
 use App\Models\HostingEnquiry;
+use App\Models\HostingEnquiryNotification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -41,7 +43,14 @@ class HostingEnquiryController extends Controller
             'details' => 'required|string|max:3000',
         ], ['submission_token.in' => 'This form expired. Please submit again.']);
         unset($data['website']);
-        $enquiry = HostingEnquiry::firstOrCreate(['submission_token' => $data['submission_token']], $data);
+        $enquiry = DB::transaction(function () use ($data) {
+            $enquiry = HostingEnquiry::firstOrCreate(['submission_token' => $data['submission_token']], $data);
+            if ($enquiry->wasRecentlyCreated) {
+                HostingEnquiryNotification::queueForNewEnquiry($enquiry);
+            }
+
+            return $enquiry;
+        });
         if (! $enquiry->wasRecentlyCreated && $enquiry->fill($data)->isDirty()) {
             return to_route('hosting-enquiries.create')->withInput()
                 ->withErrors(['submission_token' => 'This form was already submitted. Submit again to send a separate enquiry.']);
@@ -60,6 +69,12 @@ class HostingEnquiryController extends Controller
             'enquiries' => HostingEnquiry::latest('id')->when($status, fn ($query) => $query->where('status', $status))
                 ->paginate(20)->appends(['status' => $status]),
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function show(HostingEnquiry $enquiry)
+    {
+        return response()->view('backend.marketing.enquiry', compact('enquiry'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, HostingEnquiry $enquiry)

@@ -2,8 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendHostingEnquiryNotification;
+use App\Mail\HostingEnquiryMail;
 use App\Models\HostingEnquiry;
+use App\Models\HostingEnquiryNotification;
 use App\Models\User;
+use App\Services\MailAccountManager;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
@@ -18,11 +23,13 @@ class HostingEnquiryTest extends TestCase
         parent::setUp();
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'database.connections.sqlite.url' => null]);
         DB::purge('sqlite');
+        config(['cache.default' => 'array', 'app.url' => 'https://tennis.example.test']);
         foreach ([
             '2013_01_01_000000_create_base_schema_for_testing.php',
             '2026_12_15_120000_add_calendar_region_to_events.php',
             '2026_12_15_130000_create_calendar_regions.php',
             '2027_01_01_130000_create_hosting_enquiries_table.php',
+            '2027_01_01_140000_create_hosting_enquiry_notifications_table.php',
         ] as $file) {
             (require database_path('migrations/'.$file))->up();
         }
@@ -39,6 +46,7 @@ class HostingEnquiryTest extends TestCase
             $table->timestamps();
         });
         Mail::fake();
+        Bus::fake();
     }
 
     private function form(): array
@@ -62,6 +70,8 @@ class HostingEnquiryTest extends TestCase
         $this->assertSame('new', $enquiry->status);
         $this->assertSame('Outside calendar regions', $enquiry->region);
         $this->get(route('hosting-enquiries.index'))->assertRedirect();
+        $this->get(route('hosting-enquiries.show', $enquiry))->assertRedirect();
+        Bus::assertDispatchedTimes(SendHostingEnquiryNotification::class, 1);
         $this->patch(route('hosting-enquiries.update', $enquiry), ['status' => 'closed'])->assertRedirect();
         $this->assertSame('new', $enquiry->fresh()->status);
         Mail::assertNothingOutgoing();
@@ -77,6 +87,123 @@ class HostingEnquiryTest extends TestCase
         $this->post(route('hosting-enquiries.store'), ['website' => 'spam'] + $form)->assertSessionHasErrors('website');
         $this->post(route('hosting-enquiries.store'), ['submission_token' => (string) Str::uuid()] + $form)->assertSessionHasErrors('submission_token');
         $this->assertDatabaseCount('hosting_enquiries', 0);
+        Bus::assertNotDispatched(SendHostingEnquiryNotification::class);
+    }
+
+    public function test_mail_is_private_per_recipient_and_safe_to_replay(): void
+    {
+        Role::findOrCreate('super-user', 'web');
+        $admin = User::factory()->create()->assignRole('super-user');
+        $revoked = User::factory()->create()->assignRole('super-user');
+        User::factory()->create();
+        $form = $this->form();
+        $form['email'] = 'organiser@example.test';
+        $form['contact_name'] = 'Untrusted name https://example.test';
+        foreach ([1, 2] as $attempt) {
+            $this->post(route('hosting-enquiries.store'), $form)->assertSessionHas('hosting_enquiry_success');
+        }
+        $enquiry = HostingEnquiry::sole();
+        Bus::assertDispatchedTimes(SendHostingEnquiryNotification::class, 3);
+        $this->assertDatabaseCount('hosting_enquiry_notifications', 3);
+        $revoked->removeRole('super-user');
+        $accounts = \Mockery::mock(MailAccountManager::class);
+        $accounts->shouldReceive('getMailer')->twice()->andReturn('array');
+        foreach (HostingEnquiryNotification::all() as $notification) {
+            Bus::assertDispatched(SendHostingEnquiryNotification::class, fn ($job) => $job->notificationId === $notification->id);
+            $job = new SendHostingEnquiryNotification($notification->id);
+            $job->handle($accounts);
+            $job->handle($accounts);
+            $this->assertSame($notification->admin_id === $revoked->id ? 'skipped' : 'sent', $notification->fresh()->status);
+        }
+        Mail::assertSent(HostingEnquiryMail::class, 2);
+        foreach ([[$admin->email, true], [$form['email'], false]] as [$email, $isAdmin]) {
+            Mail::assertSent(HostingEnquiryMail::class, function ($mail) use ($email, $isAdmin, $enquiry) {
+                if ($mail->forAdmin !== $isAdmin) {
+                    return false;
+                }
+                $this->assertTrue($mail->hasTo($email));
+                $this->assertCount(1, $mail->to);
+                $this->assertEmpty($mail->cc);
+                $this->assertEmpty($mail->bcc);
+                $html = $mail->render();
+                if ($isAdmin) {
+                    $this->assertStringContainsString(config('app.url').route('hosting-enquiries.show', $enquiry, false), $html);
+                } else {
+                    $this->assertStringNotContainsString('superadmin', $html);
+                    $this->assertStringNotContainsString('Untrusted name', $html);
+                    $this->assertStringNotContainsString('test()', $html);
+                }
+                return true;
+            });
+        }
+    }
+
+    public function test_one_queue_failure_does_not_block_other_recipients(): void
+    {
+        Role::findOrCreate('super-user', 'web');
+        $admin = User::factory()->create()->assignRole('super-user');
+        $form = $this->form();
+        $attempts = [];
+        Bus::shouldReceive('dispatch')->twice()->andReturnUsing(function (SendHostingEnquiryNotification $job) use (&$attempts) {
+            $attempts[] = $job->notificationId;
+            if (count($attempts) === 1) {
+                throw new \RuntimeException('Queue unavailable');
+            }
+        });
+        $this->post(route('hosting-enquiries.store'), $form)->assertSessionHas('hosting_enquiry_success');
+        $this->assertSame('new', HostingEnquiry::sole()->status);
+        $this->assertDatabaseHas('hosting_enquiry_notifications', ['id' => $attempts[0], 'admin_id' => null, 'status' => 'needs_review']);
+        $this->assertDatabaseHas('hosting_enquiry_notifications', ['id' => $attempts[1], 'admin_id' => $admin->id, 'status' => 'queued']);
+    }
+
+    public function test_failed_transport_does_not_lose_the_enquiry_or_retry_automatically(): void
+    {
+        $this->post(route('hosting-enquiries.store'), $this->form())->assertSessionHas('hosting_enquiry_success');
+        $notification = HostingEnquiryNotification::sole();
+        $accounts = \Mockery::mock(MailAccountManager::class);
+        $accounts->shouldReceive('getMailer')->once()->andThrow(new \RuntimeException('Unavailable'));
+        $job = new SendHostingEnquiryNotification($notification->id);
+        try {
+            $job->handle($accounts);
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Unavailable', $error->getMessage());
+        }
+        $job->handle($accounts);
+        $this->assertSame('needs_review', $notification->fresh()->status);
+        $this->assertSame('new', HostingEnquiry::sole()->status);
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_confirmation_limit_preserves_admin_notifications(): void
+    {
+        Role::findOrCreate('super-user', 'web');
+        User::factory()->create()->assignRole('super-user');
+        foreach (range(1, 4) as $attempt) {
+            $this->post(route('hosting-enquiries.store'), $this->form())->assertSessionHas('hosting_enquiry_success');
+        }
+        $accounts = \Mockery::mock(MailAccountManager::class);
+        $accounts->shouldReceive('getMailer')->andReturn('array');
+        foreach (HostingEnquiryNotification::orderBy('id')->get() as $notification) {
+            (new SendHostingEnquiryNotification($notification->id))->handle($accounts);
+        }
+        $this->assertSame(4, HostingEnquiryNotification::whereNotNull('admin_id')->where('status', 'sent')->count());
+        $this->assertSame(3, HostingEnquiryNotification::whereNull('admin_id')->where('status', 'sent')->count());
+        Mail::assertSent(HostingEnquiryMail::class, 7);
+    }
+
+    public function test_rollback_cannot_dispatch_any_enquiry_mail(): void
+    {
+        $form = $this->form();
+        DB::beginTransaction();
+        try {
+            $this->post(route('hosting-enquiries.store'), $form)->assertSessionHas('hosting_enquiry_success');
+            $this->assertDatabaseCount('hosting_enquiry_notifications', 1);
+            Bus::assertNotDispatched(SendHostingEnquiryNotification::class);
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertDatabaseCount('hosting_enquiry_notifications', 0);
+        Bus::assertNotDispatched(SendHostingEnquiryNotification::class);
     }
 
     public function test_only_super_users_can_review_and_filter_enquiries(): void
@@ -85,20 +212,26 @@ class HostingEnquiryTest extends TestCase
         $this->post(route('hosting-enquiries.store'), ['event_type' => 'Other'] + $this->form())->assertSessionHas('hosting_enquiry_success');
         $enquiry = HostingEnquiry::sole();
         $index = route('hosting-enquiries.index');
+        $show = route('hosting-enquiries.show', $enquiry);
         $update = route('hosting-enquiries.update', $enquiry);
         Role::findOrCreate('admin', 'web');
         $this->actingAs(User::factory()->create()->assignRole('admin'))->get($index)->assertForbidden();
         $this->patch($update, ['status' => 'closed'])->assertForbidden();
+        $this->get($show)->assertForbidden();
         $this->assertSame('new', $enquiry->fresh()->status);
 
         Role::findOrCreate('super-user', 'web');
         $this->actingAs(User::factory()->create()->assignRole('super-user'))->get($index)
             ->assertOk()->assertSee('mailto:coach%3Fteam@example.test', false)->assertSee($enquiry->email)->assertSee($enquiry->details)->assertDontSee($enquiry->details, false);
+        $this->get($show)->assertOk()->assertSee($enquiry->email)->assertSee('Save status');
+        $this->get(route('hosting-enquiries.show', 99999))->assertNotFound();
         $this->patch($update, ['status' => 'approved'])->assertSessionHasErrors('status');
         $this->patch($update, ['status' => 'contacted', 'email' => 'changed@example.test'])->assertSessionHas('success');
         $this->assertSame('contacted', $enquiry->fresh()->status);
         $this->assertSame($enquiry->email, $enquiry->fresh()->email);
         $this->get($index.'?status=new')->assertOk()->assertDontSee($enquiry->email);
         $this->get($index.'?status=contacted')->assertOk()->assertSee($enquiry->email);
+        $this->get($show)->assertOk()->assertSee('value="contacted" selected', false);
+        Bus::assertDispatchedTimes(SendHostingEnquiryNotification::class, 1);
     }
 }

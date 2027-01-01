@@ -3,8 +3,15 @@
 The homepage **Host an event** button opens the public enquiry form at
 `/host-an-event/enquire`. Visitors can type any region. Super Users follow up
 from **Hosting enquiries** on their dashboard and mark requests contacted or
-closed. This inbox sends no automatic email. An enquiry is separate from a
-signed-in host proposal and cannot create, publish or certify an event.
+closed. Each new enquiry queues individual Super User alerts and a separate
+submitter confirmation after commit. Only the alert links to the protected
+enquiry. Workers recheck Super User access before sending. Repeated submissions
+of the same form and status changes do not trigger further mail. Existing
+enquiries are not backfilled. Confirmations are limited to three per email
+address per hour, independently of Super User alerts. The database queue
+worker must be running and APP_URL must point to the public site.
+An enquiry is separate from a signed-in host proposal and cannot create,
+publish or certify an event.
 See `HostingEnquiryController` and `HostingEnquiryTest`.
 
 The super-user-only workspace is available at `/superadmin/marketing` through
