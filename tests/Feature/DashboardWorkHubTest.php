@@ -102,6 +102,7 @@ class DashboardWorkHubTest extends TestCase
             ->assertSee('Copy event')
             ->assertSee('Platform administrator')
             ->assertSee('Admin home')
+            ->assertSeeInOrder(['Public page', 'href="'.route('backend.superadmin.index').'" data-super-admin-only', 'Super Admin Dashboard', 'id="tab-events"'], false)
             ->assertDontSee('Event administrator');
     }
 
@@ -119,6 +120,7 @@ class DashboardWorkHubTest extends TestCase
             ->assertSee('data-bs-target="#tab-players"', false)
             ->assertSee('Players')
             ->assertSee('Admin home')
+            ->assertDontSee('Super Admin Dashboard')
             ->assertSee('id="my-account"', false);
     }
 

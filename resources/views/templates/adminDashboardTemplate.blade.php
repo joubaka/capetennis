@@ -85,6 +85,13 @@
           <i class="ti ti-world me-1"></i> Public page
         </a>
       </li>
+      @role('super-user')
+        <li class="nav-item" role="presentation">
+          <a class="nav-link" href="{{ route('backend.superadmin.index') }}" data-super-admin-only>
+            <i class="ti ti-shield-check me-1" aria-hidden="true"></i> Super Admin Dashboard
+          </a>
+        </li>
+      @endrole
     </ul>
 
     {{-- ================= TAB CONTENT ================= --}}
