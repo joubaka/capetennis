@@ -19,8 +19,9 @@ class PlayerNumberController extends Controller
         $number = $numbers->activeNumber($player);
         $pending = DB::table('player_number_reviews')->where('player_id', $player->id)->exists();
         $snapshot = $numbers->snapshot($player);
+        $registration = $request->boolean('registration');
 
-        return response()->view('frontend.my-tennis.player-number', compact('player', 'number', 'pending', 'canConfirm', 'snapshot'))
+        return response()->view('frontend.my-tennis.player-number', compact('player', 'number', 'pending', 'canConfirm', 'snapshot', 'registration'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -32,6 +33,9 @@ class PlayerNumberController extends Controller
         ]);
         $numbers->submit($player, $request->user(), $data['snapshot'], $data['action'] === 'correction');
 
-        return redirect()->route('my.tennis.player-number.show', $player);
+        return redirect()->route('my.tennis.player-number.show', [
+            'player' => $player,
+            'registration' => $request->boolean('registration') ? 1 : null,
+        ]);
     }
 }

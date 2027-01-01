@@ -46,6 +46,21 @@ $(function () {
   // ===============================
   // STEP 2 – CONFIRM PLAYER DETAILS
   // ===============================
+  function colourDeclaration(res, cardId) {
+    return (res.can_declare_player_of_colour ?
+      '<div class="col-12"><label class="form-label me-2" for="' + cardId + '-colour">Does this player identify as a player of colour (POC)?</label>' +
+        '<button type="button" class="btn btn-sm btn-outline-secondary mb-2" data-bs-toggle="collapse" data-bs-target="#' + cardId + '-colour-help" aria-expanded="false" aria-controls="' + cardId + '-colour-help" aria-label="Why? Why we ask about players of colour">Why?</button>' +
+        '<div class="collapse" id="' + cardId + '-colour-help">' +
+          '<p class="small mb-2">As part of the Interpro development programme, each six-player provincial team must include at least two players of colour. This information helps selectors identify players to consider for Interpro.</p>' +
+        '</div>' +
+        '<select class="form-select pd-player-of-colour" id="' + cardId + '-colour">' +
+          '<option value=""' + (res.is_player_of_colour === null ? ' selected' : '') + '>Prefer not to answer</option>' +
+          '<option value="1"' + (res.is_player_of_colour === true ? ' selected' : '') + '>Yes</option>' +
+          '<option value="0"' + (res.is_player_of_colour === false ? ' selected' : '') + '>No</option>' +
+        '</select>' +
+        '<div class="form-text">Optional. Used by Cape Tennis for transformation and player development planning. In South African sport, POC generally includes Black African, Coloured and Indian players.</div></div>' : '');
+  }
+
   function buildConfirmPlayerCards() {
     var $container = $('#confirmPlayerCards');
     $container.html('<p class="text-muted">Loading player details...</p>');
@@ -85,8 +100,9 @@ $(function () {
         '</div>'
       );
 
-      // Fetch player details via AJAX
-      $.ajax({
+      // Recheck this profile without losing other players' selections.
+      const $originalCard = $('#' + cardId);
+      const detailsRequest = {
         url: APP_URL + '/register/player-details',
         type: 'POST',
         data: {
@@ -95,7 +111,37 @@ $(function () {
         },
         success: function (res) {
           var $card = $('#' + cardId);
+          if (!$card.length || $originalCard[0] !== $card[0]) return;
           $card.find('.player-detail-loading').hide();
+          if (res.ct_details_locked) {
+            const $body = $card.find('.player-detail-form').show().empty();
+            $card.attr('data-ct-locked', '1');
+            if (res.ct_number_required) {
+              $body.append($('<p>').text(res.ct_confirmation_url
+                ? 'Confirm the date of birth in My Tennis, then return here to check again.'
+                : 'Ask the player or verified guardian to confirm the date of birth in My Tennis before you register.'));
+              const $actions = $('<div class="d-flex flex-wrap gap-2">').appendTo($body);
+              if (res.ct_confirmation_url) {
+                const url = new URL(res.ct_confirmation_url, location.origin);
+                url.searchParams.set('registration', '1');
+                $('<a class="btn btn-primary" target="_blank" rel="noopener">Get CT number</a>')
+                  .attr('href', url.href).appendTo($actions);
+              }
+              $('<button type="button" class="btn btn-outline-primary">Check again</button>')
+                .on('click', function () {
+                  $(this).prop('disabled', true).text('Checking...');
+                  $.ajax(detailsRequest);
+                }).appendTo($actions);
+            } else if (res.can_declare_player_of_colour) {
+              $body.append(colourDeclaration(res, cardId));
+              $('<button type="button" class="btn btn-outline-success btn-save-player mt-3">Save &amp; Confirm</button>')
+                .attr('data-player-id', player.id).appendTo($body);
+            } else {
+              markPlayerConfirmed($card);
+            }
+            return;
+          }
+          $card.removeAttr('data-ct-locked');
           var hasExistingDob = !!res.dateOfBirth;
           $card.find('.player-detail-form').show().html(
             '<div class="row g-3">' +
@@ -134,12 +180,14 @@ $(function () {
         },
         error: function () {
           var $card = $('#' + cardId);
+          if (!$card.length || $originalCard[0] !== $card[0]) return;
           $card.find('.player-detail-loading').hide();
           $card.find('.player-detail-form').show().html(
             '<div class="alert alert-danger mb-0">Failed to load player details.</div>'
           );
         }
-      });
+      };
+      $.ajax(detailsRequest);
     });
 
     updateGoToCartButton();
@@ -200,14 +248,19 @@ $(function () {
     // Collect values before disabling anything
     var formData = {
       _token: $('meta[name="csrf-token"]').attr('content'),
-      player_id: playerId,
+      player_id: playerId
+    };
+    if ($card.attr('data-ct-locked') !== '1') Object.assign(formData, {
       name: $form.find('.pd-name').val(),
       surname: $form.find('.pd-surname').val(),
       dateOfBirth: $form.find('.pd-dob').val(),
       gender: $form.find('.pd-gender').val(),
       cellNr: $form.find('.pd-cell').val(),
       email: $form.find('.pd-email').val()
-    };
+    });
+    if ($form.find('.pd-player-of-colour').length) {
+      formData.is_player_of_colour = $form.find('.pd-player-of-colour').val();
+    }
 
     // Basic validation
     var valid = true;
@@ -243,7 +296,7 @@ $(function () {
           toastr.error('Save could not be confirmed. Reload this step to check the saved details before trying again.');
           return;
         }
-        if (res.player) {
+        if (res.player && $card.attr('data-ct-locked') !== '1') {
           var fullName = res.player.name + ' ' + res.player.surname;
           $freshCard.find('h6').html('<i class="ti ti-user me-1"></i> ' + fullName);
         }

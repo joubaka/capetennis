@@ -932,6 +932,12 @@ Route::prefix('backend')->middleware('auth')->group(function () {
   Route::middleware('role:super-user')->group(function () {
     Route::get('superadmin/player-numbers', [\App\Http\Controllers\Backend\PlayerNumberReviewController::class, 'index'])
       ->name('superadmin.player-numbers.index');
+    Route::post('superadmin/player-numbers/requirement', [\App\Http\Controllers\Backend\PlayerNumberReviewController::class, 'requirement'])
+      ->middleware('throttle:10,1')->name('superadmin.player-numbers.requirement');
+    Route::get('superadmin/player-numbers/reminders', [\App\Http\Controllers\Backend\PlayerNumberReminderController::class, 'index'])
+      ->name('superadmin.player-numbers.reminders');
+    Route::post('superadmin/player-numbers/reminders', [\App\Http\Controllers\Backend\PlayerNumberReminderController::class, 'send'])
+      ->middleware('throttle:10,1')->name('superadmin.player-numbers.reminders.send');
     Route::post('superadmin/player-numbers/{player}/confirm', [\App\Http\Controllers\Backend\PlayerNumberReviewController::class, 'confirm'])
       ->middleware('throttle:30,1')->name('superadmin.player-numbers.confirm');
     Route::post('superadmin/player-numbers/{player}/replace', [\App\Http\Controllers\Backend\PlayerNumberReviewController::class, 'replace'])

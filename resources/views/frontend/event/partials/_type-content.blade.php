@@ -1,6 +1,10 @@
 @php($typeView = $event->frontend_type_view)
 @php($typeTemplate = \App\Support\EventTypePresentation::template($event))
 
+@if($event->published && $event->registrationIsOpen() && ($typeTemplate === 'interprovincial-trials' || in_array($typeView, ['team', 'masters', 'interpro'], true)))
+  @include('frontend.partials.ct-number-prompt', ['numberRegistration' => true])
+@endif
+
 @if($typeTemplate === 'interprovincial-trials')
   @include('frontend.event.eventTypes.interprovincial-trials', ['publishedCategories' => $interprovincialTrialCategories ?? collect()])
 @elseif($typeView === 'masters')

@@ -5,17 +5,18 @@ const fs = require('node:fs');
 const {chromium} = require('playwright');
 
 for (const asset of ['public/assets/js/wizard-ex-checkout.js', 'resources/assets/js/wizard-ex-checkout.js']) {
-  for (const width of [390, 1440]) {
+  for (const width of [360, 430, 768, 1440]) {
     test(`${asset}: generated Save & Confirm terminal states at ${width}px`, async () => {
       const browser = await chromium.launch({headless: true, executablePath: process.env.CT_BROWSER_EXECUTABLE});
       try {
-        for (const mode of ['success', 'validation', 'session', 'mismatch', 'timeout']) {
+        for (const mode of ['success', 'validation', 'session', 'mismatch', 'timeout', 'guardian', 'sponsor']) {
           const page = await browser.newPage({viewport: {width, height: 900}});
           const errors = [];
           page.on('pageerror', error => errors.push(error.message));
           const player = {id: 7, name: 'Fictional', surname: 'Player', dateOfBirth: '2010-01-01',
             gender: 'Female', cellNr: '0000000000', email: 'test@example.test'};
           let saves = 0;
+          let issued = false;
           await page.route('**/*', async route => {
             const pathname = new URL(route.request().url()).pathname;
             if (pathname === '/') return route.fulfill({contentType: 'text/html', body: `
@@ -29,13 +30,22 @@ for (const asset of ['public/assets/js/wizard-ex-checkout.js', 'resources/assets
                 <button id="goToCart" class="btn btn-primary" disabled>Continue to Cart</button>
                 <button id="createPlayerButton" hidden>Create player</button>
               </main>`});
-            if (pathname === '/register/player-details') return route.fulfill({json: player});
+            if (pathname === '/register/player-details') {
+              if (['guardian', 'sponsor'].includes(mode)) return route.fulfill({json: {
+                id: 7, name: player.name, surname: player.surname, ct_details_locked: true, ct_number_required: !issued,
+                ct_confirmation_url: mode === 'guardian' ? '/my-tennis/players/7/number' : null,
+                can_declare_player_of_colour: mode === 'guardian', is_player_of_colour: null
+              }});
+              return route.fulfill({json: player});
+            }
             if (pathname === '/register/update-player-details') {
               saves++;
+              if (mode === 'guardian') assert.deepEqual(Object.fromEntries(new URLSearchParams(route.request().postData())),
+                {_token: 'fixture', player_id: '7', is_player_of_colour: '0'});
               if (mode === 'timeout') return; // jQuery's shortened fixture timeout aborts this intercepted request.
               if (mode === 'validation') return route.fulfill({status: 422, json: {errors: {cellNr: ['Invalid phone']}}});
               if (mode === 'session') return route.fulfill({status: 419, json: {message: 'Expired session'}});
-              return route.fulfill({json: {success: true, player: {...player, id: mode === 'mismatch' ? 99 : 7}}});
+              return route.fulfill({json: {success: true, player: mode === 'guardian' ? {id: 7} : {...player, id: mode === 'mismatch' ? 99 : 7}}});
             }
             return route.fulfill({status: 404, body: ''});
           });
@@ -55,6 +65,30 @@ for (const asset of ['public/assets/js/wizard-ex-checkout.js', 'resources/assets
           await page.addScriptTag({path: asset});
           await page.getByRole('button', {name: 'Confirm player details', exact: true}).click();
           const save = page.getByRole('button', {name: 'Save & Confirm', exact: true});
+          if (['guardian', 'sponsor'].includes(mode)) {
+            const recheck = page.getByRole('button', {name: 'Check again'});
+            await recheck.waitFor();
+            const link = page.getByRole('link', {name: 'Get CT number'});
+            assert.equal(await link.count(), mode === 'guardian' ? 1 : 0);
+            if (mode === 'guardian') {
+              assert.equal(await link.getAttribute('target'), '_blank');
+              assert.equal(await link.getAttribute('href'), 'https://checkout.test/my-tennis/players/7/number?registration=1');
+            }
+            assert.equal(await page.locator('#goToCart').isDisabled(), true);
+            assert.equal(await page.locator('.pd-dob, .pd-cell, .pd-email').count(), 0);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            issued = true;
+            await recheck.click();
+            if (mode === 'guardian') {
+              await page.locator('.pd-player-of-colour').selectOption('0');
+              await save.click();
+            }
+            await page.waitForSelector('#goToCart:enabled');
+            assert.equal(saves, mode === 'guardian' ? 1 : 0);
+            assert.deepEqual(errors, []);
+            await page.close();
+            continue;
+          }
           await save.waitFor();
           await save.click();
           await page.waitForFunction(() => window.toasts.length > 0);

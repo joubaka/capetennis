@@ -95,6 +95,9 @@ final class AlternateReplacementService
             $remaining = $fixtures;
             abort_unless($remaining->contains(fn ($fx) => in_array($outgoing, [(int) $fx->registration1_id, (int) $fx->registration2_id], true)), 422, 'This player has no unstarted matches remaining.');
             // A competition identity only: no paid entry, payer, account link, or financial state is created.
+            if (! $paidEntry) {
+                app(\App\Services\PlayerNumberRequirement::class)->ensure($playerId);
+            }
             $incoming = Registration::create(['competition_replacement' => ['draw_id' => $draw->id, 'category_event_id' => $draw->category_event_id,
                 'entry_mode' => $paidEntry ? 'existing_entry' : 'private', 'show_alternate' => $label,
                 'source_registration_id' => $sourceEntry?->registration_id]]);

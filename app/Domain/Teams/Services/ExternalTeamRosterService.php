@@ -279,6 +279,7 @@ class ExternalTeamRosterService
 
             $this->playerEligibility->assertEligible($player, $event);
             if (! $teamPlayer || (int) $teamPlayer->player_id === 0) {
+                app(\App\Services\PlayerNumberRequirement::class)->ensure((int) $player->id);
                 $teamPlayer = $teamPlayer
                     ? app(TeamPaymentService::class)->updateTeamPlayerSlot($teamPlayer, ['player_id' => $player->id])
                     : app(TeamPaymentService::class)->createUnpaidTeamPlayerSlot($team, $player, $canonicalSlot->rank);

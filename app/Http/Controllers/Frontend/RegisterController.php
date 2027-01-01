@@ -177,6 +177,22 @@ class RegisterController extends Controller
     $canDeclarePlayerOfColour = in_array($player->id, $request->user()->ownedPlayerIds(), true)
       || $request->user()->hasAnyRole(['super-user', 'admin']);
 
+    $requirement = app(\App\Services\PlayerNumberRequirement::class);
+    $missing = (bool) $requirement->missingIds([$player->id]);
+    if (!$missing || $requirement->enabled()) {
+      $related = $missing && app(\App\Services\PlayerRelationshipAccess::class)->related($request->user(), $player)
+        && !\App\Models\PlayerFamilyRelationship::where('player_id', $player->id)
+          ->where('user_id', $request->user()->id)->whereNull('revoked_at')->where('kind', 'staff_preview')->exists();
+
+      return response()->json([
+        'id' => $player->id, 'name' => $player->name, 'surname' => $player->surname,
+        'ct_details_locked' => true, 'ct_number_required' => $missing,
+        'ct_confirmation_url' => $related ? route('my.tennis.player-number.show', $player) : null,
+        'can_declare_player_of_colour' => $canDeclarePlayerOfColour,
+        'is_player_of_colour' => $canDeclarePlayerOfColour ? $player->is_player_of_colour : null,
+      ])->header('Cache-Control', 'private, no-store');
+    }
+
     // Only pre-fill date of birth if the profile was confirmed in 2026 or later
     $confirmedIn2026 = $player->profile_updated_at
       && $player->profile_updated_at->year >= 2026;
@@ -199,7 +215,15 @@ class RegisterController extends Controller
    */
   public function updatePlayerDetails(Request $request)
   {
-    $validated = $request->validate([
+    $requirement = app(\App\Services\PlayerNumberRequirement::class);
+    $request->validate(['player_id' => 'required|integer|exists:players,id']);
+    $locked = $requirement->enabled() || !$requirement->missingIds([$request->integer('player_id')]);
+    $validated = $request->validate($locked ? [
+      'player_id' => 'required|integer|exists:players,id',
+      'is_player_of_colour' => 'present|nullable|boolean',
+      'name' => 'missing', 'surname' => 'missing', 'dateOfBirth' => 'missing',
+      'email' => 'missing', 'cellNr' => 'missing', 'gender' => 'missing',
+    ] : [
       'player_id'   => 'required|integer|exists:players,id',
       'name'        => 'required|string|max:255',
       'surname'     => 'required|string|max:255',
@@ -214,14 +238,25 @@ class RegisterController extends Controller
     $canDeclarePlayerOfColour = in_array($player->id, $request->user()->ownedPlayerIds(), true)
       || $request->user()->hasAnyRole(['super-user', 'admin']);
 
-    $player->update([
-      'name'        => $validated['name'],
-      'surname'     => $validated['surname'],
-      'email'       => $validated['email'] ?? $player->email,
-      'cellNr'      => $validated['cellNr'],
-      'dateOfBirth' => $validated['dateOfBirth'],
-      'gender'      => $validated['gender'] === 'Male' ? 1 : 2,
-    ]);
+    if ($locked) {
+      abort_unless($canDeclarePlayerOfColour, 403);
+      $requirement->ensure($player->id);
+    } else {
+      $player = DB::transaction(function () use ($player, $validated, $requirement) {
+        $current = Player::lockForUpdate()->findOrFail($player->id);
+        $requirement->checkBirthDate($current, $validated['dateOfBirth']);
+        $current->update([
+          'name'        => $validated['name'],
+          'surname'     => $validated['surname'],
+          'email'       => $validated['email'] ?? $current->email,
+          'cellNr'      => $validated['cellNr'],
+          'dateOfBirth' => $validated['dateOfBirth'],
+          'gender'      => $validated['gender'] === 'Male' ? 1 : 2,
+        ]);
+
+        return $current;
+      });
+    }
 
     if ($canDeclarePlayerOfColour && array_key_exists('is_player_of_colour', $validated)) {
       $previousPlayerOfColour = $player->is_player_of_colour;
@@ -244,6 +279,9 @@ class RegisterController extends Controller
       }
     }
 
+    if ($locked) {
+      return response()->json(['success' => true, 'player' => ['id' => $player->id]]);
+    }
     $player->markProfileUpdated();
 
     return response()->json([
@@ -1492,6 +1530,8 @@ class RegisterController extends Controller
         }
       }
 
+      // Validate the entire cart before superseding another checkout or reserving funds.
+      app(\App\Services\PlayerNumberRequirement::class)->ensureAll($playerIds);
       $payments = app(\App\Domain\Payments\Services\RegistrationPaymentService::class);
       $previousOrders = $previousOrders->filter(fn ($order) => !$order->pay_status && $order->status !== 'cancelled');
       $supersededOrderId = null;

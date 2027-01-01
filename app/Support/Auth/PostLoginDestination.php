@@ -162,6 +162,7 @@ class PostLoginDestination
             'frontend.player.profile',
             'my.tennis.players',
             'my.tennis.rating',
+            'my.tennis.player-number.show',
             'my.tennis.record',
             'my.tennis.record.live',
             'my.tennis.pathway',

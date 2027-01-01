@@ -683,6 +683,7 @@ final class MastersInvitationService
 
             $category = CategoryEvent::whereKey($locked->category_event_id)->lockForUpdate()->firstOrFail();
             app(\App\Services\DivisionCapacityService::class)->assertAvailable($category);
+            app(\App\Services\PlayerNumberRequirement::class)->ensure((int) $locked->player_id);
 
             $registration = Registration::create([]);
             $registration->players()->sync([$locked->player_id]);

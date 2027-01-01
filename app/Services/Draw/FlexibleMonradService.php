@@ -104,6 +104,7 @@ final class FlexibleMonradService
                 }
                 $registration = $entry->registration;
             } else {
+                app(\App\Services\PlayerNumberRequirement::class)->ensure($playerId);
                 $registration = Registration::create([]);
                 $registration->players()->attach($playerId);
             }

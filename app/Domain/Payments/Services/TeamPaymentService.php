@@ -261,6 +261,7 @@ class TeamPaymentService
                 if ($invitation && $targetInvitation->order_id && ! $orders->contains(fn ($candidate) => (int) $candidate->id === (int) $targetInvitation->order_id && $candidate->effective_player_id === $targetPlayerId)) {
                     $fail('The destination invitation has inconsistent checkout history.');
                 }
+                app(\App\Services\PlayerNumberRequirement::class)->ensure($targetPlayerId);
                 foreach ($orders as $targetOrder) {
                     if ((int) $targetOrder->id !== (int) $order->id && $targetOrder->effective_player_id === $targetPlayerId) {
                         $this->closeUnpaidLifecycle($targetOrder, $actor);
@@ -355,6 +356,7 @@ class TeamPaymentService
             $slots = TeamPlayer::withoutGlobalScopes()->where('team_id', $team->id)->where('player_id', $replacement->id)->lockForUpdate()->get();
             if ($slots->count() !== 1 || $slots->first()->pay_status) $fail('A unique unpaid replacement roster place is required.');
             app(\App\Services\PlayerEligibilityService::class)->assertEligible($replacement, $event);
+            app(\App\Services\PlayerNumberRequirement::class)->ensure((int) $replacement->id);
             $fee = round((float) $event->entryFee + (float) $team->regions?->region_fee, 2);
             if ($fee <= 0) $fail('No replacement entry fee is payable. Choose a wallet refund instead.');
             $applied = min(round((float) $source->refund_net, 2), $fee);
@@ -444,6 +446,7 @@ class TeamPaymentService
                                 ]);
                             }
 
+                            app(\App\Services\PlayerNumberRequirement::class)->ensure((int) $player->id);
                             $previousPayerId = (int) $existing->user_id;
                             $superseded = $this->closeUnpaidLifecycle($existing, $user);
                             $replacement = TeamPaymentOrder::create([
@@ -491,6 +494,7 @@ class TeamPaymentService
                     return $existing;
                 }
 
+                app(\App\Services\PlayerNumberRequirement::class)->ensure((int) $player->id);
                 return TeamPaymentOrder::create([
                     'user_id' => $user->id,
                     'team_id' => $team->id,
@@ -550,6 +554,7 @@ class TeamPaymentService
                 }
                 return $order;
             }
+            app(\App\Services\PlayerNumberRequirement::class)->ensure((int) $participation->player_id);
             return TeamPaymentOrder::create(['user_id' => $payer->id, 'team_id' => null, 'event_id' => $participation->event_id,
                 'player_id' => $participation->player_id, 'total_amount' => $fee, 'payfast_amount_due' => $fee,
                 'wallet_reserved' => 0, 'payfast_paid' => false, 'wallet_debited' => false, 'pay_status' => false]);
@@ -717,6 +722,7 @@ class TeamPaymentService
     private function restartUnresolvedCheckout(TeamPaymentOrder $order, User $payer, float $total): TeamPaymentOrder
     {
         $this->assertPayfastHandoffMayBeReleased($order);
+        app(\App\Services\PlayerNumberRequirement::class)->ensure((int) $order->effective_player_id);
         if (\App\Models\Transaction::query()->where('custom_str5', 'TeamOrder')
             ->where('custom_int5', $order->id)->lockForUpdate()->get()->isNotEmpty()
             || \App\Models\WalletTransaction::query()->where('source_type', 'team_registration_wallet_payment')
@@ -1483,6 +1489,7 @@ class TeamPaymentService
                     throw ValidationException::withMessages(['payment' => 'Only an active invited or payment-pending player can be marked paid privately.']);
                 }
 
+                app(\App\Services\PlayerNumberRequirement::class)->ensure((int) $player->id);
                 $order = $locked->order_id
                     ? TeamPaymentOrder::query()->lockForUpdate()->findOrFail($locked->order_id)
                     : null;

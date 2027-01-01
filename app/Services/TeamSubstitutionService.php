@@ -59,6 +59,9 @@ class TeamSubstitutionService
         $anchorType = $source->competition_anchor_type ?? $oldType;
         $anchorId = (int) ($source->competition_anchor_id ?? $source->id);
         $target = $input['new_type'] === 'profile' ? Player::lockForUpdate()->findOrFail($input['new_id']) : null;
+        $numbers = app(PlayerNumberRequirement::class);
+        if (!$target && $numbers->enabled()) $this->fail('Select a player profile with a confirmed Cape Tennis number for this replacement.');
+        if ($target) $numbers->ensure((int) $target->id);
         if ($target && $oldType === 'profile' && (int) $source->player_id === (int) $target->id) $this->fail('Choose a different replacement.');
         if ($target && $oldType === 'imported' && (int) $source->player_profile === (int) $target->id) $this->fail('The imported entry and profile identify the same participant.');
         if ($target) app(PlayerEligibilityService::class)->assertEligible($target, $event);

@@ -280,6 +280,7 @@ final class TeamSelectionInvitationService
             app(ExternalTeamRosterService::class)->assertSelectedPlayerCanRegister(
                 $locked->selectionImport->event, $locked->team, $locked->player
             );
+            app(\App\Services\PlayerNumberRequirement::class)->ensure((int) $locked->player_id);
             $locked->update([
                 'status' => TeamSelectionInvitation::ACCEPTED_PENDING_PAYMENT,
                 'accepted_at' => null,

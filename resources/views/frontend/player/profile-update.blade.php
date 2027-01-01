@@ -126,15 +126,23 @@
               <div class="col-md-6 mb-3">
                 <label class="form-label" for="dateOfBirth">Date of Birth <span class="text-danger">*</span></label>
                 <input type="text" 
-                       class="form-control flatpickr-date @error('dateOfBirth') is-invalid @enderror" 
+                       class="form-control {{ ($birthDateLocked ?? false) ? '' : 'flatpickr-date' }} @error('dateOfBirth') is-invalid @enderror"
+                       @readonly($birthDateLocked ?? false)
                        id="dateOfBirth" 
                        name="dateOfBirth" 
-                       value="{{ old('dateOfBirth', $player->dateOfBirth ? \Carbon\Carbon::parse($player->dateOfBirth)->format('Y-m-d') : '') }}" 
+                       value="{{ ($birthDateLocked ?? false) ? $player->dateOfBirth : old('dateOfBirth', $player->dateOfBirth ? \Carbon\Carbon::parse($player->dateOfBirth)->format('Y-m-d') : '') }}"
                        placeholder="YYYY-MM-DD"
                        required>
                 @error('dateOfBirth')
                   <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
+                @if($birthDateLocked ?? false)
+                  @if(app(\App\Services\PlayerFamilyAccessService::class)->canShare(auth()->user(), $player))
+                    <a href="{{ route('my.tennis.player-number.show', $player) }}">Request a date correction</a>
+                  @else
+                    <small>Contact Cape Tennis to review the confirmed date of birth.</small>
+                  @endif
+                @endif
                 @if($player->dateOfBirth)
                   <small class="text-muted">
                     Age: {{ \Carbon\Carbon::parse($player->dateOfBirth)->age }} years

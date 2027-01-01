@@ -23,7 +23,44 @@ The existing family-access process handles missing or unverified relationships.
 On **Add Player Profile**, an account can use an existing CT number with the
 player's name and full birth date. An unlinked account proceeds through the
 existing mailbox confirmation and relationship approval. Sponsored registration
-retains its own permissions and continues while confirmation or review is pending.
+retains its own permissions. A sponsor may enter an eligible numbered player
+without linking them, viewing their number or confirming their date of birth.
+
+## Activating the entry requirement
+
+In **Super Admin → CT player numbers**, review the missing-number and verified
+access lists before choosing **Require CT numbers now**. The setting is optional
+by default. Activation applies immediately to new entries across events, including
+events already open. There is no calendar trigger. The switch does not issue
+numbers, send mail or cancel existing entries. **Make numbers optional** stops
+enforcement without removing numbers. Each change records the actor and checks
+the previous revision so an old page cannot reverse a later choice.
+
+While required, a missing number blocks a new entry even when review is pending.
+Use the linked profile to confirm the saved date of birth or request correction.
+Creating or linking a profile alone does not establish self or guardian authority.
+Unverified relationships require existing family access verification. A pending
+correction to an already numbered player does not itself retire the active number.
+After issuance, self-service edits cannot change the confirmed date of birth,
+even if numbers become optional again. Send corrections through staff review.
+The reminder login return allows only the existing confirmation GET, which still
+checks the relationship. The checkout wizard uses the public script directly.
+Keep the public and source copies of `wizard-ex-checkout.js` in sync for this flow.
+Preserve independent age, nomination, agreement and event checks. Apply
+`PlayerNumberRequirement` when creating entries and before reserving money.
+Do not put it in shared settlement or reconciliation checks. Existing payments
+must be able to settle. Preliminary nominations do not issue numbers.
+
+**Review reminder emails** is a separate action while enforcement is on.
+Review up to 25 relationships at a time. Each account must have a verified
+email and current self or guardian access. The link requires sign-in and does
+not itself confirm the profile. Reviews expire after 15 minutes. The managed
+mail worker rechecks eligibility, excludes pending reviews, and rejects messages
+older than 24 hours or from a previous switch revision. Prior attempts suppress
+repeat reminders for seven days per player and address.
+
+See `PlayerNumberRequirementTest`, `PlayerNumberPromptTest`,
+`PlayerNumberReminderTest` and the registration tests matching `ct_number_gate`.
 
 Use existing identity matching before creating a profile, and check for likely
 duplicates before issuing a number. Staff resolve possible duplicates through the

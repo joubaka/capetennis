@@ -176,6 +176,7 @@
 <p>Sign up for {{ $event->name }}</p>
 @include('frontend.camp.programme',['campEventId'=>$event->id])
 @php($campChoices = app(\App\Services\Camps\CampParticipation::class)->choices((int)$event->id))
+@php($ctNumberRequired = app(\App\Services\PlayerNumberRequirement::class)->enabled())
 
 @if($errors->any())
   <div class="alert alert-danger" role="alert">
@@ -359,7 +360,7 @@
 
           <div class="col-xl-8">
             <h5>Confirm Player Details</h5>
-            <p class="text-muted">Please review and confirm each player's details are correct before continuing.</p>
+            <p class="text-muted">{{ $ctNumberRequired ? 'Each player needs a CT number. We check it automatically.' : "Please review and confirm each player's details are correct before continuing." }}</p>
 
             <div id="confirmPlayerCards">
               <div class="alert alert-info">Select players in the previous step first.</div>

@@ -189,7 +189,8 @@
       {{-- Profile Status compact strip --}}
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <h6 class="mb-0">Player profile health</h6>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
+          <a href="{{ route('superadmin.player-numbers.index') }}" class="btn btn-sm btn-outline-primary">CT player numbers</a>
           <a href="{{ route('superadmin.player-duplicates.index') }}" class="btn btn-sm btn-outline-warning"><i class="ti ti-user-search me-1"></i>Check duplicates</a>
           <a href="{{ url('backend/player') }}" class="btn btn-sm btn-outline-secondary">Manage players</a>
         </div>

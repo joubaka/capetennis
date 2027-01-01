@@ -1590,6 +1590,23 @@ class TeamRankingInvitationWorkflowTest extends TestCase
         );
     }
 
+    public function test_ct_number_gate_prevents_team_acceptance_without_starting_payment(): void
+    {
+        [$source] = $this->selectionSource();
+        $staff = User::factory()->create()->assignRole(Role::findOrCreate('super-user', 'web'));
+        $import = app(TeamRankingImportService::class)->import($source, $staff);
+        $import->update(['status' => 'prepared', 'response_deadline' => now()->addDay(),
+            'payment_deadline' => now()->addDays(2), 'replacement_payment_deadline' => now()->addDays(3)]);
+        $invitation = $import->invitations()->where('status', TeamSelectionInvitation::INVITED)->firstOrFail();
+        app(\App\Services\PlayerNumberRequirement::class)->change($staff, true, 'initial');
+        $this->actingAs(User::factory()->create())->get(route('team.payment.payfast',
+            [$invitation->team_id, $invitation->player_id, $invitation->event_id]))->assertSessionHasErrors('player_number');
+        $this->assertSame(TeamSelectionInvitation::INVITED, $invitation->refresh()->status);
+        $this->assertNull($invitation->payment_started_at);
+        $this->assertDatabaseCount('team_payment_orders', 0);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+    }
+
     public function test_register_starts_an_invited_team_players_payment_without_a_separate_acceptance(): void
     {
         [$source] = $this->selectionSource();

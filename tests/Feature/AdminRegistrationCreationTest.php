@@ -15,6 +15,20 @@ class AdminRegistrationCreationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_ct_number_gate_blocks_even_a_super_user_from_adding_an_unnumbered_entry(): void
+    {
+        Role::findOrCreate('super-user', 'web');
+        $staff = User::factory()->create()->assignRole('super-user');
+        app(\App\Services\PlayerNumberRequirement::class)->change($staff, true, 'initial');
+        $this->actingAs($staff)->postJson(route('register.admin'), [
+            'player_id' => Player::factory()->create()->id,
+            'categoryEvent' => CategoryEvent::factory()->create()->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors('player_number');
+        $this->assertDatabaseCount('registrations', 0);
+        $this->assertDatabaseCount('category_event_registrations', 0);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+    }
+
     public function test_admin_registration_is_created_as_paid_through_canonical_entry_service(): void
     {
         Mail::fake();

@@ -19,9 +19,11 @@ class RequireEventEmailReview
 
     public function handle(MessageSending $mail): ?bool
     {
-        if (isset($mail->data['player_family_access_log_id'])) {
-            $log = \App\Models\BulkEmailLog::find($mail->data['player_family_access_log_id']);
-            $message = $log ? app(\App\Services\PlayerFamilyAccessMail::class)->authorizedMailable($log) : null;
+        if (isset($mail->data['player_family_access_log_id']) || isset($mail->data['player_number_reminder_log_id'])) {
+            $reminder = isset($mail->data['player_number_reminder_log_id']);
+            $log = \App\Models\BulkEmailLog::find($mail->data[$reminder ? 'player_number_reminder_log_id' : 'player_family_access_log_id']);
+            $service = $reminder ? \App\Services\PlayerNumberReminder::class : \App\Services\PlayerFamilyAccessMail::class;
+            $message = $log ? app($service)->authorizedMailable($log) : null;
             $allowed = $message && $log->status === 'sending'
                 && count($mail->message->getTo()) === 1 && $mail->message->getTo()[0]->getAddress() === $log->recipient_email
                 && !$mail->message->getCc() && !$mail->message->getBcc() && !$mail->message->getAttachments()

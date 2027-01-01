@@ -175,6 +175,12 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
 
 ## Player Plus, identity and offers
 
+- CT numbers use the optional, audited Super Admin switch in
+  `PlayerNumberRequirement`. Keep new-entry enforcement separate from existing
+  settlement and reconciliation. Activation never sends reminder emails.
+  See [player-number confirmation](../../../../docs/player-number-confirmation.md)
+  for the review, sponsor and managed reminder rules.
+
 - The payer's Player Plus orders list shows verified successful purchases and
   unexpired pending checkouts only, filtered before pagination. Expired and other
   unsuccessful attempts remain stored for audit and authorized direct detail

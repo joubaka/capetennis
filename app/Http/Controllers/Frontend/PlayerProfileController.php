@@ -96,6 +96,13 @@ class PlayerProfileController extends Controller
 
         $player = $result['player'];
 
+        $requirement = app(\App\Services\PlayerNumberRequirement::class);
+        if ($requirement->enabled() && $requirement->missingIds([$player->id])
+            && !\App\Models\PlayerFamilyRelationship::where('player_id', $player->id)
+                ->where('user_id', $user->id)->whereNull('revoked_at')->where('kind', 'staff_preview')->exists()) {
+            return redirect()->route('my.tennis.player-number.show', $player);
+        }
+
         return redirect()->route('backend.dashboard')
             ->with('success', $result['created']
                 ? "Player profile for \"{$player->name} {$player->surname}\" created. Open the Profile tab in My Tennis to get a Cape Tennis number."
@@ -167,7 +174,9 @@ class PlayerProfileController extends Controller
 
         $profileStatus = $player->getProfileStatus();
 
-        return view('frontend.player.profile-update', compact('player', 'profileStatus'));
+        $birthDateLocked = app(\App\Services\PlayerNumberService::class)->activeNumber($player) !== null;
+
+        return view('frontend.player.profile-update', compact('player', 'profileStatus', 'birthDateLocked'));
     }
 
     /**
@@ -204,15 +213,18 @@ class PlayerProfileController extends Controller
         // Convert gender string to database integer (1 = Male, 2 = Female)
         $validated['gender'] = $validated['gender'] === 'Male' ? 1 : 2;
 
-        $this->playerIdentity->ensureAvailable(
-            $validated['name'],
-            $validated['surname'],
-            $validated['dateOfBirth'],
-            $player->id
-        );
+        $player = DB::transaction(function () use ($player, $user, $validated) {
+            $current = Player::lockForUpdate()->findOrFail($player->id);
+            abort_unless(app(\App\Services\PlayerRelationshipAccess::class)->related($user, $current), 403);
+            app(\App\Services\PlayerNumberRequirement::class)->checkBirthDate($current, $validated['dateOfBirth']);
+            $this->playerIdentity->ensureAvailable(
+                $validated['name'], $validated['surname'], $validated['dateOfBirth'], $current->id
+            );
+            $current->update($validated);
+            $current->markProfileUpdated();
 
-        $player->update($validated);
-        $player->markProfileUpdated();
+            return $current;
+        });
 
         if ($request->expectsJson()) {
             $status = $player->getProfileStatus();

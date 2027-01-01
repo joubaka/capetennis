@@ -18,7 +18,7 @@ function harness(file, {secondPlayer = false, invalidField = false} = {}) {
   }
   const cards = [card(7), ...(secondPlayer ? [card(8)] : [])];
   if (invalidField) cards[0].form.fields['.pd-name'].value = '';
-  const cart = {props: {disabled: true}}, document = {querySelector: () => ({querySelectorAll: () => []})};
+  const cart = {props: {disabled: true}}, document = {querySelector: () => ({querySelectorAll: () => [], addEventListener() {}, dataset: {}})};
   let currentCard = cards[0];
   class Wrapper {
     constructor(nodes = []) { this.nodes = nodes; this.length = nodes.length; nodes.forEach((node, index) => { this[index] = node; }); }

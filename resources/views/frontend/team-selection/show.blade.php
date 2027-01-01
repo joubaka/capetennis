@@ -22,6 +22,7 @@
     @endif
     @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
     @if($invitation->status === \App\Models\TeamSelectionInvitation::INVITED)
+      @include('frontend.partials.ct-number-prompt', ['numberPlayerId' => $invitation->player_id, 'numberRegistration' => true])
       <p>Register and complete payment to play. Your team place is confirmed after payment has been verified.</p><div class="d-flex flex-wrap gap-2"><form method="POST" action="{{ route('team-selection.invitations.accept', $invitation) }}">@csrf<button class="btn btn-success btn-lg"><i class="ti ti-credit-card me-1"></i>Register and pay</button></form><button class="btn btn-outline-danger btn-lg" data-bs-toggle="modal" data-bs-target="#decline-team-invitation">I am unavailable</button></div>
     @elseif($invitation->status === \App\Models\TeamSelectionInvitation::ACCEPTED_PENDING_PAYMENT)
       <div class="alert alert-warning"><strong>Your place is not confirmed yet.</strong> Complete payment before the deadline, or decline so the reserve can be invited.</div><div class="d-flex flex-wrap gap-2"><a class="btn btn-success btn-lg" href="{{ route('team.payment.payfast', [$invitation->team_id,$invitation->player_id,$invitation->event_id]) }}"><i class="ti ti-credit-card me-1"></i>Continue payment</a><button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#decline-team-invitation">Decline invitation</button></div>

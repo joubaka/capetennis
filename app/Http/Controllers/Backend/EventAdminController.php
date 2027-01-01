@@ -838,6 +838,10 @@ class EventAdminController extends Controller
       'regions.teams.players'
     ]);
 
+    app(\App\Services\PlayerNumberRequirement::class)->ensureAll(
+      $event->regions->flatMap->teams->flatMap->players->pluck('id')
+    );
+
     foreach ($event->regions as $region) {
 
       Log::info("📍 Region {$region->id}: {$region->name}");

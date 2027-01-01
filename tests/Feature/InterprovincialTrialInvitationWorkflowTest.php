@@ -572,6 +572,24 @@ class InterprovincialTrialInvitationWorkflowTest extends TestCase
             $this->assertSame(88.75, (float) $fallbackOrder->items->sole()->item_price);
     }
 
+    public function test_ct_number_gate_leaves_published_nomination_unclaimed_when_sponsor_is_blocked(): void
+    {
+        $staff = User::factory()->create()->assignRole('super-user');
+        app(\App\Services\PlayerNumberRequirement::class)->change($staff, true, 'initial');
+        $player = Player::factory()->create();
+        $nomination = EventNomination::create([
+            'event_id' => $this->event->id, 'category_event_id' => $this->category->id, 'player_id' => $player->id,
+        ]);
+        $this->category->update(['nominations_published' => true]);
+        $this->event->update(['entryFee' => 175.25, 'published' => true, 'status' => 'open', 'signUp' => 1]);
+        $this->withoutMiddleware([EnsureAgreementAccepted::class, EnsurePlayerProfileUpdated::class]);
+        $this->actingAs(User::factory()->create())->post(route('interprovincial-trials.nominations.register',
+            [$this->event, $this->category, $nomination]))->assertSessionHasErrors('player_number');
+        $this->assertSame(0, InterprovincialTrialInvitation::count());
+        $this->assertSame(0, RegistrationOrder::count());
+        $this->assertDatabaseCount('registrations', 0);
+    }
+
     public function test_published_nominee_can_be_registered_without_an_email_invitation(): void
     {
         $owner = User::factory()->create();

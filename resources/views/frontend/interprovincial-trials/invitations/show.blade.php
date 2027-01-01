@@ -5,6 +5,9 @@
 <div class="card"><div class="card-body">
 <h4>{{ $invitation->event->name }}</h4><p>{{ $invitation->player->name }} {{ $invitation->player->surname }} has been invited for {{ $invitation->categoryEvent->category->name }}.</p>
 @include('frontend.event.partials.division-availability', ['division' => $invitation->categoryEvent])
+@if($registrationOpen && in_array($invitation->status, ['queued', 'sent', \App\Models\InterprovincialTrialInvitation::WITHDRAWN], true))
+  @include('frontend.partials.ct-number-prompt', ['numberPlayerId' => $invitation->player_id, 'numberRegistration' => true])
+@endif
 @if((float) $invitation->event->entryFee <= 0)
 <div id="free-trial-registration-terms">@include('frontend.partials.registration-terms', ['refundTermsEvent' => $invitation->event])</div>
 @endif

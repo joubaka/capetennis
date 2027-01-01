@@ -1,4 +1,5 @@
 @if($selectedPlayer)
+  @include('frontend.partials.ct-number-prompt', ['numberPlayerId' => $selectedPlayer->id])
   <section class="card card-body mb-3" aria-labelledby="overview-next-match">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
       <h2 id="overview-next-match" class="h5 mb-0">Next match</h2>

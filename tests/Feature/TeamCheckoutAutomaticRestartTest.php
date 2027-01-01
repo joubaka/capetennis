@@ -13,6 +13,28 @@ class TeamCheckoutAutomaticRestartTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_ct_number_gate_preserves_in_flight_checkout_and_prevents_fresh_unnumbered_team_orders(): void
+    {
+        [$order, $event, $team, $player] = $this->scenario();
+        $order->update(['payfast_handed_off_at' => now()]);
+        $before = $order->fresh()->getAttributes();
+        $staff = User::factory()->create()->assignRole(\Spatie\Permission\Models\Role::findOrCreate('super-user', 'web'));
+        app(\App\Services\PlayerNumberRequirement::class)->change($staff, true, 'initial');
+        $service = app(TeamPaymentService::class);
+        $this->assertSame($order->id, $service->ensureOrder($order->user, $team, $player, $event, 200)->id);
+        $other = Player::factory()->create();
+        TeamPlayer::create(['team_id' => $team->id, 'player_id' => $other->id, 'rank' => 2, 'pay_status' => 0]);
+        try {
+            $service->ensureOrder($order->user, $team, $other, $event, 200);
+            $this->fail('Unnumbered team checkout accepted.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('player_number', $exception->errors());
+        }
+        $this->assertSame($before, $order->fresh()->getAttributes());
+        $this->assertDatabaseCount('team_payment_orders', 1);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+    }
+
     public function test_register_restarts_old_handoff_for_new_payer_and_preserves_other_events(): void
     {
         [$order, $event, $team, $player] = $this->scenario();

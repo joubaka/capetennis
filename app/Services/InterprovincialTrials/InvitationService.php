@@ -388,6 +388,7 @@ class InvitationService
             } catch (\RuntimeException $exception) {
                 throw ValidationException::withMessages(['invitation' => $exception->getMessage()]);
             }
+            app(\App\Services\PlayerNumberRequirement::class)->ensure((int) $locked->player_id);
             $rawFee = $event->entryFee;
             $fee = round((float) ($rawFee ?? 0), 2);
             if (! is_finite($fee) || $fee < 0 || (float) $rawFee !== $fee) {

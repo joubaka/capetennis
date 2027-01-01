@@ -58,6 +58,29 @@ class CampCheckoutTest extends TestCase
         ]);
     }
 
+    public function test_ct_number_gate_requires_the_entire_sponsored_cart_before_creating_an_order(): void
+    {
+        [$admin, $payer, $event, $division, $player] = $this->scenario('open');
+        $other = Player::factory()->create(['name' => 'Second', 'surname' => 'Camper', 'dateOfBirth' => '2018-05-05', 'gender' => 1]);
+        app(\App\Services\PlayerNumberRequirement::class)->change($admin, true, 'initial');
+        $numbers = app(\App\Services\PlayerNumberService::class);
+        $issued = $numbers->submit($player, $admin, $numbers->snapshot($player), false, 'Staff verified the profile');
+        $this->assertNotNull($issued);
+        $cart = ['terms_accepted' => 1, 'player' => [$player->id, $other->id], 'category' => [$division->id, $division->id],
+            'player_number' => [$issued, $issued]];
+        $this->actingAs($payer)->post(route('pay.now.payfast'), $cart)->assertSessionHasErrors('player_number');
+        $this->assertDatabaseCount('registration_orders', 0);
+        $this->assertDatabaseCount('registrations', 0);
+        $this->assertDatabaseCount('category_event_registrations', 0);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+        $this->checkout($payer, $division, $player)->assertOk();
+        $order = RegistrationOrder::sole();
+        $this->assertSame($payer->id, $order->user_id);
+        $this->assertSame(200.25, (float) $order->total_fee);
+        $this->assertSame($player->id, (int) $order->items()->sole()->player_id);
+        $this->assertDatabaseMissing('user_players', ['user_id' => $payer->id, 'player_id' => $player->id]);
+    }
+
     public function test_participation_choices_use_exact_server_prices_and_preserve_sponsored_checkout(): void
     {
         foreach (['camp' => 450, 'capping' => 250, 'both' => 700] as $choice => $fee) {
@@ -124,10 +147,12 @@ class CampCheckoutTest extends TestCase
 
     public function test_package_payfast_settlement_retains_choice_and_amount_after_repricing_and_rejects_wrong_amount(): void
     {
-        [, $payer, $event, $division, $player] = $this->scenario('open'); $this->packages($event);
+        [$admin, $payer, $event, $division, $player] = $this->scenario('open'); $this->packages($event);
         $this->actingAs($payer)->post(route('pay.now.payfast'), ['terms_accepted' => 1, 'player' => [$player->id], 'category' => [$division->id], 'camp_option' => ['both']])->assertOk();
         $order = RegistrationOrder::where('user_id', $payer->id)->sole();
         app(RegistrationPaymentService::class)->preparePayfastHandoff($order, $payer, 0, 700);
+        // Activating after handoff must never obstruct settlement of the existing order.
+        app(\App\Services\PlayerNumberRequirement::class)->change($admin, true, 'initial');
         CampConfiguration::where('event_id', $event->id)->first()->update(['participation_fees' => ['camp' => 50000, 'capping' => 30000, 'both' => 80000]]);
         $payload = ['merchant_id' => 'test-merchant', 'payment_status' => 'COMPLETE', 'pf_payment_id' => 'PF-CAMP-PACKAGE', 'amount_gross' => '700.00',
             'custom_int5' => $order->id, 'custom_int4' => $payer->id, 'custom_int3' => $event->id, 'custom_int2' => $player->id, 'custom_int1' => $division->id];
@@ -156,6 +181,20 @@ class CampCheckoutTest extends TestCase
         $this->assertSame($snapshot, $item->fresh()->camp_participation);
         $this->assertSame($division->id, $entry->fresh()->category_event_id);
         $this->assertDatabaseCount('registration_order_items', 1); $this->assertDatabaseCount('category_adjustments', 0);
+    }
+
+    public function test_ct_number_gate_applies_to_free_entries_and_switching_off_restores_registration(): void
+    {
+        [$admin, $payer, , $division, $player] = $this->scenario('open', 0);
+        $gate = app(\App\Services\PlayerNumberRequirement::class);
+        $gate->change($admin, true, 'initial');
+        $this->checkout($payer, $division, $player)->assertSessionHasErrors('player_number');
+        $this->assertDatabaseCount('registration_orders', 0);
+        $this->assertDatabaseCount('category_event_registrations', 0);
+        $gate->change($admin, false, $gate->state()['revision']);
+        $this->checkout($payer, $division, $player)->assertRedirect();
+        $this->assertTrue(RegistrationOrder::sole()->pay_status);
+        $this->assertDatabaseCount('category_event_registrations', 1);
     }
 
     public function test_open_and_open_with_invitations_allow_unlinked_sponsor_free_checkout_and_replay_does_not_duplicate(): void

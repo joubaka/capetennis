@@ -183,6 +183,7 @@
 @endsection
 
 @section('content')
+@include('frontend.partials.ct-number-prompt')
 <div class="home-layout row g-4 align-items-start">
   @if(app(\App\Services\Performance\PlayerRatingAccess::class)->allowsMarketing(auth()->user()))
   @php($plusSalesOpen = \App\Services\Performance\PlayerPlusService::salesEnabled())

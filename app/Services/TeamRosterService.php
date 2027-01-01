@@ -261,6 +261,11 @@ class TeamRosterService
                 $this->assertBeforeCompetition($event, $team);
                 if (empty($data['player_id']) || !in_array($data['refund_action'] ?? null, ['refund', 'waive', 'replacement', 'transfer'], true) || blank($data['reason'] ?? null)) $this->fail('Choose a database player, a payment option, and give a reason for replacing a paid player.');
                 if (!$mirror || (int) $mirror->player_id !== $playerId) $this->fail('The paid roster mirror no longer agrees. Refresh the player list.');
+                // Check the incoming beneficiary before starting a funded replacement withdrawal.
+                if ($fundReplacement) {
+                    $replacement = Player::query()->lockForUpdate()->findOrFail($data['player_id']);
+                    app(PlayerNumberRequirement::class)->ensure((int) $replacement->id);
+                }
                 $withdrawals = app(AdminTeamWithdrawalService::class);
                 $refundAction = $fundReplacement ? 'refund' : $data['refund_action'];
                 $feeMode = $data['refund_action'] === 'transfer' ? 'full' : 'current';

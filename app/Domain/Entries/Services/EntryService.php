@@ -50,6 +50,7 @@ class EntryService
         abort_unless($snapshot, 422, 'This camp has no participation choices.');
         try { $this->eligibility->assertCanRegister($division, $playerId); }
         catch (\RuntimeException $exception) { throw ValidationException::withMessages(['camp_option' => $exception->getMessage()]); }
+        app(\App\Services\PlayerNumberRequirement::class)->ensure($playerId);
         $camp->assertNoOtherCheckout($division, $playerId, (int) $payer->id);
         app(\App\Services\Camps\CampAdmission::class)->assertAvailable($division, $playerId);
         app(\App\Services\DivisionCapacityService::class)->assertAvailable($division);
@@ -189,6 +190,7 @@ class EntryService
                 ->firstOrFail();
 
             $this->eligibility->assertCanAddAdmin($lockedCategoryEvent, $playerId, $actingUser, $collectionStatus === 'paid_privately');
+            app(\App\Services\PlayerNumberRequirement::class)->ensure($playerId);
             if ($lockedCategoryEvent->event->isInterprovincialTrials() && (float) $lockedCategoryEvent->event->entryFee > 0 && $collectionStatus !== 'paid_privately') {
                 throw ValidationException::withMessages(['collection_status' => 'Receive and record the Trials payment before creating a paid administrative entry, or use the nominee checkout.']);
             }
