@@ -258,9 +258,12 @@
       </div>
     </section>
 
-    <div class="events-title-row">
+    <div class="events-title-row flex-wrap gap-2">
       <h1 class="h5 mb-0" id="eventsHeading">Upcoming events</h1>
       <span id="eventResults" aria-live="polite"></span>
+      <a class="btn btn-outline-primary ms-auto" href="{{ route('hosting-enquiries.create') }}">
+        <i class="ti ti-calendar-plus me-2" aria-hidden="true"></i>Host an event
+      </a>
     </div>
 
     <div id="eventList" aria-labelledby="eventsHeading" aria-busy="true"></div>

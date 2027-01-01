@@ -150,6 +150,14 @@ Route::prefix('player-plus')->name('player-plus.')->middleware(['auth', 'agreeme
 });
 // Campaigns remain draft-only. Host submissions queue operational review alerts only.
 Route::get('host-an-event', [\App\Http\Controllers\HostEventApplicationController::class, 'landing'])->name('host-events.index');
+Route::controller(\App\Http\Controllers\HostingEnquiryController::class)->name('hosting-enquiries.')->group(function () {
+    Route::get('host-an-event/enquire', 'create')->name('create');
+    Route::post('host-an-event/enquire', 'store')->middleware('throttle:5,60,hosting-enquiries')->name('store');
+    Route::middleware(['auth', 'role:super-user'])->prefix('superadmin/marketing/hosting-enquiries')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::patch('{enquiry}', 'update')->whereNumber('enquiry')->name('update');
+    });
+});
 Route::middleware(['auth', 'role:super-user|admin', 'throttle:60,1', \App\Http\Middleware\CampActionFeedback::class])->prefix('backend/practice-camps')->name('backend.practice-camps.')->group(function () {
   Route::get('/', [\App\Http\Controllers\Backend\PracticeCampPlannerController::class, 'index'])->name('index');
   Route::post('/', [\App\Http\Controllers\Backend\PracticeCampPlannerController::class, 'store'])->name('store');

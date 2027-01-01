@@ -72,7 +72,10 @@
         <h1 class="h3 mb-1">Super Admin</h1>
       </div>
     </div>
-    <a class="btn btn-outline-secondary" href="{{ route('backend.superadmin.workspace', ['tab'=>'settings']) }}"><i class="ti ti-settings me-2"></i>Site Settings</a>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-outline-primary" href="{{ route('hosting-enquiries.index') }}">Hosting enquiries</a>
+      <a class="btn btn-outline-secondary" href="{{ route('backend.superadmin.workspace', ['tab'=>'settings']) }}"><i class="ti ti-settings me-2"></i>Site Settings</a>
+    </div>
   </header>
   @php
     $unread = \Illuminate\Support\Facades\Schema::hasTable('event_mail_issues')
@@ -85,6 +88,14 @@
       <section class="mb-4" aria-labelledby="sa-today-heading">
         <h2 id="sa-today-heading" class="sa-section-title">Needs attention</h2>
         <div class="sa-attention-list">
+          @if($newHostingEnquiries ?? 0)
+            <a href="{{ route('hosting-enquiries.index', ['status' => 'new']) }}" class="sa-attention-item">
+              <span class="sa-attention-icon bg-label-primary"><i class="ti ti-calendar-plus"></i></span>
+              <span class="sa-attention-copy"><span class="sa-attention-title d-block">Hosting enquiries · {{ $newHostingEnquiries }} new</span>
+                <span class="sa-attention-note">Review event ideas and contact organisers.</span></span>
+              <i class="ti ti-chevron-right text-muted"></i>
+            </a>
+          @endif
           @if($unread)
             <a href="{{ route('backend.email-issues') }}" class="sa-attention-item">
               <span class="sa-attention-icon bg-label-warning"><i class="ti ti-mail"></i></span>
@@ -114,7 +125,7 @@
               <i class="ti ti-chevron-right text-muted"></i>
             </a>
           @endif
-          @if(!$unread && $pendingRefunds === 0 && $activeSuspensions === 0 && $playersNeedingAttention === 0)
+          @if(empty($newHostingEnquiries) && !$unread && $pendingRefunds === 0 && $activeSuspensions === 0 && $playersNeedingAttention === 0)
             <div class="sa-attention-item">
               <span class="sa-attention-icon bg-label-success"><i class="ti ti-circle-check"></i></span>
               <span class="sa-attention-copy"><span class="sa-attention-title d-block">No urgent operational items</span><span class="sa-attention-note">Refunds, suspensions and player-profile queues are clear.</span></span>

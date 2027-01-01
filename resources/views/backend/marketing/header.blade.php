@@ -26,6 +26,7 @@
     @php($current = request()->routeIs('superadmin.marketing.'.$key.'.*') || ($key === 'calculator' && request()->routeIs('superadmin.marketing.calculator', 'superadmin.marketing.calculate')) || ($key === 'instagram' && request()->routeIs('superadmin.marketing.instagram-event-wraps.index')))
     <a class="marketing-tab" href="{{ $key === 'instagram' ? route('superadmin.marketing.instagram.scheduled', 'weekly-auto') : route($routeName) }}" @if($current) aria-current="page" @endif>{{ $label }}</a>
   @endforeach
+  <a class="marketing-tab" href="{{ route('hosting-enquiries.index') }}" @if(request()->routeIs('hosting-enquiries.index')) aria-current="page" @endif>Hosting enquiries</a>
 </nav>
 @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
 @if($errors->any())

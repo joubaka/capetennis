@@ -85,7 +85,11 @@ class SuperAdminController extends Controller
 
         $recentActivity = Activity::with('causer')->latest()->limit(5)->get();
 
+        $newHostingEnquiries = \Illuminate\Support\Facades\Schema::hasTable('hosting_enquiries')
+            ? \App\Models\HostingEnquiry::where('status', 'new')->count() : 0;
+
         return view('backend.superadmin.home', compact(
+            'newHostingEnquiries',
             'activeEvents',
             'paidRegistrationsThisYear',
             'paidRegistrationsLastMonth',
