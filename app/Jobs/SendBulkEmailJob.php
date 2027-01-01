@@ -211,6 +211,8 @@ class SendBulkEmailJob implements ShouldQueue
             case 'player_plus_follow_up':
             case 'player_plus_renewal':
             case 'player_plus_reconciliation':
+            case 'player_plus_signup':
+            case 'player_plus_incomplete':
                 return app(\App\Services\Performance\PlayerPlusNotifications::class)->authorizedMailable($log);
             case 'player_registration_update':
                 return app(\App\Services\PlayerRegistrationUpdateService::class)->authorizedMailable($log);

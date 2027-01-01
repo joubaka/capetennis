@@ -45,6 +45,52 @@ class PlayerPlusMembershipTest extends TestCase
         return $order->fresh();
     }
 
+    public function test_ctr_activity_alerts_follow_verified_checkout_transitions_and_current_roles(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        \Spatie\Permission\Models\Role::findOrCreate('super-user', 'web');
+        $staff = User::factory()->create()->assignRole('super-user');
+        $service = app(PlayerPlusService::class);
+        $notifications = app(\App\Services\Performance\PlayerPlusNotifications::class);
+        $closed = $this->order();
+        $service->closeUnpaidAsAdmin($closed, $staff, 'Administrative cleanup');
+        $this->assertSame(0, $closed->mailLogs()->count());
+        $rolledBack = $this->order();
+        DB::beginTransaction();
+        $service->cancel($rolledBack, $rolledBack->user);
+        DB::rollBack();
+        $this->assertSame('pending', $rolledBack->fresh()->status);
+        $this->assertSame(0, $rolledBack->mailLogs()->count());
+        $order = $this->order();
+        $this->assertSame(0, $order->mailLogs()->count());
+        $this->activate($order);
+        $service->receive($this->itn($order));
+        $alert = $order->mailLogs()->where('mail_type', 'player_plus_signup')->sole();
+        $this->assertSame($staff->email, $alert->recipient_email);
+        $this->assertStringContainsString('CTR activated', $notifications->authorizedMailable($alert)->subjectLine);
+        $this->assertSame(1, $order->mailLogs()->where('mail_type', 'player_plus_activation')->count());
+
+        $cancelled = $this->order();
+        $service->cancel($cancelled, $cancelled->user);
+        $service->cancel($cancelled, $cancelled->user);
+        $notice = $cancelled->mailLogs()->where('mail_type', 'player_plus_incomplete')->sole();
+        $this->assertStringContainsString('cancelled', $notifications->authorizedMailable($notice)->subjectLine);
+        $retry = $this->order($cancelled->player, $cancelled->user);
+        $service->handoff($retry, $retry->user);
+        $service->receive($this->itn($retry, 'retry-1'));
+        $this->assertNull($notifications->authorizedMailable($notice));
+
+        $expired = $this->order();
+        $this->travel(6)->minutes();
+        $this->assertTrue($service->expireUnpaid($expired));
+        $this->assertFalse($service->expireUnpaid($expired));
+        $notice = $expired->mailLogs()->where('mail_type', 'player_plus_incomplete')->sole();
+        $this->assertStringContainsString('expired', $notifications->authorizedMailable($notice)->subjectLine);
+        $staff->removeRole('super-user');
+        $this->assertNull($notifications->authorizedMailable($alert));
+        $this->assertNull($notifications->authorizedMailable($notice));
+    }
+
     public function test_verified_purchase_is_per_player_and_shared_only_with_existing_links(): void
     {
         $playerAccount = User::factory()->create();

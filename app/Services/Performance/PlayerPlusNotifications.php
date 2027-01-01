@@ -120,6 +120,9 @@ class PlayerPlusNotifications
     public function authorizedMailable(BulkEmailLog $log): ?BulkEventMail
     {
         $kind = $log->payload['kind'] ?? '';
+        if (in_array($kind, ['signup', 'incomplete'], true)) {
+            return app(PlayerPlusActivityAlerts::class)->authorizedMailable($log);
+        }
         if (! in_array($kind, [...self::TYPES, 'welcome', 'follow_up'], true) || $log->mail_type !== 'player_plus_'.$kind
             || $log->related_type !== PlayerPlusOrder::class) return null;
         $order = PlayerPlusOrder::find($log->related_id);

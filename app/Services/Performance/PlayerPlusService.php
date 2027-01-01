@@ -145,6 +145,7 @@ class PlayerPlusService
             $order->update(['activated_at' => $starts, 'term_starts_at' => $starts, 'term_ends_at' => $ends]);
             if (!$order->hasVerifiedSettlement()) throw new \RuntimeException('Wallet settlement could not be verified.');
             app(PlayerPlusNotifications::class)->record($order, 'activation');
+            PlayerPlusActivityAlerts::afterCommit($order, 'signup');
             return $order;
         }, 3);
     }
@@ -347,10 +348,11 @@ class PlayerPlusService
         }, 3);
     }
 
-    private function close(PlayerPlusOrder $order, string $status): PlayerPlusOrder
+    private function close(PlayerPlusOrder $order, string $status, bool $administrative = false): PlayerPlusOrder
     {
         $order = $this->payments->cancelPayment($order);
         $order->update(['status' => $status]);
+        if (! $administrative) PlayerPlusActivityAlerts::afterCommit($order, 'incomplete');
         return $order;
     }
 
@@ -372,7 +374,7 @@ class PlayerPlusService
                 $this->reject('This checkout has payment evidence or an active payment window and cannot be closed here. Review its payment status.');
             }
             $before = ['status' => $order->status];
-            $this->close($order, $order->expires_at->isFuture() ? 'cancelled' : 'expired');
+            $this->close($order, $order->expires_at->isFuture() ? 'cancelled' : 'expired', administrative: true);
             $audit = app(\App\Support\Audit\AuditWriter::class)->record(['category' => 'business', 'action' => 'player-plus.admin-checkout-closed',
                 'subject' => $order, 'actor' => $actor, 'reason' => trim($reason), 'before' => $before, 'after' => ['status' => $order->status]], true);
             if (! $audit) throw new \RuntimeException('Checkout closure could not be audited.');
@@ -443,6 +445,7 @@ class PlayerPlusService
             ]);
             $order->update(['activated_at' => $starts, 'term_starts_at' => $starts, 'term_ends_at' => $ends]);
             app(PlayerPlusNotifications::class)->record($order, 'activation');
+            PlayerPlusActivityAlerts::afterCommit($order, 'signup');
         }, 3);
     }
 
@@ -536,6 +539,7 @@ class PlayerPlusService
         ]);
         $order->update(['activated_at' => now(), 'term_starts_at' => $starts, 'term_ends_at' => $ends]);
         app(PlayerPlusNotifications::class)->record($order, 'activation');
+        PlayerPlusActivityAlerts::afterCommit($order, 'signup');
     }
 
     private function recordMonthlyCharge(PlayerPlusSubscription $subscription, PlayerPlusOrder $order, string $providerId, ?int $cycle): void

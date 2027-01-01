@@ -62,6 +62,10 @@ No setting values are changed by the implementation itself. Only test fixtures e
 
 ## Managed messages
 
+CTR signup alerts go to each distinct current Super User email address after a customer checkout activates. A separate incomplete checkout alert covers payer cancellation or unpaid expiry. Closing a browser produces no immediate signal. The scheduled `player-plus:expire-checkouts --apply` command checks every minute against the saved deadline. An incomplete alert describes checkout status only and cannot establish why someone stopped.
+
+Count each new customer order separately, including a fresh purchase after a lapse. Exclude test orders, automatic recurring charges and administrative closures. Recheck the Super User recipient before sending and suppress outdated incomplete alerts after activation. Historical notification repairs must never backfill these alerts.
+
 Confirmations go only to the original payer. They describe the verified purchased term and provide the payer's order link; they do not grant private player access. An existing once-off annual term may receive one manual-renewal reminder within fourteen days of expiry while sales are available. The reminder is suppressed after expiry, replacement of the current term or a sales pause. Neither annual nor monthly subscriptions receive manual-renewal reminders.
 
 Reconciliation alerts use the configured `admin_notification_email` only if valid. The dashboard remains the operational source of truth. Missing or invalid contacts never cause a guessed recipient. Queued messages recheck the current payer/contact, purchased term, membership relationship where applicable, and exact content before transport. The transport listener also verifies the recipient and entire envelope. Reservations use `BulkMailDispatcher`; queue submission happens after the outer commit, with durable deduplication and the existing managed-mail account/rate limiter. Ambiguous or failed SMTP outcomes require reviewed manual handling, never blind resubmission.
