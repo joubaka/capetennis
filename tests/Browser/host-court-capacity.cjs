@@ -66,6 +66,16 @@ const fixture = fs.readFileSync(path.join(root, 'storage/framework/testing/host-
     for (const width of [320, 360, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto('http://localhost/host-capacity-qa', { waitUntil: 'networkidle' });
+      const agreement = page.locator('#guidelines_accepted');
+      assert.equal(await agreement.isChecked(), false);
+      assert.equal(await agreement.evaluate(input => input.validity.valueMissing), true);
+      const guide = page.locator('section[aria-labelledby="host-guide-title"]');
+      assert.equal(await guide.locator('summary').count(), 4);
+      for (const section of await guide.locator('summary').all()) await section.click();
+      assert.equal(await guide.locator('table:visible').count(), 2);
+      assert.equal(await guide.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+      await agreement.check();
+      assert.equal(await agreement.evaluate(input => input.checkValidity()), true);
       assert.equal(await page.locator('[data-entry-limit]').count(), 4);
       assert.equal(await page.locator('[data-host-submit]').isEnabled(), true);
       assert.equal(await page.locator('[data-projection-total="remaining"]').innerText(), 'R8,690.00');

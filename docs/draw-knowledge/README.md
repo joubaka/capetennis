@@ -23,6 +23,7 @@ For a separate qualifying match feeding a reserved main-group place, see
 [Linked qualification → round robin → playoffs](linked-qualification.md).
 
 For the certified-event bulk grouping workflow, see [CTR Certified planner](ctr-certified-planner.md).
+For organisers and partner hosts, see the [CTR Series host guide](../../resources/guidelines/ctr-series-2027-01-01.md).
 
 For append-only 2 v 3 and 4 v 5 matches on ordinary configured playoffs, see
 [Standard playoff position challenges](standard-position-challenges.md).

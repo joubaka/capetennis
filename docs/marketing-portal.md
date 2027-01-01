@@ -79,6 +79,18 @@ unsaved updates, keyboard tabs and HTML-like injection remaining inert.
 
 ## Host proposal workflow
 
+Guests can read the CTR Series hosting guidelines on the landing page. The
+application shows the same guide and requires agreement before submission.
+Court and finance previews remain available without acceptance. The applicant
+and reviewer see the original version and server timestamp. Never infer consent
+for earlier proposals or overwrite it on retries.
+
+Keep published guide versions intact. For a revision, add a new
+`resources/guidelines/ctr-series-YYYY-MM-DD.md`, change
+`HostEventApplication::GUIDELINES_VERSION` and update the draw knowledge link.
+Check the section headings and mobile table labels against the new content.
+Older open forms must refresh and accept the new version before submission.
+
 The trusted **I’d like to host an event** button in both preview layouts opens
 `/host-an-event`; its URL is fixed by the application, never parsed from draft
 copy. The landing page is public. Creating/submitting a proposal requires sign-in,

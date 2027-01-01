@@ -83,6 +83,11 @@ class HostEventApplicationController extends Controller
             'limits' => 'required|array|size:4', 'limits.*' => 'required|integer|between:0,1600',
             'fees' => 'required|array|size:4', 'fees.*' => ['required', 'numeric', 'between:0,100000', 'regex:/^\d{1,6}(\.\d{1,2})?$/'],
             'notes' => 'nullable|string|max:10000',
+            'guidelines_accepted' => 'accepted',
+            'guidelines_version' => ['required', 'string', 'in:'.HostEventApplication::GUIDELINES_VERSION],
+        ], [
+            'guidelines_accepted.accepted' => 'Please read and agree to the CTR Series hosting guidelines before submitting.',
+            'guidelines_version.*' => 'Please review the latest CTR Series hosting guidelines and agree again.',
         ]);
         $this->assertToken($request, $data['submission_token']);
         $plan = app(HostCourtCapacityPlanner::class)->calculate($request->all());
@@ -107,7 +112,8 @@ class HostEventApplicationController extends Controller
             foreach (PanarottisCalculator::CATEGORIES as $i => $name) {
                 $categories[] = ['name' => $name, 'limit' => (int) $data['limits'][$i], 'fee' => (string) $data['fees'][$i]];
             }
-            unset($data['limits'], $data['fees']);
+            unset($data['limits'], $data['fees'], $data['guidelines_accepted']);
+            $data['guidelines_accepted_at'] = now();
             $application = HostEventApplication::create($data + ['user_id' => $request->user()->id, 'status' => 'pending', 'requested_categories' => $categories, 'court_plan' => $plan]);
             User::whereHas('roles', fn ($q) => $q->where('name', 'super-user')->where('guard_name', 'web'))->select('users.id')->chunkById(100, function ($admins) use ($application) {
                 foreach ($admins as $admin) {

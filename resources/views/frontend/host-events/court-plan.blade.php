@@ -1,3 +1,8 @@
+@if($application->guidelines_accepted_at && $application->guidelines_version)
+    <p>CTR Series hosting guidelines ({{ $application->guidelines_version }}) accepted on {{ $application->guidelines_accepted_at->format('d M Y, H:i T') }}.</p>
+@else
+    <p class="text-muted">No hosting guidelines agreement recorded for this proposal.</p>
+@endif
 @if($application->court_plan)
 <div class="alert alert-info mt-3">
 @if(($application->court_plan['model'] ?? null) === 'court-ratio-v2')

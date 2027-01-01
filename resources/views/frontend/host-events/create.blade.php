@@ -36,6 +36,7 @@
 @endforeach
 </div></div></div>
 @include('frontend.host-events.financial-projection')
+@include('frontend.host-events.guidelines', ['applicationForm' => true])
 <div class="d-flex flex-wrap gap-2 mb-4"><button class="btn btn-primary" data-host-submit @disabled(!$plan || !$projection || $projection['totals']['entries'] === 0)>Submit for Cape Tennis review</button><a class="btn btn-outline-secondary" href="{{ route('host-events.index') }}">Cancel</a></div>
 </form></div>
 @endsection

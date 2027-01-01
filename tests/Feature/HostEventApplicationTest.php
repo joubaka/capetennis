@@ -22,6 +22,7 @@ class HostEventApplicationTest extends TestCase
         Schema::table('category_event_registrations', fn ($table) => $table->softDeletes());
         (require database_path('migrations/2026_12_15_120000_add_calendar_region_to_events.php'))->up();
         (require database_path('migrations/2026_12_15_130000_create_calendar_regions.php'))->up();
+        (require database_path('migrations/2027_01_01_120000_add_guidelines_to_host_event_applications.php'))->up();
         Schema::create('event_mail_issues', function ($table) { $table->id(); $table->unsignedBigInteger('user_id'); $table->timestamp('read_at')->nullable(); });
         Schema::create('site_settings', function ($table) { $table->id(); $table->string('key')->unique(); $table->text('value')->nullable(); $table->timestamps(); });
         Schema::create('eventtypes', function ($table) { $table->id(); $table->string('name'); $table->string('type'); });
@@ -39,6 +40,7 @@ class HostEventApplicationTest extends TestCase
     {
         $token = $this->actingAs($owner)->get(route('host-events.create'))->assertOk()->viewData('token');
         $data = ['submission_token' => $token, 'event_name' => 'Fictional Stage One', 'academy' => 'Example Academy',
+            'guidelines_accepted' => '1', 'guidelines_version' => HostEventApplication::GUIDELINES_VERSION,
             'contact_name' => 'Example Coach', 'email' => 'COACH@example.test', 'phone' => '+27 82 000 0000',
             'town' => 'Test Town', 'venue' => 'Test Club', 'start_date' => now()->addDays(14)->toDateString(),
             'end_date' => now()->addDays(14)->toDateString(), 'courts' => 10, 'assigned_courts' => [1, 4, 3, 2],
@@ -76,16 +78,41 @@ class HostEventApplicationTest extends TestCase
         $this->assertSame('pending', $application->fresh()->status);
     }
 
+    public function test_only_submission_requires_agreement_to_the_current_host_guidelines(): void
+    {
+        $this->admin();
+        $data = $this->data(User::factory()->create());
+        $this->get(route('host-events.create'))->assertOk()
+            ->assertSee('name="guidelines_accepted"', false)
+            ->assertSee('name="guidelines_version"', false)
+            ->assertSee(HostEventApplication::GUIDELINES_VERSION);
+        $draft = array_diff_key($data, array_flip(['guidelines_accepted', 'guidelines_version']));
+        $this->postJson(route('host-events.suggestions'), $draft)->assertOk();
+        $this->post(route('host-events.store'), $draft)
+            ->assertRedirect(route('host-events.create'))->assertSessionHasErrors(['guidelines_accepted', 'guidelines_version']);
+        $this->postJson(route('host-events.store'), ['guidelines_accepted' => '0'] + $data)
+            ->assertUnprocessable()->assertJsonValidationErrors('guidelines_accepted');
+        $this->post(route('host-events.store'), ['guidelines_version' => 'outdated'] + $data)
+            ->assertSessionHasErrors('guidelines_version');
+        $this->assertDatabaseCount('host_event_applications', 0);
+        $this->assertDatabaseCount('host_event_notifications', 0);
+        Bus::assertNothingDispatched();
+    }
+
     public function test_submission_is_idempotent_ignores_privileged_fields_and_only_queues_super_user_alerts(): void
     {
         $admin = $this->admin();
         $owner = User::factory()->create();
         $data = $this->data($owner) + ['user_id' => $admin->id, 'status' => 'approved', 'event_id' => 55, 'published' => 1, 'reviewed_by' => $owner->id];
-        $this->post(route('host-events.store'), $data)->assertRedirect();
+        $acceptedAt = $this->freezeSecond();
+        $this->post(route('host-events.store'), $data + ['guidelines_accepted_at' => '2001-01-01'])->assertRedirect();
+        $this->travel(1)->minute();
         $this->post(route('host-events.store'), array_replace($data, ['event_name' => 'Retry changed name']))->assertRedirect();
         $this->assertDatabaseCount('host_event_applications', 1);
         $this->assertDatabaseCount('host_event_notifications', 1);
         $application = HostEventApplication::sole();
+        $this->assertSame(HostEventApplication::GUIDELINES_VERSION, $application->guidelines_version);
+        $this->assertTrue($application->guidelines_accepted_at->equalTo($acceptedAt));
         $this->assertSame($owner->id, $application->user_id);
         $this->assertSame('pending', $application->status);
         $this->assertSame('Fictional Stage One', $application->event_name);
@@ -300,8 +327,10 @@ class HostEventApplicationTest extends TestCase
         $application = $this->submit($owner);
         $legacy = ['model' => 'four-player-rr-knockout-v1', 'inputs' => ['courts' => 8, 'hours_hundredths' => 400, 'slot_minutes' => 30, 'contingency_percent' => 20],
             'suggested_entries' => 28, 'planned_matches' => 45, 'usable_minutes' => 1536];
-        $application->update(['court_plan' => $legacy]);
+        $application->update(['court_plan' => $legacy, 'guidelines_version' => null, 'guidelines_accepted_at' => null]);
         $this->get(route('host-events.show', $application))->assertOk()->assertSee('Historical time-based estimate');
+        $this->assertNull($application->fresh()->guidelines_accepted_at);
+        $this->assertNull($application->fresh()->guidelines_version);
         $this->assertSame($legacy, $application->fresh()->court_plan);
         $application->update(['court_plan' => null]);
         $this->get(route('host-events.show', $application))->assertOk()->assertSee('No court-capacity estimate was recorded');
