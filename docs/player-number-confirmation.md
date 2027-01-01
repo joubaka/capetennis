@@ -19,7 +19,15 @@ Existing profiles start without a number. New profiles use the same confirmation
 workflow as existing profiles. In My Tennis, a verified player or authorized
 guardian opens **Profile → Confirm player profile or view CT number**, reviews
 the saved name and birth date, and confirms the details or requests a correction.
-The existing family-access process handles missing or unverified relationships.
+An existing linked account with no family classification or revocation record
+can also declare that they are the player or a minor's parent/legal guardian,
+enter the exact birth date and confirm the displayed name. Accounts without
+a verified mailbox must enter their current password. The declaration is
+audited for number issuance only. It grants no family authority, permission
+to send reminders or right to approve other accounts. Birth dates can be
+edited before issuance, so the declaration cannot prove legal guardianship.
+Profiles with pending reviews stay with staff. Use the existing family-access
+process for missing links or disputed relationships. See PlayerNumberSelfServiceTest.
 On **Add Player Profile**, an account can use an existing CT number with the
 player's name and full birth date. An unlinked account proceeds through the
 existing mailbox confirmation and relationship approval. Sponsored registration
@@ -39,7 +47,7 @@ the previous revision so an old page cannot reverse a later choice.
 While required, a missing number blocks a new entry even when review is pending.
 Use the linked profile to confirm the saved date of birth or request correction.
 Creating or linking a profile alone does not establish self or guardian authority.
-Unverified relationships require existing family access verification. A pending
+The number-only declaration does not change family access. A pending
 correction to an already numbered player does not itself retire the active number.
 After issuance, self-service edits cannot change the confirmed date of birth,
 even if numbers become optional again. Send corrections through staff review.

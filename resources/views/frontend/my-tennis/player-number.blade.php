@@ -22,8 +22,38 @@
       @endif
       <button class="btn btn-outline-secondary" name="action" value="correction">Request a correction</button>
     </form>
-  @else
-    <p>Ask an authorized guardian to confirm this profile, or ask Cape Tennis to verify your relationship.</p>
+  @elseif(!$number && !$pending)
+    @if($canDeclare)
+      <form method="POST" action="{{ route('my.tennis.player-number.store', $player) }}" class="col-12 col-md-7 col-xl-5 mb-4 ps-5 ps-xl-0">
+        @csrf
+        <input type="hidden" name="action" value="verify">
+        <input type="hidden" name="snapshot" value="{{ $snapshot }}">
+        @if($registration)<input type="hidden" name="registration" value="1">@endif
+        <fieldset class="mb-3">
+          <legend class="fs-6">Who are you?</legend>
+          <label class="d-block py-2"><input type="radio" name="relationship" value="self" required> I am this player</label>
+          @if($minor)
+            <label class="d-block py-2"><input type="radio" name="relationship" value="guardian" required> I am this player’s parent or legal guardian</label>
+          @endif
+        </fieldset>
+        <label class="form-label" for="birth_date">Player’s date of birth</label>
+        <input class="form-control mb-3" type="date" id="birth_date" name="birth_date" max="{{ today()->toDateString() }}" required>
+        @unless(auth()->user()->email_verified_at)
+          <label class="form-label" for="password">Your current Cape Tennis password</label>
+          <input class="form-control mb-3" type="password" autocomplete="current-password" name="password" id="password" required>
+        @endunless
+        <label class="d-block mb-3"><input type="checkbox" name="declaration" value="1" required>
+          I confirm my relationship and the player’s full name and date of birth.</label>
+        <p class="small">Once issued, the birth date can only be corrected by Cape Tennis. Family sharing permissions stay the same.</p>
+        <button class="btn btn-primary" type="submit">Confirm and get CT number</button>
+      </form>
+      <p>Need a correction? Contact Cape Tennis before confirming.</p>
+    @else
+      <p>Ask an authorized guardian to confirm this profile, or ask Cape Tennis to verify your relationship and profile details.</p>
+    @endif
+    <a class="btn btn-outline-primary" href="{{ route('player-access.index', ['player' => $player->id]) }}">Request verified player access</a>
+  @elseif($number && !$pending)
+    <p>Need a date correction? Contact Cape Tennis with your CT number or ask a verified player or guardian to request a correction here.</p>
     <a class="btn btn-outline-primary" href="{{ route('player-access.index', ['player' => $player->id]) }}">Request verified player access</a>
   @endif
 </div>

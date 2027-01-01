@@ -31,7 +31,8 @@
     <div class="d-flex flex-wrap align-items-center gap-3">
       <strong>{{ number_format($total - $missing) }} of {{ number_format($total) }} numbered</strong>
       <a href="{{ route('superadmin.player-numbers.index', ['list' => 'missing']) }}">{{ number_format($missing) }} without a number</a>
-      <a href="{{ route('superadmin.player-numbers.index', ['list' => 'access']) }}">{{ number_format($needsAccess) }} of these lack verified access</a>
+      <a href="{{ route('superadmin.player-numbers.index', ['list' => 'access']) }}">{{ number_format($needsAccess) }} of these lack verified family access</a>
+      <p class="small">Existing linked accounts may still qualify for self-service number confirmation in My Tennis.</p>
       <span>{{ number_format($reviews->total()) }} awaiting review</span>
     </div>
     <div class="mt-3">

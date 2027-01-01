@@ -2,10 +2,10 @@
 
 namespace App\Services;
 
-use App\Models\{Player, User};
+use App\Models\{Player, PlayerFamilyRelationship, User};
 use App\Support\Audit\AuditWriter;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\{DB, Schema};
+use Illuminate\Support\Facades\{DB, Hash, Schema};
 use Illuminate\Validation\ValidationException;
 
 class PlayerNumberService
@@ -31,21 +31,50 @@ class PlayerNumberService
 
     public function snapshot(Player $player): string
     {
-        return hash('sha256', serialize([$player->id, $player->name, $player->surname, $player->dateOfBirth]));
+        return hash_hmac('sha256', serialize([$player->id, $player->name, $player->surname, $player->dateOfBirth]), config('app.key'));
     }
 
-    public function submit(Player $player, User $actor, string $snapshot, bool $correction = false, ?string $staffReason = null): ?string
+    public function canDeclare(User $actor, Player $player): bool
     {
-        return DB::transaction(function () use ($player, $actor, $snapshot, $correction, $staffReason) {
+        return app(PlayerRelationshipAccess::class)->related($actor, $player)
+            && ! PlayerFamilyRelationship::where('player_id', $player->id)->where('user_id', $actor->id)->exists()
+            && $this->birthYear($player) !== null
+            && filled($player->name) && filled($player->surname);
+    }
+
+    public function submit(Player $player, User $actor, string $snapshot, bool $correction = false, ?string $staffReason = null, #[\SensitiveParameter] ?array $declaration = null): ?string
+    {
+        return DB::transaction(function () use ($player, $actor, $snapshot, $correction, $staffReason, $declaration) {
             $player = Player::whereKey($player->id)->lockForUpdate()->firstOrFail();
             $staff = $staffReason !== null && $actor->hasRole('super-user');
-            abort_unless($staff || $this->family->canShare($actor, $player), 403);
+            if ($declaration !== null) {
+                abort_if($correction || $staffReason !== null, 403);
+                $actor = User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
+                abort_unless($this->canDeclare($actor, $player), 403);
+            } else {
+                abort_unless($staff || $this->family->canShare($actor, $player), 403);
+            }
             if (! hash_equals($this->snapshot($player), $snapshot)) {
                 throw ValidationException::withMessages(['snapshot' => 'The player details changed. Review the current profile and try again.']);
             }
 
             $number = $this->activeNumber($player);
             $pendingReason = DB::table('player_number_reviews')->where('player_id', $player->id)->value('reason');
+            if ($declaration !== null) {
+                $this->checkDeclaration($actor, $player, $declaration);
+                if ($number !== null || $pendingReason !== null) {
+                    return $number;
+                }
+                $audit = app(AuditWriter::class)->record([
+                    'category' => 'authorization', 'action' => 'player-number.relationship-declared',
+                    'actor' => $actor, 'subject' => $player,
+                    'metadata' => ['relationship' => $declaration['relationship'],
+                        'basis' => $actor->email_verified_at ? 'verified_email' : 'current_password'],
+                ], true);
+                if (! $audit) {
+                    throw new \RuntimeException('Unable to record the player number declaration.');
+                }
+            }
             $birthYear = $this->birthYear($player);
             $reason = match (true) {
                 $correction => 'correction',
@@ -77,6 +106,23 @@ class PlayerNumberService
 
             return $number;
         }, 3);
+    }
+
+    private function checkDeclaration(User $actor, Player $player, #[\SensitiveParameter] array $input): void
+    {
+        validator($input, [
+            'relationship' => ['required', 'string', 'in:self,guardian'],
+            'declaration' => ['accepted'],
+            'birth_date' => ['required', 'string', 'date_format:Y-m-d'],
+        ])->validate();
+        abort_if($input['relationship'] === 'guardian' && ! $this->family->minor($player), 403);
+        if (! $actor->email_verified_at && (! is_string($input['password'] ?? null)
+            || blank($input['password']) || ! Hash::check($input['password'], $actor->getAuthPassword()))) {
+            throw ValidationException::withMessages(['password' => 'Enter your current account password.']);
+        }
+        if ($input['birth_date'] !== (string) $player->dateOfBirth) {
+            throw ValidationException::withMessages(['birth_date' => 'The birth date does not match. Check the date or contact Cape Tennis for a correction.']);
+        }
     }
 
     public function replacementSnapshot(Player $player, ?string $number): ?string

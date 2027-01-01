@@ -20,8 +20,10 @@ class PlayerNumberController extends Controller
         $pending = DB::table('player_number_reviews')->where('player_id', $player->id)->exists();
         $snapshot = $numbers->snapshot($player);
         $registration = $request->boolean('registration');
+        $canDeclare = ! $number && ! $pending && ! $canConfirm && $numbers->canDeclare($request->user(), $player);
+        $minor = $canDeclare && $family->minor($player);
 
-        return response()->view('frontend.my-tennis.player-number', compact('player', 'number', 'pending', 'canConfirm', 'snapshot', 'registration'))
+        return response()->view('frontend.my-tennis.player-number', compact('player', 'number', 'pending', 'canConfirm', 'snapshot', 'registration', 'canDeclare', 'minor'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -29,9 +31,11 @@ class PlayerNumberController extends Controller
     {
         $data = $request->validate([
             'snapshot' => ['required', 'string', 'size:64'],
-            'action' => ['required', 'in:confirm,correction'],
+            'action' => ['required', 'string', 'in:confirm,correction,verify'],
         ]);
-        $numbers->submit($player, $request->user(), $data['snapshot'], $data['action'] === 'correction');
+        $numbers->submit($player, $request->user(), $data['snapshot'], $data['action'] === 'correction',
+            declaration: $data['action'] === 'verify'
+                ? $request->only('relationship', 'birth_date', 'declaration', 'password') : null);
 
         return redirect()->route('my.tennis.player-number.show', [
             'player' => $player,
