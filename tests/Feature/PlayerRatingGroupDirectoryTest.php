@@ -96,6 +96,7 @@ class PlayerRatingGroupDirectoryTest extends TestCase
 
     public function test_directory_excludes_orphaned_and_mismatched_groups_in_every_list_mode(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-10-29', 'Africa/Johannesburg'));
         Role::findOrCreate('super-user', 'web');
         $this->actingAs(User::factory()->create()->assignRole('super-user'));
         [$players, $snapshot] = $this->saved();
@@ -117,6 +118,10 @@ class PlayerRatingGroupDirectoryTest extends TestCase
         }
         $response = $this->get($url.'?age_group=u13&gender=boys')->assertOk()->assertDontSee('Excluded');
         $this->assertSame(3, $response->viewData('players')->total());
+        // The same 2013 cohort ages out of U13 at the start of the next season.
+        $this->travelTo(CarbonImmutable::parse('2027-01-01', 'Africa/Johannesburg'));
+        $nextSeason = $this->get($url.'?age_group=u13&gender=boys')->assertOk();
+        $this->assertSame(0, $nextSeason->viewData('players')->total());
         $this->assertDatabaseCount('players', 8);
     }
 
