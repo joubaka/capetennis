@@ -759,7 +759,18 @@ class SuperAdminPlayerDuplicateTest extends TestCase
             ->assertSee('require manual review');
     }
 
-    public function test_paid_registration_is_retained_and_abandoned_unpaid_overlap_is_withdrawn_during_merge(): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['pending', 'active'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['pending', 'deleted'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['cancelled', 'deleted'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['pending', 'restored'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['pending', 'deleted_paid'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['pending', 'handoff'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['pending', 'wrong_player'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['pending', 'wrong_division'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['pending', 'admin_paid'])]
+    public function test_paid_registration_is_retained_and_abandoned_unpaid_overlap_is_withdrawn_during_merge(
+        string $orderStatus, string $scenario
+    ): void
     {
         $owner = User::factory()->create();
         $keep = Player::factory()->create(['name' => 'Mila', 'surname' => 'Reed', 'dateOfBirth' => '2010-01-01']);
@@ -795,6 +806,7 @@ class SuperAdminPlayerDuplicateTest extends TestCase
         ]);
         $unpaidOrderId = DB::table('registration_orders')->insertGetId([
             'user_id' => $owner->id, 'pay_status' => false, 'payfast_paid' => false,
+            'status' => $orderStatus,
             'created_at' => now(), 'updated_at' => now(),
         ]);
         DB::table('registration_order_items')->insert([
@@ -813,10 +825,60 @@ class SuperAdminPlayerDuplicateTest extends TestCase
             'created_at' => now(), 'updated_at' => now(),
         ]);
 
+        $entry = DB::table('category_event_registrations')->where('id', $unpaidEntryId);
+        $deletedAt = now()->subDay()->toDateTimeString();
+        if ($scenario === 'deleted_paid') {
+            DB::table('category_event_registrations')->where('id', $paidEntryId)->update(['deleted_at' => $deletedAt]);
+        } elseif ($scenario !== 'active') {
+            $entry->update(['deleted_at' => $deletedAt]);
+        }
+        if ($scenario === 'handoff') {
+            DB::table('registration_orders')->where('id', $unpaidOrderId)->update(['payfast_handed_off_at' => now()]);
+        } elseif ($scenario === 'admin_paid') {
+            DB::table('category_event_registrations')->where('id', $unpaidEntryId)->update(['admin_payment_status' => 'paid']);
+        } elseif (in_array($scenario, ['wrong_player', 'wrong_division'], true)) {
+            $change = ['player_id' => $keep->id];
+            if ($scenario === 'wrong_division') {
+                $otherCategory = DB::table('categories')->insertGetId(['name' => 'Other Singles', 'Fee' => 0]);
+                $change = ['category_event_id' => DB::table('category_events')->insertGetId([
+                    'event_id' => $eventId, 'category_id' => $otherCategory,
+                ])];
+            }
+            DB::table('registration_order_items')->where('order_id', $unpaidOrderId)->update($change);
+        }
+        $original = (array) $entry->first();
+        $order = (array) DB::table('registration_orders')->find($unpaidOrderId);
         $analysis = app(PlayerDuplicateService::class)->analyze($keep, $remove);
 
+        if (in_array($scenario, ['deleted_paid', 'handoff', 'wrong_player', 'wrong_division', 'admin_paid'], true)) {
+            $this->assertFalse($analysis['can_merge']);
+            $this->assertSame([], $analysis['impact']['registration_overlap_resolutions']);
+            $this->assertSame($original, (array) $entry->first());
+
+            return;
+        }
         $this->assertTrue($analysis['can_merge'], json_encode($analysis['blockers']));
-        $this->assertSame('withdraw_unpaid_duplicate', $analysis['impact']['registration_overlap_resolutions'][0]['action']);
+        $resolution = $analysis['impact']['registration_overlap_resolutions'][0];
+        $this->assertSame($scenario === 'active' ? 'withdraw_unpaid_duplicate' : 'preserve_soft_deleted', $resolution['action']);
+        if ($scenario !== 'active') {
+            $this->assertSame($deletedAt, $resolution['duplicate_deleted_at']);
+            $this->actingAs($this->superUser)
+                ->get(route('superadmin.player-duplicates.review', [$keep, $remove, 'keep' => $keep->id]))
+                ->assertOk()->assertSee('will stay deleted with its original deletion date');
+        }
+        if ($scenario === 'restored') {
+            $entry->update(['deleted_at' => null]);
+            $this->actingAs($this->superUser)
+                ->post(route('superadmin.player-duplicates.merge'), $this->mergePayload($keep, $remove, $analysis))
+                ->assertSessionHasErrors('confirmation');
+            $this->assertDatabaseHas('players', ['id' => $remove->id]);
+            $this->assertDatabaseHas('player_registrations', ['registration_id' => $unpaidRegistration, 'player_id' => $remove->id]);
+            $this->assertSame(array_replace($original, ['deleted_at' => null]),
+                (array) DB::table('category_event_registrations')->find($unpaidEntryId));
+            $this->assertDatabaseCount('player_merge_audits', 0);
+
+            return;
+        }
         $this->assertSame($eventId, $analysis['impact']['registration_overlap_resolutions'][0]['event_id']);
         $this->assertSame($unpaidOrderId, $analysis['impact']['registration_overlap_resolutions'][0]['duplicate_order_id']);
 
@@ -827,10 +889,17 @@ class SuperAdminPlayerDuplicateTest extends TestCase
         $this->assertDatabaseHas('category_event_registrations', [
             'id' => $paidEntryId, 'registration_id' => $paidRegistration, 'status' => 'active', 'payment_status_id' => 1,
         ]);
-        $this->assertDatabaseHas('category_event_registrations', [
-            'id' => $unpaidEntryId, 'registration_id' => $unpaidRegistration,
-            'status' => 'withdrawn', 'withdrawn_by' => $this->superUser->id,
-        ]);
+        if ($scenario === 'deleted') {
+            $this->assertSame($original, (array) $entry->first());
+            $manifest = json_decode(DB::table('player_merge_audits')->value('change_manifest'), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame('preserve_soft_deleted', $manifest['registration_overlap_resolutions'][0]['action']);
+        } else {
+            $this->assertDatabaseHas('category_event_registrations', [
+                'id' => $unpaidEntryId, 'registration_id' => $unpaidRegistration,
+                'status' => 'withdrawn', 'withdrawn_by' => $this->superUser->id,
+            ]);
+        }
+        $this->assertSame($order, (array) DB::table('registration_orders')->find($unpaidOrderId));
         $this->assertDatabaseHas('category_results', ['id' => $resultId, 'registration_id' => $paidRegistration, 'position' => 1]);
         $this->assertDatabaseHas('registration_orders', ['id' => $paidOrderId, 'pay_status' => true]);
         $this->assertDatabaseHas('registration_orders', ['id' => $unpaidOrderId, 'pay_status' => false]);

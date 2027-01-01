@@ -126,7 +126,12 @@
               @foreach($analysis['impact']['registration_overlap_resolutions'] ?? [] as $resolution)
                 <div class="small text-success mt-1">
                   <i class="ti ti-recycle me-1"></i>{{ $resolution['event_name'] ?? 'Event #'.$resolution['event_id'] }} / {{ $resolution['category_name'] ?? 'category #'.$resolution['category_id'] }}:
-                  withdraw unpaid registration #{{ $resolution['duplicate_registration_id'] }} and retain #{{ $resolution['canonical_registration_id'] }}. Orders/results stay preserved.
+                  Registration #{{ $resolution['duplicate_registration_id'] }}
+                  {{ match ($resolution['action']) {
+                      'preserve_soft_deleted' => 'will stay deleted',
+                      'preserve_withdrawn' => 'will stay withdrawn',
+                      default => 'will be withdrawn as unpaid',
+                  } }}. Retain #{{ $resolution['canonical_registration_id'] }} and preserve orders and results.
                 </div>
               @endforeach
             </td>

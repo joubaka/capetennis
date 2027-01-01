@@ -181,7 +181,11 @@
           <strong>Abandoned registration will be resolved automatically.</strong>
           {{ $resolution['event_name'] ?? 'Event #'.$resolution['event_id'] }} / {{ $resolution['category_name'] ?? 'category #'.$resolution['category_id'] }}:
           unpaid registration #{{ $resolution['duplicate_registration_id'] }} (order #{{ $resolution['duplicate_order_id'] }})
-          will be marked withdrawn, while registration #{{ $resolution['canonical_registration_id'] }} is retained using
+          {{ match ($resolution['action']) {
+              'preserve_soft_deleted' => 'will stay deleted with its original deletion date',
+              'preserve_withdrawn' => 'will stay withdrawn',
+              default => 'will be marked withdrawn',
+          } }}. Registration #{{ $resolution['canonical_registration_id'] }} is retained using
           {{ implode(' and ', $resolution['canonical_evidence']) }} evidence. Both orders and all saved results remain in the audit history.
         </div>
       @endforeach

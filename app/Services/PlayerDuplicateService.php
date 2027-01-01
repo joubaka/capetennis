@@ -1426,6 +1426,14 @@ class PlayerDuplicateService
             ->map(fn ($seriesId) => (int) $seriesId)->filter()->unique()->values();
 
         foreach ($analysis['impact']['registration_overlap_resolutions'] ?? [] as $resolution) {
+            if ($resolution['action'] === 'preserve_soft_deleted') {
+                $current = $this->autoResolvableRegistrationOverlaps($keep, $remove, $resolution['category_event_id']);
+                if ($current !== [$resolution]) {
+                    throw ValidationException::withMessages(['confirmation' => 'The deleted registration changed. Review the merge again.']);
+                }
+                $manifest['registration_overlap_resolutions'][] = $resolution;
+                continue;
+            }
             if (($resolution['action'] ?? null) !== 'withdraw_unpaid_duplicate') {
                 continue;
             }
@@ -1877,11 +1885,11 @@ class PlayerDuplicateService
     /**
      * Resolve the narrow safe case where two profiles entered the same category,
      * but one entry is an abandoned unpaid order and the other is authoritative.
-     * No financial or result row is deleted; the abandoned entry is only retired.
+     * Retire active unpaid duplicates and preserve prior deletions and withdrawals.
      *
      * @return array<int, array<string, mixed>>
      */
-    private function autoResolvableRegistrationOverlaps(Player $keep, Player $remove): array
+    private function autoResolvableRegistrationOverlaps(Player $keep, Player $remove, ?int $lockCategoryEventId = null): array
     {
         foreach (['player_registrations', 'category_event_registrations', 'registration_order_items', 'registration_orders'] as $table) {
             if (! Schema::hasTable($table)) {
@@ -1892,9 +1900,11 @@ class PlayerDuplicateService
         $rows = DB::table('category_event_registrations as cer')
             ->join('player_registrations as pr', 'pr.registration_id', '=', 'cer.registration_id')
             ->whereIn('pr.player_id', [$keep->id, $remove->id])
+            ->when($lockCategoryEventId !== null, fn ($query) => $query
+                ->where('cer.category_event_id', $lockCategoryEventId)->lockForUpdate())
             ->get([
                 'cer.id as entry_id', 'cer.category_event_id', 'cer.registration_id', 'cer.user_id',
-                'cer.status', 'cer.payment_status_id', 'cer.pf_transaction_id',
+                'cer.status', 'cer.deleted_at', 'cer.payment_status_id', 'cer.pf_transaction_id', 'cer.admin_payment_status',
                 'cer.wallet_transaction_id', 'cer.refund_status', 'cer.refund_gross',
                 'cer.refund_fee', 'cer.refund_net', 'cer.refunded_at', 'pr.player_id',
             ])
@@ -1909,10 +1919,11 @@ class PlayerDuplicateService
                 continue;
             }
 
-            $evaluated = $entries->map(fn ($entry) => $this->registrationOverlapEvidence($entry));
+            $evaluated = $entries->map(fn ($entry) => $this->registrationOverlapEvidence($entry, $lockCategoryEventId !== null));
             $canonical = $evaluated->first(fn (array $entry) => $entry['authoritative']);
             $duplicate = $evaluated->first(fn (array $entry) => $entry['safe_unpaid_duplicate']);
-            if (! $canonical || ! $duplicate || $canonical['entry_id'] === $duplicate['entry_id']
+            if (! $canonical || ! $duplicate || $canonical['deleted_at'] !== null
+                || $canonical['entry_id'] === $duplicate['entry_id']
                 || $evaluated->where('authoritative', true)->count() !== 1
                 || $evaluated->where('safe_unpaid_duplicate', true)->count() !== 1) {
                 continue;
@@ -1932,9 +1943,12 @@ class PlayerDuplicateService
                 'duplicate_player_id' => $duplicate['player_id'],
                 'duplicate_status' => $duplicate['status'],
                 'duplicate_order_id' => $duplicate['order_id'],
-                'action' => Str::startsWith((string) $duplicate['status'], 'withdrawn')
-                    ? 'preserve_withdrawn'
-                    : 'withdraw_unpaid_duplicate',
+                'duplicate_deleted_at' => $duplicate['deleted_at'],
+                'action' => match (true) {
+                    $duplicate['deleted_at'] !== null => 'preserve_soft_deleted',
+                    Str::startsWith((string) $duplicate['status'], 'withdrawn') => 'preserve_withdrawn',
+                    default => 'withdraw_unpaid_duplicate',
+                },
             ];
         }
 
@@ -1942,17 +1956,21 @@ class PlayerDuplicateService
     }
 
     /** @return array<string, mixed> */
-    private function registrationOverlapEvidence(object $entry): array
+    private function registrationOverlapEvidence(object $entry, bool $lock = false): array
     {
-        $orderIds = DB::table('registration_order_items')
+        $items = DB::table('registration_order_items')
             ->where('registration_id', $entry->registration_id)
-            ->pluck('order_id')->filter()->unique();
-        $orders = DB::table('registration_orders')->whereIn('id', $orderIds)->get();
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->get(['order_id', 'player_id', 'category_event_id']);
+        $orderIds = $items->pluck('order_id')->filter()->unique();
+        $orders = DB::table('registration_orders')->whereIn('id', $orderIds)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->get();
         $hasPayfastTransaction = Schema::hasTable('transactions_pf')
             && Schema::hasColumn('transactions_pf', 'custom_int5')
             && $orderIds->isNotEmpty()
             && DB::table('transactions_pf')->whereIn('custom_int5', $orderIds)
-                ->where(fn ($query) => $query->whereNull('custom_str5')->orWhere('custom_str5', '!=', 'PlayerPlus'))->exists();
+                ->where(fn ($query) => $query->whereNull('custom_str5')->orWhere('custom_str5', '!=', 'PlayerPlus'))
+                ->when($lock, fn ($query) => $query->lockForUpdate())->first(['custom_int5']) !== null;
         $hasPaidOrder = $orders->contains(fn ($order) => (bool) ($order->pay_status ?? false)
             || (bool) ($order->payfast_paid ?? false)
             || (bool) ($order->wallet_debited ?? false)
@@ -1960,7 +1978,8 @@ class PlayerDuplicateService
             || filled($order->payfast_pf_payment_id ?? null)
             || filled($order->wallet_transaction_id ?? null));
         $resultCount = Schema::hasTable('category_results')
-            ? DB::table('category_results')->where('registration_id', $entry->registration_id)->count()
+            ? DB::table('category_results')->where('registration_id', $entry->registration_id)
+                ->when($lock, fn ($query) => $query->lockForUpdate())->get(['registration_id'])->count()
             : 0;
         $hasPayment = (int) $entry->payment_status_id === 1
             || filled($entry->pf_transaction_id)
@@ -1972,11 +1991,31 @@ class PlayerDuplicateService
             || (float) ($entry->refund_fee ?? 0) !== 0.0
             || (float) ($entry->refund_net ?? 0) !== 0.0
             || filled($entry->refunded_at);
-        $hasCompetitionHistory = $this->registrationHasCompetitionHistory((int) $entry->registration_id);
+        $hasCompetitionHistory = $this->registrationHasCompetitionHistory((int) $entry->registration_id, $lock);
         $singleUnpaidOrder = $orders->count() === 1 && ! $hasPaidOrder && ! $hasPayfastTransaction;
+        if ($entry->deleted_at !== null && $singleUnpaidOrder) {
+            $order = $orders->first();
+            $singleUnpaidOrder = $items->count() === 1
+                && (int) $items->first()->player_id === (int) $entry->player_id
+                && (int) $items->first()->category_event_id === (int) $entry->category_event_id
+                && $entry->admin_payment_status !== 'paid'
+                && in_array($order->status, ['pending', 'cancelled'], true)
+                && (int) $order->user_id === (int) $entry->user_id
+                && blank($order->payfast_handed_off_at ?? null);
+            foreach (['registration_payment_recoveries' => 'registration_order_id',
+                'registration_manual_receipts' => 'order_id', 'trial_payment_proofs' => 'order_id',
+                'individual_provider_refund_attempts' => 'order_id'] as $table => $column) {
+                if (Schema::hasTable($table) && DB::table($table)->where($column, $order->id)
+                    ->when($lock, fn ($query) => $query->lockForUpdate())->first([$column]) !== null) {
+                    $singleUnpaidOrder = false;
+                    break;
+                }
+            }
+        }
 
         return [
             'entry_id' => (int) $entry->entry_id,
+            'deleted_at' => $entry->deleted_at,
             'registration_id' => (int) $entry->registration_id,
             'player_id' => (int) $entry->player_id,
             'status' => (string) $entry->status,
@@ -1991,7 +2030,7 @@ class PlayerDuplicateService
         ];
     }
 
-    private function registrationHasCompetitionHistory(int $registrationId): bool
+    private function registrationHasCompetitionHistory(int $registrationId, bool $lock): bool
     {
         foreach ([
             'fixtures' => ['registration1_id', 'registration2_id', 'winner_registration'],
@@ -2005,7 +2044,8 @@ class PlayerDuplicateService
             }
             foreach ($columns as $column) {
                 if (Schema::hasColumn($table, $column)
-                    && DB::table($table)->where($column, $registrationId)->exists()) {
+                    && DB::table($table)->where($column, $registrationId)
+                        ->when($lock, fn ($query) => $query->lockForUpdate())->first([$column]) !== null) {
                     return true;
                 }
             }
