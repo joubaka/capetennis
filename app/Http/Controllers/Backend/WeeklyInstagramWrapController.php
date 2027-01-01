@@ -280,11 +280,17 @@ class WeeklyInstagramWrapController extends Controller
     {
         abort_unless(in_array($wrap->status, ['publishing', 'published'], true) && $wrap->approved_at, 404);
         if (isset($wrap->content['ratings'][0]['recalculated'])) {
-            $current = app(WeeklyInstagramWrap::class)->monthlyContent(CarbonImmutable::parse($wrap->month_of, WeeklyInstagramWrap::TIMEZONE));
+            $month = CarbonImmutable::parse($wrap->month_of, WeeklyInstagramWrap::TIMEZONE);
+            if ($wrap->status === 'published' && $wrap->month_of === '2026-12-01' && ! isset($wrap->content['monthly_layout'])) {
+                $current = ['automatic' => true, 'ratings' => app(\App\Services\Marketing\InstagramReconstructedMovers::class)
+                    ->sections($month, config('instagram.monthly_reconstructions.2026-12', []), publishedHistory: true)];
+            } else {
+                $current = app(WeeklyInstagramWrap::class)->monthlyContent($month);
+            }
             abort_unless($current && $current == $wrap->content, 404);
         }
         $slide = $request->integer('slide');
-        abort_unless($slide >= 1 && isset($wrap->content['ratings'][$slide - 1]), 404);
+        abort_unless($slide >= 1 && isset(InstagramWrapGraphic::monthlySlides($wrap)[$slide - 1]), 404);
         abort_unless(function_exists('imagejpeg'), 503);
 
         return $this->jpeg($graphic->jpeg($wrap, $slide));

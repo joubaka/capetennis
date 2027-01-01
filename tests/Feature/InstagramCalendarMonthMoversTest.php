@@ -80,7 +80,7 @@ class InstagramCalendarMonthMoversTest extends TestCase
         $this->assertSame(['+7.0000', '+6.0000', '+5.0000', '+4.0000', '+3.0000'], array_column($sections[0]['players'], 'value'));
         $this->assertSame([['name' => 'Girl One', 'value' => '+4.0000', 'gender' => 'Girls']], $sections[1]['players']);
         $this->assertSame([], $sections[2]['players']);
-        $this->assertSame(['Red Ball', 'Orange Ball'], array_column(app(WeeklyInstagramWrap::class)->monthlyContent($month)['ratings'], 'label'));
+        $this->assertNull(app(WeeklyInstagramWrap::class)->monthlyContent($month), 'Partial saved dates cannot substitute for a full month.');
 
         $junior = $this->player('Junior Mover', gender: 1);
         $junior->update(['dateOfBirth' => '2016-07-10']);
@@ -104,7 +104,10 @@ class InstagramCalendarMonthMoversTest extends TestCase
         $other = $this->player('Other Boy', 1);
         $root = storage_path();
         $temp = storage_path('framework/testing/ig-'.bin2hex(random_bytes(6)));
-        $pair = config('instagram.monthly_reconstructions.2026-12');
+        $pair = ['start' => '2026-11-30', 'end' => '2026-12-31', 'batch' => 'full-month-test'];
+        config(['instagram.monthly_reconstructions.2026-12' => $pair]);
+        $this->assertSame('2026-11-30', $pair['start']);
+        $this->assertSame('2026-12-31', $pair['end']);
         $store = app(PlayerRatingReconstruction::class);
         $month = CarbonImmutable::parse('2026-12-01', 'Africa/Johannesburg');
         $service = app(WeeklyInstagramWrap::class);
@@ -125,13 +128,19 @@ class InstagramCalendarMonthMoversTest extends TestCase
                 ]);
             }
             $this->app->useStoragePath($temp);
+            $this->travelTo(CarbonImmutable::parse('2026-12-31 23:59', 'Africa/Johannesburg'));
+            $this->assertNull($service->monthlyContent($month));
+            $this->travelTo(CarbonImmutable::parse('2027-01-01 08:05', 'Africa/Johannesburg'));
             $content = $service->monthlyContent($month);
+            $this->assertSame('2026-11-30', $content['ratings'][0]['baseline']);
+            $this->assertSame('2026-12-01', $content['ratings'][0]['comparison_start']);
+            $this->assertSame('Recalculated CTR gains  /  1-31 December 2026', $content['ratings'][0]['recalculated']);
             $this->assertCount(1, $content['ratings']);
             $this->assertSame([['name' => 'Example Girl', 'value' => '+1.1000', 'gender' => 'Girls']], $content['ratings'][0]['players']);
             $this->assertCount(2, $content['ratings'][0]['reconstruction_keys']);
             $post = InstagramMonthlyMoversPost::create(['month_of' => '2026-12-01', 'status' => 'publishing', 'approved_at' => now(), 'content' => $content]);
             $this->assertSame($content, $service->approvalContent($post));
-            $this->assertStringContainsString('Recalculated ratings compared 6 Dec 2026 to 29 Dec 2026', $service->caption($post));
+            $this->assertStringContainsString('Recalculated CTR gains from 1 Dec 2026 to 31 Dec 2026', $service->caption($post));
             $url = URL::temporarySignedRoute('instagram-movers.image', now()->addHour(), ['wrap' => $post, 'slide' => 1]);
             if (function_exists('imagejpeg')) {
                 $this->get($url)->assertOk();
@@ -162,6 +171,104 @@ class InstagramCalendarMonthMoversTest extends TestCase
             $this->app->useStoragePath($root);
             File::deleteDirectory($temp);
         }
+    }
+
+    public function test_scheduled_reconstructions_use_exact_month_closes_and_reuse_verified_artifacts(): void
+    {
+        $service = app(\App\Services\Marketing\InstagramReconstructedMovers::class);
+        $store = $this->mock(PlayerRatingReconstruction::class);
+        $month = CarbonImmutable::parse('2028-02-01', WeeklyInstagramWrap::TIMEZONE);
+        $batch = 'instagram-movers-2028-02';
+        $this->assertSame(['batch' => $batch, 'start' => '2028-01-31', 'end' => '2028-02-29'], $service->pair($month));
+        $this->assertSame('2027-12-31', $service->pair($month->subMonth())['start']);
+        $this->travelTo($month->endOfMonth());
+        $service->prepare($month);
+        $this->travelTo($month->addMonth()->setTime(8, 0));
+        foreach (['2028-01-31', '2028-02-29'] as $date) {
+            $artifact = ['as_of' => $date, 'source_fingerprint' => 'same'];
+            $store->shouldReceive('loadBatch')->twice()->with($batch, $date)->andReturn(null, $artifact);
+            $store->shouldReceive('calculate')->once()->with($date)->andReturn($artifact);
+            $store->shouldReceive('save')->once()->with($artifact, $batch)->andReturn($artifact);
+        }
+        $service->prepare($month);
+        $service->prepare($month);
+    }
+
+    public function test_monthly_build_with_changed_sources_saves_neither_snapshot(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-02-01 08:00', WeeklyInstagramWrap::TIMEZONE));
+        $store = $this->mock(PlayerRatingReconstruction::class);
+        $store->shouldReceive('loadBatch')->twice()->andReturnNull();
+        $store->shouldReceive('calculate')->twice()->andReturn(['source_fingerprint' => 'a'], ['source_fingerprint' => 'b']);
+        $store->shouldNotReceive('save');
+        $this->expectExceptionMessage('Rating sources changed during monthly preparation.');
+        app(\App\Services\Marketing\InstagramReconstructedMovers::class)->prepare(CarbonImmutable::parse('2027-01-01', WeeklyInstagramWrap::TIMEZONE));
+    }
+
+    public function test_changed_groups_use_only_a_continuing_same_pool_reference_and_ignore_uniform_shifts(): void
+    {
+        config(['instagram.monthly_reconstructions.2026-12' => ['start' => '2026-11-30', 'end' => '2026-12-31', 'batch' => 'full-month-test']]);
+        $this->travelTo(CarbonImmutable::parse('2027-01-01 08:05', 'Africa/Johannesburg'));
+        $month = CarbonImmutable::parse('2026-12-01', 'Africa/Johannesburg');
+        $player = $this->player('Continuing Girl', 2);
+        $ids = range($player->id, $player->id + 9);
+        $makePool = static function (string $component, array $members, float $strength): array {
+            return [
+                'recent_backbone' => ['component' => 'recent-'.$component, 'members' => $members],
+                'components' => [$component => ['converged' => true, 'trial_anchored' => false, 'members' => $members]],
+                'ratings' => array_fill_keys($members, [
+                    'component' => $component, 'strength' => $strength, 'score' => round(100 / (1 + exp(-$strength)), 1),
+                    'comparable' => true, 'confidence_label' => 'High', 'confidence_index' => 85,
+                ]),
+            ];
+        };
+        $before = $makePool('before', [...$ids, $player->id + 10], 0);
+        $after = $makePool('after', [...$ids, $player->id + 11], 1);
+        $snapshots = [];
+        foreach (['2026-11-30' => $before, '2026-12-31' => $after] as $date => $pool) {
+            $snapshots[$date] = [
+                'policy_hash' => app(PlayerAbilitySnapshotStore::class)->policyHash(),
+                'model_version' => PlayerSharedAbilityService::VERSION,
+                'reconstruction_key' => $date,
+                'pools' => ['standard' => $pool, 'orange' => ['ratings' => []], 'red' => ['ratings' => []]],
+            ];
+        }
+        $this->mock(PlayerRatingReconstruction::class)->shouldReceive('loadBatch')
+            ->andReturnUsing(static function ($batch, $date) use (&$snapshots) {
+                return $snapshots[$date];
+            });
+        $service = app(WeeklyInstagramWrap::class);
+        $this->assertNull($service->monthlyContent($month), 'A uniform shift does not create any movers.');
+
+        $closing = &$snapshots['2026-12-31']['pools']['standard'];
+        $closing['ratings'][$player->id]['strength'] = 1.2;
+        $closing['ratings'][$player->id]['score'] = 76.9;
+        $section = $service->monthlyContent($month)['ratings'][0];
+        $this->assertTrue($section['reference_adjusted']);
+        $this->assertSame('Reference-adjusted CTR gains  /  1-31 December 2026', $section['recalculated']);
+        $this->assertSame([['name' => 'Continuing Girl', 'value' => '+4.5000', 'gender' => 'Girls']], $section['players']);
+
+        $valid = $closing;
+        foreach (['historical_connection' => true, 'confidence_label' => 'Low', 'comparable' => false,
+            'strength' => null, 'component' => 'disconnected'] as $field => $value) {
+            $closing['ratings'][$ids[1]][$field] = $value;
+            $this->assertNull($service->monthlyContent($month), $field);
+            $closing = $valid;
+        }
+        $closing['components']['after']['trial_anchored'] = true;
+        $this->assertNull($service->monthlyContent($month));
+        $closing = $valid;
+        $closing['components']['after']['converged'] = false;
+        $this->assertNull($service->monthlyContent($month));
+        $closing = $valid;
+        foreach (range($player->id + 12, $player->id + 20) as $id) {
+            $closing['recent_backbone']['members'][] = $id;
+            $closing['ratings'][$id] = $closing['ratings'][$ids[1]];
+        }
+        $this->assertNull($service->monthlyContent($month), 'Exactly half in common is insufficient.');
+        $snapshots['2026-12-31']['pools']['orange'] = $valid;
+        $closing = ['ratings' => []];
+        $this->assertNull($service->monthlyContent($month), 'Different pools cannot establish continuity.');
     }
 
     private function build(string $date, Event $event, int $model = 1): int

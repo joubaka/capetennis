@@ -144,13 +144,17 @@ class WeeklyInstagramWrap
 
     public function monthlyContent(CarbonImmutable $month): ?array
     {
-        $batch = config('instagram.monthly_reconstructions.'.$month->format('Y-m'));
+        $batch = app(InstagramReconstructedMovers::class)->pair($month);
         $ratings = $batch === null
             ? app(InstagramRatingHighlights::class)->calendarMonthMovers($month)
             : app(InstagramReconstructedMovers::class)->sections($month, $batch);
         $ratings = array_values(array_filter($ratings, fn (array $section) => ! empty($section['players'])));
 
-        return $ratings === [] ? null : ['automatic' => true, 'ratings' => $ratings];
+        return $ratings === [] ? null : [
+            'automatic' => true,
+            ...($batch !== null ? ['monthly_layout' => 'paired-v1'] : []),
+            'ratings' => $ratings,
+        ];
     }
 
     public function automaticContent(CarbonImmutable $week): ?array
@@ -230,11 +234,18 @@ class WeeklyInstagramWrap
             $to = CarbonImmutable::parse($dates['date'], self::TIMEZONE)->format('j M Y');
 
             $pools = collect($wrap->content['ratings'])->pluck('label')->join(', ', ' and ');
+            $adjusted = collect($wrap->content['ratings'])->whereStrict('reference_adjusted', true)->pluck('label')->join(', ', ' and ');
+            $period = isset($dates['baseline'])
+                ? 'Recalculated CTR gains from '.$from.' to '.$to
+                : (isset($dates['recalculated']) ? 'Recalculated' : 'Saved').' ratings compared '.$from.' to '.$to;
 
             return 'Cape Tennis Biggest Movers · '.$month->format('F Y')."\n\n"
-                .(isset($dates['recalculated']) ? 'Recalculated' : 'Saved').' ratings compared '.$from.' to '.$to."\n\n"
+                .$period."\n\n"
                 .'Up to five boys and five girls with the biggest gains in '.$pools.'. '
-                .'Players must have comparable ratings on both dates.';
+                .(isset($dates['baseline'])
+                    ? 'Players must have comparable ratings at the close of '.CarbonImmutable::parse($dates['baseline'], self::TIMEZONE)->format('j M Y').' and '.$to.'.'
+                    : 'Players must have comparable ratings on both dates.')
+                .($adjusted !== '' ? "\n\nFor ".$adjusted.', we measured gains against the same group of players on both dates. These adjusted gains can differ from changes shown on individual profiles.' : '');
         }
         $week = CarbonImmutable::parse($wrap->week_of, self::TIMEZONE);
         $parts = ['Cape Tennis Weekly Wrap', $week->subDays(7)->format('j M').' – '.$week->subDay()->format('j M Y')];

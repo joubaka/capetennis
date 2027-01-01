@@ -490,6 +490,8 @@ class WeeklyInstagramWrapTest extends TestCase
             'players' => [['name' => 'Example Mover', 'value' => '+2.5000', 'gender' => 'Girls']],
         ], ['Red Ball', 'Orange Ball', 'Green/Yellow CTR'])];
         $service = $this->partialMock(WeeklyInstagramWrap::class);
+        $this->mock(\App\Services\Marketing\InstagramReconstructedMovers::class)
+            ->shouldReceive('prepare')->once()->withArgs(fn ($month) => $month->toDateString() === '2027-02-01');
         $service->shouldReceive('monthlyContent')->withArgs(fn ($month) => $month->toDateString() === '2027-02-01')
             ->andReturn($content);
         $monthly = InstagramMonthlyMoversPost::create(['month_of' => '2027-02-01', 'content' => $content, 'status' => 'draft']);

@@ -6,6 +6,7 @@ use App\Models\InstagramFridayEntriesPost;
 use App\Models\InstagramMonthlyMoversPost;
 use App\Models\InstagramWeeklyWrap;
 use App\Services\Marketing\InstagramWrapPublisher;
+use App\Services\Marketing\InstagramReconstructedMovers;
 use App\Services\Marketing\WeeklyInstagramWrap;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -81,6 +82,9 @@ class PublishScheduledInstagramPost extends Command
             return self::SUCCESS;
         }
 
+        if ($monthly) {
+            app(InstagramReconstructedMovers::class)->prepare($period);
+        }
         $content = match (true) {
             $monthly => $service->monthlyContent($period),
             $friday => $service->fridayContent($period),

@@ -120,6 +120,13 @@ class InstagramWrapPublisher
             || array_any($sections, fn ($section) => empty($section['players'])))) {
             return null;
         }
+        if ($monthly) {
+            $slides = InstagramWrapGraphic::monthlySlides($wrap);
+            if (array_sum(array_map(fn ($slide) => count($slide['pools'] ?? [$slide]), $slides)) !== count($sections)) {
+                return null;
+            }
+            $sections = $slides;
+        }
 
         $layout = $wrap->content['review_layout'] ?? [];
         $caption = app(WeeklyInstagramWrap::class)->caption($wrap, numberedReviewEstimates: $layout !== []);
@@ -175,6 +182,9 @@ class InstagramWrapPublisher
 
     private function slideAlt(array $section, ?array $layout, bool $monthly): string
     {
+        if ($monthly && isset($section['pools'])) {
+            return implode('. ', array_map(fn ($pool) => $this->slideAlt($pool, null, true), $section['pools']));
+        }
         if ($layout !== null) {
             $alt = [$section['label'].'.'];
             foreach (['Ranked ratings', 'Low Confidence Estimates'] as $estimates => $title) {

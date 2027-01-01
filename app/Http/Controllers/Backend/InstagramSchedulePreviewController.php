@@ -126,7 +126,7 @@ class InstagramSchedulePreviewController extends Controller
         $slides = [];
         $caption = null;
         if ($post && $showPreview) {
-            $sections = array_slice($post->content['ratings'], 0, 7);
+            $sections = $kind === 'monthly' ? InstagramWrapGraphic::monthlySlides($post) : array_slice($post->content['ratings'], 0, 7);
             $labels = array_column($sections, 'label');
             if ($kind !== 'monthly') {
                 array_unshift($labels, $kind === 'friday' ? 'Entries closing next week' : 'Weekly wrap cover');
@@ -195,7 +195,7 @@ class InstagramSchedulePreviewController extends Controller
                     .' The post will be skipped if none qualify.',
             ],
             ! $content && ! config('instagram.monthly_reconstructions.'.$date->subMonth()->format('Y-m'))
-                && $date->isAfter(CarbonImmutable::today(WeeklyInstagramWrap::TIMEZONE))
+                && $date->setTime(8, 0)->isAfter(CarbonImmutable::now(WeeklyInstagramWrap::TIMEZONE))
                 => ['Scheduled', 'Waiting for qualifying gains. The post will be skipped if none qualify.'],
             ! $content => ['Blocked', 'No eligible comparison is available. Check the rating sources and approvals.'],
             default => ['Ready', 'Automatic publishing is scheduled for @capetennis1. Ratings and Instagram access are checked again before posting.'],

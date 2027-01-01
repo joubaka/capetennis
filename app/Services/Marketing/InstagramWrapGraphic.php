@@ -13,6 +13,27 @@ class InstagramWrapGraphic
 {
     private const SIZE = 1080;
 
+    /** Group only for presentation. Existing published snapshots keep their original slide numbers. */
+    public static function monthlySlides(InstagramMonthlyMoversPost $post): array
+    {
+        $sections = $post->content['ratings'];
+        if (($post->content['monthly_layout'] ?? null) !== 'paired-v1') {
+            return $sections;
+        }
+
+        $byLabel = array_column($sections, null, 'label');
+        $slides = isset($byLabel['Green/Yellow CTR']) ? [$byLabel['Green/Yellow CTR']] : [];
+        $orange = $byLabel['Orange Ball'] ?? null;
+        $red = $byLabel['Red Ball'] ?? null;
+        if ($orange && $red) {
+            $slides[] = ['label' => 'Orange Ball and Red Ball', 'pools' => [$orange, $red]];
+        } elseif ($orange || $red) {
+            $slides[] = $orange ?? $red;
+        }
+
+        return $slides;
+    }
+
     public static function monthlyGain(string $value): string
     {
         if (! is_numeric($value) || (float) $value <= 0) {
@@ -38,14 +59,68 @@ class InstagramWrapGraphic
         } elseif ($slide === 0) {
             $this->cover($image, $wrap, $colours);
         } else {
-            $section = $wrap->content['ratings'][$slide - 1];
-            $this->ratingCard($image, $section, $colours, $wrap->content['review_layout'][$section['label']] ?? null, $wrap instanceof InstagramMonthlyMoversPost);
+            $monthly = $wrap instanceof InstagramMonthlyMoversPost;
+            $section = ($monthly ? self::monthlySlides($wrap) : $wrap->content['ratings'])[$slide - 1];
+            if ($monthly && isset($section['pools'])) {
+                $this->pairedMovers($image, $section['pools'], $colours);
+            } else {
+                $this->ratingCard($image, $section, $colours, $wrap->content['review_layout'][$section['label']] ?? null, $monthly);
+            }
         }
 
         ob_start();
         imagejpeg($image, null, 92);
 
         return ob_get_clean();
+    }
+
+    private function pairedMovers(GdImage $image, array $pools, array $colours): void
+    {
+        $this->logo($image, 42, 8, 148);
+        $this->text($image, 'BIGGEST MOVERS OF THE MONTH', 190, 78, 29, $colours['navy'], true, 828);
+        $period = $pools[0]['comparison_start'].' to '.$pools[0]['date'];
+        if (isset($pools[0]['recalculated'], $pools[1]['recalculated'])) {
+            $period = $pools[0]['recalculated'] === $pools[1]['recalculated']
+                ? $pools[0]['recalculated'] : 'CTR gains  /  '.$period;
+        }
+        $this->text($image, $period, 190, 121, 22, $colours['muted'], width: 828);
+
+        $groups = array_map(fn ($pool) => collect($pool['players'])->groupBy('gender'), $pools);
+        $rowCount = array_sum(array_map(fn ($group) => max(1, $group->get('Boys')?->count() ?? 0)
+            + max(1, $group->get('Girls')?->count() ?? 0), $groups));
+        $height = min(82, intdiv(700, $rowCount));
+        $size = min(26, (int) ($height * 0.49));
+        $y = 149;
+        foreach ($pools as $index => $pool) {
+            $accent = $index === 0 ? imagecolorallocate($image, 155, 70, 15) : imagecolorallocate($image, 161, 42, 55);
+            $tint = $index === 0 ? imagecolorallocate($image, 255, 244, 233) : imagecolorallocate($image, 254, 239, 241);
+            imagefilledrectangle($image, 62, $y, 1018, $y + 5, $accent);
+            $this->text($image, $pool['label'], 62, $y + 72, 40, $accent, true);
+            $adjusted = ! empty($pool['reference_adjusted']);
+            $this->text($image, $adjusted ? 'REFERENCE-ADJUSTED CTR GAIN' : 'CTR GAIN', $adjusted ? 575 : 849, $y + 69, 18, $colours['muted'], true, 440);
+            $y += 94;
+            $row = 0;
+            foreach (['Boys', 'Girls'] as $gender) {
+                foreach ($groups[$index]->get($gender, [null]) as $rank => $player) {
+                    if ($row++ % 2 === 0) {
+                        imagefilledrectangle($image, 62, $y, 1018, $y + $height - 3, $tint);
+                    }
+                    $base = $y + intdiv($height, 2) + (int) round($size * 0.39);
+                    if ($rank === 0) {
+                        $this->text($image, $gender, 82, $base, min(25, $size), $accent, true);
+                    }
+                    if ($player) {
+                        $this->text($image, (string) ($rank + 1), 257, $base, min(24, $size), $accent, true);
+                        $this->text($image, $player['name'], 325, $base, min(28, $size + 2), $colours['navy'], width: 500);
+                        $this->text($image, self::monthlyGain($player['value']), 870, $base, $size, $accent, true, 140);
+                    } else {
+                        $this->text($image, 'No qualifying gains', 325, $base, min(23, $size), $colours['muted']);
+                    }
+                    $y += $height;
+                }
+            }
+            $y += 25;
+        }
     }
 
     private function fridayCard(GdImage $image, InstagramFridayEntriesPost $post, array $colours): void

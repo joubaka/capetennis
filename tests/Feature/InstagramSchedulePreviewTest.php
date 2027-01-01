@@ -146,7 +146,7 @@ class InstagramSchedulePreviewTest extends TestCase
         config(['instagram.monthly_auto_publish_from' => '2027-01-01', 'instagram.login_mode' => 'unified', 'instagram.username' => 'capetennis1']);
         $this->mock(\App\Services\Marketing\InstagramWrapPublisher::class)->shouldReceive('ready')->andReturnTrue();
         $content = ['automatic' => true, 'ratings' => [[
-            'label' => 'Green/Yellow CTR', 'comparison_start' => '2026-12-06', 'date' => '2026-12-29',
+            'label' => 'Green/Yellow CTR', 'baseline' => '2026-11-30', 'comparison_start' => '2026-12-01', 'date' => '2026-12-31',
             'recalculated' => 'Recalculated CTR gains', 'players' => [['name' => 'Test Player', 'gender' => 'Girls', 'value' => '+1.1000']],
         ]]];
         $this->partialMock(WeeklyInstagramWrap::class, function ($mock) use ($content) {
@@ -155,7 +155,7 @@ class InstagramSchedulePreviewTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Upcoming post')->assertSee('Previous months')
             ->assertViewHas('status', 'Ready')->assertSee('Ready')->assertSee('December 2026')
             ->assertViewHas('publishDate', fn ($date) => $date->toDateString() === '2027-01-01')
-            ->assertSee('Recalculated ratings compared 6 Dec 2026 to 29 Dec 2026')
+            ->assertSee('Recalculated CTR gains from 1 Dec 2026 to 31 Dec 2026')
             ->assertViewHas('slides', fn ($slides) => count($slides) === 1);
         foreach (['2027-01', '2025-11', '2026-13', '2026-11&post=1', 'invalid'] as $invalid) {
             $this->get($url.'?month='.$invalid)->assertNotFound();
@@ -173,7 +173,7 @@ class InstagramSchedulePreviewTest extends TestCase
         $this->get($url)->assertViewHas('status', 'Publishing');
         $saved->update(['status' => 'published']);
         $this->get($url)->assertViewHas('status', 'Scheduled')->assertViewHas('publishDate', fn ($date) => $date->toDateString() === '2027-02-01');
-        $this->get($url.'?month=2026-12')->assertViewHas('status', 'Published')->assertSee('Recalculated ratings compared');
+        $this->get($url.'?month=2026-12')->assertViewHas('status', 'Published')->assertSee('Recalculated CTR gains from');
         Http::assertNothingSent();
     }
 

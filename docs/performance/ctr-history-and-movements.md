@@ -70,6 +70,27 @@ method might establish comparability. Do not relax it by accepting arbitrary
 overlapping players. A saved-score increase is not proof of improved playing
 ability; recency, evidence and the comparison network can affect fitted values.
 
+### Reconstructed Instagram months
+
+Starting with the January 2027 report, the first-day Instagram command builds
+both private snapshots in a month-specific batch before requesting publication.
+Existing verified artifacts are reused on retry. Explicitly configured historical
+batches remain read-only. Previews never trigger a rebuild or substitute partial
+saved dates. Green/Yellow appears first when available. Orange and Red share
+one image with independent rankings when both qualify.
+
+For a reconstructed month, compare the previous month's closing
+ratings with the last day of the requested month. Both cutoffs include the
+entire SAST day. The saved-score rules above remain unchanged.
+
+When membership changes, `InstagramReconstructedMovers` can show a separate
+reference-adjusted estimate within one pool. A strict majority of each recent
+group must be shared, with at least ten shared eligible players. These are
+editorial safeguards. Both fitted groups must have converged without trial
+anchors. Centre each date's strengths on the same eligible players, then apply
+the model's score conversion and rounding. Label these gains as adjusted in
+the graphic and caption. They can differ from individual profile changes.
+
 ## Access and historical validity
 
 Movement reports are Super User only and private/no-store. Names come from

@@ -81,9 +81,14 @@ class PlayerRatingReconstruction
     public function loadBatch(string $batch, string $date): ?array
     {
         if (!preg_match('/\A[a-z0-9-]{1,80}\z/', $batch)) return null;
-        $file = $this->date($date)->toDateString().'.json';
+        return $this->readArtifact($date, $this->batchPath($batch, $date));
+    }
 
-        return $this->readArtifact($date, storage_path("app/private/{$batch}/app/private/player-rating-reconstructions/{$file}"));
+    private function batchPath(string $batch, string $date): string
+    {
+        if (!preg_match('/\A[a-z0-9-]{1,80}\z/', $batch)) throw new \InvalidArgumentException('Invalid reconstruction batch.');
+        $file = $this->date($date)->toDateString().'.json';
+        return storage_path("app/private/{$batch}/app/private/player-rating-reconstructions/{$file}");
     }
 
     private function readArtifact(string $date, string $path): ?array
@@ -109,9 +114,9 @@ class PlayerRatingReconstruction
     }
 
     /** Never replaces an existing date, even when source evidence or the model has changed. */
-    public function save(array $payload): array
+    public function save(array $payload, ?string $batch = null): array
     {
-        $path = $this->path($payload['as_of']);
+        $path = $batch === null ? $this->path($payload['as_of']) : $this->batchPath($batch, $payload['as_of']);
         if (($payload['kind'] ?? null) !== 'retrospective_reconstruction' || ($payload['version'] ?? null) !== self::VERSION) throw new \InvalidArgumentException('Invalid reconstruction artifact.');
         if (!$this->snapshots->archivePublished($payload['publication_guard'] ?? [])) throw new \RuntimeException('Historical source visibility changed before saving.');
         $identity = $payload; unset($identity['built_at'], $identity['reconstruction_key']);
