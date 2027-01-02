@@ -29,19 +29,29 @@
         <input type="hidden" name="action" value="verify">
         <input type="hidden" name="snapshot" value="{{ $snapshot }}">
         @if($registration)<input type="hidden" name="registration" value="1">@endif
+        @if($reviewed && $player->dateOfBirth === null)
+          <p>This profile has no date of birth. Enter it twice to add it to the player’s profile and get a CT number.</p>
+        @endif
         <fieldset class="mb-3">
           <legend class="fs-6">Who are you?</legend>
           <label class="d-block py-2"><input type="radio" name="relationship" value="self" required> I am this player</label>
-          @if($minor)
-            <label class="d-block py-2"><input type="radio" name="relationship" value="guardian" required> I am this player’s parent or legal guardian</label>
+          @if($minor || $player->dateOfBirth === null)
+            <label class="d-block py-2"><input type="radio" name="relationship" value="guardian" required> I am this player’s parent or legal guardian @if($reviewed)(player under 18)@endif</label>
           @endif
         </fieldset>
         <label class="form-label" for="birth_date">Player’s date of birth</label>
-        <input class="form-control mb-3" type="date" id="birth_date" name="birth_date" max="{{ today()->toDateString() }}" required>
-        @unless(auth()->user()->email_verified_at)
+        @if($reviewed)
+          @php($latestBirthDate = min(today()->subDay()->toDateString(), $player->created_at?->toDateString() ?? today()->toDateString()))
+          <input class="form-control mb-3" type="date" id="birth_date" name="birth_date" min="1900-01-01" max="{{ $latestBirthDate }}" required>
+          <label class="form-label" for="birth_date_confirmation">Re-enter the player’s date of birth</label>
+          <input class="form-control mb-3" type="date" id="birth_date_confirmation" name="birth_date_confirmation" min="1900-01-01" max="{{ $latestBirthDate }}" required>
+        @else
+          <input class="form-control mb-3" type="date" id="birth_date" name="birth_date" max="{{ today()->toDateString() }}" required>
+        @endif
+        @if($reviewed || !auth()->user()->email_verified_at)
           <label class="form-label" for="password">Your current Cape Tennis password</label>
           <input class="form-control mb-3" type="password" autocomplete="current-password" name="password" id="password" required>
-        @endunless
+        @endif
         <label class="d-block mb-3"><input type="checkbox" name="declaration" value="1" required>
           I confirm my relationship and the player’s full name and date of birth.</label>
         <p class="small">Once issued, the birth date can only be corrected by Cape Tennis. Family sharing permissions stay the same.</p>

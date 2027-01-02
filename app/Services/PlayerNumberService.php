@@ -31,11 +31,44 @@ class PlayerNumberService
 
     public function snapshot(Player $player): string
     {
-        return hash_hmac('sha256', serialize([$player->id, $player->name, $player->surname, $player->dateOfBirth]), config('app.key'));
+        $details = [$player->id, $player->name, $player->surname, $player->dateOfBirth];
+        if ($this->requiresBirthDateConfirmation($player)) {
+            $details[] = [$player->userId, $player->email, $player->cellNr];
+        }
+
+        return hash_hmac('sha256', serialize($details), config('app.key'));
+    }
+
+    public function requiresBirthDateConfirmation(Player $player): bool
+    {
+        return in_array((int) $player->id, config('player_numbers.missing_birth_date_ids', []), true);
+    }
+
+    private function eligibleForCompletion(User $actor, Player $player): bool
+    {
+        if ((int) $player->userId !== (int) $actor->id || blank($player->name) || blank($player->surname)
+            || blank($actor->getAuthPassword()) || blank($actor->email)
+            || mb_strtolower(trim((string) $player->email)) !== $this->family->email($actor)) {
+            return false;
+        }
+
+        // During submission the player and account are already locked. Recheck all links.
+        $links = DB::table('user_players')->where('player_id', $player->id)->lockForUpdate()->pluck('user_id');
+
+        return $links->count() === 1 && (int) $links->first() === (int) $actor->id
+            && ! PlayerFamilyRelationship::where('player_id', $player->id)->lockForUpdate()->exists()
+            && ! DB::table('player_number_reviews')->where('player_id', $player->id)->lockForUpdate()->exists()
+            && ! DB::table('player_numbers')->where('player_id', $player->id)->lockForUpdate()->exists();
     }
 
     public function canDeclare(User $actor, Player $player): bool
     {
+        // A profile or registration edit must not bypass the reviewed cohort's stronger checks.
+        if ($this->requiresBirthDateConfirmation($player)) {
+            return ($player->dateOfBirth === null || $this->birthYear($player) !== null)
+                && $this->eligibleForCompletion($actor, $player);
+        }
+
         return app(PlayerRelationshipAccess::class)->related($actor, $player)
             && ! PlayerFamilyRelationship::where('player_id', $player->id)->where('user_id', $actor->id)->exists()
             && $this->birthYear($player) !== null
@@ -47,6 +80,7 @@ class PlayerNumberService
         return DB::transaction(function () use ($player, $actor, $snapshot, $correction, $staffReason, $declaration) {
             $player = Player::whereKey($player->id)->lockForUpdate()->firstOrFail();
             $staff = $staffReason !== null && $actor->hasRole('super-user');
+            $completing = $declaration !== null && $player->dateOfBirth === null;
             if ($declaration !== null) {
                 abort_if($correction || $staffReason !== null, 403);
                 $actor = User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
@@ -61,15 +95,19 @@ class PlayerNumberService
             $number = $this->activeNumber($player);
             $pendingReason = DB::table('player_number_reviews')->where('player_id', $player->id)->value('reason');
             if ($declaration !== null) {
-                $this->checkDeclaration($actor, $player, $declaration);
+                $this->checkDeclaration($actor, $player, $declaration, $completing);
                 if ($number !== null || $pendingReason !== null) {
                     return $number;
+                }
+                if ($completing && ! $player->save()) {
+                    throw ValidationException::withMessages(['birth_date' => 'The birth date could not be saved.']);
                 }
                 $audit = app(AuditWriter::class)->record([
                     'category' => 'authorization', 'action' => 'player-number.relationship-declared',
                     'actor' => $actor, 'subject' => $player,
                     'metadata' => ['relationship' => $declaration['relationship'],
-                        'basis' => $actor->email_verified_at ? 'verified_email' : 'current_password'],
+                        'basis' => ! $this->requiresBirthDateConfirmation($player) && $actor->email_verified_at ? 'verified_email' : 'current_password',
+                        'birth_date_completed' => $completing],
                 ], true);
                 if (! $audit) {
                     throw new \RuntimeException('Unable to record the player number declaration.');
@@ -91,6 +129,10 @@ class PlayerNumberService
             }
 
             if ($reason !== null) {
+                if ($completing) {
+                    // Roll back the proposed date, derived identity keys and declaration together.
+                    throw ValidationException::withMessages(['number' => 'Cape Tennis needs to review this profile. Your date was not saved. Please contact support.']);
+                }
                 DB::table('player_number_reviews')->updateOrInsert(['player_id' => $player->id], [
                     'reason' => $reason, 'requested_by' => $actor->id, 'requested_at' => now(),
                 ]);
@@ -108,18 +150,29 @@ class PlayerNumberService
         }, 3);
     }
 
-    private function checkDeclaration(User $actor, Player $player, #[\SensitiveParameter] array $input): void
+    private function checkDeclaration(User $actor, Player $player, #[\SensitiveParameter] array $input, bool $completing): void
     {
+        $dateRules = ['required', 'string', 'date_format:Y-m-d'];
+        $reviewed = $this->requiresBirthDateConfirmation($player);
+        if ($reviewed) {
+            $dateRules = [...$dateRules, 'confirmed', 'after_or_equal:1900-01-01', 'before:today'];
+            if ($player->created_at) {
+                $dateRules[] = 'before_or_equal:'.$player->created_at->toDateString();
+            }
+        }
         validator($input, [
             'relationship' => ['required', 'string', 'in:self,guardian'],
             'declaration' => ['accepted'],
-            'birth_date' => ['required', 'string', 'date_format:Y-m-d'],
+            'birth_date' => $dateRules,
         ])->validate();
-        abort_if($input['relationship'] === 'guardian' && ! $this->family->minor($player), 403);
-        if (! $actor->email_verified_at && (! is_string($input['password'] ?? null)
+        if (($reviewed || ! $actor->email_verified_at) && (! is_string($input['password'] ?? null)
             || blank($input['password']) || ! Hash::check($input['password'], $actor->getAuthPassword()))) {
             throw ValidationException::withMessages(['password' => 'Enter your current account password.']);
         }
+        if ($completing) {
+            $player->dateOfBirth = $input['birth_date'];
+        }
+        abort_if($input['relationship'] === 'guardian' && ! $this->family->minor($player), 403);
         if ($input['birth_date'] !== (string) $player->dateOfBirth) {
             throw ValidationException::withMessages(['birth_date' => 'The birth date does not match. Check the date or contact Cape Tennis for a correction.']);
         }

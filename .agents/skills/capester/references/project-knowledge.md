@@ -175,6 +175,12 @@ behavior. Do not turn an audit recommendation or an unfinished chat into policy.
 
 ## Player Plus, identity and offers
 
+- Missing birth dates are opt-in per reviewed profile via the private
+  `CT_MISSING_BIRTH_DATE_IDS` list (empty by default). Keep IDs out of Git.
+  PlayerNumberService rechecks sole linked ownership, matching primary email,
+  password and double date entry even after an ordinary profile edit. This
+  does not enable enforcement. See PlayerNumberMissingBirthDateTest.
+
 - CT numbers use the optional, audited Super Admin switch in
   `PlayerNumberRequirement`. Keep new-entry enforcement separate from existing
   settlement and reconciliation. Activation never sends reminder emails.
