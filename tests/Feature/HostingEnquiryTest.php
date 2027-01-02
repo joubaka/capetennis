@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendHostingEnquiryNotification;
+use App\Jobs\SendHostingEnquiryReply;
+use App\Models\HostingEnquiryReply;
 use App\Mail\HostingEnquiryMail;
 use App\Models\HostingEnquiry;
 use App\Models\HostingEnquiryNotification;
@@ -28,8 +30,10 @@ class HostingEnquiryTest extends TestCase
             '2013_01_01_000000_create_base_schema_for_testing.php',
             '2026_12_15_120000_add_calendar_region_to_events.php',
             '2026_12_15_130000_create_calendar_regions.php',
+            '2026_12_30_100000_create_instagram_growth_tables.php',
             '2027_01_01_130000_create_hosting_enquiries_table.php',
             '2027_01_01_140000_create_hosting_enquiry_notifications_table.php',
+            '2027_01_01_150000_create_hosting_enquiry_replies_table.php',
         ] as $file) {
             (require database_path('migrations/'.$file))->up();
         }
@@ -233,5 +237,156 @@ class HostingEnquiryTest extends TestCase
         $this->get($index.'?status=contacted')->assertOk()->assertSee($enquiry->email);
         $this->get($show)->assertOk()->assertSee('value="contacted" selected', false);
         Bus::assertDispatchedTimes(SendHostingEnquiryNotification::class, 1);
+    }
+
+    private function replyScenario(): array
+    {
+        Role::findOrCreate('super-user', 'web');
+        $admin = User::factory()->create()->assignRole('super-user');
+        $this->post(route('hosting-enquiries.store'), ['email' => 'host@example.test'] + $this->form());
+        $enquiry = HostingEnquiry::sole();
+        $this->actingAs($admin);
+
+        return [$admin, $enquiry, route('hosting-enquiries.reply', $enquiry), [
+            'reply_body' => "Welcome!\n<em>When would you like to play?</em>",
+            'reply_token' => $enquiry->replyToken($admin->id),
+            'reply_enquiry_id' => (string) $enquiry->id,
+            'recipient' => 'wrong@example.test',
+        ]];
+    }
+
+    public function test_reply_is_bound_to_the_reviewed_enquiry_and_marks_contacted_only_after_send(): void
+    {
+        [$admin, $enquiry, $url, $data] = $this->replyScenario();
+        $show = route('hosting-enquiries.show', $enquiry);
+        $this->get(route('hosting-enquiries.index'))->assertOk()->assertSee('Send reply');
+        $this->get($show)->assertOk()->assertSee($data['reply_token'])->assertSee('Send reply');
+        $this->from($show)->post($url, $data)->assertRedirect($show)->assertSessionHas('success');
+        $this->post($url, $data)->assertSessionHasErrors('reply_body');
+        $reply = HostingEnquiryReply::sole();
+        $this->assertSame('host@example.test', $reply->recipient);
+        $this->assertSame($admin->id, $reply->admin_id);
+        $this->assertSame('new', $enquiry->fresh()->status);
+        $this->get($show)->assertOk()->assertSee('data-reply-pending')->assertDontSee('name="reply_body"', false);
+        Bus::assertDispatchedTimes(SendHostingEnquiryReply::class, 1);
+
+        Mail::swap(new \Illuminate\Mail\MailManager($this->app));
+        $accounts = \Mockery::mock(MailAccountManager::class);
+        $accounts->shouldReceive('getMailer')->once()->andReturn('array');
+        $job = new SendHostingEnquiryReply($reply->id);
+        $job->handle($accounts);
+        $job->handle($accounts);
+        $message = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+        $this->assertCount(1, $message->getTo());
+        $this->assertSame($enquiry->email, $message->getTo()[0]->getAddress());
+        $this->assertStringContainsString('&lt;em&gt;', $message->getHtmlBody());
+        $this->assertStringNotContainsString('superadmin', $message->getHtmlBody());
+        $this->assertSame('sent', $reply->fresh()->status);
+        $this->assertNotNull($reply->fresh()->sent_at);
+        $this->assertSame('contacted', $enquiry->fresh()->status);
+        $this->get($show)->assertOk()->assertSee('Reply sent')->assertSee('Send reply');
+        $this->post($url, $data)->assertSessionHasErrors('reply_body');
+        $this->assertDatabaseCount('hosting_enquiry_replies', 1);
+    }
+
+    public function test_replies_reject_unprivileged_stale_cross_enquiry_and_closed_submissions(): void
+    {
+        [$admin, $enquiry, $url, $data] = $this->replyScenario();
+        auth()->guard()->forgetUser();
+        $this->post($url, $data)->assertRedirect(route('login'));
+        Role::findOrCreate('admin', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('admin'))->post($url, $data)->assertForbidden();
+        $this->actingAs(User::factory()->create()->assignRole('super-user'))->post($url, $data)->assertSessionHasErrors('reply_body');
+        $this->actingAs($admin);
+        $other = $enquiry->replicate();
+        $other->submission_token = Str::uuid();
+        $other->save();
+        $this->post(route('hosting-enquiries.reply', $other), $data)->assertSessionHasErrors('reply_body');
+        $this->post($url, ['reply_body' => ' '] + $data)->assertSessionHasErrors('reply_body');
+        $enquiry->update(['email' => 'changed@example.test']);
+        $this->post($url, $data)->assertSessionHasErrors('reply_body');
+        $enquiry->status = 'closed';
+        $enquiry->save();
+        $data['reply_token'] = $enquiry->replyToken($admin->id);
+        $this->post($url, $data)->assertSessionHasErrors('reply_body');
+        $this->get(route('hosting-enquiries.show', $enquiry))->assertOk()->assertDontSee('name="reply_body"', false);
+        $this->assertDatabaseCount('hosting_enquiry_replies', 0);
+        Bus::assertNotDispatched(SendHostingEnquiryReply::class);
+    }
+
+    public function test_revocation_before_processing_prevents_reply_and_contacted_status(): void
+    {
+        [$admin, $enquiry, $url, $data] = $this->replyScenario();
+        $this->post($url, $data)->assertSessionHas('success');
+        $admin->removeRole('super-user');
+        $reply = HostingEnquiryReply::sole();
+        (new SendHostingEnquiryReply($reply->id))->handle(\Mockery::mock(MailAccountManager::class));
+        $this->assertSame('skipped', $reply->fresh()->status);
+        $this->assertSame('new', $enquiry->fresh()->status);
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_ajax_submission_and_worker_recheck_the_recipient(): void
+    {
+        [, $enquiry, $url, $data] = $this->replyScenario();
+        $this->postJson($url, $data)->assertOk()->assertSee('data-reply-pending')->assertDontSee('<script>', false);
+        $this->postJson($url, $data)->assertUnprocessable();
+        $enquiry->update(['email' => 'replacement@example.test']);
+        $reply = HostingEnquiryReply::sole();
+        (new SendHostingEnquiryReply($reply->id))->handle(\Mockery::mock(MailAccountManager::class));
+        $this->assertSame('skipped', $reply->fresh()->status);
+        $this->assertSame('new', $enquiry->fresh()->status);
+        $this->getJson(route('hosting-enquiries.show', $enquiry))->assertOk()->assertSee('Reply not sent');
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_closure_during_transport_is_preserved(): void
+    {
+        [, $enquiry, $url, $data] = $this->replyScenario();
+        $this->post($url, $data)->assertSessionHas('success');
+        Mail::swap(new \Illuminate\Mail\MailManager($this->app));
+        $accounts = \Mockery::mock(MailAccountManager::class);
+        $accounts->shouldReceive('getMailer')->once()->andReturnUsing(function () use ($enquiry) {
+            $enquiry->status = 'closed';
+            $enquiry->save();
+            return 'array';
+        });
+        (new SendHostingEnquiryReply(HostingEnquiryReply::sole()->id))->handle($accounts);
+        $this->assertSame('sent', HostingEnquiryReply::sole()->status);
+        $this->assertSame('closed', $enquiry->fresh()->status);
+    }
+
+    public function test_null_mail_result_never_marks_an_enquiry_contacted(): void
+    {
+        [, $enquiry, $url, $data] = $this->replyScenario();
+        $this->post($url, $data)->assertSessionHas('success');
+        $accounts = \Mockery::mock(MailAccountManager::class);
+        $accounts->shouldReceive('getMailer')->once()->andReturn('array');
+        try {
+            (new SendHostingEnquiryReply(HostingEnquiryReply::sole()->id))->handle($accounts);
+        } catch (\RuntimeException $error) {
+            $this->assertStringContainsString('not accepted', $error->getMessage());
+        }
+        $this->assertSame('needs_review', HostingEnquiryReply::sole()->status);
+        $this->assertSame('new', $enquiry->fresh()->status);
+    }
+
+    public function test_reply_failure_is_not_contact_and_replaying_job_does_not_retry(): void
+    {
+        [, $enquiry, $url, $data] = $this->replyScenario();
+        $this->post($url, $data)->assertSessionHas('success');
+        $reply = HostingEnquiryReply::sole();
+        $accounts = \Mockery::mock(MailAccountManager::class);
+        $accounts->shouldReceive('getMailer')->once()->andThrow(new \RuntimeException('Unavailable'));
+        $job = new SendHostingEnquiryReply($reply->id);
+        try {
+            $job->handle($accounts);
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Unavailable', $error->getMessage());
+        }
+        $job->handle($accounts);
+        $this->assertSame('needs_review', $reply->fresh()->status);
+        $this->assertSame('new', $enquiry->fresh()->status);
+        $this->get(route('hosting-enquiries.show', $enquiry))->assertSee('Delivery unconfirmed');
     }
 }

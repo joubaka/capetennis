@@ -12,7 +12,13 @@ address per hour, independently of Super User alerts. The database queue
 worker must be running and APP_URL must point to the public site.
 An enquiry is separate from a signed-in host proposal and cannot create,
 publish or certify an event.
-See `HostingEnquiryController` and `HostingEnquiryTest`.
+Super Users can choose **Reply** from the inbox or a single open enquiry.
+Only **Send reply** queues the message. The worker rechecks the staff role,
+recipient and closure before sending. Mail transport acceptance changes New
+to Contacted. It does not confirm inbox delivery. A failed or uncertain send
+leaves the enquiry status unchanged. Check mail history before retrying.
+Closed enquiries must be reopened before replying. See
+`HostingEnquiryController`, `SendHostingEnquiryReply` and `HostingEnquiryTest`.
 
 The super-user-only workspace is available at `/superadmin/marketing` through
 the **CTR marketing** navigation link. This first version manages coach contacts,

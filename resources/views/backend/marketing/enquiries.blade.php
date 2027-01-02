@@ -2,7 +2,7 @@
 @section('title', 'Hosting enquiries')
 @section('content')
 @include('backend.marketing.header')
-<h2 class="h5">Hosting enquiries ({{ $enquiries->total() }})</h2>
+<h2 class="h5">Hosting enquiries (<span data-enquiry-count>{{ $enquiries->total() }}</span>)</h2>
 <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Filter enquiries">
   @foreach(['' => 'All', 'new' => 'New', 'contacted' => 'Contacted', 'closed' => 'Closed'] as $key => $label)
     <a class="btn btn-sm {{ ($status ?? '') === $key ? 'btn-primary' : 'btn-outline-primary' }}"

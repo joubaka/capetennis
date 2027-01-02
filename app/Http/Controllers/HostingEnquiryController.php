@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\CalendarRegion;
 use App\Models\HostingEnquiry;
 use App\Models\HostingEnquiryNotification;
+use App\Models\HostingEnquiryReply;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class HostingEnquiryController extends Controller
 {
@@ -66,15 +68,51 @@ class HostingEnquiryController extends Controller
 
         return response()->view('backend.marketing.enquiries', [
             'status' => $status,
-            'enquiries' => HostingEnquiry::latest('id')->when($status, fn ($query) => $query->where('status', $status))
+            'enquiries' => HostingEnquiry::with('latestReply')->latest('id')->when($status, fn ($query) => $query->where('status', $status))
                 ->paginate(20)->appends(['status' => $status]),
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    public function show(HostingEnquiry $enquiry)
+    public function show(Request $request, HostingEnquiry $enquiry)
     {
+        $enquiry->load('latestReply');
+
+        if ($request->expectsJson()) {
+            return response()->json(['html' => view('backend.marketing.enquiry-card', compact('enquiry'))->render()])
+                ->header('Cache-Control', 'private, no-store');
+        }
+
         return response()->view('backend.marketing.enquiry', compact('enquiry'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function reply(Request $request, HostingEnquiry $enquiry)
+    {
+        $data = $request->validate([
+            'reply_body' => 'required|string|max:5000',
+            'reply_token' => 'required|string|size:64',
+        ]);
+        $adminId = $request->user()->id;
+
+        $reply = DB::transaction(function () use ($enquiry, $adminId, $data) {
+            $current = HostingEnquiry::lockForUpdate()->findOrFail($enquiry->id);
+            if ($current->status === 'closed' || in_array($current->latestReply?->status, ['queued', 'sending'], true)
+                || ! hash_equals($current->replyToken($adminId), $data['reply_token'])) {
+                throw ValidationException::withMessages(['reply_body' => 'The enquiry has changed or a reply is pending. Refresh and review it before sending.']);
+            }
+
+            return HostingEnquiryReply::queueReply($current, $adminId, $data['reply_body']);
+        });
+
+        if ($request->expectsJson()) {
+            return $this->show($request, $enquiry->refresh());
+        }
+
+        if ($reply->refresh()->status === 'needs_review') {
+            return back()->withErrors(['reply_body' => 'The reply could not be queued. Review its status before trying again.'])->withInput();
+        }
+
+        return to_route('hosting-enquiries.show', $enquiry)->with('success', 'Reply submitted for sending.');
     }
 
     public function update(Request $request, HostingEnquiry $enquiry)

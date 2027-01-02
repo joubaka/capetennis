@@ -156,6 +156,7 @@ Route::controller(\App\Http\Controllers\HostingEnquiryController::class)->name('
     Route::middleware(['auth', 'role:super-user'])->prefix('superadmin/marketing/hosting-enquiries')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('{enquiry}', 'show')->whereNumber('enquiry')->name('show');
+        Route::post('{enquiry}/reply', 'reply')->whereNumber('enquiry')->name('reply');
         Route::patch('{enquiry}', 'update')->whereNumber('enquiry')->name('update');
     });
 });
